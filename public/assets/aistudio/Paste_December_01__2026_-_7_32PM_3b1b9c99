@@ -1,0 +1,1346 @@
+# PEMBUATAN APLIKASI PEGAWAI — FULL STACK
+
+## 1. TUJUAN UTAMA
+
+Buat sebuah aplikasi web responsif bernama **APP PEGAWAI** untuk mengelola administrasi kepegawaian, absensi berbasis lokasi GPS, perizinan, cuti, penggajian, tanda tangan digital, kegiatan pegawai, dan jurnal mengajar.
+
+Saya memberikan dua file referensi:
+- `Code.gs`: referensi backend, fungsi, aturan bisnis, validasi, dan pengolahan data.
+- `index.html`: referensi frontend, desain, struktur halaman, navigasi, formulir, modal, dan interaksi pengguna.
+
+Pelajari kedua file tersebut secara menyeluruh sebelum membangun aplikasi.
+
+**PRIORITAS UTAMA:**
+1. Seluruh fitur dan alur kerja harus mengikuti aplikasi referensi.
+2. Desain, warna, susunan menu, kartu, tabel, formulir, modal, dan tampilan mobile harus dibuat semirip mungkin dengan referensi.
+3. Jangan menghilangkan fitur yang telah ada.
+4. Jangan membuat tombol yang hanya menjadi pajangan. Semua tombol harus mempunyai fungsi nyata.
+5. Jangan mengganti aturan perhitungan absensi, cuti, gaji, dan persetujuan secara sembarangan.
+6. Tambahkan fitur baru yang diminta: menu Tambah Pegawai dan Lokasi Valid Absensi pada panel administrator.
+7. Buat aplikasi yang benar-benar dapat digunakan, bukan sekadar tampilan demonstrasi.
+
+Jangan membuat aplikasi sederhana yang hanya memiliki dashboard. Bangun keseluruhan sistem, termasuk autentikasi, database, penyimpanan dokumen, validasi akses, dan fungsi backend.
+
+---
+
+## 2. TEKNOLOGI YANG DIGUNAKAN
+
+Gunakan arsitektur berikut:
+
+- Frontend: React + TypeScript.
+- Styling: CSS responsif dan komponen yang konsisten.
+- Backend: Firebase Cloud Functions atau backend server-side yang tersedia.
+- Database: Cloud Firestore.
+- Autentikasi: Firebase Authentication.
+- Penyimpanan gambar dan dokumen: Firebase Storage.
+- Zona waktu: Asia/Jakarta.
+- Bahasa aplikasi: Bahasa Indonesia.
+- Format tanggal: DD/MM/YYYY.
+- Format jam: HH:mm.
+- Format mata uang: Rupiah (IDR).
+
+Gunakan Firebase secara benar. Semua operasi penting harus diproses dan divalidasi melalui backend.
+
+Jangan menggunakan localStorage sebagai sumber utama autentikasi atau hak akses. Jangan mempercayai role yang dikirim dari frontend. Role harus diperiksa kembali oleh backend.
+
+Jangan menggunakan Gemini API untuk menghitung absensi, menghitung gaji, mengatur persetujuan, atau melakukan autentikasi. Fitur tersebut harus menggunakan logika pemrograman biasa.
+
+Jika koneksi Firebase belum dikonfigurasi, buat struktur aplikasi dan instruksi konfigurasi dengan jelas. Jangan berpura-pura bahwa data sudah tersimpan apabila backend belum terhubung.
+
+---
+
+## 3. IDENTITAS VISUAL DAN DESAIN APLIKASI
+
+Ikuti desain aplikasi referensi.
+
+### Warna utama
+
+- Biru utama: #0A3A82
+- Biru tua: #062454
+- Background halaman: #E5E7EB
+- Background kartu: #FFFFFF
+- Warna teks: #1F2937
+- Warna teks sekunder: #6B7280
+- Hijau untuk status berhasil atau tepat waktu.
+- Kuning untuk peringatan atau terlambat.
+- Merah untuk status belum, ditolak, atau bermasalah.
+- Biru untuk informasi dan kategori tertentu.
+
+### Gaya desain
+
+- Gunakan font Segoe UI, Roboto, atau Arial.
+- Kartu putih dengan sudut membulat sekitar 14–16 px.
+- Bayangan kartu halus.
+- Header menggunakan gradasi biru ke biru tua.
+- Tombol mempunyai sudut membulat.
+- Ikon sederhana, jelas, dan konsisten.
+- Jarak antarkomponen dibuat ringkas dan rapi.
+- Hindari tampilan terlalu ramai.
+- Jangan memperbesar ukuran elemen secara berlebihan.
+- Semua halaman harus nyaman digunakan melalui layar HP.
+
+### Tampilan mobile
+
+Aplikasi harus mobile-first.
+
+- Lebar konten pegawai sekitar 100% dengan ruang tepi yang nyaman.
+- Tampilan pegawai dibuat ringkas seperti aplikasi Android.
+- Tidak boleh memaksa pengguna melakukan zoom.
+- Tabel panjang harus dapat digeser horizontal.
+- Modal harus berada di tengah layar.
+- Modal tidak boleh terpotong di layar HP.
+- Formulir menggunakan susunan vertikal yang rapi.
+- Navigasi bawah harus tetap terlihat dan tidak menutupi isi halaman.
+
+### Tampilan desktop
+
+- Dashboard administrator harus memanfaatkan ruang layar dengan baik.
+- Tabel dapat menggunakan lebar penuh.
+- Tetap pertahankan identitas desain biru.
+- Konten admin tidak perlu dipaksa mengikuti ukuran layar HP.
+
+### Logo dan identitas sekolah
+
+Sediakan pengaturan untuk:
+- Nama sekolah/yayasan.
+- Logo halaman login.
+- Logo header aplikasi.
+- Informasi versi aplikasi.
+
+Nama sekolah dan logo harus dapat diubah melalui pengaturan administrator.
+
+---
+
+## 4. SISTEM LOGIN DAN HAK AKSES
+
+Buat satu halaman login yang dapat digunakan administrator maupun pegawai.
+
+Tampilan login:
+- Logo aplikasi.
+- Judul: Login Aplikasi Pegawai.
+- Nama sekolah/yayasan.
+- Kolom Email atau identitas login terdaftar.
+- Kolom Password.
+- Tombol Masuk Aplikasi.
+- Pesan kesalahan login yang jelas.
+
+Autentikasi menggunakan akun yang terdaftar.
+
+Sistem harus membedakan tiga hak akses:
+
+### Administrator
+
+Dapat mengelola seluruh data dan fitur administrasi.
+
+### Pegawai
+
+Dapat mengakses data dan fitur miliknya sendiri.
+
+### Kepala Unit
+
+Kepala Unit adalah pegawai yang memperoleh hak akses tambahan untuk memberikan persetujuan pengajuan cuti.
+
+Jabatan yang dapat dikenali sebagai Kepala Unit:
+- Ketua Yayasan.
+- Kepala Sekolah.
+- Mudir.
+
+Hak Kepala Unit harus ditentukan melalui data pegawai yang sah, bukan berdasarkan pilihan bebas dari pengguna.
+
+Status akun:
+- Aktif.
+- Pending.
+- Tidak Aktif.
+
+Akun Pending belum dapat digunakan sampai disetujui administrator.
+
+Akun Tidak Aktif tidak dapat login.
+
+Buat fitur:
+- Login.
+- Logout.
+- Mempertahankan sesi secara aman.
+- Memeriksa sesi ketika aplikasi dibuka kembali.
+- Mengubah password.
+- Validasi password lama.
+- Password baru minimal 6 karakter.
+- Konfirmasi password baru harus sama.
+- Password baru tidak boleh sama dengan password lama.
+
+Password tidak boleh disimpan dalam bentuk plaintext. Gunakan sistem autentikasi yang aman.
+
+---
+
+# 5. DASHBOARD ADMINISTRATOR
+
+Setelah admin berhasil login, tampilkan halaman:
+
+**Panel Administrator**
+
+Header berisi:
+- Logo.
+- Nama sekolah/yayasan.
+- Tanggal hari ini.
+- Identitas administrator.
+
+Dashboard harus memiliki menu:
+
+1. Status Harian.
+2. Rekap Absensi.
+3. Resume Absensi.
+4. Penggajian.
+5. TTD Gaji.
+6. Kegiatan.
+7. Jurnal Mengajar.
+8. Master Data.
+9. Logout.
+
+Di dalam menu Master Data, tampilkan dua menu baru secara jelas:
+
+- Tambah Pegawai.
+- Lokasi Valid Absensi.
+
+Kedua menu tersebut harus dapat dibuka langsung setelah administrator login.
+
+Jangan membuat navigasi menjadi terlalu sempit pada HP. Gunakan submenu Master Data atau navigasi yang dapat digeser secara horizontal dengan label tetap terbaca.
+
+---
+
+# 6. FITUR ADMIN — STATUS HARIAN
+
+Tampilkan daftar seluruh pegawai aktif.
+
+Setiap pegawai ditampilkan dalam kartu atau baris yang berisi:
+
+- Nama pegawai.
+- Jam masuk.
+- Jam pulang.
+- Jadwal kerja hari ini.
+- Durasi kontrak kerja aktif.
+- Status kehadiran.
+- Jumlah pengajuan izin/cuti yang menunggu persetujuan.
+
+Status kehadiran meliputi:
+
+- Check In - Tepat Waktu.
+- Check In - Terlambat.
+- Cuti.
+- Izin.
+- Belum Check In.
+- Libur.
+- Sudah Check Out.
+- Pulang Cepat.
+
+Gunakan badge status dengan warna yang konsisten.
+
+Sediakan tindakan pada setiap pegawai:
+
+1. WhatsApp.
+2. Persetujuan.
+3. Profil.
+4. Riwayat Gaji.
+5. Riwayat Izin.
+6. Riwayat Hadir.
+
+Tambahkan tombol Refresh untuk memuat ulang data.
+
+Administrator harus dapat melihat data aktual, bukan angka contoh.
+
+---
+
+# 7. FITUR BARU ADMIN — TAMBAH PEGAWAI
+
+Buat halaman khusus bernama:
+
+**TAMBAH PEGAWAI**
+
+Halaman hanya dapat diakses administrator.
+
+Tampilkan formulir pendaftaran pegawai dengan susunan yang rapi dan terbagi ke beberapa bagian.
+
+### A. Identitas pegawai
+
+- Nama lengkap.
+- Email.
+- Nomor WhatsApp.
+- Nomor NIY.
+- Tempat lahir.
+- Tanggal lahir.
+- Alamat rumah.
+- Pendidikan terakhir.
+- Jabatan.
+
+### B. Status kepegawaian
+
+Pilihan jenis pegawai:
+- Pegawai Tetap.
+- Pegawai Kontrak 1.
+- Pegawai Kontrak 2.
+- Pegawai Freelance.
+- Training.
+
+Status pegawai:
+- Aktif.
+- Tidak Aktif.
+
+Status akun:
+- Aktif.
+- Pending.
+
+Role:
+- Pegawai.
+- Admin.
+
+Pemberian hak Admin hanya boleh dilakukan oleh administrator yang mempunyai izin khusus.
+
+### C. Data kontrak kerja
+
+- Tanggal mulai bekerja.
+- Tanggal akhir kontrak.
+- Status kontrak.
+- Dokumen SPK.
+- Pedoman Pegawai.
+- Dokumen pendukung lainnya.
+
+Tampilkan informasi durasi kontrak dan sisa masa kontrak secara otomatis.
+
+### D. Jadwal kerja
+
+Buat pengaturan jadwal mingguan:
+
+| Hari | Jam Masuk | Jam Pulang |
+|---|---|---|
+| Senin | Input waktu | Input waktu |
+| Selasa | Input waktu | Input waktu |
+| Rabu | Input waktu | Input waktu |
+| Kamis | Input waktu | Input waktu |
+| Jumat | Input waktu | Input waktu |
+| Sabtu | Input waktu | Input waktu |
+| Minggu | Input waktu | Input waktu |
+
+Jika kedua jam pada hari tersebut kosong, artinya pegawai libur.
+
+### E. Informasi tambahan
+
+- Nomor rekening.
+- Nama bank.
+- Data profil tambahan.
+- Pengaturan lokasi absensi khusus pegawai jika dibutuhkan.
+
+### F. Pengaturan akun
+
+Ketika pegawai ditambahkan:
+- Email harus unik.
+- Validasi seluruh kolom wajib.
+- Buat akun autentikasi.
+- Berikan metode aktivasi akun atau password sementara satu kali.
+- Pegawai diminta mengganti password awal.
+- Jangan menyimpan password dalam bentuk teks biasa.
+- Simpan seluruh data pegawai ke database.
+- Tampilkan pemberitahuan bahwa pegawai berhasil ditambahkan.
+
+### G. Daftar pegawai
+
+Buat tabel daftar pegawai dengan fitur:
+- Cari berdasarkan nama.
+- Cari berdasarkan email.
+- Filter jenis pegawai.
+- Filter jabatan.
+- Filter status aktif/tidak aktif.
+- Lihat profil.
+- Edit data pegawai.
+- Aktifkan/nonaktifkan pegawai.
+- Atur jadwal kerja.
+- Atur akses akun.
+
+Pegawai yang dinonaktifkan tidak boleh login, tetapi riwayat absensi, gaji, dan tanda tangannya harus tetap tersimpan.
+
+Semua fungsi tambah, edit, dan nonaktifkan pegawai harus benar-benar berfungsi.
+
+---
+
+# 8. FITUR BARU ADMIN — LOKASI VALID ABSENSI
+
+Buat menu khusus:
+
+**LOKASI VALID ABSENSI**
+
+Fitur ini digunakan untuk menentukan lokasi yang diizinkan bagi pegawai untuk melakukan Check In dan Check Out.
+
+Buat halaman pengelolaan lokasi yang mudah digunakan.
+
+### A. Daftar lokasi
+
+Tampilkan tabel atau kartu yang memuat:
+- Nama lokasi.
+- Alamat/keterangan.
+- Latitude.
+- Longitude.
+- Radius absensi dalam meter.
+- Status Aktif atau Tidak Aktif.
+- Pilihan pegawai yang diperbolehkan.
+- Tanggal dibuat dan diperbarui.
+
+### B. Tambah lokasi
+
+Sediakan formulir dengan kolom:
+- Nama lokasi.
+- Alamat atau keterangan lokasi.
+- Latitude.
+- Longitude.
+- Radius dalam meter.
+- Status lokasi.
+- Cakupan lokasi.
+
+Cakupan lokasi:
+- Berlaku untuk seluruh pegawai.
+- Hanya untuk pegawai tertentu.
+
+Radius default: **100 meter**.
+
+Radius harus dapat diubah oleh administrator.
+
+### C. Ambil lokasi otomatis
+
+Sediakan tombol:
+
+**Gunakan Lokasi Saya**
+
+Ketika ditekan:
+- Minta izin GPS perangkat.
+- Ambil koordinat latitude dan longitude.
+- Masukkan koordinat ke formulir.
+- Tampilkan hasil koordinat.
+- Tampilkan akurasi GPS.
+- Tampilkan posisi pada peta.
+- Admin dapat menggeser pin untuk memperbaiki posisi.
+
+Sediakan juga input latitude dan longitude manual.
+
+Gunakan peta interaktif agar administrator dapat melihat titik lokasi yang didaftarkan.
+
+### D. Kelola lokasi
+
+Administrator harus dapat:
+- Menambahkan lokasi.
+- Mengedit lokasi.
+- Menghapus lokasi jika belum digunakan.
+- Menonaktifkan lokasi.
+- Mengaktifkan kembali lokasi.
+- Mengubah radius.
+- Melihat lokasi pada peta.
+- Melihat pegawai yang diizinkan menggunakan lokasi tersebut.
+
+Gunakan penonaktifan lokasi jika lokasi sudah memiliki riwayat absensi, agar catatan historis tidak rusak.
+
+### E. Validasi GPS untuk absensi
+
+Setiap Check In dan Check Out wajib melakukan validasi lokasi.
+
+Alurnya:
+
+1. Pegawai menekan tombol Check In atau Check Out.
+2. Aplikasi meminta lokasi GPS perangkat.
+3. Sistem mengambil latitude dan longitude.
+4. Sistem mengirim koordinat ke backend.
+5. Backend menghitung jarak ke seluruh lokasi aktif yang diizinkan.
+6. Gunakan perhitungan Haversine untuk menghitung jarak dalam meter.
+7. Jika jarak berada di dalam radius lokasi yang aktif, absensi dapat dilanjutkan.
+8. Jika di luar radius, absensi ditolak.
+
+Contoh pesan:
+- "Lokasi valid. Anda berada di area absensi."
+- "Di luar radius absensi. Jarak Anda 250 meter dari lokasi terdekat."
+- "GPS belum aktif. Silakan aktifkan lokasi perangkat."
+- "Izin akses lokasi ditolak. Silakan izinkan akses lokasi."
+- "Akurasi GPS belum memadai. Silakan coba kembali."
+
+Validasi lokasi harus dilakukan di backend, bukan hanya melalui frontend.
+
+**PENTING:**
+- Check In wajib validasi lokasi.
+- Check Out wajib validasi lokasi.
+- Lokasi Tidak Aktif tidak boleh dipakai.
+- Lokasi yang tidak diperuntukkan bagi pegawai tersebut tidak boleh dipakai.
+- Jika tidak ada lokasi aktif yang cocok, absensi harus ditolak.
+- Jangan menggunakan daftar koordinat tersembunyi atau lokasi hardcode sebagai jalan pintas.
+- Semua titik lokasi harus dikelola melalui menu Lokasi Valid Absensi.
+- Catat koordinat absensi, nama lokasi yang cocok, jarak, waktu, dan akurasi GPS sebagai riwayat audit.
+
+Jangan mengklaim GPS sepenuhnya bebas manipulasi. Catat informasi perangkat yang tersedia dan tandai aktivitas yang mencurigakan untuk pemeriksaan administrator.
+
+---
+
+# 9. FITUR ADMIN — REKAP ABSENSI
+
+Buat halaman Rekap Absensi.
+
+Administrator dapat memilih:
+- Bulan.
+- Tahun.
+
+Gunakan periode perhitungan absensi tanggal 26 bulan sebelumnya sampai tanggal 25 bulan berjalan, sesuai aturan aplikasi referensi.
+
+Tampilkan pegawai dalam tabel.
+
+Kode kehadiran:
+
+- H = Hadir tepat waktu.
+- T = Terlambat.
+- I = Izin.
+- C = Cuti.
+- A = Alpa.
+- - = Libur sesuai jadwal kerja.
+
+Sediakan:
+- Tabel rekap pegawai.
+- Perhitungan total kehadiran.
+- Tombol Refresh.
+- Download PDF.
+
+Tampilan PDF harus rapi dan siap dicetak.
+
+---
+
+# 10. FITUR ADMIN — RESUME ABSENSI
+
+Buat halaman Resume Absensi.
+
+Administrator dapat memilih bulan dan tahun.
+
+Gunakan periode tanggal 26 sampai tanggal 25.
+
+Tampilkan ringkasan:
+- Total Hadir.
+- Tepat Waktu.
+- Terlambat.
+- Izin.
+- Cuti.
+- Alpa.
+
+Tampilkan tabel resume per pegawai.
+
+Sediakan fungsi:
+- Lihat data.
+- Edit koreksi resume oleh admin yang berwenang.
+- Simpan perubahan.
+- Hapus koreksi.
+- Download PDF.
+
+Perubahan koreksi harus dicatat dalam audit log agar dapat diketahui siapa yang mengubah data.
+
+---
+
+# 11. FITUR PEGAWAI — DASHBOARD UTAMA
+
+Setelah pegawai login, tampilkan halaman utama dengan identitas:
+
+"Selamat Datang Ustadz"
+
+Tampilkan:
+- Nama pegawai.
+- Email.
+- Nama sekolah/yayasan.
+- Tanggal hari ini.
+- Jam saat ini.
+- Status Hari Ini.
+
+### A. Status Hari Ini
+
+Tampilkan:
+- Status kehadiran.
+- Jam Check In.
+- Jam Check Out.
+- Jadwal masuk.
+- Jadwal pulang.
+- Informasi validasi lokasi bila diperlukan.
+
+Sediakan tombol utama:
+
+- Check In.
+- Check Out.
+
+Tombol harus mengikuti kondisi absensi:
+- Sebelum Check In: tampilkan Check In.
+- Setelah Check In: tampilkan Check Out.
+- Setelah Check Out: tampilkan status selesai.
+- Jika libur: tampilkan status Libur.
+
+### B. Jadwal kerja
+
+Tampilkan jadwal kerja harian:
+- Jadwal masuk.
+- Jadwal pulang.
+
+### C. Info Kehadiran Pegawai
+
+Sediakan tombol "Info Kehadiran Pegawai" untuk melihat informasi kehadiran pegawai lain.
+
+Fitur ini tidak ditampilkan untuk pegawai Freelance, sesuai alur referensi.
+
+### D. Ringkasan kehadiran
+
+Tampilkan tiga ringkasan:
+
+- Tepat Waktu.
+- Terlambat.
+- Izin / Cuti.
+
+Tampilkan juga sisa cuti tahunan.
+
+### E. Menu Kehadiran dan Perizinan
+
+Sediakan:
+- Izin Tidak Masuk.
+- Cuti.
+- Riwayat Kehadiran.
+- Riwayat Perizinan.
+
+Riwayat Kehadiran menampilkan bulan berjalan.
+
+Riwayat Perizinan menampilkan status pengajuan izin dan cuti.
+
+Gunakan badge pemberitahuan jika terdapat pengajuan atau status yang perlu diperhatikan.
+
+---
+
+# 12. ATURAN ABSENSI CHECK IN DAN CHECK OUT
+
+Terapkan aturan berikut:
+
+### Check In
+
+- Pegawai hanya boleh Check In satu kali dalam satu hari.
+- Lokasi harus valid.
+- Jam kerja harus sudah diatur.
+- Status Tepat Waktu jika Check In tidak melewati jadwal masuk.
+- Status Terlambat jika melewati jadwal masuk.
+- Simpan tanggal, jam, koordinat, lokasi, dan informasi perangkat yang tersedia.
+
+### Check Out
+
+- Pegawai harus sudah Check In.
+- Lokasi harus valid kembali.
+- Check Out harus disimpan pada catatan absensi hari tersebut.
+- Jika Check Out lebih awal dari jadwal pulang, status "Pulang Cepat".
+- Jika tidak lebih awal, status "Sudah Check Out".
+
+Gunakan waktu server dengan zona waktu Asia/Jakarta sebagai acuan utama.
+
+---
+
+# 13. FITUR IZIN TIDAK MASUK
+
+Buat modal formulir Izin Tidak Masuk.
+
+Kolom:
+- Tanggal.
+- Nama pegawai.
+- Email.
+- Nomor WhatsApp.
+- Jenis izin.
+- Keterangan atau alasan.
+- Pegawai pengganti.
+- Tugas yang dilimpahkan.
+- Pernyataan tanggung jawab.
+
+Pegawai wajib:
+- Memilih jenis izin.
+- Mengisi alasan secara jelas.
+- Memilih pegawai pengganti yang aktif.
+- Menjelaskan tugas yang dilimpahkan.
+- Menyetujui pernyataan kejujuran dan tanggung jawab.
+
+Pengajuan disimpan ke database.
+
+Administrator dapat:
+- Melihat pengajuan.
+- Menyetujui.
+- Menolak.
+- Melihat detail.
+- Melihat riwayat.
+
+PDF izin hanya dapat dicetak atau diunduh setelah pengajuan mendapat persetujuan sesuai aturan.
+
+---
+
+# 14. FITUR CUTI
+
+Buat formulir cuti.
+
+Kolom:
+- Tanggal mulai.
+- Tanggal berakhir.
+- Jenis cuti.
+- Alasan cuti.
+- Kepala Unit.
+- Pegawai pengganti.
+- Tugas yang dilimpahkan.
+- Pernyataan kejujuran dan tanggung jawab.
+
+### Jatah cuti tahunan
+
+Jatah cuti tahunan adalah **12 hari per tahun**.
+
+Sistem menghitung hari cuti berdasarkan jadwal kerja pegawai.
+
+Jika pegawai memiliki jadwal kerja khusus, gunakan jadwal tersebut untuk menghitung hari yang mengurangi jatah cuti.
+
+Jika belum memiliki jadwal kerja khusus, gunakan hari kerja Senin sampai Jumat.
+
+Cuti tahunan tidak boleh melebihi sisa jatah cuti.
+
+Tampilkan:
+- Jatah cuti.
+- Cuti yang sudah digunakan.
+- Sisa cuti.
+
+### Pelimpahan tugas
+
+Pegawai wajib memilih pegawai pengganti yang aktif dan bukan dirinya sendiri.
+
+Tampilkan:
+- Nama pengganti.
+- NIY.
+- Jabatan.
+- Tugas yang dilimpahkan.
+
+### Persetujuan cuti dua tahap
+
+Pengajuan cuti membutuhkan dua persetujuan:
+
+1. Persetujuan Administrator.
+2. Persetujuan Kepala Unit yang dipilih.
+
+Kepala Unit baru dapat memberikan persetujuan setelah Administrator menyetujui pengajuan tersebut.
+
+Status:
+- MENUNGGU.
+- DISETUJUI.
+- DITOLAK.
+
+Pengajuan baru dianggap disetujui jika kedua pihak telah menyetujui.
+
+Jika salah satu pihak menolak, status akhir menjadi ditolak.
+
+Setelah seluruh persetujuan lengkap, pegawai dapat mengunduh atau mencetak PDF cuti.
+
+### Dashboard Kepala Unit
+
+Pegawai dengan jabatan Ketua Yayasan, Kepala Sekolah, atau Mudir mendapatkan menu tambahan:
+
+**Menu Kepala Unit**
+
+Di dalamnya terdapat:
+- Persetujuan Pengajuan Cuti.
+- Daftar pengajuan yang menunggu.
+- Detail pengajuan.
+- Tombol Setujui.
+- Tombol Tolak.
+- Riwayat keputusan.
+
+Jangan menyembunyikan menu Kepala Unit karena proses pemuatan menu lain. Menu harus muncul berdasarkan hak akses yang valid.
+
+---
+
+# 15. FITUR ADMIN — PENGGAJIAN
+
+Buat halaman Penggajian untuk administrator.
+
+Periode penggajian dipilih berdasarkan:
+- Bulan.
+- Tahun.
+
+Tampilkan seluruh pegawai aktif selain administrator.
+
+Buat tabel penggajian dengan kolom:
+
+- No.
+- Periode.
+- Nama.
+- Email.
+- Waktu.
+- H.
+- TW.
+- Jabatan.
+- Gaji Pokok.
+- Tunjangan Kehadiran.
+- Tunjangan Pendidikan.
+- Tunjangan Jabatan.
+- Pengajar Freelance.
+- Kasbon.
+- Fasilitas Non Tunai.
+- Lembur.
+- Total.
+- Rekening.
+- Status Payroll.
+
+Tambahkan input untuk nilai dan kuantitas perhitungan yang diperlukan.
+
+### Rumus penggajian
+
+Pertahankan perhitungan yang berlaku pada aplikasi referensi:
+
+Tunjangan Kehadiran = Tarif Tunjangan Kehadiran × TW.
+
+Pengajar Freelance = Tarif Freelance × Jumlah.
+
+Lembur = Tarif Lembur × Jumlah.
+
+Total Mukafaah:
+
+Gaji Pokok
++ Tunjangan Kehadiran
++ Tunjangan Pendidikan
++ Tunjangan Jabatan
++ Pengajar Freelance
+- Kasbon
++ Lembur.
+
+Pertahankan Fasilitas Non Tunai sebagai kolom tersendiri sesuai perilaku aplikasi referensi. Jangan memasukkannya ke dalam rumus total secara otomatis.
+
+Sediakan tombol:
+- Simpan.
+- Payroll.
+- Download.
+
+### Simpan
+
+Menyimpan data payroll periode yang dipilih.
+
+### Payroll
+
+Mempublikasikan slip gaji pegawai sehingga dapat dilihat dan ditandatangani oleh pegawai.
+
+### Download
+
+Menghasilkan file laporan atau PDF penggajian.
+
+Jika periode sebelumnya memiliki riwayat payroll, sistem dapat menggunakan data tersebut sebagai draft awal periode selanjutnya. Data lama tidak boleh diubah secara tidak sengaja.
+
+---
+
+# 16. FITUR PEGAWAI — TANDA TANGAN GAJI
+
+Buat menu TTD Gaji.
+
+Pegawai dapat:
+- Memilih tahun ajaran.
+- Melihat daftar slip gaji yang sudah dipublikasikan.
+- Melihat total mukafaah.
+- Melihat status tanda tangan.
+- Membuka slip gaji.
+- Mengunduh slip gaji.
+- Memberikan tanda tangan digital.
+
+Tanda tangan menggunakan canvas yang dapat digores dengan jari di HP atau mouse di komputer.
+
+Simpan hasil tanda tangan sebagai gambar dan hubungkan dengan data payroll yang benar.
+
+Tampilkan pernyataan penerimaan mukafaah sesuai periode dan nilai gaji.
+
+Setelah tanda tangan:
+- Status berubah menjadi Sudah TTD.
+- Catat tanggal dan waktu.
+- Simpan identitas pegawai.
+- Simpan gambar tanda tangan.
+- Jangan izinkan tanda tangan ganda pada payroll yang sama tanpa proses koreksi administrator.
+
+---
+
+# 17. FITUR ADMIN — REKAP TTD GAJI
+
+Administrator dapat melihat rekap tanda tangan gaji.
+
+Filter:
+- Tahun ajaran.
+
+Tampilkan tabel:
+- No.
+- Nama pegawai.
+- Periode.
+- Total mukafaah.
+- Status Sudah TTD / Belum TTD.
+- Tanggal dan waktu tanda tangan.
+- Aksi melihat tanda tangan.
+- Download PDF.
+
+Administrator dapat membuka detail tanda tangan dan melihat gambar tanda tangan yang tersimpan.
+
+Buat laporan PDF yang rapi.
+
+---
+
+# 18. FITUR KEGIATAN
+
+Buat menu Kegiatan untuk administrator dan pegawai.
+
+### Admin membuat kegiatan
+
+Formulir:
+- Nama kegiatan.
+- Lokasi.
+- Tanggal.
+- Bulan.
+- Tahun.
+- Jam mulai.
+- Jam selesai.
+- Tahun ajaran.
+- Pegawai yang dituju.
+
+Sediakan pilihan pegawai berdasarkan jenis:
+- Freelance.
+- Pegawai Kontrak 1.
+- Pegawai Kontrak 2.
+- Pegawai Tetap.
+- Pegawai Training.
+
+Administrator dapat:
+- Membuat kegiatan.
+- Mengedit kegiatan.
+- Menghapus kegiatan.
+- Membagikan informasi kegiatan melalui WhatsApp.
+- Melihat daftar pegawai yang dituju.
+- Melihat siapa yang sudah TTD.
+- Melihat siapa yang mengajukan izin.
+- Melihat siapa yang belum melakukan tindakan.
+- Melihat gambar tanda tangan.
+- Mengunduh laporan PDF.
+
+### Tampilan kegiatan pegawai
+
+Pegawai hanya melihat kegiatan yang ditujukan kepadanya.
+
+Tabel memuat:
+- Nama kegiatan.
+- Tanggal.
+- Jam.
+- Lokasi.
+- Status tindakan.
+- Aksi.
+
+Status:
+- TTD.
+- IZIN.
+- BELUM.
+
+Pegawai dapat:
+- Menandatangani kehadiran kegiatan.
+- Mengajukan izin kegiatan dengan alasan.
+
+Satu kegiatan hanya boleh memiliki satu tindakan final dari seorang pegawai, kecuali administrator melakukan koreksi.
+
+Sediakan badge merah untuk kegiatan yang belum ditandatangani atau belum memiliki tindakan.
+
+---
+
+# 19. NOTIFIKASI PEGAWAI
+
+Tampilkan pemberitahuan mengenai:
+- Kegiatan yang belum ditandatangani atau belum diberi tindakan.
+- Payroll yang belum ditandatangani.
+
+Pertahankan gaya pemberitahuan dari aplikasi referensi.
+
+Sediakan kotak pemberitahuan untuk informasi Kegiatan dan TTD.
+
+Badge pada navigasi bawah menampilkan jumlah yang masih perlu ditindaklanjuti.
+
+Pastikan:
+- Angka badge sesuai data sebenarnya.
+- Setelah pegawai melakukan tindakan, hitungan diperbarui.
+- Data izin/cuti tidak dihitung sebagai TTD kegiatan.
+- Notifikasi tidak menutupi seluruh fungsi aplikasi secara permanen.
+
+---
+
+# 20. FITUR JURNAL MENGAJAR
+
+Sediakan menu Jurnal Mengajar untuk pegawai.
+
+Tombol utama:
+
+**+ Absen Mengajar**
+
+Formulir berisi:
+- Tanggal Mengajar.
+- Mata Pelajaran.
+- Materi Pelajaran.
+- Siapa yang absen hari ini?
+- Jam ke (mulai).
+- Sampai jam ke.
+- Tahun ajaran.
+
+Pegawai dapat:
+- Menambahkan jurnal.
+- Melihat jurnal sendiri.
+- Mengedit jurnal sendiri.
+- Menghapus jurnal sendiri.
+- Memilih tahun ajaran.
+
+Administrator dapat:
+- Melihat daftar pegawai.
+- Memilih pegawai.
+- Memilih tahun ajaran.
+- Melihat seluruh jurnal pegawai tersebut.
+
+Pegawai hanya dapat mengubah atau menghapus jurnal miliknya sendiri.
+
+---
+
+# 21. FITUR KHUSUS PEGAWAI FREELANCE
+
+Pertahankan alur khusus pegawai Freelance.
+
+Pegawai Freelance wajib:
+- Mengisi materi pengajaran sebelum Check In.
+- Melihat daftar santri yang aktif.
+- Mengisi status kehadiran masing-masing santri.
+- Menyimpan data kehadiran santri bersamaan dengan absensi pengajar.
+
+Buat struktur data:
+
+DataSantri:
+- No.
+- Nama Santri.
+- Kelas.
+- Status.
+
+AbsensiSantriFreelance:
+- Tanggal.
+- Jam Check In.
+- Nama Pengajar.
+- Email Pengajar.
+- Materi Pengajaran.
+- Nama Santri.
+- Kelas.
+- Kehadiran Santri.
+- Waktu Dicatat.
+
+Status santri:
+- Aktif.
+- Nonaktif.
+
+Daftar santri yang Nonaktif tidak boleh muncul sebagai pilihan absensi.
+
+---
+
+# 22. FITUR PROFIL PEGAWAI
+
+Buat halaman Profil Saya.
+
+Tampilkan data:
+- Nama lengkap.
+- Tempat dan tanggal lahir.
+- Alamat rumah.
+- Nomor WhatsApp.
+- Email.
+- Pendidikan.
+- Status pegawai.
+- Jenis pegawai.
+- NIY.
+- Jabatan.
+- Tanggal mulai bekerja.
+- Masa kerja.
+- Status kontrak.
+- Sisa durasi kontrak.
+- Dokumen SPK.
+- Pedoman Pegawai.
+- Dokumen pendukung.
+
+Tampilkan tombol untuk membuka dokumen apabila tersedia.
+
+Admin dapat melihat profil pegawai lain.
+
+Pegawai hanya dapat melihat dan mengubah data yang memang diizinkan untuk dirinya sendiri.
+
+---
+
+# 23. FITUR INFORMASI APLIKASI
+
+Buat halaman Info Aplikasi.
+
+Tampilkan:
+- Versi aplikasi.
+- Daftar perubahan.
+- Tanggal pembaruan.
+
+Administrator dapat menambahkan informasi perubahan aplikasi.
+
+Gunakan versi awal yang mengikuti referensi aplikasi, yaitu 4.2.0, sebagai titik awal pengembangan baru.
+
+---
+
+# 24. NAVIGASI BAWAH
+
+### Navigasi Administrator
+
+Pertahankan menu utama:
+- Status Harian.
+- Rekap Absensi.
+- Resume Absensi.
+- Penggajian.
+- TTD Gaji.
+- Kegiatan.
+- Jurnal.
+- Master Data.
+- Logout.
+
+Di halaman Master Data terdapat:
+- Tambah Pegawai.
+- Lokasi Valid Absensi.
+
+### Navigasi Pegawai
+
+Pertahankan:
+- Awal.
+- TTD.
+- Kegiatan.
+- Jurnal.
+- Informasi.
+- Logout.
+
+Navigasi harus:
+- Tetap satu baris pada HP jika memungkinkan.
+- Dapat digeser horizontal jika ruang tidak cukup.
+- Tidak membuat label menu terpotong.
+- Menampilkan ikon dan nama menu.
+- Memiliki indikator menu yang sedang aktif.
+- Memuat badge untuk notifikasi TTD dan Kegiatan.
+
+---
+
+# 25. STRUKTUR DATABASE
+
+Buat struktur database yang konsisten dan saling terhubung.
+
+Gunakan koleksi atau tabel berikut:
+
+1. users / staff
+2. attendance
+3. geofences
+4. izinRequests
+5. cutiRequests
+6. payroll
+7. payrollSignatures
+8. activities
+9. activityActions
+10. teachingJournals
+11. santri
+12. freelanceStudentAttendance
+13. settings
+14. appReleases
+15. auditLogs
+
+Setiap data penting minimal memiliki:
+- id.
+- createdAt.
+- updatedAt.
+- createdBy.
+- updatedBy jika relevan.
+
+Gunakan ID unik, bukan mengandalkan nomor urut tabel.
+
+Hubungkan absensi dengan ID pegawai.
+
+Hubungkan gaji dengan pegawai dan periode.
+
+Hubungkan tanda tangan dengan payroll yang benar.
+
+Hubungkan kegiatan dengan pegawai yang menjadi sasaran.
+
+Hubungkan pengajuan cuti dengan admin dan Kepala Unit yang bertugas menyetujuinya.
+
+Simpan dokumen dan gambar melalui Firebase Storage. Simpan URL atau storage path dalam database.
+
+---
+
+# 26. KEAMANAN DAN HAK AKSES BACKEND
+
+Semua operasi penting wajib diperiksa di backend.
+
+Aturan keamanan:
+
+- Hanya Admin yang dapat menambah pegawai.
+- Hanya Admin yang dapat mengedit data pegawai orang lain.
+- Hanya Admin yang dapat mengelola lokasi absensi.
+- Hanya Admin yang dapat membuat payroll.
+- Hanya Admin yang dapat memublikasikan payroll.
+- Hanya Admin yang dapat membuat kegiatan.
+- Pegawai tidak dapat mengubah absensi orang lain.
+- Pegawai hanya dapat melihat slip gaji miliknya.
+- Pegawai hanya dapat memberikan tanda tangan atas nama sendiri.
+- Kepala Unit hanya dapat memproses persetujuan yang memang ditujukan kepadanya.
+- Pegawai tidak boleh mengubah role atau status admin melalui frontend.
+- Semua operasi harus melewati autentikasi dan pemeriksaan hak akses.
+- Gunakan Firestore Security Rules yang sesuai.
+- Simpan secret API hanya di environment backend.
+- Jangan mengirim token Fonnte atau kredensial rahasia ke frontend.
+
+Buat audit log untuk aktivitas administrator yang penting.
+
+---
+
+# 27. NOTIFIKASI WHATSAPP
+
+Pertahankan kemungkinan integrasi notifikasi WhatsApp menggunakan Fonnte.
+
+Notifikasi dapat digunakan untuk:
+- Pengajuan cuti.
+- Pengajuan izin bila diaktifkan.
+- Hasil persetujuan.
+- Informasi kepada admin dan Kepala Unit.
+
+Integrasi harus menggunakan token yang disimpan hanya pada environment backend.
+
+Buat pengaturan:
+- Aktif/nonaktif notifikasi.
+- Token API di server.
+- Nomor tujuan admin.
+- Status konfigurasi.
+
+Jika Fonnte belum dikonfigurasi, aplikasi tetap harus berjalan normal. Tampilkan informasi bahwa notifikasi WhatsApp belum diaktifkan.
+
+Jangan pernah menaruh token API dalam kode frontend atau membagikannya melalui respons API.
+
+---
+
+# 28. MIGRASI DATA DARI APLIKASI LAMA
+
+Aplikasi lama menggunakan Google Apps Script dan Google Spreadsheet.
+
+Jangan menganggap database lama otomatis terhubung dengan Firebase.
+
+Buat pilihan migrasi yang aman:
+- Import CSV.
+- Import data pegawai.
+- Import riwayat absensi.
+- Import payroll.
+- Import lokasi.
+- Import data kegiatan jika diperlukan.
+
+Jika menggunakan Google Spreadsheet sebagai database lama, sediakan opsi adaptor/API backend terpisah.
+
+Sebelum import:
+- Validasi kolom.
+- Periksa email ganda.
+- Periksa ID ganda.
+- Tampilkan preview.
+- Tampilkan jumlah data yang akan ditambahkan.
+- Jangan menimpa data lama tanpa persetujuan.
+- Buat laporan data yang gagal diimpor.
+
+Pertahankan riwayat dan relasi data.
+
+Jangan mengarang data pegawai atau data payroll.
+
+Jangan mengubah angka historis hanya untuk membuat laporan tampak seimbang.
+
+---
+
+# 29. KUALITAS APLIKASI DAN PENGUJIAN
+
+Sebelum menyelesaikan aplikasi, lakukan pemeriksaan menyeluruh.
+
+Uji skenario berikut:
+
+### Login
+- Admin dapat login.
+- Pegawai dapat login.
+- Akun Pending ditolak.
+- Akun Tidak Aktif ditolak.
+- Pegawai tidak dapat membuka halaman admin.
+
+### Tambah Pegawai
+- Admin dapat menambahkan pegawai.
+- Email ganda ditolak.
+- Data tersimpan.
+- Pegawai baru dapat melakukan aktivasi.
+- Pegawai dapat login setelah aktif.
+
+### Lokasi Valid Absensi
+- Admin dapat membuat lokasi.
+- Admin dapat mengubah radius.
+- Admin dapat mengaktifkan dan menonaktifkan lokasi.
+- Koordinat GPS dapat diambil.
+- Absensi dalam radius diterima.
+- Absensi di luar radius ditolak.
+- Lokasi Tidak Aktif ditolak.
+- Lokasi yang tidak berlaku untuk pegawai tersebut ditolak.
+
+### Absensi
+- Check In tepat waktu.
+- Check In terlambat.
+- Check In ganda ditolak.
+- Check Out tanpa Check In ditolak.
+- Check Out di luar lokasi ditolak.
+- Check Out lebih awal ditandai Pulang Cepat.
+
+### Izin dan cuti
+- Pengajuan tersimpan.
+- Admin dapat menyetujui atau menolak.
+- Kepala Unit menerima pengajuan sesuai tahap.
+- Cuti tahunan tidak melebihi jatah.
+- Hitungan hari cuti sesuai jadwal kerja.
+- PDF hanya dapat diunduh ketika persetujuan lengkap.
+
+### Penggajian dan TTD
+- Rumus total benar.
+- Payroll tersimpan.
+- Payroll dapat dipublikasikan.
+- Pegawai melihat slip miliknya.
+- Tanda tangan tersimpan.
+- Admin dapat melihat rekap tanda tangan.
+
+### Kegiatan
+- Admin dapat membuat kegiatan.
+- Kegiatan hanya terlihat oleh pegawai sasaran.
+- Pegawai dapat TTD atau Izin.
+- Badge berubah sesuai tindakan.
+- Laporan PDF dapat diunduh.
+
+### Jurnal
+- Pegawai dapat menambah, mengedit, dan menghapus jurnal sendiri.
+- Admin dapat melihat jurnal pegawai.
+- Pegawai tidak dapat mengakses jurnal orang lain melalui perubahan URL atau ID.
+
+### Tampilan
+- Login rapi di HP.
+- Dashboard pegawai rapi di HP.
+- Dashboard admin rapi di desktop.
+- Modal tidak keluar dari layar.
+- Tabel dapat digeser horizontal.
+- Navigasi bawah tidak menutupi konten.
+- Tidak ada halaman kosong atau loading tanpa akhir.
+
+---
+
+# 30. HASIL AKHIR YANG HARUS DIBUAT
+
+Saya menginginkan aplikasi yang siap dikembangkan dan benar-benar berfungsi.
+
+Berikan:
+1. Struktur folder proyek.
+2. Seluruh file frontend.
+3. Seluruh file backend.
+4. Konfigurasi Firebase.
+5. Database model.
+6. Security Rules.
+7. Cloud Functions atau API backend.
+8. Petunjuk instalasi dan deployment.
+9. Petunjuk konfigurasi autentikasi.
+10. Petunjuk membuat administrator pertama dengan cara aman.
+11. Petunjuk migrasi data lama.
+12. Daftar pengujian yang telah dilakukan.
+
+Jangan hanya memberikan potongan kode.
+
+Jangan memberikan pseudocode untuk fungsi utama.
+
+Jangan membuat tombol yang tidak bekerja.
+
+Jangan mengganti fitur yang sudah ada dengan tulisan "Segera hadir".
+
+Jika pengerjaan terlalu besar untuk satu tahap, kerjakan secara bertahap tetapi pertahankan satu arsitektur dan satu database yang konsisten. Jangan menghilangkan fitur hanya karena pengerjaan dilakukan bertahap.
+
+**HASIL YANG SAYA INGINKAN ADALAH APLIKASI PEGAWAI YANG MEMILIKI FUNGSI, ATURAN BISNIS, ALUR KERJA, DAN TAMPILAN SEPERTI DUA FILE REFERENSI, DENGAN TAMBAHAN MENU ADMIN TAMBAH PEGAWAI DAN LOKASI VALID ABSENSI.**

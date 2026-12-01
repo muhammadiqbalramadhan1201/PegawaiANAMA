@@ -1,0 +1,6 @@
+{
+  "name": "APP PEGAWAI",
+  "description": "Aplikasi Administrasi Kepegawaian, Absensi Berbasis GPS, Perizinan, Cuti, Penggajian, TTD Digital, Kegiatan, dan Jurnal Mengajar.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

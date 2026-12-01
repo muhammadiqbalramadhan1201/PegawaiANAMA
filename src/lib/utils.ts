@@ -1,0 +1,288 @@
+import type { DayKey, WeeklySchedule } from '../types/app';
+
+export const NAMA_BULAN = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
+
+export const HARI_LIST: { key: DayKey; label: string }[] = [
+  { key: 'senin', label: 'Senin' },
+  { key: 'selasa', label: 'Selasa' },
+  { key: 'rabu', label: 'Rabu' },
+  { key: 'kamis', label: 'Kamis' },
+  { key: 'jumat', label: 'Jumat' },
+  { key: 'sabtu', label: 'Sabtu' },
+  { key: 'minggu', label: 'Minggu' },
+];
+
+export const KEPALA_UNIT_JABATAN = ['ketua yayasan', 'kepala sekolah', 'mudir'];
+
+export function isKepalaUnitJabatan(jabatan: string): boolean {
+  const norm = jabatan.trim().toLowerCase();
+  return KEPALA_UNIT_JABATAN.some((k) => norm.includes(k));
+}
+
+export function createDefaultSchedule(): WeeklySchedule {
+  return {
+    senin: { jamMasuk: '07:15', jamPulang: '15:30' },
+    selasa: { jamMasuk: '07:15', jamPulang: '15:30' },
+    rabu: { jamMasuk: '07:15', jamPulang: '15:30' },
+    kamis: { jamMasuk: '07:15', jamPulang: '15:30' },
+    jumat: { jamMasuk: '07:15', jamPulang: '15:30' },
+    sabtu: { jamMasuk: '', jamPulang: '' },
+    minggu: { jamMasuk: '', jamPulang: '' },
+  };
+}
+
+export function getJakartaDateParts(date = new Date()) {
+  const fmt = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  });
+  const parts = fmt.formatToParts(date);
+  const map: Record<string, string> = {};
+  for (const p of parts) {
+    if (p.type !== 'literal') map[p.type] = p.value;
+  }
+  const hourStr = map.hour === '24' ? '00' : map.hour;
+  const isoDate = `${map.year}-${map.month}-${map.day}`;
+  const formattedDate = `${map.day}/${map.month}/${map.year}`;
+  const hhmm = `${hourStr}:${map.minute}`;
+  const hhmmss = `${hourStr}:${map.minute}:${map.second}`;
+
+  const wd = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jakarta', weekday: 'short' }).format(date);
+  const dayMap: Record<string, DayKey> = {
+    Mon: 'senin',
+    Tue: 'selasa',
+    Wed: 'rabu',
+    Thu: 'kamis',
+    Fri: 'jumat',
+    Sat: 'sabtu',
+    Sun: 'minggu',
+  };
+
+  return {
+    year: Number(map.year),
+    month: Number(map.month),
+    day: Number(map.day),
+    isoDate,
+    formattedDate,
+    hhmm,
+    hhmmss,
+    dayKey: dayMap[wd] || 'senin',
+  };
+}
+
+export function formatTanggalID(isoDate?: string): string {
+  if (!isoDate) return '-';
+  const match = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return isoDate;
+  return `${match[3]}/${match[2]}/${match[1]}`;
+}
+
+export function formatRupiah(amount: number): string {
+  const val = Number.isFinite(amount) ? Math.round(amount) : 0;
+  return new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(val);
+}
+
+export function sanitizeId(raw: string): string {
+  return raw.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
+}
+
+export function generateId(prefix: string): string {
+  const rand = Math.random().toString(36).slice(2, 8);
+  return `${prefix}_${Date.now()}_${rand}`;
+}
+
+/**
+ * Attendance period: 26th of previous month through 25th of selected month.
+ */
+export function getAttendancePeriodDates(bulan: number, tahun: number): string[] {
+  const prevMonth = bulan === 1 ? 12 : bulan - 1;
+  const prevYear = bulan === 1 ? tahun - 1 : tahun;
+  const start = new Date(Date.UTC(prevYear, prevMonth - 1, 26));
+  const end = new Date(Date.UTC(tahun, bulan - 1, 25));
+  const dates: string[] = [];
+  const cur = new Date(start.getTime());
+  while (cur <= end) {
+    const y = cur.getUTCFullYear();
+    const m = String(cur.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(cur.getUTCDate()).padStart(2, '0');
+    dates.push(`${y}-${m}-${d}`);
+    cur.setUTCDate(cur.getUTCDate() + 1);
+  }
+  return dates;
+}
+
+export function getDayKeyFromIsoDate(isoDate: string): DayKey {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const map: DayKey[] = ['minggu', 'senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu'];
+  return map[dt.getUTCDay()];
+}
+
+export function countLeaveDaysBySchedule(startIso: string, endIso: string, jadwal?: WeeklySchedule): number {
+  if (!startIso || !endIso || endIso < startIso) return 0;
+  const [sy, sm, sd] = startIso.split('-').map(Number);
+  const [ey, em, ed] = endIso.split('-').map(Number);
+  const start = new Date(Date.UTC(sy, sm - 1, sd));
+  const end = new Date(Date.UTC(ey, em - 1, ed));
+
+  const hasCustomSchedule =
+    jadwal &&
+    HARI_LIST.some((h) => Boolean(jadwal[h.key]?.jamMasuk && jadwal[h.key]?.jamPulang));
+
+  let count = 0;
+  const cur = new Date(start.getTime());
+  let guard = 0;
+  while (cur <= end && guard < 366) {
+    guard++;
+    const dayIdx = cur.getUTCDay();
+    if (hasCustomSchedule && jadwal) {
+      const map: DayKey[] = ['minggu', 'senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu'];
+      const slot = jadwal[map[dayIdx]];
+      if (slot && slot.jamMasuk && slot.jamPulang) count++;
+    } else {
+      // Default Monday (1) to Friday (5)
+      if (dayIdx >= 1 && dayIdx <= 5) count++;
+    }
+    cur.setUTCDate(cur.getUTCDate() + 1);
+  }
+  return count;
+}
+
+export function getAcademicYearOptions(): string[] {
+  const nowYear = getJakartaDateParts().year;
+  const years: string[] = [];
+  for (let y = nowYear - 2; y <= nowYear + 2; y++) {
+    years.push(`${y}/${y + 1}`);
+  }
+  return years;
+}
+
+export function getCurrentAcademicYear(): string {
+  const { year, month } = getJakartaDateParts();
+  return month >= 7 ? `${year}/${year + 1}` : `${year - 1}/${year}`;
+}
+
+export function computeDurationLabel(startIso?: string, endIso?: string): {
+  masaKerja: string;
+  durasiKontrak: string;
+  sisaKontrak: string;
+} {
+  const today = getJakartaDateParts().isoDate;
+  const calcDiff = (fromIso: string, toIso: string) => {
+    const [fy, fm, fd] = fromIso.split('-').map(Number);
+    const [ty, tm, td] = toIso.split('-').map(Number);
+    const from = new Date(Date.UTC(fy, fm - 1, fd));
+    const to = new Date(Date.UTC(ty, tm - 1, td));
+    const diffDays = Math.floor((to.getTime() - from.getTime()) / (1000 * 60 * 60 * 24));
+    if (diffDays < 0) return { days: diffDays, label: 'Berakhir' };
+    const years = Math.floor(diffDays / 365);
+    const months = Math.floor((diffDays % 365) / 30);
+    const days = (diffDays % 365) % 30;
+    const parts: string[] = [];
+    if (years > 0) parts.push(`${years} thn`);
+    if (months > 0) parts.push(`${months} bln`);
+    if (parts.length === 0 || days > 0) parts.push(`${days} hr`);
+    return { days: diffDays, label: parts.join(' ') };
+  };
+
+  const masaKerja = startIso && startIso <= today ? calcDiff(startIso, today).label : '-';
+  const durasiKontrak = startIso && endIso && endIso >= startIso ? calcDiff(startIso, endIso).label : '-';
+  let sisaKontrak = '-';
+  if (endIso) {
+    const rem = calcDiff(today, endIso);
+    sisaKontrak = rem.days < 0 ? `Lewat ${Math.abs(rem.days)} hari` : rem.label;
+  }
+  return { masaKerja, durasiKontrak, sisaKontrak };
+}
+
+export function computePayrollTotal(row: {
+  gajiPokok: number;
+  tarifKehadiran: number;
+  jumlahTepatWaktu: number;
+  tunjanganPendidikan: number;
+  tunjanganJabatan: number;
+  tarifFreelance: number;
+  jumlahFreelance: number;
+  kasbon: number;
+  tarifLembur: number;
+  jumlahLembur: number;
+}) {
+  const tunjanganKehadiran = (Number(row.tarifKehadiran) || 0) * (Number(row.jumlahTepatWaktu) || 0);
+  const pengajarFreelance = (Number(row.tarifFreelance) || 0) * (Number(row.jumlahFreelance) || 0);
+  const lembur = (Number(row.tarifLembur) || 0) * (Number(row.jumlahLembur) || 0);
+  const totalMukafaah =
+    (Number(row.gajiPokok) || 0) +
+    tunjanganKehadiran +
+    (Number(row.tunjanganPendidikan) || 0) +
+    (Number(row.tunjanganJabatan) || 0) +
+    pengajarFreelance -
+    (Number(row.kasbon) || 0) +
+    lembur;
+
+  return {
+    tunjanganKehadiran,
+    pengajarFreelance,
+    lembur,
+    totalMukafaah,
+  };
+}
+
+export function haversineDistanceMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371000;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+export function getStatusBadgeClass(status: string): string {
+  const s = status.toLowerCase();
+  if (
+    s.includes('tepat waktu') ||
+    s.includes('disetujui') ||
+    s.includes('sudah ttd') ||
+    s === 'ttd' ||
+    s === 'aktif' ||
+    s === 'sudah check out' ||
+    s === 'dipublikasikan'
+  ) {
+    return 'bg-emerald-50 text-emerald-700 border border-emerald-200';
+  }
+  if (s.includes('terlambat') || s.includes('pulang cepat') || s.includes('menunggu') || s === 'pending' || s === 'draft') {
+    return 'bg-amber-50 text-amber-800 border border-amber-200';
+  }
+  if (s.includes('cuti') || s.includes('izin')) {
+    return 'bg-blue-50 text-blue-700 border border-blue-200';
+  }
+  if (s === 'libur') {
+    return 'bg-slate-100 text-slate-600 border border-slate-200';
+  }
+  return 'bg-red-50 text-red-700 border border-red-200';
+}

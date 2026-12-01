@@ -1,0 +1,157 @@
+import express, { type Request as ExpressRequest, type Response as ExpressResponse } from 'express';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import dotenv from 'dotenv';
+import type { DbAdapter, DbStatement } from './src/backend/db';
+import { handleApiRequest } from './src/backend/router';
+
+dotenv.config();
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const sqlitePath = process.env.SQLITE_PATH
+  ? path.resolve(__dirname, process.env.SQLITE_PATH)
+  : path.resolve(__dirname, 'data', 'app.db');
+
+fs.mkdirSync(path.dirname(sqlitePath), { recursive: true });
+const rawDb = new DatabaseSync(sqlitePath);
+rawDb.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+
+function createSqliteD1Adapter(sqlite: DatabaseSync): DbAdapter {
+  const wrapStmt = (sql: string, boundValues: SQLInputValue[] = []): DbStatement & { _exec: () => unknown } => ({
+    bind(...values: unknown[]) {
+      const normalized = values.map((v) => (v === undefined ? null : (v as SQLInputValue)));
+      return wrapStmt(sql, normalized);
+    },
+    async first<T = Record<string, unknown>>(colName?: string): Promise<T | null> {
+      const stmt = sqlite.prepare(sql);
+      const row = stmt.get(...boundValues) as Record<string, unknown> | undefined;
+      if (!row) return null;
+      if (colName) return (row[colName] as T) ?? null;
+      return row as T;
+    },
+    async all<T = Record<string, unknown>>() {
+      const stmt = sqlite.prepare(sql);
+      const rows = stmt.all(...boundValues) as T[];
+      return { results: rows };
+    },
+    async run() {
+      const stmt = sqlite.prepare(sql);
+      const info = stmt.run(...boundValues);
+      return {
+        success: true,
+        meta: {
+          changes: Number(info.changes ?? 0),
+          last_row_id: Number(info.lastInsertRowid ?? 0),
+        },
+      };
+    },
+    _exec() {
+      const stmt = sqlite.prepare(sql);
+      return stmt.run(...boundValues);
+    },
+  });
+
+  return {
+    prepare(sql: string) {
+      return wrapStmt(sql);
+    },
+    async batch<T = unknown>(statements: DbStatement[]) {
+      const results: unknown[] = [];
+      sqlite.exec('BEGIN');
+      try {
+        for (const s of statements) {
+          results.push(await s.run());
+        }
+        sqlite.exec('COMMIT');
+      } catch (err) {
+        sqlite.exec('ROLLBACK');
+        throw err;
+      }
+      return results as T[];
+    },
+  };
+}
+
+const dbAdapter = createSqliteD1Adapter(rawDb);
+
+async function startServer() {
+  const app = express();
+  app.set('trust proxy', 1);
+
+  app.all('/api/*', async (req: ExpressRequest, res: ExpressResponse) => {
+    try {
+      const protocol = req.protocol || 'http';
+      const host = req.get('host') || 'localhost:3000';
+      const targetUrl = `${protocol}://${host}${req.originalUrl}`;
+
+      const headers = new Headers();
+      for (const [k, v] of Object.entries(req.headers)) {
+        if (typeof v === 'string') headers.set(k, v);
+        else if (Array.isArray(v)) headers.set(k, v.join(', '));
+      }
+
+      let bodyBuffer: Uint8Array | undefined;
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) {
+          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+        }
+        if (chunks.length > 0) {
+          bodyBuffer = new Uint8Array(Buffer.concat(chunks));
+        }
+      }
+
+      const webReq = new Request(targetUrl, {
+        method: req.method,
+        headers,
+        body: bodyBuffer as BodyInit | undefined,
+      });
+
+      const webRes = await handleApiRequest(webReq, dbAdapter, {
+        SESSION_SECRET: process.env.SESSION_SECRET,
+        FONNTE_TOKEN: process.env.FONNTE_TOKEN,
+        ADMIN_BOOTSTRAP_USERNAME: process.env.ADMIN_BOOTSTRAP_USERNAME,
+        ADMIN_BOOTSTRAP_PASSWORD: process.env.ADMIN_BOOTSTRAP_PASSWORD,
+      });
+
+      res.status(webRes.status);
+      webRes.headers.forEach((val, key) => {
+        res.setHeader(key, val);
+      });
+      const arrBuf = await webRes.arrayBuffer();
+      res.send(Buffer.from(arrBuf));
+    } catch (err) {
+      console.error('API Error:', err);
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Terjadi kesalahan server.' });
+    }
+  });
+
+  if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.resolve(__dirname, 'dist');
+    app.use(express.static(distPath));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  }
+
+  const PORT = 3000;
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`APP PEGAWAI running on http://localhost:${PORT} (SQLite: ${sqlitePath})`);
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});

@@ -1,0 +1,2152 @@
+import {
+  createSession,
+  hashPassword,
+  resolveSessionStaffId,
+  revokeAllSessionsForStaff,
+  revokeSession,
+  verifyPassword,
+} from './auth';
+import type { DbAdapter } from './db';
+import { ensureSchema } from './schema';
+import type {
+  Activity,
+  ActivityAction,
+  AppRelease,
+  AttendancePublicSummary,
+  AttendanceRecord,
+  AuditLog,
+  CutiRequest,
+  DayKey,
+  FreelanceStudentAttendance,
+  GeofenceLocation,
+  IzinRequest,
+  PayrollRecord,
+  PayrollSignature,
+  ResumeCorrection,
+  SantriRecord,
+  SchoolSettings,
+  StaffDirectoryEntry,
+  StaffProfile,
+  TeachingJournal,
+  WeeklySchedule,
+  WhatsAppSettings,
+} from '../types/app';
+import {
+  computePayrollTotal,
+  createDefaultSchedule,
+  generateId,
+  haversineDistanceMeters,
+  isKepalaUnitJabatan,
+  NAMA_BULAN,
+  sanitizeId,
+} from '../lib/utils';
+
+export interface AppEnv {
+  SESSION_SECRET?: string;
+  FONNTE_TOKEN?: string;
+  ADMIN_BOOTSTRAP_USERNAME?: string;
+  ADMIN_BOOTSTRAP_PASSWORD?: string;
+}
+
+const DEFAULT_SCHOOL: SchoolSettings = {
+  id: 'school',
+  namaSekolah: "Ma'had An-Nama'",
+  logoLoginUrl: '',
+  logoHeaderUrl: '',
+  versiAplikasi: '4.2.0',
+};
+
+const DEFAULT_WA: WhatsAppSettings = {
+  id: 'whatsapp',
+  waEnabled: false,
+  waAdminPhone: '',
+  waNotifyCuti: true,
+  waNotifyIzin: true,
+  waNotifyApproval: true,
+};
+
+function getJakartaNow() {
+  const now = new Date();
+  const fmt = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  });
+  const parts = fmt.formatToParts(now);
+  const map: Record<string, string> = {};
+  for (const p of parts) {
+    if (p.type !== 'literal') map[p.type] = p.value;
+  }
+  const hourStr = map.hour === '24' ? '00' : map.hour;
+  const isoDate = `${map.year}-${map.month}-${map.day}`;
+  const formattedDate = `${map.day}/${map.month}/${map.year}`;
+  const hhmm = `${hourStr}:${map.minute}`;
+  const hhmmss = `${hourStr}:${map.minute}:${map.second}`;
+
+  const wd = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jakarta', weekday: 'short' }).format(now);
+  const dayMap: Record<string, DayKey> = {
+    Mon: 'senin',
+    Tue: 'selasa',
+    Wed: 'rabu',
+    Thu: 'kamis',
+    Fri: 'jumat',
+    Sat: 'sabtu',
+    Sun: 'minggu',
+  };
+  return {
+    isoTimestamp: now.toISOString(),
+    isoDate,
+    formattedDate,
+    hhmm,
+    hhmmss,
+    dayKey: dayMap[wd] || 'senin',
+  };
+}
+
+function jsonResponse(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
+function errorResponse(error: string, status = 400): Response {
+  return jsonResponse({ error }, status);
+}
+
+async function readJson<T = Record<string, unknown>>(request: Request): Promise<T> {
+  try {
+    return (await request.json()) as T;
+  } catch {
+    return {} as T;
+  }
+}
+
+function safeJsonParse<T>(raw: unknown, fallback: T): T {
+  if (typeof raw !== 'string' || !raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function normalizeUsername(raw: unknown): string {
+  return String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]/g, '');
+}
+
+function mapStaffRow(row: Record<string, unknown>): StaffProfile {
+  return {
+    id: String(row.id),
+    uid: String(row.uid || row.id),
+    username: String(row.username || ''),
+    namaLengkap: String(row.namaLengkap || ''),
+    email: String(row.email || ''),
+    noWa: String(row.noWa || ''),
+    niy: String(row.niy || ''),
+    tempatLahir: String(row.tempatLahir || ''),
+    tanggalLahir: String(row.tanggalLahir || ''),
+    alamatRumah: String(row.alamatRumah || ''),
+    pendidikanTerakhir: String(row.pendidikanTerakhir || 'S1'),
+    jabatan: String(row.jabatan || ''),
+    jenisPegawai: (row.jenisPegawai as StaffProfile['jenisPegawai']) || 'Pegawai Tetap',
+    statusPegawai: (row.statusPegawai as StaffProfile['statusPegawai']) || 'Aktif',
+    statusAkun: (row.statusAkun as StaffProfile['statusAkun']) || 'Aktif',
+    role: (row.role as StaffProfile['role']) || 'Pegawai',
+    isKepalaUnit: Boolean(row.isKepalaUnit),
+    mustChangePassword: Boolean(row.mustChangePassword),
+    tanggalMulaiBekerja: String(row.tanggalMulaiBekerja || ''),
+    tanggalAkhirKontrak: String(row.tanggalAkhirKontrak || ''),
+    statusKontrak: String(row.statusKontrak || ''),
+    dokumenSpkUrl: String(row.dokumenSpkUrl || ''),
+    dokumenPedomanUrl: String(row.dokumenPedomanUrl || ''),
+    dokumenPendukungUrl: String(row.dokumenPendukungUrl || ''),
+    jadwalKerja: safeJsonParse<WeeklySchedule>(row.jadwalKerjaJson, createDefaultSchedule()),
+    noRekening: String(row.noRekening || ''),
+    namaBank: String(row.namaBank || ''),
+    catatanProfil: String(row.catatanProfil || ''),
+    cutiJatahTahunan: Number(row.cutiJatahTahunan ?? 12),
+    gajiPokokDefault: Number(row.gajiPokokDefault ?? 0),
+    tunjanganPendidikanDefault: Number(row.tunjanganPendidikanDefault ?? 0),
+    tunjanganJabatanDefault: Number(row.tunjanganJabatanDefault ?? 0),
+    tarifKehadiranDefault: Number(row.tarifKehadiranDefault ?? 0),
+    tarifFreelanceDefault: Number(row.tarifFreelanceDefault ?? 0),
+    tarifLemburDefault: Number(row.tarifLemburDefault ?? 0),
+    fasilitasNonTunaiDefault: Number(row.fasilitasNonTunaiDefault ?? 0),
+    allowedGeofenceIds: safeJsonParse<string[]>(row.allowedGeofenceIdsJson, []),
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    createdBy: String(row.createdBy || ''),
+    updatedBy: String(row.updatedBy || ''),
+  };
+}
+
+function mapGeofenceRow(row: Record<string, unknown>): GeofenceLocation {
+  return {
+    id: String(row.id),
+    namaLokasi: String(row.namaLokasi || ''),
+    alamat: String(row.alamat || ''),
+    latitude: Number(row.latitude),
+    longitude: Number(row.longitude),
+    radiusMeter: Number(row.radiusMeter || 100),
+    status: (row.status as GeofenceLocation['status']) || 'Aktif',
+    cakupan: (row.cakupan as GeofenceLocation['cakupan']) || 'SEMUA',
+    allowedStaffIds: safeJsonParse<string[]>(row.allowedStaffIdsJson, []),
+    usageCount: Number(row.usageCount || 0),
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    createdBy: String(row.createdBy || ''),
+    updatedBy: String(row.updatedBy || ''),
+  };
+}
+
+function mapAttendanceRow(row: Record<string, unknown>): AttendanceRecord {
+  return {
+    id: String(row.id),
+    staffId: String(row.staffId),
+    staffUid: String(row.staffUid),
+    staffNama: String(row.staffNama),
+    tanggal: String(row.tanggal),
+    jadwalMasuk: String(row.jadwalMasuk || ''),
+    jadwalPulang: String(row.jadwalPulang || ''),
+    jamCheckIn: String(row.jamCheckIn || ''),
+    jamCheckOut: String(row.jamCheckOut || ''),
+    statusMasuk: String(row.statusMasuk || ''),
+    statusPulang: String(row.statusPulang || ''),
+    statusHari: String(row.statusHari || ''),
+    lokasiMasukId: String(row.lokasiMasukId || ''),
+    lokasiMasukNama: String(row.lokasiMasukNama || ''),
+    jarakMasukMeter: Number(row.jarakMasukMeter || 0),
+    akurasiMasukMeter: row.akurasiMasukMeter != null ? Number(row.akurasiMasukMeter) : undefined,
+    latMasuk: row.latMasuk != null ? Number(row.latMasuk) : undefined,
+    lngMasuk: row.lngMasuk != null ? Number(row.lngMasuk) : undefined,
+    lokasiPulangId: String(row.lokasiPulangId || ''),
+    lokasiPulangNama: String(row.lokasiPulangNama || ''),
+    jarakPulangMeter: row.jarakPulangMeter != null ? Number(row.jarakPulangMeter) : undefined,
+    akurasiPulangMeter: row.akurasiPulangMeter != null ? Number(row.akurasiPulangMeter) : undefined,
+    latPulang: row.latPulang != null ? Number(row.latPulang) : undefined,
+    lngPulang: row.lngPulang != null ? Number(row.lngPulang) : undefined,
+    materiPengajaran: String(row.materiPengajaran || ''),
+    deviceInfo: String(row.deviceInfo || ''),
+    suspiciousFlag: Boolean(row.suspiciousFlag),
+    suspiciousReason: String(row.suspiciousReason || ''),
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+function mapPayrollRow(row: Record<string, unknown>): PayrollRecord {
+  return {
+    id: String(row.id),
+    staffId: String(row.staffId),
+    staffUid: String(row.staffUid),
+    nama: String(row.nama),
+    email: String(row.email || ''),
+    jabatan: String(row.jabatan || ''),
+    bulan: Number(row.bulan),
+    tahun: Number(row.tahun),
+    tahunAjaran: String(row.tahunAjaran),
+    periodeLabel: String(row.periodeLabel),
+    waktuKerja: String(row.waktuKerja || ''),
+    jumlahHadir: Number(row.jumlahHadir || 0),
+    jumlahTepatWaktu: Number(row.jumlahTepatWaktu || 0),
+    gajiPokok: Number(row.gajiPokok || 0),
+    tarifKehadiran: Number(row.tarifKehadiran || 0),
+    tunjanganKehadiran: Number(row.tunjanganKehadiran || 0),
+    tunjanganPendidikan: Number(row.tunjanganPendidikan || 0),
+    tunjanganJabatan: Number(row.tunjanganJabatan || 0),
+    tarifFreelance: Number(row.tarifFreelance || 0),
+    jumlahFreelance: Number(row.jumlahFreelance || 0),
+    pengajarFreelance: Number(row.pengajarFreelance || 0),
+    kasbon: Number(row.kasbon || 0),
+    fasilitasNonTunai: Number(row.fasilitasNonTunai || 0),
+    tarifLembur: Number(row.tarifLembur || 0),
+    jumlahLembur: Number(row.jumlahLembur || 0),
+    lembur: Number(row.lembur || 0),
+    totalMukafaah: Number(row.totalMukafaah || 0),
+    noRekening: String(row.noRekening || ''),
+    namaBank: String(row.namaBank || ''),
+    statusPayroll: (row.statusPayroll as PayrollRecord['statusPayroll']) || 'DRAFT',
+    publishedAt: String(row.publishedAt || ''),
+    isSigned: Boolean(row.isSigned),
+    signedAt: String(row.signedAt || ''),
+    signatureId: String(row.signatureId || ''),
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    createdBy: String(row.createdBy || ''),
+    updatedBy: String(row.updatedBy || ''),
+  };
+}
+
+function mapActivityRow(row: Record<string, unknown>): Activity {
+  return {
+    id: String(row.id),
+    namaKegiatan: String(row.namaKegiatan),
+    lokasi: String(row.lokasi),
+    tanggal: String(row.tanggal),
+    bulan: Number(row.bulan),
+    tahun: Number(row.tahun),
+    jamMulai: String(row.jamMulai),
+    jamSelesai: String(row.jamSelesai),
+    tahunAjaran: String(row.tahunAjaran),
+    targetJenisPegawai: safeJsonParse<string[]>(row.targetJenisPegawaiJson, []),
+    targetStaffIds: safeJsonParse<string[]>(row.targetStaffIdsJson, []),
+    targetStaffUids: safeJsonParse<string[]>(row.targetStaffUidsJson, []),
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    createdBy: String(row.createdBy || ''),
+  };
+}
+
+async function getSettingDoc<T>(db: DbAdapter, id: string, fallback: T): Promise<T> {
+  const row = await db.prepare('SELECT dataJson FROM settings WHERE id = ? LIMIT 1').bind(id).first<{ dataJson: string }>();
+  if (!row) return fallback;
+  return { ...fallback, ...safeJsonParse<Partial<T>>(row.dataJson, {}) };
+}
+
+async function writeAudit(
+  db: DbAdapter,
+  actor: { id: string; username: string; role: string },
+  action: string,
+  targetCollection: string,
+  targetId: string,
+  summary: string
+) {
+  const id = generateId('log');
+  await db
+    .prepare(
+      'INSERT INTO auditLogs (id, actorUid, actorEmail, actorRole, action, targetCollection, targetId, summary, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    )
+    .bind(
+      id,
+      actor.id,
+      actor.username.slice(0, 150),
+      actor.role.slice(0, 40),
+      action.slice(0, 80),
+      targetCollection.slice(0, 60),
+      targetId.slice(0, 128),
+      summary.slice(0, 400),
+      new Date().toISOString()
+    )
+    .run();
+}
+
+async function sendFonnteWhatsApp(env: AppEnv, target: string, message: string): Promise<{ sent: boolean; configured: boolean; message: string }> {
+  const token = (env.FONNTE_TOKEN || '').trim();
+  if (!token) {
+    return {
+      sent: false,
+      configured: false,
+      message: 'FONNTE_TOKEN belum dikonfigurasi pada environment server. Notifikasi WhatsApp dilewati.',
+    };
+  }
+  const cleanPhone = String(target || '').replace(/[^0-9]/g, '');
+  if (!cleanPhone) {
+    return { sent: false, configured: true, message: 'Nomor WhatsApp tujuan tidak valid.' };
+  }
+  try {
+    const body = new URLSearchParams();
+    body.set('target', cleanPhone);
+    body.set('message', message);
+    const resp = await fetch('https://api.fonnte.com/send', {
+      method: 'POST',
+      headers: { Authorization: token },
+      body,
+    });
+    const payload = (await resp.json().catch(() => ({}))) as { status?: boolean; reason?: string; detail?: string };
+    if (!resp.ok || payload.status === false) {
+      return {
+        sent: false,
+        configured: true,
+        message: payload.reason || payload.detail || 'Fonnte gagal mengirim pesan.',
+      };
+    }
+    return { sent: true, configured: true, message: 'Notifikasi WhatsApp berhasil dikirim.' };
+  } catch (err) {
+    return {
+      sent: false,
+      configured: true,
+      message: err instanceof Error ? err.message : 'Gagal menghubungi layanan Fonnte.',
+    };
+  }
+}
+
+async function getAuthenticatedStaff(db: DbAdapter, request: Request): Promise<StaffProfile | null> {
+  const staffId = await resolveSessionStaffId(db, request.headers.get('authorization'));
+  if (!staffId) return null;
+  const row = await db.prepare('SELECT * FROM staff WHERE id = ? LIMIT 1').bind(staffId).first<Record<string, unknown>>();
+  if (!row) return null;
+  const staff = mapStaffRow(row);
+  if (staff.statusPegawai === 'Tidak Aktif' || staff.statusAkun !== 'Aktif') return null;
+  return staff;
+}
+
+function isAllowedUploadMime(mime: string): boolean {
+  return ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'].includes(mime);
+}
+
+export async function handleApiRequest(request: Request, db: DbAdapter, env: AppEnv): Promise<Response> {
+  await ensureSchema(db);
+
+  const url = new URL(request.url);
+  const path = url.pathname;
+  const method = request.method.toUpperCase();
+
+  // --- Public Endpoints ---
+  if (method === 'GET' && path === '/api/health') {
+    const serverTime = getJakartaNow();
+    return jsonResponse({
+      ok: true,
+      timezone: 'Asia/Jakarta',
+      serverTime,
+      runtime: 'cloudflare-d1-ready',
+      fonnteConfigured: Boolean(env.FONNTE_TOKEN),
+    });
+  }
+
+  if (method === 'GET' && path === '/api/server-time') {
+    return jsonResponse(getJakartaNow());
+  }
+
+  if (method === 'GET' && path === '/api/settings/public') {
+    const school = await getSettingDoc<SchoolSettings>(db, 'school', DEFAULT_SCHOOL);
+    const adminRow = await db.prepare("SELECT COUNT(*) AS cnt FROM staff WHERE role = 'Admin'").first<{ cnt: number }>();
+    const hasAdmin = Number(adminRow?.cnt || 0) > 0;
+    const hasEnvBootstrap = Boolean((env.ADMIN_BOOTSTRAP_PASSWORD || '').trim());
+    return jsonResponse({
+      school,
+      needsBootstrap: !hasAdmin && !hasEnvBootstrap,
+      hasAdmin,
+    });
+  }
+
+  if (method === 'GET' && path.startsWith('/api/files/')) {
+    const fileId = sanitizeId(path.slice('/api/files/'.length));
+    if (!fileId) return errorResponse('File tidak ditemukan.', 404);
+    const row = await db
+      .prepare('SELECT mimeType, fileName, dataBase64 FROM uploadedFiles WHERE id = ? LIMIT 1')
+      .bind(fileId)
+      .first<{ mimeType: string; fileName: string; dataBase64: string }>();
+    if (!row || !isAllowedUploadMime(row.mimeType)) {
+      return errorResponse('File tidak ditemukan.', 404);
+    }
+    const binStr = atob(row.dataBase64);
+    const bytes = new Uint8Array(binStr.length);
+    for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+    return new Response(bytes, {
+      status: 200,
+      headers: {
+        'Content-Type': row.mimeType,
+        'Content-Disposition': `inline; filename="${row.fileName.replace(/[^a-zA-Z0-9._-]/g, '_')}"`,
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'public, max-age=86400',
+      },
+    });
+  }
+
+  // --- First-Run Admin Bootstrap ---
+  if (method === 'POST' && path === '/api/auth/bootstrap-admin') {
+    const adminCountRow = await db.prepare("SELECT COUNT(*) AS cnt FROM staff WHERE role = 'Admin'").first<{ cnt: number }>();
+    if (Number(adminCountRow?.cnt || 0) > 0) {
+      return errorResponse('Akun Administrator sudah terdaftar. Silakan login menggunakan username dan password.', 409);
+    }
+    if ((env.ADMIN_BOOTSTRAP_PASSWORD || '').trim()) {
+      return errorResponse('Bootstrap otomatis dikelola melalui environment server. Silakan login langsung.', 403);
+    }
+
+    const body = await readJson<{
+      username?: string;
+      password?: string;
+      namaLengkap?: string;
+      namaSekolah?: string;
+      email?: string;
+    }>(request);
+
+    const username = normalizeUsername(body.username);
+    const password = String(body.password || '');
+    const namaLengkap = String(body.namaLengkap || 'Administrator Utama').trim();
+    const namaSekolah = String(body.namaSekolah || DEFAULT_SCHOOL.namaSekolah).trim();
+    const email = String(body.email || '').trim().toLowerCase();
+
+    if (username.length < 3 || username.length > 40) {
+      return errorResponse('Username minimal 3 karakter (huruf kecil, angka, titik, atau garis bawah).');
+    }
+    if (password.length < 6) {
+      return errorResponse('Password Administrator minimal 6 karakter.');
+    }
+
+    const existingUser = await db.prepare('SELECT id FROM staff WHERE username = ? LIMIT 1').bind(username).first();
+    if (existingUser) {
+      return errorResponse('Username sudah digunakan.', 409);
+    }
+
+    const now = getJakartaNow();
+    const nowIso = new Date().toISOString();
+    const id = generateId('stf_adm');
+    const passwordHash = await hashPassword(password);
+    const jadwalJson = JSON.stringify(createDefaultSchedule());
+
+    await db
+      .prepare(
+        `INSERT INTO staff (
+          id, uid, username, passwordHash, namaLengkap, email, noWa, niy, tempatLahir, tanggalLahir,
+          alamatRumah, pendidikanTerakhir, jabatan, jenisPegawai, statusPegawai, statusAkun, role,
+          isKepalaUnit, mustChangePassword, tanggalMulaiBekerja, tanggalAkhirKontrak, statusKontrak,
+          jadwalKerjaJson, cutiJatahTahunan, allowedGeofenceIdsJson, createdAt, updatedAt, createdBy, updatedBy
+        ) VALUES (?, ?, ?, ?, ?, ?, '', 'ADM-001', '', '', '', 'S1', 'Administrator', 'Pegawai Tetap', 'Aktif', 'Aktif', 'Admin', 0, 0, ?, '', 'Tetap', ?, 12, '[]', ?, ?, 'bootstrap', 'bootstrap')`
+      )
+      .bind(id, id, username, passwordHash, namaLengkap.slice(0, 120), email.slice(0, 150), now.isoDate, jadwalJson, nowIso, nowIso)
+      .run();
+
+    const schoolObj: SchoolSettings = {
+      ...DEFAULT_SCHOOL,
+      namaSekolah: namaSekolah.slice(0, 120) || DEFAULT_SCHOOL.namaSekolah,
+    };
+    await db
+      .prepare('INSERT OR REPLACE INTO settings (id, dataJson, updatedAt, updatedBy) VALUES (?, ?, ?, ?)')
+      .bind('school', JSON.stringify(schoolObj), nowIso, id)
+      .run();
+
+    const token = await createSession(db, id, env.SESSION_SECRET);
+    const createdRow = await db.prepare('SELECT * FROM staff WHERE id = ? LIMIT 1').bind(id).first<Record<string, unknown>>();
+    const staff = createdRow ? mapStaffRow(createdRow) : null;
+    return jsonResponse({ token, staff, isAdmin: true, school: schoolObj }, 201);
+  }
+
+  // --- Login (Username + Password) ---
+  if (method === 'POST' && path === '/api/auth/login') {
+    const body = await readJson<{ username?: string; password?: string }>(request);
+    const username = normalizeUsername(body.username);
+    const password = String(body.password || '');
+
+    if (!username || !password) {
+      return errorResponse('Username dan password wajib diisi.', 400);
+    }
+
+    // Optional env-configured bootstrap admin claim if no admin exists yet
+    const envBootPwd = (env.ADMIN_BOOTSTRAP_PASSWORD || '').trim();
+    const envBootUser = normalizeUsername(env.ADMIN_BOOTSTRAP_USERNAME || 'admin');
+    if (envBootPwd && username === envBootUser) {
+      const adminCountRow = await db.prepare("SELECT COUNT(*) AS cnt FROM staff WHERE role = 'Admin'").first<{ cnt: number }>();
+      if (Number(adminCountRow?.cnt || 0) === 0 && password === envBootPwd) {
+        const id = generateId('stf_adm');
+        const now = getJakartaNow();
+        const nowIso = new Date().toISOString();
+        const passwordHash = await hashPassword(password);
+        await db
+          .prepare(
+            `INSERT INTO staff (
+              id, uid, username, passwordHash, namaLengkap, email, noWa, niy,
+              pendidikanTerakhir, jabatan, jenisPegawai, statusPegawai, statusAkun, role,
+              isKepalaUnit, mustChangePassword, tanggalMulaiBekerja, statusKontrak,
+              jadwalKerjaJson, cutiJatahTahunan, allowedGeofenceIdsJson, createdAt, updatedAt, createdBy, updatedBy
+            ) VALUES (?, ?, ?, ?, 'Administrator Utama', '', '', 'ADM-001', 'S1', 'Administrator', 'Pegawai Tetap', 'Aktif', 'Aktif', 'Admin', 0, 0, ?, 'Tetap', ?, 12, '[]', ?, ?, 'env_bootstrap', 'env_bootstrap')`
+          )
+          .bind(id, id, username, passwordHash, now.isoDate, JSON.stringify(createDefaultSchedule()), nowIso, nowIso)
+          .run();
+      }
+    }
+
+    const row = await db.prepare('SELECT * FROM staff WHERE username = ? LIMIT 1').bind(username).first<Record<string, unknown>>();
+    if (!row) {
+      return errorResponse('Username atau password salah.', 401);
+    }
+
+    const storedHash = String(row.passwordHash || '');
+    const valid = await verifyPassword(password, storedHash);
+    if (!valid) {
+      return errorResponse('Username atau password salah.', 401);
+    }
+
+    const staff = mapStaffRow(row);
+    if (staff.statusPegawai === 'Tidak Aktif' || staff.statusAkun === 'Tidak Aktif') {
+      return errorResponse('Akun pegawai Anda berstatus Tidak Aktif dan tidak diperkenankan masuk.', 403);
+    }
+    if (staff.statusAkun === 'Pending') {
+      return errorResponse('Akun Anda berstatus Pending. Hubungi Administrator untuk mengaktifkan akun.', 403);
+    }
+
+    const token = await createSession(db, staff.id, env.SESSION_SECRET);
+    const school = await getSettingDoc<SchoolSettings>(db, 'school', DEFAULT_SCHOOL);
+    return jsonResponse({
+      token,
+      staff,
+      isAdmin: staff.role === 'Admin',
+      school,
+    });
+  }
+
+  if (method === 'POST' && path === '/api/auth/logout') {
+    await revokeSession(db, request.headers.get('authorization'));
+    return jsonResponse({ ok: true });
+  }
+
+  // --- Require Authenticated Session for all routes below ---
+  const currentStaff = await getAuthenticatedStaff(db, request);
+  if (!currentStaff) {
+    return errorResponse('Sesi tidak valid atau telah berakhir. Silakan masuk kembali.', 401);
+  }
+  const isAdmin = currentStaff.role === 'Admin';
+
+  if (method === 'GET' && path === '/api/auth/me') {
+    const school = await getSettingDoc<SchoolSettings>(db, 'school', DEFAULT_SCHOOL);
+    return jsonResponse({ staff: currentStaff, isAdmin, school });
+  }
+
+  if (method === 'POST' && path === '/api/auth/change-password') {
+    const body = await readJson<{ oldPassword?: string; newPassword?: string }>(request);
+    const oldPassword = String(body.oldPassword || '');
+    const newPassword = String(body.newPassword || '');
+    if (!oldPassword || newPassword.length < 6) {
+      return errorResponse('Password lama wajib diisi dan password baru minimal 6 karakter.');
+    }
+    if (oldPassword === newPassword) {
+      return errorResponse('Password baru tidak boleh sama dengan password lama.');
+    }
+    const row = await db.prepare('SELECT passwordHash FROM staff WHERE id = ? LIMIT 1').bind(currentStaff.id).first<{ passwordHash: string }>();
+    if (!row || !(await verifyPassword(oldPassword, row.passwordHash))) {
+      return errorResponse('Password lama tidak sesuai.', 400);
+    }
+    const nextHash = await hashPassword(newPassword);
+    await db
+      .prepare('UPDATE staff SET passwordHash = ?, mustChangePassword = 0, updatedAt = ?, updatedBy = ? WHERE id = ?')
+      .bind(nextHash, new Date().toISOString(), currentStaff.id, currentStaff.id)
+      .run();
+    return jsonResponse({ ok: true });
+  }
+
+  // --- File Upload (Logos & Staff Documents stored securely in D1/SQLite) ---
+  if (method === 'POST' && path === '/api/files') {
+    if (!isAdmin) return errorResponse('Hanya Administrator yang dapat mengunggah berkas.', 403);
+    const body = await readJson<{ fileName?: string; mimeType?: string; dataBase64?: string }>(request);
+    const mimeType = String(body.mimeType || '');
+    const dataBase64 = String(body.dataBase64 || '');
+    const fileName = String(body.fileName || 'file').slice(0, 120);
+    if (!isAllowedUploadMime(mimeType)) {
+      return errorResponse('Format file harus PNG, JPG, WEBP, atau PDF.');
+    }
+    if (!dataBase64 || dataBase64.length > 2_200_000) {
+      return errorResponse('Ukuran file maksimal ~1.5 MB.');
+    }
+    const id = generateId('fil');
+    await db
+      .prepare('INSERT INTO uploadedFiles (id, mimeType, fileName, dataBase64, createdBy, createdAt) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(id, mimeType, fileName, dataBase64, currentStaff.id, new Date().toISOString())
+      .run();
+    return jsonResponse({ url: `/api/files/${id}` }, 201);
+  }
+
+  // --- Staff Directory & CRUD ---
+  if (method === 'GET' && path === '/api/staff/directory') {
+    const res = await db
+      .prepare(
+        'SELECT id, uid, username, namaLengkap, niy, jabatan, jenisPegawai, statusPegawai, statusAkun, isKepalaUnit, jadwalKerjaJson FROM staff ORDER BY namaLengkap ASC'
+      )
+      .all<Record<string, unknown>>();
+    const list: StaffDirectoryEntry[] = res.results.map((r) => ({
+      id: String(r.id),
+      uid: String(r.uid || r.id),
+      username: String(r.username || ''),
+      namaLengkap: String(r.namaLengkap),
+      niy: String(r.niy || ''),
+      jabatan: String(r.jabatan),
+      jenisPegawai: r.jenisPegawai as StaffDirectoryEntry['jenisPegawai'],
+      statusPegawai: r.statusPegawai as StaffDirectoryEntry['statusPegawai'],
+      statusAkun: r.statusAkun as StaffDirectoryEntry['statusAkun'],
+      isKepalaUnit: Boolean(r.isKepalaUnit),
+      jadwalKerja: safeJsonParse<WeeklySchedule>(r.jadwalKerjaJson, createDefaultSchedule()),
+    }));
+    return jsonResponse(list);
+  }
+
+  if (method === 'GET' && path === '/api/staff') {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const res = await db.prepare('SELECT * FROM staff ORDER BY namaLengkap ASC').all<Record<string, unknown>>();
+    return jsonResponse(res.results.map(mapStaffRow));
+  }
+
+  if (method === 'POST' && path === '/api/staff') {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const body = await readJson<{ staff?: Partial<StaffProfile>; password?: string; isNew?: boolean }>(request);
+    const payload = body.staff || {};
+    const isNew = Boolean(body.isNew);
+    const username = normalizeUsername(payload.username);
+    const namaLengkap = String(payload.namaLengkap || '').trim();
+    const jabatan = String(payload.jabatan || '').trim();
+
+    if (!username || username.length < 3) {
+      return errorResponse('Username wajib diisi (minimal 3 karakter huruf/angka/titik/underscore).');
+    }
+    if (!namaLengkap || !jabatan) {
+      return errorResponse('Nama lengkap dan jabatan wajib diisi.');
+    }
+
+    const dupUser = await db
+      .prepare('SELECT id FROM staff WHERE username = ? AND id != ? LIMIT 1')
+      .bind(username, payload.id || '')
+      .first();
+    if (dupUser) {
+      return errorResponse(`Username "${username}" sudah digunakan pegawai lain.`, 409);
+    }
+
+    const nowIso = new Date().toISOString();
+    const id = sanitizeId(String(payload.id || generateId('stf')));
+    const isKU = isKepalaUnitJabatan(jabatan) ? 1 : 0;
+    const newPwd = String(body.password || '');
+
+    if (isNew) {
+      if (newPwd.length < 6) {
+        return errorResponse('Password awal wajib diisi minimal 6 karakter saat mendaftarkan pegawai baru.');
+      }
+      const passwordHash = await hashPassword(newPwd);
+      await db
+        .prepare(
+          `INSERT INTO staff (
+            id, uid, username, passwordHash, namaLengkap, email, noWa, niy, tempatLahir, tanggalLahir,
+            alamatRumah, pendidikanTerakhir, jabatan, jenisPegawai, statusPegawai, statusAkun, role,
+            isKepalaUnit, mustChangePassword, tanggalMulaiBekerja, tanggalAkhirKontrak, statusKontrak,
+            dokumenSpkUrl, dokumenPedomanUrl, dokumenPendukungUrl, jadwalKerjaJson, noRekening, namaBank,
+            catatanProfil, cutiJatahTahunan, gajiPokokDefault, tunjanganPendidikanDefault, tunjanganJabatanDefault,
+            tarifKehadiranDefault, tarifFreelanceDefault, tarifLemburDefault, fasilitasNonTunaiDefault,
+            allowedGeofenceIdsJson, createdAt, updatedAt, createdBy, updatedBy
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          id,
+          id,
+          username,
+          passwordHash,
+          namaLengkap.slice(0, 120),
+          String(payload.email || '').trim().toLowerCase().slice(0, 150),
+          String(payload.noWa || '').trim().slice(0, 30),
+          String(payload.niy || '').trim().slice(0, 50),
+          String(payload.tempatLahir || '').trim().slice(0, 80),
+          String(payload.tanggalLahir || '').slice(0, 20),
+          String(payload.alamatRumah || '').trim().slice(0, 300),
+          String(payload.pendidikanTerakhir || 'S1').trim().slice(0, 40),
+          jabatan.slice(0, 80),
+          String(payload.jenisPegawai || 'Pegawai Tetap'),
+          String(payload.statusPegawai || 'Aktif'),
+          String(payload.statusAkun || 'Aktif'),
+          payload.role === 'Admin' ? 'Admin' : 'Pegawai',
+          isKU,
+          payload.mustChangePassword === false ? 0 : 1,
+          String(payload.tanggalMulaiBekerja || ''),
+          String(payload.tanggalAkhirKontrak || ''),
+          String(payload.statusKontrak || payload.jenisPegawai || ''),
+          String(payload.dokumenSpkUrl || ''),
+          String(payload.dokumenPedomanUrl || ''),
+          String(payload.dokumenPendukungUrl || ''),
+          JSON.stringify(payload.jadwalKerja || createDefaultSchedule()),
+          String(payload.noRekening || '').trim().slice(0, 50),
+          String(payload.namaBank || '').trim().slice(0, 80),
+          String(payload.catatanProfil || '').trim().slice(0, 400),
+          Number(payload.cutiJatahTahunan ?? 12),
+          Number(payload.gajiPokokDefault ?? 0),
+          Number(payload.tunjanganPendidikanDefault ?? 0),
+          Number(payload.tunjanganJabatanDefault ?? 0),
+          Number(payload.tarifKehadiranDefault ?? 0),
+          Number(payload.tarifFreelanceDefault ?? 0),
+          Number(payload.tarifLemburDefault ?? 0),
+          Number(payload.fasilitasNonTunaiDefault ?? 0),
+          JSON.stringify(payload.allowedGeofenceIds || []),
+          nowIso,
+          nowIso,
+          currentStaff.id,
+          currentStaff.id
+        )
+        .run();
+    } else {
+      const existing = await db.prepare('SELECT id FROM staff WHERE id = ? LIMIT 1').bind(id).first();
+      if (!existing) return errorResponse('Data pegawai tidak ditemukan.', 404);
+
+      if (newPwd && newPwd.length < 6) {
+        return errorResponse('Password reset baru minimal 6 karakter.');
+      }
+
+      await db
+        .prepare(
+          `UPDATE staff SET
+            username = ?, namaLengkap = ?, email = ?, noWa = ?, niy = ?, tempatLahir = ?, tanggalLahir = ?,
+            alamatRumah = ?, pendidikanTerakhir = ?, jabatan = ?, jenisPegawai = ?, statusPegawai = ?,
+            statusAkun = ?, role = ?, isKepalaUnit = ?, mustChangePassword = ?, tanggalMulaiBekerja = ?,
+            tanggalAkhirKontrak = ?, statusKontrak = ?, dokumenSpkUrl = ?, dokumenPedomanUrl = ?,
+            dokumenPendukungUrl = ?, jadwalKerjaJson = ?, noRekening = ?, namaBank = ?, catatanProfil = ?,
+            cutiJatahTahunan = ?, gajiPokokDefault = ?, tunjanganPendidikanDefault = ?, tunjanganJabatanDefault = ?,
+            tarifKehadiranDefault = ?, tarifFreelanceDefault = ?, tarifLemburDefault = ?, fasilitasNonTunaiDefault = ?,
+            allowedGeofenceIdsJson = ?, updatedAt = ?, updatedBy = ?
+            ${newPwd ? ', passwordHash = ?' : ''}
+           WHERE id = ?`
+        )
+        .bind(
+          ...[
+            username,
+            namaLengkap.slice(0, 120),
+            String(payload.email || '').trim().toLowerCase().slice(0, 150),
+            String(payload.noWa || '').trim().slice(0, 30),
+            String(payload.niy || '').trim().slice(0, 50),
+            String(payload.tempatLahir || '').trim().slice(0, 80),
+            String(payload.tanggalLahir || '').slice(0, 20),
+            String(payload.alamatRumah || '').trim().slice(0, 300),
+            String(payload.pendidikanTerakhir || 'S1').trim().slice(0, 40),
+            jabatan.slice(0, 80),
+            String(payload.jenisPegawai || 'Pegawai Tetap'),
+            String(payload.statusPegawai || 'Aktif'),
+            String(payload.statusAkun || 'Aktif'),
+            payload.role === 'Admin' ? 'Admin' : 'Pegawai',
+            isKU,
+            payload.mustChangePassword ? 1 : 0,
+            String(payload.tanggalMulaiBekerja || ''),
+            String(payload.tanggalAkhirKontrak || ''),
+            String(payload.statusKontrak || payload.jenisPegawai || ''),
+            String(payload.dokumenSpkUrl || ''),
+            String(payload.dokumenPedomanUrl || ''),
+            String(payload.dokumenPendukungUrl || ''),
+            JSON.stringify(payload.jadwalKerja || createDefaultSchedule()),
+            String(payload.noRekening || '').trim().slice(0, 50),
+            String(payload.namaBank || '').trim().slice(0, 80),
+            String(payload.catatanProfil || '').trim().slice(0, 400),
+            Number(payload.cutiJatahTahunan ?? 12),
+            Number(payload.gajiPokokDefault ?? 0),
+            Number(payload.tunjanganPendidikanDefault ?? 0),
+            Number(payload.tunjanganJabatanDefault ?? 0),
+            Number(payload.tarifKehadiranDefault ?? 0),
+            Number(payload.tarifFreelanceDefault ?? 0),
+            Number(payload.tarifLemburDefault ?? 0),
+            Number(payload.fasilitasNonTunaiDefault ?? 0),
+            JSON.stringify(payload.allowedGeofenceIds || []),
+            nowIso,
+            currentStaff.id,
+            ...(newPwd ? [await hashPassword(newPwd)] : []),
+            id,
+          ]
+        )
+        .run();
+
+      if (payload.statusPegawai === 'Tidak Aktif' || payload.statusAkun !== 'Aktif') {
+        await revokeAllSessionsForStaff(db, id);
+      }
+    }
+
+    await writeAudit(
+      db,
+      currentStaff,
+      isNew ? 'CREATE_STAFF' : 'UPDATE_STAFF',
+      'staff',
+      id,
+      `${isNew ? 'Mendaftarkan' : 'Memperbarui'} pegawai ${namaLengkap} (@${username})`
+    );
+    return jsonResponse({ ok: true, id });
+  }
+
+  if (method === 'PATCH' && path === '/api/staff/profile') {
+    const body = await readJson<{ noWa?: string; alamatRumah?: string; pendidikanTerakhir?: string }>(request);
+    await db
+      .prepare('UPDATE staff SET noWa = ?, alamatRumah = ?, pendidikanTerakhir = ?, updatedAt = ?, updatedBy = ? WHERE id = ?')
+      .bind(
+        String(body.noWa || '').trim().slice(0, 30),
+        String(body.alamatRumah || '').trim().slice(0, 300),
+        String(body.pendidikanTerakhir || '').trim().slice(0, 40),
+        new Date().toISOString(),
+        currentStaff.id,
+        currentStaff.id
+      )
+      .run();
+    return jsonResponse({ ok: true });
+  }
+
+  // --- Geofences ---
+  if (method === 'GET' && path === '/api/geofences') {
+    const res = await db.prepare('SELECT * FROM geofences ORDER BY namaLokasi ASC').all<Record<string, unknown>>();
+    return jsonResponse(res.results.map(mapGeofenceRow));
+  }
+
+  if (method === 'POST' && path === '/api/geofences') {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const body = await readJson<{ geofence?: Partial<GeofenceLocation>; isNew?: boolean }>(request);
+    const g = body.geofence || {};
+    const id = sanitizeId(String(g.id || generateId('geo')));
+    const nowIso = new Date().toISOString();
+
+    if (body.isNew) {
+      await db
+        .prepare(
+          'INSERT INTO geofences (id, namaLokasi, alamat, latitude, longitude, radiusMeter, status, cakupan, allowedStaffIdsJson, usageCount, createdAt, updatedAt, createdBy, updatedBy) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        )
+        .bind(
+          id,
+          String(g.namaLokasi || '').slice(0, 120),
+          String(g.alamat || '').slice(0, 250),
+          Number(g.latitude),
+          Number(g.longitude),
+          Number(g.radiusMeter || 100),
+          g.status === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif',
+          g.cakupan === 'TERTENTU' ? 'TERTENTU' : 'SEMUA',
+          JSON.stringify(g.allowedStaffIds || []),
+          Number(g.usageCount || 0),
+          nowIso,
+          nowIso,
+          currentStaff.id,
+          currentStaff.id
+        )
+        .run();
+    } else {
+      await db
+        .prepare(
+          'UPDATE geofences SET namaLokasi = ?, alamat = ?, latitude = ?, longitude = ?, radiusMeter = ?, status = ?, cakupan = ?, allowedStaffIdsJson = ?, updatedAt = ?, updatedBy = ? WHERE id = ?'
+        )
+        .bind(
+          String(g.namaLokasi || '').slice(0, 120),
+          String(g.alamat || '').slice(0, 250),
+          Number(g.latitude),
+          Number(g.longitude),
+          Number(g.radiusMeter || 100),
+          g.status === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif',
+          g.cakupan === 'TERTENTU' ? 'TERTENTU' : 'SEMUA',
+          JSON.stringify(g.allowedStaffIds || []),
+          nowIso,
+          currentStaff.id,
+          id
+        )
+        .run();
+    }
+    return jsonResponse({ ok: true, id });
+  }
+
+  if (method === 'DELETE' && path.startsWith('/api/geofences/')) {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const id = sanitizeId(path.slice('/api/geofences/'.length));
+    const existing = await db.prepare('SELECT usageCount FROM geofences WHERE id = ? LIMIT 1').bind(id).first<{ usageCount: number }>();
+    if (!existing) return errorResponse('Lokasi tidak ditemukan.', 404);
+    if (Number(existing.usageCount || 0) > 0) {
+      return errorResponse('Lokasi yang sudah pernah dipakai absensi tidak dapat dihapus. Silakan nonaktifkan saja.', 400);
+    }
+    await db.prepare('DELETE FROM geofences WHERE id = ?').bind(id).run();
+    return jsonResponse({ ok: true });
+  }
+
+  // --- Attendance ---
+  if (method === 'GET' && path === '/api/attendance') {
+    const scope = url.searchParams.get('scope');
+    if (isAdmin && scope === 'all') {
+      const res = await db.prepare('SELECT * FROM attendance ORDER BY tanggal DESC').all<Record<string, unknown>>();
+      return jsonResponse(res.results.map(mapAttendanceRow));
+    }
+    const res = await db
+      .prepare('SELECT * FROM attendance WHERE staffId = ? ORDER BY tanggal DESC')
+      .bind(currentStaff.id)
+      .all<Record<string, unknown>>();
+    return jsonResponse(res.results.map(mapAttendanceRow));
+  }
+
+  if (method === 'GET' && path === '/api/attendance/public') {
+    const tanggal = url.searchParams.get('tanggal') || getJakartaNow().isoDate;
+    const res = await db
+      .prepare('SELECT id, staffId, staffUid, staffNama, tanggal, jamCheckIn, jamCheckOut, statusHari FROM attendance WHERE tanggal = ?')
+      .bind(tanggal)
+      .all<Record<string, unknown>>();
+    const list: AttendancePublicSummary[] = res.results.map((r) => ({
+      id: String(r.id),
+      staffId: String(r.staffId),
+      staffUid: String(r.staffUid),
+      staffNama: String(r.staffNama),
+      tanggal: String(r.tanggal),
+      jamCheckIn: String(r.jamCheckIn || ''),
+      jamCheckOut: String(r.jamCheckOut || ''),
+      statusHari: String(r.statusHari || ''),
+    }));
+    return jsonResponse(list);
+  }
+
+  if (method === 'POST' && path === '/api/attendance/check-in') {
+    const body = await readJson<{
+      lat?: number;
+      lng?: number;
+      accuracy?: number;
+      deviceInfo?: string;
+      materiPengajaran?: string;
+      studentAttendances?: Array<{ santriId: string; namaSantri: string; kelas: string; kehadiranSantri: string }>;
+    }>(request);
+
+    const lat = Number(body.lat);
+    const lng = Number(body.lng);
+    const accuracy = body.accuracy != null ? Number(body.accuracy) : null;
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+      return errorResponse('Koordinat GPS tidak valid. Pastikan izin lokasi diaktifkan.');
+    }
+
+    const now = getJakartaNow();
+    const attId = sanitizeId(`${currentStaff.id}_${now.isoDate}`);
+    const existing = await db.prepare('SELECT id FROM attendance WHERE id = ? LIMIT 1').bind(attId).first();
+    if (existing) {
+      return errorResponse('Anda sudah melakukan Check In pada hari ini.');
+    }
+
+    const daySchedule = currentStaff.jadwalKerja?.[now.dayKey];
+    if (!daySchedule || !daySchedule.jamMasuk || !daySchedule.jamPulang) {
+      return errorResponse('Hari ini adalah jadwal libur Anda. Check In tidak tersedia pada hari libur.');
+    }
+
+    const geoRows = await db.prepare("SELECT * FROM geofences WHERE status = 'Aktif'").all<Record<string, unknown>>();
+    const geofences = geoRows.results.map(mapGeofenceRow);
+    const staffAllowedIds = new Set(currentStaff.allowedGeofenceIds || []);
+    const permitted = geofences.filter(
+      (g) => g.cakupan === 'SEMUA' || g.allowedStaffIds.includes(currentStaff.id) || staffAllowedIds.has(g.id)
+    );
+    if (permitted.length === 0) {
+      return errorResponse('Belum ada titik lokasi absensi aktif yang diizinkan untuk akun Anda. Hubungi Administrator.');
+    }
+
+    let matched: { geo: GeofenceLocation; distance: number } | null = null;
+    let nearestDistance = Infinity;
+    let nearestName = '';
+    for (const geo of permitted) {
+      const dist = haversineDistanceMeters(lat, lng, geo.latitude, geo.longitude);
+      if (dist < nearestDistance) {
+        nearestDistance = dist;
+        nearestName = geo.namaLokasi;
+      }
+      if (dist <= geo.radiusMeter) {
+        if (!matched || dist < matched.distance) {
+          matched = { geo, distance: dist };
+        }
+      }
+    }
+
+    if (!matched) {
+      return errorResponse(
+        `Lokasi Anda berada di luar radius absensi (${Math.round(nearestDistance)} meter dari ${nearestName}). Mendekatlah ke titik absensi yang ditentukan.`
+      );
+    }
+
+    const isFreelance = currentStaff.jenisPegawai === 'Pegawai Freelance';
+    const materiPengajaran = String(body.materiPengajaran || '').trim();
+    const studentAttendances = Array.isArray(body.studentAttendances) ? body.studentAttendances : [];
+    if (isFreelance && materiPengajaran.length < 2) {
+      return errorResponse('Pengajar Freelance wajib mengisi Materi Pengajaran saat Check In.');
+    }
+
+    const statusMasuk = now.hhmm <= daySchedule.jamMasuk ? 'Tepat Waktu' : 'Terlambat';
+    let suspiciousFlag = 0;
+    let suspiciousReason = '';
+    if (accuracy !== null && accuracy > 250) {
+      suspiciousFlag = 1;
+      suspiciousReason = `Akurasi GPS rendah (${Math.round(accuracy)}m)`;
+    }
+
+    const nowIso = new Date().toISOString();
+    await db
+      .prepare(
+        `INSERT INTO attendance (
+          id, staffId, staffUid, staffNama, tanggal, jadwalMasuk, jadwalPulang, jamCheckIn, jamCheckOut,
+          statusMasuk, statusPulang, statusHari, lokasiMasukId, lokasiMasukNama, jarakMasukMeter,
+          akurasiMasukMeter, latMasuk, lngMasuk, materiPengajaran, deviceInfo, suspiciousFlag, suspiciousReason,
+          createdAt, updatedAt
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?, '', 'Sudah Check In', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        attId,
+        currentStaff.id,
+        currentStaff.uid,
+        currentStaff.namaLengkap,
+        now.isoDate,
+        daySchedule.jamMasuk,
+        daySchedule.jamPulang,
+        now.hhmm,
+        statusMasuk,
+        matched.geo.id,
+        matched.geo.namaLokasi,
+        Math.round(matched.distance),
+        accuracy !== null ? Math.round(accuracy) : null,
+        lat,
+        lng,
+        materiPengajaran.slice(0, 400),
+        String(body.deviceInfo || '').slice(0, 300),
+        suspiciousFlag,
+        suspiciousReason,
+        nowIso,
+        nowIso
+      )
+      .run();
+
+    await db
+      .prepare('UPDATE geofences SET usageCount = usageCount + 1, updatedAt = ? WHERE id = ?')
+      .bind(nowIso, matched.geo.id)
+      .run();
+
+    if (isFreelance && studentAttendances.length > 0) {
+      const stmts = studentAttendances.map((s) => {
+        const sid = sanitizeId(`${attId}_${s.santriId}`);
+        return db
+          .prepare(
+            `INSERT OR REPLACE INTO freelanceStudentAttendance (
+              id, attendanceId, tanggal, jamCheckIn, staffId, staffUid, namaPengajar, emailPengajar,
+              materiPengajaran, santriId, namaSantri, kelas, kehadiranSantri, waktuDicatat, createdAt
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .bind(
+            sid,
+            attId,
+            now.isoDate,
+            now.hhmm,
+            currentStaff.id,
+            currentStaff.uid,
+            currentStaff.namaLengkap,
+            currentStaff.email || '',
+            materiPengajaran.slice(0, 400),
+            String(s.santriId),
+            String(s.namaSantri),
+            String(s.kelas),
+            ['Hadir', 'Sakit', 'Izin', 'Alpa'].includes(s.kehadiranSantri) ? s.kehadiranSantri : 'Hadir',
+            `${now.formattedDate} ${now.hhmm}`,
+            nowIso
+          );
+      });
+      await db.batch(stmts);
+    }
+
+    return jsonResponse({
+      ok: true,
+      message: `Check In berhasil pada ${now.hhmm} WIB (${statusMasuk}) di ${matched.geo.namaLokasi}.`,
+    });
+  }
+
+  if (method === 'POST' && path === '/api/attendance/check-out') {
+    const body = await readJson<{ lat?: number; lng?: number; accuracy?: number }>(request);
+    const lat = Number(body.lat);
+    const lng = Number(body.lng);
+    const accuracy = body.accuracy != null ? Number(body.accuracy) : null;
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+      return errorResponse('Koordinat GPS tidak valid.');
+    }
+
+    const now = getJakartaNow();
+    const attId = sanitizeId(`${currentStaff.id}_${now.isoDate}`);
+    const existingRow = await db.prepare('SELECT * FROM attendance WHERE id = ? LIMIT 1').bind(attId).first<Record<string, unknown>>();
+    if (!existingRow) {
+      return errorResponse('Anda belum melakukan Check In hari ini.');
+    }
+    const existing = mapAttendanceRow(existingRow);
+    if (existing.jamCheckOut) {
+      return errorResponse('Anda sudah melakukan Check Out hari ini.');
+    }
+
+    const geoRows = await db.prepare("SELECT * FROM geofences WHERE status = 'Aktif'").all<Record<string, unknown>>();
+    const geofences = geoRows.results.map(mapGeofenceRow);
+    const staffAllowedIds = new Set(currentStaff.allowedGeofenceIds || []);
+    const permitted = geofences.filter(
+      (g) => g.cakupan === 'SEMUA' || g.allowedStaffIds.includes(currentStaff.id) || staffAllowedIds.has(g.id)
+    );
+
+    let matched: { geo: GeofenceLocation; distance: number } | null = null;
+    let nearestDistance = Infinity;
+    let nearestName = '';
+    for (const geo of permitted) {
+      const dist = haversineDistanceMeters(lat, lng, geo.latitude, geo.longitude);
+      if (dist < nearestDistance) {
+        nearestDistance = dist;
+        nearestName = geo.namaLokasi;
+      }
+      if (dist <= geo.radiusMeter) {
+        if (!matched || dist < matched.distance) {
+          matched = { geo, distance: dist };
+        }
+      }
+    }
+
+    if (!matched) {
+      return errorResponse(`Lokasi Check Out berada di luar radius (${Math.round(nearestDistance)} meter dari ${nearestName}).`);
+    }
+
+    const daySchedule = currentStaff.jadwalKerja?.[now.dayKey];
+    const jadwalPulang = existing.jadwalPulang || daySchedule?.jamPulang || '15:30';
+    const statusPulang = now.hhmm >= jadwalPulang ? 'Tepat Waktu' : 'Pulang Cepat';
+
+    const nowIso = new Date().toISOString();
+    await db
+      .prepare(
+        `UPDATE attendance SET
+          jamCheckOut = ?, statusPulang = ?, statusHari = 'Sudah Check Out',
+          lokasiPulangId = ?, lokasiPulangNama = ?, jarakPulangMeter = ?, akurasiPulangMeter = ?,
+          latPulang = ?, lngPulang = ?, updatedAt = ?
+         WHERE id = ?`
+      )
+      .bind(
+        now.hhmm,
+        statusPulang,
+        matched.geo.id,
+        matched.geo.namaLokasi,
+        Math.round(matched.distance),
+        accuracy !== null ? Math.round(accuracy) : null,
+        lat,
+        lng,
+        nowIso,
+        attId
+      )
+      .run();
+
+    return jsonResponse({
+      ok: true,
+      message: `Check Out berhasil pada ${now.hhmm} WIB (${statusPulang}) di ${matched.geo.namaLokasi}.`,
+    });
+  }
+
+  if (method === 'POST' && path === '/api/attendance/import') {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const body = await readJson<{ rows?: Array<Partial<AttendanceRecord>> }>(request);
+    const rows = Array.isArray(body.rows) ? body.rows : [];
+    let imported = 0;
+    let skipped = 0;
+    const nowIso = new Date().toISOString();
+    for (const r of rows) {
+      const attId = sanitizeId(`${r.staffId}_${r.tanggal}`);
+      const exist = await db.prepare('SELECT id FROM attendance WHERE id = ? LIMIT 1').bind(attId).first();
+      if (exist) {
+        skipped++;
+        continue;
+      }
+      await db
+        .prepare(
+          `INSERT INTO attendance (
+            id, staffId, staffUid, staffNama, tanggal, jamCheckIn, jamCheckOut, statusMasuk, statusPulang,
+            statusHari, lokasiMasukId, lokasiMasukNama, jarakMasukMeter, createdAt, updatedAt
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'csv_import', ?, 0, ?, ?)`
+        )
+        .bind(
+          attId,
+          String(r.staffId || ''),
+          String(r.staffUid || r.staffId || ''),
+          String(r.staffNama || ''),
+          String(r.tanggal || ''),
+          String(r.jamCheckIn || ''),
+          String(r.jamCheckOut || ''),
+          String(r.statusMasuk || 'Tepat Waktu'),
+          String(r.statusPulang || ''),
+          String(r.statusHari || 'Sudah Check Out'),
+          String(r.lokasiMasukNama || 'Migrasi CSV'),
+          nowIso,
+          nowIso
+        )
+        .run();
+      imported++;
+    }
+    return jsonResponse({ imported, skipped });
+  }
+
+  // --- Izin Requests ---
+  if (method === 'GET' && path === '/api/izin') {
+    const scope = url.searchParams.get('scope');
+    const sql =
+      isAdmin && scope === 'all'
+        ? 'SELECT * FROM izinRequests ORDER BY tanggal DESC'
+        : 'SELECT * FROM izinRequests WHERE staffId = ? ORDER BY tanggal DESC';
+    const res =
+      isAdmin && scope === 'all'
+        ? await db.prepare(sql).all<Record<string, unknown>>()
+        : await db.prepare(sql).bind(currentStaff.id).all<Record<string, unknown>>();
+    const list: IzinRequest[] = res.results.map((r) => ({
+      ...(r as unknown as IzinRequest),
+      pernyataanDisetujui: Boolean(r.pernyataanDisetujui),
+    }));
+    return jsonResponse(list);
+  }
+
+  if (method === 'POST' && path === '/api/izin') {
+    const body = await readJson<Partial<IzinRequest>>(request);
+    if (!body.tanggal || !body.jenisIzin || !body.alasan || !body.penggantiId || !body.tugasDilimpahkan || !body.pernyataanDisetujui) {
+      return errorResponse('Seluruh kolom formulir izin wajib dilengkapi.');
+    }
+    const id = generateId('izn');
+    const nowIso = new Date().toISOString();
+    await db
+      .prepare(
+        `INSERT INTO izinRequests (
+          id, staffId, staffUid, nama, email, noWa, tanggal, jenisIzin, alasan,
+          penggantiId, penggantiNama, tugasDilimpahkan, pernyataanDisetujui, status, createdAt, updatedAt
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'MENUNGGU', ?, ?)`
+      )
+      .bind(
+        id,
+        currentStaff.id,
+        currentStaff.uid,
+        currentStaff.namaLengkap,
+        currentStaff.email || '',
+        currentStaff.noWa || '',
+        String(body.tanggal).slice(0, 10),
+        String(body.jenisIzin).slice(0, 80),
+        String(body.alasan).slice(0, 500),
+        String(body.penggantiId),
+        String(body.penggantiNama || '').slice(0, 120),
+        String(body.tugasDilimpahkan).slice(0, 500),
+        nowIso,
+        nowIso
+      )
+      .run();
+
+    // Notify Admin WA if configured
+    const wa = await getSettingDoc<WhatsAppSettings>(db, 'whatsapp', DEFAULT_WA);
+    if (wa.waEnabled && wa.waNotifyIzin && wa.waAdminPhone) {
+      await sendFonnteWhatsApp(
+        env,
+        wa.waAdminPhone,
+        `[APP PEGAWAI] Pengajuan Izin Baru\nNama: ${currentStaff.namaLengkap}\nTanggal: ${body.tanggal}\nJenis: ${body.jenisIzin}\nAlasan: ${body.alasan}`
+      );
+    }
+
+    return jsonResponse({ ok: true, id }, 201);
+  }
+
+  if (method === 'POST' && path.startsWith('/api/izin/') && path.endsWith('/review')) {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const id = sanitizeId(path.slice('/api/izin/'.length, -'/review'.length));
+    const body = await readJson<{ decision?: 'DISETUJUI' | 'DITOLAK'; catatanAdmin?: string }>(request);
+    if (body.decision !== 'DISETUJUI' && body.decision !== 'DITOLAK') {
+      return errorResponse('Keputusan harus DISETUJUI atau DITOLAK.');
+    }
+    const existing = await db.prepare('SELECT * FROM izinRequests WHERE id = ? LIMIT 1').bind(id).first<Record<string, unknown>>();
+    if (!existing) return errorResponse('Pengajuan izin tidak ditemukan.', 404);
+
+    const now = getJakartaNow();
+    const nowIso = new Date().toISOString();
+    await db
+      .prepare('UPDATE izinRequests SET status = ?, catatanAdmin = ?, reviewedBy = ?, reviewedAt = ?, updatedAt = ? WHERE id = ?')
+      .bind(body.decision, String(body.catatanAdmin || '').slice(0, 300), currentStaff.username, `${now.formattedDate} ${now.hhmm}`, nowIso, id)
+      .run();
+
+    const wa = await getSettingDoc<WhatsAppSettings>(db, 'whatsapp', DEFAULT_WA);
+    if (wa.waEnabled && wa.waNotifyApproval && existing.noWa) {
+      await sendFonnteWhatsApp(
+        env,
+        String(existing.noWa),
+        `[APP PEGAWAI] Status Pengajuan Izin Anda (${existing.tanggal}): ${body.decision}.`
+      );
+    }
+    await writeAudit(db, currentStaff, `REVIEW_IZIN_${body.decision}`, 'izinRequests', id, `Izin ${existing.nama}: ${body.decision}`);
+    return jsonResponse({ ok: true });
+  }
+
+  // --- Cuti Requests (2-stage approval) ---
+  if (method === 'GET' && path === '/api/cuti') {
+    const scope = url.searchParams.get('scope');
+    let res;
+    if (isAdmin && scope === 'all') {
+      res = await db.prepare('SELECT * FROM cutiRequests ORDER BY tanggalMulai DESC').all<Record<string, unknown>>();
+    } else if (scope === 'kepala_unit') {
+      res = await db
+        .prepare('SELECT * FROM cutiRequests WHERE kepalaUnitId = ? ORDER BY tanggalMulai DESC')
+        .bind(currentStaff.id)
+        .all<Record<string, unknown>>();
+    } else {
+      res = await db
+        .prepare('SELECT * FROM cutiRequests WHERE staffId = ? ORDER BY tanggalMulai DESC')
+        .bind(currentStaff.id)
+        .all<Record<string, unknown>>();
+    }
+    const list: CutiRequest[] = res.results.map((r) => ({
+      ...(r as unknown as CutiRequest),
+      jumlahHari: Number(r.jumlahHari),
+      pernyataanDisetujui: Boolean(r.pernyataanDisetujui),
+    }));
+    return jsonResponse(list);
+  }
+
+  if (method === 'POST' && path === '/api/cuti') {
+    const body = await readJson<Partial<CutiRequest>>(request);
+    if (
+      !body.tanggalMulai ||
+      !body.tanggalBerakhir ||
+      !body.jumlahHari ||
+      !body.jenisCuti ||
+      !body.alasan ||
+      !body.kepalaUnitId ||
+      !body.penggantiId ||
+      !body.tugasDilimpahkan ||
+      !body.pernyataanDisetujui
+    ) {
+      return errorResponse('Seluruh kolom formulir cuti wajib dilengkapi.');
+    }
+    const id = generateId('cti');
+    const nowIso = new Date().toISOString();
+    await db
+      .prepare(
+        `INSERT INTO cutiRequests (
+          id, staffId, staffUid, nama, tanggalMulai, tanggalBerakhir, jumlahHari, jenisCuti, alasan,
+          kepalaUnitId, kepalaUnitUid, kepalaUnitNama, penggantiId, penggantiNama, penggantiNiy, penggantiJabatan,
+          tugasDilimpahkan, pernyataanDisetujui, statusAdmin, statusKepalaUnit, statusAkhir, createdAt, updatedAt
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'MENUNGGU', 'MENUNGGU', 'MENUNGGU', ?, ?)`
+      )
+      .bind(
+        id,
+        currentStaff.id,
+        currentStaff.uid,
+        currentStaff.namaLengkap,
+        String(body.tanggalMulai).slice(0, 10),
+        String(body.tanggalBerakhir).slice(0, 10),
+        Number(body.jumlahHari),
+        String(body.jenisCuti).slice(0, 80),
+        String(body.alasan).slice(0, 500),
+        String(body.kepalaUnitId),
+        String(body.kepalaUnitUid || body.kepalaUnitId),
+        String(body.kepalaUnitNama || '').slice(0, 120),
+        String(body.penggantiId),
+        String(body.penggantiNama || '').slice(0, 120),
+        String(body.penggantiNiy || '-').slice(0, 50),
+        String(body.penggantiJabatan || '').slice(0, 80),
+        String(body.tugasDilimpahkan).slice(0, 500),
+        nowIso,
+        nowIso
+      )
+      .run();
+
+    const wa = await getSettingDoc<WhatsAppSettings>(db, 'whatsapp', DEFAULT_WA);
+    if (wa.waEnabled && wa.waNotifyCuti && wa.waAdminPhone) {
+      await sendFonnteWhatsApp(
+        env,
+        wa.waAdminPhone,
+        `[APP PEGAWAI] Pengajuan Cuti Baru\nNama: ${currentStaff.namaLengkap}\nTanggal: ${body.tanggalMulai} s/d ${body.tanggalBerakhir} (${body.jumlahHari} hari)\nJenis: ${body.jenisCuti}`
+      );
+    }
+
+    return jsonResponse({ ok: true, id }, 201);
+  }
+
+  if (method === 'POST' && path.startsWith('/api/cuti/') && path.endsWith('/review-admin')) {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const id = sanitizeId(path.slice('/api/cuti/'.length, -'/review-admin'.length));
+    const body = await readJson<{ decision?: 'DISETUJUI' | 'DITOLAK'; catatanAdmin?: string }>(request);
+    if (body.decision !== 'DISETUJUI' && body.decision !== 'DITOLAK') {
+      return errorResponse('Keputusan harus DISETUJUI atau DITOLAK.');
+    }
+    const existing = await db.prepare('SELECT * FROM cutiRequests WHERE id = ? LIMIT 1').bind(id).first<Record<string, unknown>>();
+    if (!existing) return errorResponse('Pengajuan cuti tidak ditemukan.', 404);
+
+    const now = getJakartaNow();
+    const nowIso = new Date().toISOString();
+    const nextStatusAkhir = body.decision === 'DITOLAK' ? 'DITOLAK' : 'MENUNGGU';
+    await db
+      .prepare(
+        'UPDATE cutiRequests SET statusAdmin = ?, catatanAdmin = ?, adminReviewedBy = ?, adminReviewedAt = ?, statusAkhir = ?, updatedAt = ? WHERE id = ?'
+      )
+      .bind(
+        body.decision,
+        String(body.catatanAdmin || '').slice(0, 300),
+        currentStaff.username,
+        `${now.formattedDate} ${now.hhmm}`,
+        nextStatusAkhir,
+        nowIso,
+        id
+      )
+      .run();
+    await writeAudit(db, currentStaff, `CUTI_STAGE1_${body.decision}`, 'cutiRequests', id, `Tahap 1 cuti ${existing.nama}: ${body.decision}`);
+    return jsonResponse({ ok: true });
+  }
+
+  if (method === 'POST' && path.startsWith('/api/cuti/') && path.endsWith('/review-kepala-unit')) {
+    const id = sanitizeId(path.slice('/api/cuti/'.length, -'/review-kepala-unit'.length));
+    const existing = await db.prepare('SELECT * FROM cutiRequests WHERE id = ? LIMIT 1').bind(id).first<Record<string, unknown>>();
+    if (!existing) return errorResponse('Pengajuan cuti tidak ditemukan.', 404);
+    if (String(existing.kepalaUnitId) !== currentStaff.id && !isAdmin) {
+      return errorResponse('Hanya Kepala Unit yang ditunjuk yang dapat memproses tahap 2.', 403);
+    }
+    if (existing.statusAdmin !== 'DISETUJUI') {
+      return errorResponse('Pengajuan cuti harus disetujui Administrator terlebih dahulu (Tahap 1).', 400);
+    }
+
+    const body = await readJson<{ decision?: 'DISETUJUI' | 'DITOLAK'; catatanKepalaUnit?: string }>(request);
+    if (body.decision !== 'DISETUJUI' && body.decision !== 'DITOLAK') {
+      return errorResponse('Keputusan harus DISETUJUI atau DITOLAK.');
+    }
+
+    const now = getJakartaNow();
+    const nowIso = new Date().toISOString();
+    await db
+      .prepare(
+        'UPDATE cutiRequests SET statusKepalaUnit = ?, catatanKepalaUnit = ?, kepalaUnitReviewedBy = ?, kepalaUnitReviewedAt = ?, statusAkhir = ?, updatedAt = ? WHERE id = ?'
+      )
+      .bind(
+        body.decision,
+        String(body.catatanKepalaUnit || '').slice(0, 300),
+        currentStaff.username,
+        `${now.formattedDate} ${now.hhmm}`,
+        body.decision,
+        nowIso,
+        id
+      )
+      .run();
+    await writeAudit(db, currentStaff, `CUTI_STAGE2_${body.decision}`, 'cutiRequests', id, `Tahap 2 cuti ${existing.nama}: ${body.decision}`);
+    return jsonResponse({ ok: true });
+  }
+
+  // --- Payroll & Digital Signatures ---
+  if (method === 'GET' && path === '/api/payroll') {
+    const scope = url.searchParams.get('scope');
+    if (isAdmin && scope === 'all') {
+      const res = await db.prepare('SELECT * FROM payroll ORDER BY tahun DESC, bulan DESC, nama ASC').all<Record<string, unknown>>();
+      return jsonResponse(res.results.map(mapPayrollRow));
+    }
+    const res = await db
+      .prepare("SELECT * FROM payroll WHERE staffId = ? AND statusPayroll = 'DIPUBLIKASIKAN' ORDER BY tahun DESC, bulan DESC")
+      .bind(currentStaff.id)
+      .all<Record<string, unknown>>();
+    return jsonResponse(res.results.map(mapPayrollRow));
+  }
+
+  if (method === 'POST' && path === '/api/payroll/batch') {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const body = await readJson<{ records?: PayrollRecord[]; publish?: boolean }>(request);
+    const records = Array.isArray(body.records) ? body.records : [];
+    const publish = Boolean(body.publish);
+    if (records.length === 0) return jsonResponse({ ok: true, count: 0 });
+
+    const now = getJakartaNow();
+    const nowIso = new Date().toISOString();
+
+    for (const r of records) {
+      const id = sanitizeId(`${r.staffId}_${r.tahun}_${r.bulan}`);
+      const existing = await db.prepare('SELECT * FROM payroll WHERE id = ? LIMIT 1').bind(id).first<Record<string, unknown>>();
+
+      const calc = computePayrollTotal({
+        gajiPokok: Number(r.gajiPokok) || 0,
+        tarifKehadiran: Number(r.tarifKehadiran) || 0,
+        jumlahTepatWaktu: Number(r.jumlahTepatWaktu) || 0,
+        tunjanganPendidikan: Number(r.tunjanganPendidikan) || 0,
+        tunjanganJabatan: Number(r.tunjanganJabatan) || 0,
+        tarifFreelance: Number(r.tarifFreelance) || 0,
+        jumlahFreelance: Number(r.jumlahFreelance) || 0,
+        kasbon: Number(r.kasbon) || 0,
+        tarifLembur: Number(r.tarifLembur) || 0,
+        jumlahLembur: Number(r.jumlahLembur) || 0,
+      });
+
+      const nextStatus = publish ? 'DIPUBLIKASIKAN' : String(existing?.statusPayroll || r.statusPayroll || 'DRAFT');
+      const publishedAt = publish ? `${now.formattedDate} ${now.hhmm}` : String(existing?.publishedAt || '');
+      const periodeLabel = `${NAMA_BULAN[Number(r.bulan) - 1] || ''} ${r.tahun}`.trim();
+      const isSigned = existing ? (existing.isSigned ? 1 : 0) : r.isSigned ? 1 : 0;
+      const signedAt = String(existing?.signedAt || r.signedAt || '');
+      const signatureId = String(existing?.signatureId || r.signatureId || '');
+
+      if (!existing) {
+        await db
+          .prepare(
+            `INSERT INTO payroll (
+              id, staffId, staffUid, nama, email, jabatan, bulan, tahun, tahunAjaran, periodeLabel,
+              waktuKerja, jumlahHadir, jumlahTepatWaktu, gajiPokok, tarifKehadiran, tunjanganKehadiran,
+              tunjanganPendidikan, tunjanganJabatan, tarifFreelance, jumlahFreelance, pengajarFreelance,
+              kasbon, fasilitasNonTunai, tarifLembur, jumlahLembur, lembur, totalMukafaah,
+              noRekening, namaBank, statusPayroll, publishedAt, isSigned, signedAt, signatureId,
+              createdAt, updatedAt, createdBy, updatedBy
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .bind(
+            id,
+            sanitizeId(r.staffId),
+            sanitizeId(r.staffUid || r.staffId),
+            String(r.nama || 'Pegawai').slice(0, 120),
+            String(r.email || '').slice(0, 150),
+            String(r.jabatan || '').slice(0, 80),
+            Number(r.bulan),
+            Number(r.tahun),
+            String(r.tahunAjaran || ''),
+            periodeLabel,
+            String(r.waktuKerja || ''),
+            Number(r.jumlahHadir) || 0,
+            Number(r.jumlahTepatWaktu) || 0,
+            Number(r.gajiPokok) || 0,
+            Number(r.tarifKehadiran) || 0,
+            calc.tunjanganKehadiran,
+            Number(r.tunjanganPendidikan) || 0,
+            Number(r.tunjanganJabatan) || 0,
+            Number(r.tarifFreelance) || 0,
+            Number(r.jumlahFreelance) || 0,
+            calc.pengajarFreelance,
+            Number(r.kasbon) || 0,
+            Number(r.fasilitasNonTunai) || 0,
+            Number(r.tarifLembur) || 0,
+            Number(r.jumlahLembur) || 0,
+            calc.lembur,
+            calc.totalMukafaah,
+            String(r.noRekening || '').slice(0, 50),
+            String(r.namaBank || '').slice(0, 80),
+            nextStatus,
+            publishedAt,
+            isSigned,
+            signedAt,
+            signatureId,
+            nowIso,
+            nowIso,
+            currentStaff.id,
+            currentStaff.id
+          )
+          .run();
+      } else {
+        await db
+          .prepare(
+            `UPDATE payroll SET
+              staffUid = ?, nama = ?, email = ?, jabatan = ?, bulan = ?, tahun = ?, tahunAjaran = ?, periodeLabel = ?,
+              waktuKerja = ?, jumlahHadir = ?, jumlahTepatWaktu = ?, gajiPokok = ?, tarifKehadiran = ?, tunjanganKehadiran = ?,
+              tunjanganPendidikan = ?, tunjanganJabatan = ?, tarifFreelance = ?, jumlahFreelance = ?, pengajarFreelance = ?,
+              kasbon = ?, fasilitasNonTunai = ?, tarifLembur = ?, jumlahLembur = ?, lembur = ?, totalMukafaah = ?,
+              noRekening = ?, namaBank = ?, statusPayroll = ?, publishedAt = ?, updatedAt = ?, updatedBy = ?
+             WHERE id = ?`
+          )
+          .bind(
+            sanitizeId(r.staffUid || r.staffId),
+            String(r.nama || 'Pegawai').slice(0, 120),
+            String(r.email || '').slice(0, 150),
+            String(r.jabatan || '').slice(0, 80),
+            Number(r.bulan),
+            Number(r.tahun),
+            String(r.tahunAjaran || ''),
+            periodeLabel,
+            String(r.waktuKerja || ''),
+            Number(r.jumlahHadir) || 0,
+            Number(r.jumlahTepatWaktu) || 0,
+            Number(r.gajiPokok) || 0,
+            Number(r.tarifKehadiran) || 0,
+            calc.tunjanganKehadiran,
+            Number(r.tunjanganPendidikan) || 0,
+            Number(r.tunjanganJabatan) || 0,
+            Number(r.tarifFreelance) || 0,
+            Number(r.jumlahFreelance) || 0,
+            calc.pengajarFreelance,
+            Number(r.kasbon) || 0,
+            Number(r.fasilitasNonTunai) || 0,
+            Number(r.tarifLembur) || 0,
+            Number(r.jumlahLembur) || 0,
+            calc.lembur,
+            calc.totalMukafaah,
+            String(r.noRekening || '').slice(0, 50),
+            String(r.namaBank || '').slice(0, 80),
+            nextStatus,
+            publishedAt,
+            nowIso,
+            currentStaff.id,
+            id
+          )
+          .run();
+      }
+    }
+
+    await writeAudit(
+      db,
+      currentStaff,
+      publish ? 'PUBLISH_PAYROLL' : 'SAVE_PAYROLL_DRAFT',
+      'payroll',
+      `${records[0]?.tahun || ''}_${records[0]?.bulan || ''}`,
+      `${publish ? 'Memublikasikan' : 'Menyimpan draft'} payroll untuk ${records.length} pegawai.`
+    );
+    return jsonResponse({ ok: true, count: records.length });
+  }
+
+  if (method === 'GET' && path === '/api/payroll-signatures') {
+    const scope = url.searchParams.get('scope');
+    if (isAdmin && scope === 'all') {
+      const res = await db.prepare('SELECT * FROM payrollSignatures ORDER BY createdAt DESC').all<Record<string, unknown>>();
+      return jsonResponse(res.results as unknown as PayrollSignature[]);
+    }
+    const res = await db
+      .prepare('SELECT * FROM payrollSignatures WHERE staffId = ? ORDER BY createdAt DESC')
+      .bind(currentStaff.id)
+      .all<Record<string, unknown>>();
+    return jsonResponse(res.results as unknown as PayrollSignature[]);
+  }
+
+  if (method === 'POST' && path === '/api/payroll/sign') {
+    const body = await readJson<{ payrollId?: string; signatureDataUrl?: string; pernyataan?: string }>(request);
+    const payrollId = sanitizeId(String(body.payrollId || ''));
+    const signatureDataUrl = String(body.signatureDataUrl || '');
+    const pernyataan = String(body.pernyataan || '').slice(0, 400);
+
+    if (!payrollId || !signatureDataUrl.startsWith('data:image/')) {
+      return errorResponse('Data tanda tangan tidak valid.');
+    }
+
+    const pRow = await db.prepare('SELECT * FROM payroll WHERE id = ? LIMIT 1').bind(payrollId).first<Record<string, unknown>>();
+    if (!pRow) return errorResponse('Slip gaji tidak ditemukan.', 404);
+    const payroll = mapPayrollRow(pRow);
+    if (payroll.staffId !== currentStaff.id) {
+      return errorResponse('Anda hanya dapat menandatangani slip gaji milik Anda sendiri.', 403);
+    }
+    if (payroll.statusPayroll !== 'DIPUBLIKASIKAN') {
+      return errorResponse('Slip gaji belum dipublikasikan oleh Administrator.', 400);
+    }
+    if (payroll.isSigned) {
+      return errorResponse('Slip gaji ini sudah ditandatangani.', 400);
+    }
+
+    const now = getJakartaNow();
+    const signedAt = `${now.formattedDate} ${now.hhmm}`;
+    const nowIso = new Date().toISOString();
+    const sigId = payroll.id;
+
+    await db.batch([
+      db
+        .prepare(
+          `INSERT INTO payrollSignatures (
+            id, payrollId, staffId, staffUid, nama, periodeLabel, tahunAjaran, totalMukafaah,
+            signatureDataUrl, signatureStoragePath, pernyataan, signedAt, createdAt
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?)`
+        )
+        .bind(
+          sigId,
+          payroll.id,
+          currentStaff.id,
+          currentStaff.uid,
+          currentStaff.namaLengkap,
+          payroll.periodeLabel,
+          payroll.tahunAjaran,
+          payroll.totalMukafaah,
+          signatureDataUrl.slice(0, 240000),
+          pernyataan,
+          signedAt,
+          nowIso
+        ),
+      db
+        .prepare('UPDATE payroll SET isSigned = 1, signedAt = ?, signatureId = ?, updatedAt = ? WHERE id = ?')
+        .bind(signedAt, sigId, nowIso, payroll.id),
+    ]);
+
+    return jsonResponse({ ok: true, id: sigId });
+  }
+
+  // --- Activities & Actions ---
+  if (method === 'GET' && path === '/api/activities') {
+    const scope = url.searchParams.get('scope');
+    const res = await db.prepare('SELECT * FROM activities ORDER BY tanggal DESC').all<Record<string, unknown>>();
+    const all = res.results.map(mapActivityRow);
+    if (isAdmin && scope === 'all') {
+      return jsonResponse(all);
+    }
+    return jsonResponse(
+      all.filter((a) => a.targetStaffIds.includes(currentStaff.id) || a.targetStaffUids.includes(currentStaff.uid))
+    );
+  }
+
+  if (method === 'POST' && path === '/api/activities') {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const body = await readJson<{ activity?: Partial<Activity>; isNew?: boolean }>(request);
+    const act = body.activity || {};
+    const id = sanitizeId(String(act.id || generateId('act')));
+    const nowIso = new Date().toISOString();
+
+    if (body.isNew) {
+      await db
+        .prepare(
+          `INSERT INTO activities (
+            id, namaKegiatan, lokasi, tanggal, bulan, tahun, jamMulai, jamSelesai, tahunAjaran,
+            targetJenisPegawaiJson, targetStaffIdsJson, targetStaffUidsJson, createdAt, updatedAt, createdBy
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          id,
+          String(act.namaKegiatan || '').slice(0, 150),
+          String(act.lokasi || '').slice(0, 150),
+          String(act.tanggal || ''),
+          Number(act.bulan || 1),
+          Number(act.tahun || 2026),
+          String(act.jamMulai || '08:00'),
+          String(act.jamSelesai || '10:00'),
+          String(act.tahunAjaran || ''),
+          JSON.stringify(act.targetJenisPegawai || []),
+          JSON.stringify(act.targetStaffIds || []),
+          JSON.stringify(act.targetStaffUids || act.targetStaffIds || []),
+          nowIso,
+          nowIso,
+          currentStaff.id
+        )
+        .run();
+    } else {
+      await db
+        .prepare(
+          `UPDATE activities SET
+            namaKegiatan = ?, lokasi = ?, tanggal = ?, bulan = ?, tahun = ?, jamMulai = ?, jamSelesai = ?,
+            tahunAjaran = ?, targetJenisPegawaiJson = ?, targetStaffIdsJson = ?, targetStaffUidsJson = ?, updatedAt = ?
+           WHERE id = ?`
+        )
+        .bind(
+          String(act.namaKegiatan || '').slice(0, 150),
+          String(act.lokasi || '').slice(0, 150),
+          String(act.tanggal || ''),
+          Number(act.bulan || 1),
+          Number(act.tahun || 2026),
+          String(act.jamMulai || '08:00'),
+          String(act.jamSelesai || '10:00'),
+          String(act.tahunAjaran || ''),
+          JSON.stringify(act.targetJenisPegawai || []),
+          JSON.stringify(act.targetStaffIds || []),
+          JSON.stringify(act.targetStaffUids || act.targetStaffIds || []),
+          nowIso,
+          id
+        )
+        .run();
+    }
+    return jsonResponse({ ok: true, id });
+  }
+
+  if (method === 'DELETE' && path.startsWith('/api/activities/')) {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const id = sanitizeId(path.slice('/api/activities/'.length));
+    await db.batch([
+      db.prepare('DELETE FROM activityActions WHERE activityId = ?').bind(id),
+      db.prepare('DELETE FROM activities WHERE id = ?').bind(id),
+    ]);
+    return jsonResponse({ ok: true });
+  }
+
+  if (method === 'GET' && path === '/api/activity-actions') {
+    const scope = url.searchParams.get('scope');
+    if (isAdmin && scope === 'all') {
+      const res = await db.prepare('SELECT * FROM activityActions').all<Record<string, unknown>>();
+      return jsonResponse(res.results as unknown as ActivityAction[]);
+    }
+    const res = await db
+      .prepare('SELECT * FROM activityActions WHERE staffId = ?')
+      .bind(currentStaff.id)
+      .all<Record<string, unknown>>();
+    return jsonResponse(res.results as unknown as ActivityAction[]);
+  }
+
+  if (method === 'POST' && path === '/api/activity-actions') {
+    const body = await readJson<{
+      activityId?: string;
+      tipeAksi?: 'TTD' | 'IZIN';
+      alasanIzin?: string;
+      signatureDataUrl?: string;
+    }>(request);
+
+    const activityId = sanitizeId(String(body.activityId || ''));
+    const actRow = await db.prepare('SELECT * FROM activities WHERE id = ? LIMIT 1').bind(activityId).first<Record<string, unknown>>();
+    if (!actRow) return errorResponse('Kegiatan tidak ditemukan.', 404);
+    const activity = mapActivityRow(actRow);
+    if (!activity.targetStaffIds.includes(currentStaff.id) && !activity.targetStaffUids.includes(currentStaff.uid)) {
+      return errorResponse('Anda tidak terdaftar sebagai peserta kegiatan ini.', 403);
+    }
+
+    const tipeAksi = body.tipeAksi === 'IZIN' ? 'IZIN' : 'TTD';
+    const signatureDataUrl = tipeAksi === 'TTD' ? String(body.signatureDataUrl || '') : '';
+    const alasanIzin = tipeAksi === 'IZIN' ? String(body.alasanIzin || '').trim() : '';
+    if (tipeAksi === 'TTD' && !signatureDataUrl.startsWith('data:image/')) {
+      return errorResponse('Gambar tanda tangan wajib diisi.');
+    }
+    if (tipeAksi === 'IZIN' && alasanIzin.length < 3) {
+      return errorResponse('Alasan izin kegiatan minimal 3 karakter.');
+    }
+
+    const now = getJakartaNow();
+    const nowIso = new Date().toISOString();
+    const actionId = sanitizeId(`${activityId}_${currentStaff.id}`);
+
+    await db
+      .prepare(
+        `INSERT OR REPLACE INTO activityActions (
+          id, activityId, staffId, staffUid, nama, tipeAksi, alasanIzin, signatureDataUrl, signatureStoragePath, actedAt, createdAt, updatedAt
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?)`
+      )
+      .bind(
+        actionId,
+        activityId,
+        currentStaff.id,
+        currentStaff.uid,
+        currentStaff.namaLengkap,
+        tipeAksi,
+        alasanIzin.slice(0, 400),
+        signatureDataUrl.slice(0, 240000),
+        `${now.formattedDate} ${now.hhmm}`,
+        nowIso,
+        nowIso
+      )
+      .run();
+
+    return jsonResponse({ ok: true, id: actionId });
+  }
+
+  // --- Teaching Journals ---
+  if (method === 'GET' && path === '/api/journals') {
+    const scope = url.searchParams.get('scope');
+    if (isAdmin && scope === 'all') {
+      const res = await db.prepare('SELECT * FROM teachingJournals ORDER BY tanggalMengajar DESC').all<Record<string, unknown>>();
+      return jsonResponse(res.results as unknown as TeachingJournal[]);
+    }
+    const res = await db
+      .prepare('SELECT * FROM teachingJournals WHERE staffId = ? ORDER BY tanggalMengajar DESC')
+      .bind(currentStaff.id)
+      .all<Record<string, unknown>>();
+    return jsonResponse(res.results as unknown as TeachingJournal[]);
+  }
+
+  if (method === 'POST' && path === '/api/journals') {
+    const body = await readJson<{ journal?: Partial<TeachingJournal>; isNew?: boolean }>(request);
+    const j = body.journal || {};
+    const id = sanitizeId(String(j.id || generateId('jrn')));
+    const nowIso = new Date().toISOString();
+
+    if (body.isNew) {
+      await db
+        .prepare(
+          `INSERT INTO teachingJournals (
+            id, staffId, staffUid, namaPengajar, tanggalMengajar, mataPelajaran, materiPelajaran, santriAbsen,
+            jamMulai, jamSelesai, tahunAjaran, createdAt, updatedAt
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          id,
+          currentStaff.id,
+          currentStaff.uid,
+          currentStaff.namaLengkap,
+          String(j.tanggalMengajar || ''),
+          String(j.mataPelajaran || '').slice(0, 120),
+          String(j.materiPelajaran || '').slice(0, 500),
+          String(j.santriAbsen || '').slice(0, 300),
+          Number(j.jamMulai || 1),
+          Number(j.jamSelesai || 2),
+          String(j.tahunAjaran || ''),
+          nowIso,
+          nowIso
+        )
+        .run();
+    } else {
+      const existing = await db.prepare('SELECT staffId FROM teachingJournals WHERE id = ? LIMIT 1').bind(id).first<{ staffId: string }>();
+      if (!existing) return errorResponse('Jurnal tidak ditemukan.', 404);
+      if (existing.staffId !== currentStaff.id && !isAdmin) {
+        return errorResponse('Anda hanya dapat mengubah jurnal milik sendiri.', 403);
+      }
+      await db
+        .prepare(
+          `UPDATE teachingJournals SET
+            tanggalMengajar = ?, mataPelajaran = ?, materiPelajaran = ?, santriAbsen = ?,
+            jamMulai = ?, jamSelesai = ?, tahunAjaran = ?, updatedAt = ?
+           WHERE id = ?`
+        )
+        .bind(
+          String(j.tanggalMengajar || ''),
+          String(j.mataPelajaran || '').slice(0, 120),
+          String(j.materiPelajaran || '').slice(0, 500),
+          String(j.santriAbsen || '').slice(0, 300),
+          Number(j.jamMulai || 1),
+          Number(j.jamSelesai || 2),
+          String(j.tahunAjaran || ''),
+          nowIso,
+          id
+        )
+        .run();
+    }
+    return jsonResponse({ ok: true, id });
+  }
+
+  if (method === 'DELETE' && path.startsWith('/api/journals/')) {
+    const id = sanitizeId(path.slice('/api/journals/'.length));
+    const existing = await db.prepare('SELECT staffId FROM teachingJournals WHERE id = ? LIMIT 1').bind(id).first<{ staffId: string }>();
+    if (!existing) return errorResponse('Jurnal tidak ditemukan.', 404);
+    if (existing.staffId !== currentStaff.id && !isAdmin) {
+      return errorResponse('Anda hanya dapat menghapus jurnal milik sendiri.', 403);
+    }
+    await db.prepare('DELETE FROM teachingJournals WHERE id = ?').bind(id).run();
+    return jsonResponse({ ok: true });
+  }
+
+  // --- Santri & Freelance Student Attendance ---
+  if (method === 'GET' && path === '/api/santri') {
+    const res = await db.prepare('SELECT * FROM santri ORDER BY noUrut ASC').all<Record<string, unknown>>();
+    return jsonResponse(res.results as unknown as SantriRecord[]);
+  }
+
+  if (method === 'POST' && path === '/api/santri') {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const body = await readJson<{ santri?: Partial<SantriRecord>; isNew?: boolean }>(request);
+    const s = body.santri || {};
+    const id = sanitizeId(String(s.id || generateId('snt')));
+    const nowIso = new Date().toISOString();
+    if (body.isNew) {
+      await db
+        .prepare('INSERT INTO santri (id, noUrut, namaSantri, kelas, status, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .bind(id, Number(s.noUrut || 1), String(s.namaSantri || '').slice(0, 120), String(s.kelas || '').slice(0, 50), s.status === 'Nonaktif' ? 'Nonaktif' : 'Aktif', nowIso, nowIso)
+        .run();
+    } else {
+      await db
+        .prepare('UPDATE santri SET noUrut = ?, namaSantri = ?, kelas = ?, status = ?, updatedAt = ? WHERE id = ?')
+        .bind(Number(s.noUrut || 1), String(s.namaSantri || '').slice(0, 120), String(s.kelas || '').slice(0, 50), s.status === 'Nonaktif' ? 'Nonaktif' : 'Aktif', nowIso, id)
+        .run();
+    }
+    return jsonResponse({ ok: true, id });
+  }
+
+  if (method === 'GET' && path === '/api/freelance-attendance') {
+    const scope = url.searchParams.get('scope');
+    if (isAdmin && scope === 'all') {
+      const res = await db.prepare('SELECT * FROM freelanceStudentAttendance').all<Record<string, unknown>>();
+      return jsonResponse(res.results as unknown as FreelanceStudentAttendance[]);
+    }
+    const res = await db
+      .prepare('SELECT * FROM freelanceStudentAttendance WHERE staffId = ?')
+      .bind(currentStaff.id)
+      .all<Record<string, unknown>>();
+    return jsonResponse(res.results as unknown as FreelanceStudentAttendance[]);
+  }
+
+  // --- Resume Corrections ---
+  if (method === 'GET' && path === '/api/resume-corrections') {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const bulan = Number(url.searchParams.get('bulan') || 0);
+    const tahun = Number(url.searchParams.get('tahun') || 0);
+    const res = await db
+      .prepare('SELECT * FROM resumeCorrections WHERE bulan = ? AND tahun = ?')
+      .bind(bulan, tahun)
+      .all<Record<string, unknown>>();
+    return jsonResponse(res.results as unknown as ResumeCorrection[]);
+  }
+
+  if (method === 'POST' && path === '/api/resume-corrections') {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const body = await readJson<Partial<ResumeCorrection>>(request);
+    const id = sanitizeId(String(body.id || `${body.staffId}_${body.tahun}_${body.bulan}`));
+    const nowIso = new Date().toISOString();
+    await db
+      .prepare(
+        `INSERT OR REPLACE INTO resumeCorrections (
+          id, staffId, bulan, tahun, hDelta, tDelta, iDelta, cDelta, aDelta, alasan, updatedBy, createdAt, updatedAt
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        id,
+        String(body.staffId || ''),
+        Number(body.bulan || 0),
+        Number(body.tahun || 0),
+        Number(body.hDelta || 0),
+        Number(body.tDelta || 0),
+        Number(body.iDelta || 0),
+        Number(body.cDelta || 0),
+        Number(body.aDelta || 0),
+        String(body.alasan || '').slice(0, 300),
+        currentStaff.username,
+        nowIso,
+        nowIso
+      )
+      .run();
+    await writeAudit(db, currentStaff, 'SAVE_RESUME_CORRECTION', 'resumeCorrections', id, `Koreksi resume ${body.staffId}: ${body.alasan}`);
+    return jsonResponse({ ok: true, id });
+  }
+
+  if (method === 'DELETE' && path.startsWith('/api/resume-corrections/')) {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const id = sanitizeId(path.slice('/api/resume-corrections/'.length));
+    await db.prepare('DELETE FROM resumeCorrections WHERE id = ?').bind(id).run();
+    await writeAudit(db, currentStaff, 'DELETE_RESUME_CORRECTION', 'resumeCorrections', id, `Hapus koreksi resume ${id}`);
+    return jsonResponse({ ok: true });
+  }
+
+  // --- Settings, WhatsApp, Releases & Audit Logs ---
+  if (method === 'GET' && path === '/api/settings/school') {
+    return jsonResponse(await getSettingDoc<SchoolSettings>(db, 'school', DEFAULT_SCHOOL));
+  }
+
+  if (method === 'POST' && path === '/api/settings/school') {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const body = await readJson<Partial<SchoolSettings>>(request);
+    const next: SchoolSettings = {
+      id: 'school',
+      namaSekolah: String(body.namaSekolah || DEFAULT_SCHOOL.namaSekolah).slice(0, 120),
+      logoLoginUrl: String(body.logoLoginUrl || '').slice(0, 500),
+      logoHeaderUrl: String(body.logoHeaderUrl || '').slice(0, 500),
+      versiAplikasi: String(body.versiAplikasi || '4.2.0').slice(0, 20),
+    };
+    await db
+      .prepare('INSERT OR REPLACE INTO settings (id, dataJson, updatedAt, updatedBy) VALUES (?, ?, ?, ?)')
+      .bind('school', JSON.stringify(next), new Date().toISOString(), currentStaff.id)
+      .run();
+    return jsonResponse({ ok: true });
+  }
+
+  if (method === 'GET' && path === '/api/settings/whatsapp') {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    return jsonResponse(await getSettingDoc<WhatsAppSettings>(db, 'whatsapp', DEFAULT_WA));
+  }
+
+  if (method === 'POST' && path === '/api/settings/whatsapp') {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const body = await readJson<Partial<WhatsAppSettings>>(request);
+    const next: WhatsAppSettings = {
+      id: 'whatsapp',
+      waEnabled: Boolean(body.waEnabled),
+      waAdminPhone: String(body.waAdminPhone || '').slice(0, 30),
+      waNotifyCuti: body.waNotifyCuti !== false,
+      waNotifyIzin: body.waNotifyIzin !== false,
+      waNotifyApproval: body.waNotifyApproval !== false,
+    };
+    await db
+      .prepare('INSERT OR REPLACE INTO settings (id, dataJson, updatedAt, updatedBy) VALUES (?, ?, ?, ?)')
+      .bind('whatsapp', JSON.stringify(next), new Date().toISOString(), currentStaff.id)
+      .run();
+    return jsonResponse({ ok: true });
+  }
+
+  if (method === 'GET' && path === '/api/whatsapp/status') {
+    return jsonResponse({
+      configured: Boolean(env.FONNTE_TOKEN),
+      message: env.FONNTE_TOKEN
+        ? 'Server Fonnte siap mengirim notifikasi WhatsApp.'
+        : 'FONNTE_TOKEN belum diisi di environment server. Anda tetap dapat mengaktifkan pengaturan saat token siap.',
+    });
+  }
+
+  if (method === 'POST' && path === '/api/notifications/whatsapp/send') {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const body = await readJson<{ target?: string; message?: string }>(request);
+    const res = await sendFonnteWhatsApp(env, String(body.target || ''), String(body.message || ''));
+    return jsonResponse(res);
+  }
+
+  if (method === 'GET' && path === '/api/releases') {
+    const res = await db.prepare('SELECT * FROM appReleases ORDER BY createdAt DESC LIMIT 30').all<Record<string, unknown>>();
+    const list: AppRelease[] = res.results.map((r) => ({
+      id: String(r.id),
+      versi: String(r.versi),
+      tanggal: String(r.tanggal),
+      perubahan: safeJsonParse<string[]>(r.perubahanJson, []),
+      createdBy: String(r.createdBy),
+      createdAt: r.createdAt,
+    }));
+    return jsonResponse(list);
+  }
+
+  if (method === 'POST' && path === '/api/releases') {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const body = await readJson<{ versi?: string; tanggal?: string; perubahan?: string[] }>(request);
+    const id = generateId('rel');
+    const versi = String(body.versi || '').slice(0, 20);
+    const tanggal = String(body.tanggal || '').slice(0, 20);
+    const perubahan = Array.isArray(body.perubahan) ? body.perubahan.slice(0, 30) : [];
+    const nowIso = new Date().toISOString();
+
+    await db
+      .prepare('INSERT INTO appReleases (id, versi, tanggal, perubahanJson, createdBy, createdAt) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(id, versi, tanggal, JSON.stringify(perubahan), currentStaff.username, nowIso)
+      .run();
+
+    const curSchool = await getSettingDoc<SchoolSettings>(db, 'school', DEFAULT_SCHOOL);
+    await db
+      .prepare('INSERT OR REPLACE INTO settings (id, dataJson, updatedAt, updatedBy) VALUES (?, ?, ?, ?)')
+      .bind('school', JSON.stringify({ ...curSchool, versiAplikasi: versi }), nowIso, currentStaff.id)
+      .run();
+
+    return jsonResponse({ ok: true, id }, 201);
+  }
+
+  if (method === 'GET' && path === '/api/audit-logs') {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const res = await db.prepare('SELECT * FROM auditLogs ORDER BY createdAt DESC LIMIT 100').all<Record<string, unknown>>();
+    return jsonResponse(res.results as unknown as AuditLog[]);
+  }
+
+  return errorResponse(`Endpoint tidak ditemukan: ${method} ${path}`, 404);
+}
