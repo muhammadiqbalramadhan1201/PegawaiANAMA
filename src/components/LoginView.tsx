@@ -56,8 +56,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
       setError('Username Administrator minimal 3 karakter.');
       return;
     }
-    if (password.length < 6) {
-      setError('Password Administrator minimal 6 karakter.');
+    if (password.length < 2) {
+      setError('Password Administrator minimal 2 karakter.');
       return;
     }
     if (password !== confirmPassword) {
@@ -157,7 +157,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#1F2937] mb-1.5">Password (min. 6 karakter)</label>
+                <label className="block text-xs font-semibold text-[#1F2937] mb-1.5">Password (min. 2 karakter)</label>
                 <input
                   type="password"
                   value={password}

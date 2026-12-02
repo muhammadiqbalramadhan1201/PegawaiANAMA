@@ -117,9 +117,71 @@ export async function createSession(db: DbAdapter, staffId: string, sessionSecre
   return token;
 }
 
-export async function resolveSessionStaffId(db: DbAdapter, authHeader: string | null): Promise<string | null> {
-  if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
-  const token = authHeader.slice(7).trim();
+export const SESSION_COOKIE_NAME = 'app_session';
+const SESSION_TTL_SECONDS = 60 * 60 * 24 * 14; // 14 days
+
+export function isHttpsRequest(request: Request): boolean {
+  try {
+    const url = new URL(request.url);
+    if (url.protocol === 'https:') return true;
+  } catch {
+    // ignore
+  }
+  return (request.headers.get('x-forwarded-proto') || '').toLowerCase() === 'https';
+}
+
+export function parseCookie(cookieHeader: string | null, name: string): string | null {
+  if (!cookieHeader) return null;
+  const parts = cookieHeader.split(';');
+  for (const part of parts) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const k = part.slice(0, idx).trim();
+    if (k === name) {
+      const v = part.slice(idx + 1).trim();
+      try {
+        return decodeURIComponent(v);
+      } catch {
+        return v;
+      }
+    }
+  }
+  return null;
+}
+
+export function buildSessionCookie(token: string, isHttps: boolean): string {
+  const encoded = encodeURIComponent(token);
+  if (isHttps) {
+    return `${SESSION_COOKIE_NAME}=${encoded}; HttpOnly; Secure; SameSite=None; Partitioned; Path=/; Max-Age=${SESSION_TTL_SECONDS}`;
+  }
+  return `${SESSION_COOKIE_NAME}=${encoded}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_TTL_SECONDS}`;
+}
+
+export function buildClearSessionCookie(isHttps: boolean): string {
+  if (isHttps) {
+    return `${SESSION_COOKIE_NAME}=; HttpOnly; Secure; SameSite=None; Partitioned; Path=/; Max-Age=0`;
+  }
+  return `${SESSION_COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`;
+}
+
+export function extractSessionToken(request: Request): { token: string | null; viaCookie: boolean } {
+  const authHeader = request.headers.get('authorization');
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const token = authHeader.slice(7).trim();
+    if (token) return { token, viaCookie: false };
+  }
+  const cookieToken = parseCookie(request.headers.get('cookie'), SESSION_COOKIE_NAME);
+  if (cookieToken) {
+    return { token: cookieToken, viaCookie: true };
+  }
+  return { token: null, viaCookie: false };
+}
+
+export async function resolveSessionStaffId(
+  db: DbAdapter,
+  request: Request
+): Promise<{ staffId: string; viaCookie: boolean } | null> {
+  const { token, viaCookie } = extractSessionToken(request);
   if (!token || token.length < 20) return null;
 
   const tokenHash = await sha256Hex(token);
@@ -133,15 +195,23 @@ export async function resolveSessionStaffId(db: DbAdapter, authHeader: string | 
     await db.prepare('DELETE FROM sessions WHERE tokenHash = ?').bind(tokenHash).run();
     return null;
   }
-  return row.staffId;
+  return { staffId: row.staffId, viaCookie };
 }
 
-export async function revokeSession(db: DbAdapter, authHeader: string | null): Promise<void> {
-  if (!authHeader || !authHeader.startsWith('Bearer ')) return;
-  const token = authHeader.slice(7).trim();
-  if (!token) return;
-  const tokenHash = await sha256Hex(token);
-  await db.prepare('DELETE FROM sessions WHERE tokenHash = ?').bind(tokenHash).run();
+export async function revokeSession(db: DbAdapter, request: Request): Promise<void> {
+  const tokens = new Set<string>();
+  const authHeader = request.headers.get('authorization');
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const t = authHeader.slice(7).trim();
+    if (t) tokens.add(t);
+  }
+  const cookieToken = parseCookie(request.headers.get('cookie'), SESSION_COOKIE_NAME);
+  if (cookieToken) tokens.add(cookieToken);
+
+  for (const token of tokens) {
+    const tokenHash = await sha256Hex(token);
+    await db.prepare('DELETE FROM sessions WHERE tokenHash = ?').bind(tokenHash).run();
+  }
 }
 
 export async function revokeAllSessionsForStaff(db: DbAdapter, staffId: string): Promise<void> {

@@ -12,7 +12,6 @@ import type {
   PayrollRecord,
   PayrollSignature,
   ResumeCorrection,
-  SantriRecord,
   SchoolSettings,
   StaffDirectoryEntry,
   StaffProfile,
@@ -32,7 +31,10 @@ export function getAuthToken(): string | null {
 }
 
 function buildHeaders(extra?: Record<string, string>): Record<string, string> {
-  const headers: Record<string, string> = { ...extra };
+  const headers: Record<string, string> = {
+    'X-Requested-With': 'APP-PEGAWAI',
+    ...extra,
+  };
   if (memoryAuthToken) {
     headers.Authorization = `Bearer ${memoryAuthToken}`;
   }
@@ -42,6 +44,7 @@ function buildHeaders(extra?: Record<string, string>): Record<string, string> {
 export async function apiGet<T>(url: string): Promise<T> {
   const resp = await fetch(url, {
     method: 'GET',
+    credentials: 'same-origin',
     headers: buildHeaders(),
   });
   const payload = (await resp.json().catch(() => ({}))) as T & { error?: string };
@@ -54,6 +57,7 @@ export async function apiGet<T>(url: string): Promise<T> {
 export async function apiPost<T>(url: string, body: unknown): Promise<T> {
   const resp = await fetch(url, {
     method: 'POST',
+    credentials: 'same-origin',
     headers: buildHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(body),
   });
@@ -67,6 +71,7 @@ export async function apiPost<T>(url: string, body: unknown): Promise<T> {
 export async function apiPatch<T>(url: string, body: unknown): Promise<T> {
   const resp = await fetch(url, {
     method: 'PATCH',
+    credentials: 'same-origin',
     headers: buildHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(body),
   });
@@ -80,6 +85,7 @@ export async function apiPatch<T>(url: string, body: unknown): Promise<T> {
 export async function apiDelete<T>(url: string): Promise<T> {
   const resp = await fetch(url, {
     method: 'DELETE',
+    credentials: 'same-origin',
     headers: buildHeaders(),
   });
   const payload = (await resp.json().catch(() => ({}))) as T & { error?: string };
@@ -133,7 +139,6 @@ export async function getCurrentSession(): Promise<{
   isAdmin: boolean;
   school: SchoolSettings;
 } | null> {
-  if (!memoryAuthToken) return null;
   try {
     return await apiGet('/api/auth/me');
   } catch {
@@ -143,9 +148,7 @@ export async function getCurrentSession(): Promise<{
 }
 
 export async function logoutSession(): Promise<void> {
-  if (memoryAuthToken) {
-    await apiPost('/api/auth/logout', {}).catch(() => undefined);
-  }
+  await apiPost('/api/auth/logout', {}).catch(() => undefined);
   setAuthToken(null);
 }
 
@@ -205,6 +208,10 @@ export async function saveStaffRecord(
   password?: string
 ) {
   await apiPost('/api/staff', { staff: payload, isNew, password });
+}
+
+export async function deleteStaffRecord(staffId: string): Promise<void> {
+  await apiDelete(`/api/staff/${encodeURIComponent(staffId)}`);
 }
 
 export async function updateOwnProfile(
@@ -420,15 +427,7 @@ export async function deleteTeachingJournal(journalId: string) {
   await apiDelete(`/api/journals/${encodeURIComponent(journalId)}`);
 }
 
-// --- Santri & Freelance Student Attendance ---
-export async function listSantri(): Promise<SantriRecord[]> {
-  return apiGet('/api/santri');
-}
-
-export async function saveSantri(santri: Omit<SantriRecord, 'createdAt' | 'updatedAt'>, isNew: boolean) {
-  await apiPost('/api/santri', { santri, isNew });
-}
-
+// --- Freelance Teaching Records ---
 export async function listMyFreelanceStudentAttendance(_uid: string): Promise<FreelanceStudentAttendance[]> {
   return apiGet('/api/freelance-attendance');
 }

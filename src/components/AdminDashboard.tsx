@@ -27,7 +27,6 @@ import {
   listAppReleases,
   listAuditLogs,
   listGeofences,
-  listSantri,
   getWhatsAppSettings,
 } from '../lib/apiService';
 import { getJakartaDateParts } from '../lib/utils';
@@ -42,7 +41,6 @@ import type {
   IzinRequest,
   PayrollRecord,
   PayrollSignature,
-  SantriRecord,
   SchoolSettings,
   StaffProfile,
   TeachingJournal,
@@ -96,7 +94,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [activities, setActivities] = useState<Activity[]>([]);
   const [activityActions, setActivityActions] = useState<ActivityAction[]>([]);
   const [journals, setJournals] = useState<TeachingJournal[]>([]);
-  const [santriList, setSantriList] = useState<SantriRecord[]>([]);
   const [releases, setReleases] = useState<AppRelease[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [waSettings, setWaSettings] = useState<WhatsAppSettings>({
@@ -131,7 +128,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         actRes,
         actActRes,
         jurRes,
-        sntRes,
         relRes,
         logRes,
         waRes,
@@ -146,7 +142,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         listAllActivities(),
         listAllActivityActions(),
         listAllJournals(),
-        listSantri(),
         listAppReleases(),
         listAuditLogs(),
         getWhatsAppSettings(),
@@ -162,7 +157,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setActivities(actRes);
       setActivityActions(actActRes);
       setJournals(jurRes);
-      setSantriList(sntRes);
       setReleases(relRes);
       setAuditLogs(logRes);
       setWaSettings(waRes);
@@ -380,7 +374,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             waSettings={waSettings}
             staffList={staffList}
             geofences={geofences}
-            santriList={santriList}
             attendanceList={attendanceList}
             releases={releases}
             auditLogs={auditLogs}

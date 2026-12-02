@@ -33,8 +33,8 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
       setError('Password lama wajib diisi.');
       return;
     }
-    if (newPassword.length < 6) {
-      setError('Password baru minimal 6 karakter.');
+    if (newPassword.length < 2) {
+      setError('Password baru minimal 2 karakter.');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -90,7 +90,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-[#1F2937] mb-1">Password Baru (min. 6 karakter)</label>
+            <label className="block text-xs font-semibold text-[#1F2937] mb-1">Password Baru (min. 2 karakter)</label>
             <input
               type="password"
               value={newPassword}

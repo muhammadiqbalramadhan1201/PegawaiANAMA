@@ -278,11 +278,8 @@ export function getStatusBadgeClass(status: string): string {
   if (s.includes('terlambat') || s.includes('pulang cepat') || s.includes('menunggu') || s === 'pending' || s === 'draft') {
     return 'bg-amber-50 text-amber-800 border border-amber-200';
   }
-  if (s.includes('cuti') || s.includes('izin')) {
+  if (s.includes('cuti') || s.includes('izin') || s === 'libur') {
     return 'bg-blue-50 text-blue-700 border border-blue-200';
-  }
-  if (s === 'libur') {
-    return 'bg-slate-100 text-slate-600 border border-slate-200';
   }
   return 'bg-red-50 text-red-700 border border-red-200';
 }

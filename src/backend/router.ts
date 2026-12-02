@@ -1,6 +1,9 @@
 import {
+  buildClearSessionCookie,
+  buildSessionCookie,
   createSession,
   hashPassword,
+  isHttpsRequest,
   resolveSessionStaffId,
   revokeAllSessionsForStaff,
   revokeSession,
@@ -23,7 +26,6 @@ import type {
   PayrollRecord,
   PayrollSignature,
   ResumeCorrection,
-  SantriRecord,
   SchoolSettings,
   StaffDirectoryEntry,
   StaffProfile,
@@ -108,18 +110,38 @@ function getJakartaNow() {
   };
 }
 
-function jsonResponse(data: unknown, status = 200): Response {
+function jsonResponse(data: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
+      ...extraHeaders,
     },
   });
 }
 
 function errorResponse(error: string, status = 400): Response {
   return jsonResponse({ error }, status);
+}
+
+function verifyCookieMutationCsrf(request: Request): boolean {
+  const method = request.method.toUpperCase();
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return true;
+  if (request.headers.get('x-requested-with')) return true;
+  const origin = request.headers.get('origin');
+  if (!origin) return false;
+  try {
+    const originHost = new URL(origin).host.toLowerCase();
+    const expectedHost = (
+      request.headers.get('x-forwarded-host') ||
+      request.headers.get('host') ||
+      new URL(request.url).host
+    ).toLowerCase();
+    return Boolean(originHost && expectedHost && originHost === expectedHost);
+  } catch {
+    return false;
+  }
 }
 
 async function readJson<T = Record<string, unknown>>(request: Request): Promise<T> {
@@ -382,14 +404,17 @@ async function sendFonnteWhatsApp(env: AppEnv, target: string, message: string):
   }
 }
 
-async function getAuthenticatedStaff(db: DbAdapter, request: Request): Promise<StaffProfile | null> {
-  const staffId = await resolveSessionStaffId(db, request.headers.get('authorization'));
-  if (!staffId) return null;
-  const row = await db.prepare('SELECT * FROM staff WHERE id = ? LIMIT 1').bind(staffId).first<Record<string, unknown>>();
+async function getAuthenticatedStaff(
+  db: DbAdapter,
+  request: Request
+): Promise<{ staff: StaffProfile; viaCookie: boolean } | null> {
+  const resolved = await resolveSessionStaffId(db, request);
+  if (!resolved) return null;
+  const row = await db.prepare('SELECT * FROM staff WHERE id = ? LIMIT 1').bind(resolved.staffId).first<Record<string, unknown>>();
   if (!row) return null;
   const staff = mapStaffRow(row);
   if (staff.statusPegawai === 'Tidak Aktif' || staff.statusAkun !== 'Aktif') return null;
-  return staff;
+  return { staff, viaCookie: resolved.viaCookie };
 }
 
 function isAllowedUploadMime(mime: string): boolean {
@@ -482,8 +507,8 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     if (username.length < 3 || username.length > 40) {
       return errorResponse('Username minimal 3 karakter (huruf kecil, angka, titik, atau garis bawah).');
     }
-    if (password.length < 6) {
-      return errorResponse('Password Administrator minimal 6 karakter.');
+    if (password.length < 2) {
+      return errorResponse('Password Administrator minimal 2 karakter.');
     }
 
     const existingUser = await db.prepare('SELECT id FROM staff WHERE username = ? LIMIT 1').bind(username).first();
@@ -521,7 +546,9 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     const token = await createSession(db, id, env.SESSION_SECRET);
     const createdRow = await db.prepare('SELECT * FROM staff WHERE id = ? LIMIT 1').bind(id).first<Record<string, unknown>>();
     const staff = createdRow ? mapStaffRow(createdRow) : null;
-    return jsonResponse({ token, staff, isAdmin: true, school: schoolObj }, 201);
+    return jsonResponse({ token, staff, isAdmin: true, school: schoolObj }, 201, {
+      'Set-Cookie': buildSessionCookie(token, isHttpsRequest(request)),
+    });
   }
 
   // --- Login (Username + Password) ---
@@ -579,24 +606,36 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
 
     const token = await createSession(db, staff.id, env.SESSION_SECRET);
     const school = await getSettingDoc<SchoolSettings>(db, 'school', DEFAULT_SCHOOL);
-    return jsonResponse({
-      token,
-      staff,
-      isAdmin: staff.role === 'Admin',
-      school,
-    });
+    return jsonResponse(
+      {
+        token,
+        staff,
+        isAdmin: staff.role === 'Admin',
+        school,
+      },
+      200,
+      {
+        'Set-Cookie': buildSessionCookie(token, isHttpsRequest(request)),
+      }
+    );
   }
 
   if (method === 'POST' && path === '/api/auth/logout') {
-    await revokeSession(db, request.headers.get('authorization'));
-    return jsonResponse({ ok: true });
+    await revokeSession(db, request);
+    return jsonResponse({ ok: true }, 200, {
+      'Set-Cookie': buildClearSessionCookie(isHttpsRequest(request)),
+    });
   }
 
   // --- Require Authenticated Session for all routes below ---
-  const currentStaff = await getAuthenticatedStaff(db, request);
-  if (!currentStaff) {
+  const authContext = await getAuthenticatedStaff(db, request);
+  if (!authContext) {
     return errorResponse('Sesi tidak valid atau telah berakhir. Silakan masuk kembali.', 401);
   }
+  if (authContext.viaCookie && !verifyCookieMutationCsrf(request)) {
+    return errorResponse('Permintaan lintas asal ditolak.', 403);
+  }
+  const currentStaff = authContext.staff;
   const isAdmin = currentStaff.role === 'Admin';
 
   if (method === 'GET' && path === '/api/auth/me') {
@@ -608,8 +647,8 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     const body = await readJson<{ oldPassword?: string; newPassword?: string }>(request);
     const oldPassword = String(body.oldPassword || '');
     const newPassword = String(body.newPassword || '');
-    if (!oldPassword || newPassword.length < 6) {
-      return errorResponse('Password lama wajib diisi dan password baru minimal 6 karakter.');
+    if (!oldPassword || newPassword.length < 2) {
+      return errorResponse('Password lama wajib diisi dan password baru minimal 2 karakter.');
     }
     if (oldPassword === newPassword) {
       return errorResponse('Password baru tidak boleh sama dengan password lama.');
@@ -651,7 +690,10 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
   if (method === 'GET' && path === '/api/staff/directory') {
     const res = await db
       .prepare(
-        'SELECT id, uid, username, namaLengkap, niy, jabatan, jenisPegawai, statusPegawai, statusAkun, isKepalaUnit, jadwalKerjaJson FROM staff ORDER BY namaLengkap ASC'
+        `SELECT id, uid, username, namaLengkap, email, noWa, niy, tempatLahir, tanggalLahir, alamatRumah,
+                pendidikanTerakhir, jabatan, jenisPegawai, statusPegawai, statusAkun, isKepalaUnit,
+                tanggalMulaiBekerja, tanggalAkhirKontrak, statusKontrak, jadwalKerjaJson
+         FROM staff ORDER BY namaLengkap ASC`
       )
       .all<Record<string, unknown>>();
     const list: StaffDirectoryEntry[] = res.results.map((r) => ({
@@ -659,12 +701,21 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       uid: String(r.uid || r.id),
       username: String(r.username || ''),
       namaLengkap: String(r.namaLengkap),
+      email: String(r.email || ''),
+      noWa: String(r.noWa || ''),
       niy: String(r.niy || ''),
+      tempatLahir: String(r.tempatLahir || ''),
+      tanggalLahir: String(r.tanggalLahir || ''),
+      alamatRumah: String(r.alamatRumah || ''),
+      pendidikanTerakhir: String(r.pendidikanTerakhir || ''),
       jabatan: String(r.jabatan),
       jenisPegawai: r.jenisPegawai as StaffDirectoryEntry['jenisPegawai'],
       statusPegawai: r.statusPegawai as StaffDirectoryEntry['statusPegawai'],
       statusAkun: r.statusAkun as StaffDirectoryEntry['statusAkun'],
       isKepalaUnit: Boolean(r.isKepalaUnit),
+      tanggalMulaiBekerja: String(r.tanggalMulaiBekerja || ''),
+      tanggalAkhirKontrak: String(r.tanggalAkhirKontrak || ''),
+      statusKontrak: String(r.statusKontrak || ''),
       jadwalKerja: safeJsonParse<WeeklySchedule>(r.jadwalKerjaJson, createDefaultSchedule()),
     }));
     return jsonResponse(list);
@@ -706,8 +757,8 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     const newPwd = String(body.password || '');
 
     if (isNew) {
-      if (newPwd.length < 6) {
-        return errorResponse('Password awal wajib diisi minimal 6 karakter saat mendaftarkan pegawai baru.');
+      if (newPwd.length < 2) {
+        return errorResponse('Password awal wajib diisi minimal 2 karakter saat mendaftarkan pegawai baru.');
       }
       const passwordHash = await hashPassword(newPwd);
       await db
@@ -771,8 +822,8 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       const existing = await db.prepare('SELECT id FROM staff WHERE id = ? LIMIT 1').bind(id).first();
       if (!existing) return errorResponse('Data pegawai tidak ditemukan.', 404);
 
-      if (newPwd && newPwd.length < 6) {
-        return errorResponse('Password reset baru minimal 6 karakter.');
+      if (newPwd && newPwd.length < 2) {
+        return errorResponse('Password reset baru minimal 2 karakter.');
       }
 
       await db
@@ -848,6 +899,45 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       `${isNew ? 'Mendaftarkan' : 'Memperbarui'} pegawai ${namaLengkap} (@${username})`
     );
     return jsonResponse({ ok: true, id });
+  }
+
+  if (method === 'DELETE' && path.startsWith('/api/staff/')) {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const id = sanitizeId(path.slice('/api/staff/'.length));
+    if (!id) return errorResponse('ID pegawai tidak valid.', 400);
+    if (id === currentStaff.id) {
+      return errorResponse('Anda tidak dapat menghapus profil akun Anda sendiri yang sedang digunakan login.', 400);
+    }
+    const target = await db
+      .prepare('SELECT id, namaLengkap, username, role FROM staff WHERE id = ? LIMIT 1')
+      .bind(id)
+      .first<{ id: string; namaLengkap: string; username: string; role: string }>();
+    if (!target) {
+      return errorResponse('Data pegawai tidak ditemukan.', 404);
+    }
+    if (target.role === 'Admin') {
+      const otherAdmins = await db
+        .prepare("SELECT COUNT(*) AS cnt FROM staff WHERE role = 'Admin' AND id != ?")
+        .bind(id)
+        .first<{ cnt: number }>();
+      if (Number(otherAdmins?.cnt || 0) === 0) {
+        return errorResponse('Tidak dapat menghapus satu-satunya Administrator.', 400);
+      }
+    }
+
+    await db.batch([
+      db.prepare('DELETE FROM sessions WHERE staffId = ?').bind(id),
+      db.prepare('DELETE FROM staff WHERE id = ?').bind(id),
+    ]);
+    await writeAudit(
+      db,
+      currentStaff,
+      'DELETE_STAFF',
+      'staff',
+      id,
+      `Menghapus profil pegawai ${target.namaLengkap} (@${target.username})`
+    );
+    return jsonResponse({ ok: true });
   }
 
   if (method === 'PATCH' && path === '/api/staff/profile') {
@@ -952,21 +1042,82 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
 
   if (method === 'GET' && path === '/api/attendance/public') {
     const tanggal = url.searchParams.get('tanggal') || getJakartaNow().isoDate;
-    const res = await db
-      .prepare('SELECT id, staffId, staffUid, staffNama, tanggal, jamCheckIn, jamCheckOut, statusHari FROM attendance WHERE tanggal = ?')
-      .bind(tanggal)
-      .all<Record<string, unknown>>();
-    const list: AttendancePublicSummary[] = res.results.map((r) => ({
-      id: String(r.id),
-      staffId: String(r.staffId),
-      staffUid: String(r.staffUid),
-      staffNama: String(r.staffNama),
-      tanggal: String(r.tanggal),
-      jamCheckIn: String(r.jamCheckIn || ''),
-      jamCheckOut: String(r.jamCheckOut || ''),
-      statusHari: String(r.statusHari || ''),
-    }));
-    return jsonResponse(list);
+    const [attRes, izinRes, cutiRes] = await Promise.all([
+      db
+        .prepare('SELECT id, staffId, staffUid, staffNama, tanggal, jamCheckIn, jamCheckOut, statusMasuk, statusHari FROM attendance WHERE tanggal = ?')
+        .bind(tanggal)
+        .all<Record<string, unknown>>(),
+      db
+        .prepare("SELECT staffId, staffUid, nama FROM izinRequests WHERE tanggal = ? AND status = 'DISETUJUI'")
+        .bind(tanggal)
+        .all<Record<string, unknown>>(),
+      db
+        .prepare("SELECT staffId, staffUid, nama FROM cutiRequests WHERE tanggalMulai <= ? AND tanggalBerakhir >= ? AND statusAkhir = 'DISETUJUI'")
+        .bind(tanggal, tanggal)
+        .all<Record<string, unknown>>(),
+    ]);
+
+    const izinSet = new Set(izinRes.results.map((r) => String(r.staffId)));
+    const cutiSet = new Set(cutiRes.results.map((r) => String(r.staffId)));
+
+    const mapByStaff = new Map<string, AttendancePublicSummary>();
+    for (const r of attRes.results) {
+      const sid = String(r.staffId);
+      const permit: 'Izin' | 'Cuti' | '' = cutiSet.has(sid) ? 'Cuti' : izinSet.has(sid) ? 'Izin' : '';
+      mapByStaff.set(sid, {
+        id: String(r.id),
+        staffId: sid,
+        staffUid: String(r.staffUid),
+        staffNama: String(r.staffNama),
+        tanggal: String(r.tanggal),
+        jamCheckIn: String(r.jamCheckIn || ''),
+        jamCheckOut: String(r.jamCheckOut || ''),
+        statusMasuk: String(r.statusMasuk || ''),
+        statusHari: String(r.statusHari || ''),
+        statusIzinCuti: permit,
+      });
+    }
+
+    for (const r of izinRes.results) {
+      const sid = String(r.staffId);
+      if (!mapByStaff.has(sid)) {
+        mapByStaff.set(sid, {
+          id: `izin_${sid}_${tanggal}`,
+          staffId: sid,
+          staffUid: String(r.staffUid || sid),
+          staffNama: String(r.nama || ''),
+          tanggal,
+          jamCheckIn: '',
+          jamCheckOut: '',
+          statusMasuk: '',
+          statusHari: 'Izin',
+          statusIzinCuti: 'Izin',
+        });
+      }
+    }
+
+    for (const r of cutiRes.results) {
+      const sid = String(r.staffId);
+      const existing = mapByStaff.get(sid);
+      if (existing) {
+        existing.statusIzinCuti = 'Cuti';
+      } else {
+        mapByStaff.set(sid, {
+          id: `cuti_${sid}_${tanggal}`,
+          staffId: sid,
+          staffUid: String(r.staffUid || sid),
+          staffNama: String(r.nama || ''),
+          tanggal,
+          jamCheckIn: '',
+          jamCheckOut: '',
+          statusMasuk: '',
+          statusHari: 'Cuti',
+          statusIzinCuti: 'Cuti',
+        });
+      }
+    }
+
+    return jsonResponse(Array.from(mapByStaff.values()));
   }
 
   if (method === 'POST' && path === '/api/attendance/check-in') {
@@ -1033,9 +1184,6 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     const isFreelance = currentStaff.jenisPegawai === 'Pegawai Freelance';
     const materiPengajaran = String(body.materiPengajaran || '').trim();
     const studentAttendances = Array.isArray(body.studentAttendances) ? body.studentAttendances : [];
-    if (isFreelance && materiPengajaran.length < 2) {
-      return errorResponse('Pengajar Freelance wajib mengisi Materi Pengajaran saat Check In.');
-    }
 
     const statusMasuk = now.hhmm <= daySchedule.jamMasuk ? 'Tepat Waktu' : 'Terlambat';
     let suspiciousFlag = 0;
@@ -1955,31 +2103,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     return jsonResponse({ ok: true });
   }
 
-  // --- Santri & Freelance Student Attendance ---
-  if (method === 'GET' && path === '/api/santri') {
-    const res = await db.prepare('SELECT * FROM santri ORDER BY noUrut ASC').all<Record<string, unknown>>();
-    return jsonResponse(res.results as unknown as SantriRecord[]);
-  }
-
-  if (method === 'POST' && path === '/api/santri') {
-    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
-    const body = await readJson<{ santri?: Partial<SantriRecord>; isNew?: boolean }>(request);
-    const s = body.santri || {};
-    const id = sanitizeId(String(s.id || generateId('snt')));
-    const nowIso = new Date().toISOString();
-    if (body.isNew) {
-      await db
-        .prepare('INSERT INTO santri (id, noUrut, namaSantri, kelas, status, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .bind(id, Number(s.noUrut || 1), String(s.namaSantri || '').slice(0, 120), String(s.kelas || '').slice(0, 50), s.status === 'Nonaktif' ? 'Nonaktif' : 'Aktif', nowIso, nowIso)
-        .run();
-    } else {
-      await db
-        .prepare('UPDATE santri SET noUrut = ?, namaSantri = ?, kelas = ?, status = ?, updatedAt = ? WHERE id = ?')
-        .bind(Number(s.noUrut || 1), String(s.namaSantri || '').slice(0, 120), String(s.kelas || '').slice(0, 50), s.status === 'Nonaktif' ? 'Nonaktif' : 'Aktif', nowIso, id)
-        .run();
-    }
-    return jsonResponse({ ok: true, id });
-  }
+  // --- Freelance Teaching Records ---
 
   if (method === 'GET' && path === '/api/freelance-attendance') {
     const scope = url.searchParams.get('scope');

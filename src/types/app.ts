@@ -67,12 +67,21 @@ export interface StaffDirectoryEntry {
   uid: string;
   username: string;
   namaLengkap: string;
+  email?: string;
+  noWa?: string;
   niy: string;
+  tempatLahir?: string;
+  tanggalLahir?: string;
+  alamatRumah?: string;
+  pendidikanTerakhir?: string;
   jabatan: string;
   jenisPegawai: JenisPegawai;
   statusPegawai: StatusPegawai;
   statusAkun: StatusAkun;
   isKepalaUnit: boolean;
+  tanggalMulaiBekerja?: string;
+  tanggalAkhirKontrak?: string;
+  statusKontrak?: string;
   jadwalKerja?: WeeklySchedule;
 }
 
@@ -134,7 +143,9 @@ export interface AttendancePublicSummary {
   tanggal: string;
   jamCheckIn?: string;
   jamCheckOut?: string;
+  statusMasuk?: string;
   statusHari: string;
+  statusIzinCuti?: 'Izin' | 'Cuti' | '';
 }
 
 export interface IzinRequest {

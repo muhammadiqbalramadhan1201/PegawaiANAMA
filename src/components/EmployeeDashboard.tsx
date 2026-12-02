@@ -12,14 +12,12 @@ import {
   FileCheck2,
   FileText,
   Home,
-  Info,
   KeyRound,
   LogOut,
   MapPin,
   PenTool,
   Plus,
   RefreshCw,
-  ShieldAlert,
   Trash2,
   User,
   X,
@@ -28,7 +26,6 @@ import {
   apiGet,
   apiPost,
   deleteTeachingJournal,
-  listAppReleases,
   listAttendancePublicByDate,
   listKepalaUnitCuti,
   listMyActivities,
@@ -39,7 +36,6 @@ import {
   listMyJournals,
   listMyPayrollSignatures,
   listMyPublishedPayrolls,
-  listSantri,
   listStaffDirectory,
   reviewCutiStage2KepalaUnit,
   saveTeachingJournal,
@@ -66,14 +62,12 @@ import {
 import type {
   Activity,
   ActivityAction,
-  AppRelease,
   AttendancePublicSummary,
   AttendanceRecord,
   CutiRequest,
   IzinRequest,
   PayrollRecord,
   PayrollSignature,
-  SantriRecord,
   SchoolSettings,
   StaffDirectoryEntry,
   StaffProfile,
@@ -82,7 +76,7 @@ import type {
 import { ChangePasswordModal } from './ChangePasswordModal';
 import { SignaturePadModal } from './SignaturePadModal';
 
-type EmpTab = 'awal' | 'ttd' | 'kegiatan' | 'jurnal' | 'kepala_unit' | 'informasi';
+type EmpTab = 'awal' | 'ttd' | 'kegiatan' | 'jurnal' | 'kepala_unit';
 
 interface EmployeeDashboardProps {
   staff: StaffProfile;
@@ -114,12 +108,11 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
   const [myJournals, setMyJournals] = useState<TeachingJournal[]>([]);
   const [directory, setDirectory] = useState<StaffDirectoryEntry[]>([]);
   const [colleaguePublicAtt, setColleaguePublicAtt] = useState<AttendancePublicSummary[]>([]);
-  const [santriList, setSantriList] = useState<SantriRecord[]>([]);
-  const [releases, setReleases] = useState<AppRelease[]>([]);
 
   // Modals & Interactive states
   const [showChangePwd, setShowChangePwd] = useState(Boolean(staff.mustChangePassword));
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [selectedColleagueProfile, setSelectedColleagueProfile] = useState<StaffDirectoryEntry | null>(null);
   const [showIzinModal, setShowIzinModal] = useState(false);
   const [showCutiModal, setShowCutiModal] = useState(false);
   const [showColleaguesModal, setShowColleaguesModal] = useState(false);
@@ -134,11 +127,6 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
   const [izinActivityTarget, setIzinActivityTarget] = useState<Activity | null>(null);
   const [activityIzinReason, setActivityIzinReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
-
-  // Freelance Check-In modal/fields
-  const [showFreelanceCheckInModal, setShowFreelanceCheckInModal] = useState(false);
-  const [freelanceMateri, setFreelanceMateri] = useState('');
-  const [santriStatuses, setSantriStatuses] = useState<Record<string, 'Hadir' | 'Sakit' | 'Izin' | 'Alpa'>>({});
 
   // Filters
   const [payrollYearFilter, setPayrollYearFilter] = useState(getCurrentAcademicYear());
@@ -202,8 +190,6 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
         journals,
         dir,
         pubAtt,
-        santri,
-        rels,
       ] = await Promise.all([
         listMyAttendance(staff.uid),
         listMyIzin(staff.uid),
@@ -215,8 +201,6 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
         listMyJournals(staff.uid),
         listStaffDirectory(),
         listAttendancePublicByDate(todayIso),
-        listSantri(),
-        listAppReleases(),
       ]);
 
       setMyAttendance(att);
@@ -229,14 +213,6 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
       setMyJournals(journals);
       setDirectory(dir);
       setColleaguePublicAtt(pubAtt);
-      setSantriList(santri);
-      setReleases(rels);
-
-      const initialSantri: Record<string, 'Hadir' | 'Sakit' | 'Izin' | 'Alpa'> = {};
-      santri.filter((s) => s.status === 'Aktif').forEach((s) => {
-        initialSantri[s.id] = 'Hadir';
-      });
-      setSantriStatuses(initialSantri);
 
       if (staff.isKepalaUnit) {
         const kuList = await listKepalaUnitCuti(staff.uid);
@@ -356,37 +332,18 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
       );
     });
 
-  const executeCheckIn = async (withFreelancePayload = false) => {
+  const executeCheckIn = async () => {
     setFeedback(null);
-    if (staff.jenisPegawai === 'Pegawai Freelance' && !withFreelancePayload) {
-      setShowFreelanceCheckInModal(true);
-      return;
-    }
-
     setSubmitting(true);
     try {
       const gps = await acquireGps();
-      const activeSantri = santriList.filter((s) => s.status === 'Aktif');
-      const studentAttendances = withFreelancePayload
-        ? activeSantri.map((s) => ({
-            santriId: s.id,
-            namaSantri: s.namaSantri,
-            kelas: s.kelas,
-            kehadiranSantri: santriStatuses[s.id] || 'Hadir',
-          }))
-        : undefined;
-
       const res = await apiPost<{ ok: boolean; message: string }>('/api/attendance/check-in', {
         lat: gps.lat,
         lng: gps.lng,
         accuracy: gps.accuracy,
         deviceInfo: navigator.userAgent.slice(0, 260),
-        materiPengajaran: withFreelancePayload ? freelanceMateri : undefined,
-        studentAttendances,
       });
 
-      setShowFreelanceCheckInModal(false);
-      setFreelanceMateri('');
       setFeedback({ type: 'ok', text: res.message });
       await loadAll();
     } catch (err) {
@@ -711,9 +668,14 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
             </div>
           </div>
 
-          {/* Right Logo / Emblem Column (non-overlapping) */}
+          {/* Right Profile Logo / Emblem Column (clickable to open own profile) */}
           <div className="shrink-0 flex flex-col items-end justify-end">
-            <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-white/10 border border-white/20 backdrop-blur-sm flex items-center justify-center overflow-hidden shadow-inner">
+            <button
+              type="button"
+              onClick={() => setShowProfileModal(true)}
+              title="Buka Profil Saya"
+              className="group relative w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/25 backdrop-blur-sm flex flex-col items-center justify-center overflow-hidden shadow-inner transition-colors"
+            >
               {school.logoHeaderUrl ? (
                 <img
                   src={school.logoHeaderUrl}
@@ -722,9 +684,12 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
                   className="w-full h-full object-contain bg-white/95 p-1.5"
                 />
               ) : (
-                <User className="w-11 h-11 text-blue-100/90" />
+                <User className="w-10 h-10 text-blue-100/95" />
               )}
-            </div>
+              <span className="absolute bottom-1 inset-x-1 rounded-md bg-[#062152]/80 text-[10px] font-bold text-blue-100 py-0.5 text-center">
+                Profil
+              </span>
+            </button>
           </div>
         </div>
       </header>
@@ -791,42 +756,60 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
             {/* Card 1: Status Hari Ini + Jam Masuk/Pulang + Jadwal + Info Kehadiran Pegawai + Check In */}
             <section className="bg-white rounded-[24px] shadow-[0_6px_24px_rgba(6,33,82,0.18)] p-4 sm:p-5 space-y-4">
               {/* Top Status Banner */}
-              <div
-                className={`rounded-2xl border px-4 py-3 flex items-center justify-between gap-3 ${
-                  todayAttendance
-                    ? 'bg-[#D7FBE6] border-[#9CE8BD] text-[#065F46]'
-                    : isLiburToday
-                    ? 'bg-slate-100 border-slate-300 text-slate-700'
-                    : 'bg-amber-50 border-amber-200 text-amber-900'
-                }`}
-              >
-                <div className="min-w-0">
-                  <p className="text-[10px] sm:text-[11px] font-bold tracking-wider uppercase opacity-80">
-                    STATUS HARI INI
-                  </p>
-                  <p className="text-sm sm:text-base font-extrabold leading-snug truncate">
-                    {todayAttendance
-                      ? `Check In - ${todayAttendance.statusMasuk}`
-                      : isLiburToday
-                      ? 'Libur Sesuai Jadwal'
-                      : 'Belum Check In'}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="text-xs font-extrabold uppercase tracking-wide">
-                    {todayAttendance ? 'HADIR' : isLiburToday ? 'LIBUR' : 'BELUM'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={loadAll}
-                    disabled={loading}
-                    title="Muat ulang status"
-                    className="p-1.5 rounded-lg bg-white/60 hover:bg-white transition-colors"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-                  </button>
-                </div>
-              </div>
+              {(() => {
+                const todayApprovedCuti = myCuti.some(
+                  (c) => c.statusAkhir === 'DISETUJUI' && c.tanggalMulai <= todayIso && c.tanggalBerakhir >= todayIso
+                );
+                const todayApprovedIzin = myIzin.some((i) => i.status === 'DISETUJUI' && i.tanggal === todayIso);
+                const isLateToday = Boolean(todayAttendance?.statusMasuk?.toLowerCase().includes('terlambat'));
+
+                let bannerClass = 'bg-red-50 border-red-200 text-red-900';
+                let mainStatusText = 'Belum Check In';
+                let badgeRightText = 'BELUM';
+
+                if (todayApprovedCuti) {
+                  bannerClass = 'bg-blue-50 border-blue-200 text-blue-900';
+                  mainStatusText = 'Cuti Disetujui';
+                  badgeRightText = 'CUTI';
+                } else if (todayApprovedIzin) {
+                  bannerClass = 'bg-blue-50 border-blue-200 text-blue-900';
+                  mainStatusText = 'Izin Disetujui';
+                  badgeRightText = 'IZIN';
+                } else if (todayAttendance) {
+                  bannerClass = isLateToday
+                    ? 'bg-amber-50 border-amber-300 text-amber-950'
+                    : 'bg-[#D7FBE6] border-[#9CE8BD] text-[#065F46]';
+                  mainStatusText = `Check In - ${todayAttendance.statusMasuk}`;
+                  badgeRightText = isLateToday ? 'TELAT' : 'TEPAT WAKTU';
+                } else if (isLiburToday) {
+                  bannerClass = 'bg-blue-50 border-blue-200 text-blue-900';
+                  mainStatusText = 'Libur Sesuai Jadwal';
+                  badgeRightText = 'LIBUR';
+                }
+
+                return (
+                  <div className={`rounded-2xl border px-4 py-3 flex items-center justify-between gap-3 ${bannerClass}`}>
+                    <div className="min-w-0">
+                      <p className="text-[10px] sm:text-[11px] font-bold tracking-wider uppercase opacity-80">
+                        STATUS HARI INI
+                      </p>
+                      <p className="text-sm sm:text-base font-extrabold leading-snug truncate">{mainStatusText}</p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-xs font-extrabold uppercase tracking-wide">{badgeRightText}</span>
+                      <button
+                        type="button"
+                        onClick={loadAll}
+                        disabled={loading}
+                        title="Muat ulang status"
+                        className="p-1.5 rounded-lg bg-white/60 hover:bg-white transition-colors"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Jam Masuk & Jam Pulang Hari Ini */}
               <div className="grid grid-cols-2 gap-3">
@@ -864,11 +847,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
                 <div className="sm:col-span-6">
                   <button
                     type="button"
-                    onClick={() =>
-                      staff.jenisPegawai === 'Pegawai Freelance'
-                        ? setShowAttendanceHistoryModal(true)
-                        : setShowColleaguesModal(true)
-                    }
+                    onClick={() => setShowColleaguesModal(true)}
                     className="w-full h-full min-h-[68px] rounded-2xl bg-[#093275] hover:bg-[#062152] text-white px-4 py-3 flex items-center gap-3 shadow-sm transition-colors text-left"
                   >
                     <div className="w-10 h-10 rounded-xl bg-[#062152] border border-white/15 flex items-center justify-center shrink-0">
@@ -878,11 +857,10 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
                         <rect x="16" y="8" width="4" height="12" rx="1" fill="#60A5FA" />
                       </svg>
                     </div>
-                    <span className="text-sm font-bold leading-snug">
-                      {staff.jenisPegawai === 'Pegawai Freelance'
-                        ? 'Riwayat Kehadiran Saya'
-                        : 'Info Kehadiran Pegawai'}
-                    </span>
+                    <div className="min-w-0">
+                      <span className="block text-sm font-bold leading-snug">Info Kehadiran Pegawai</span>
+                      <span className="block text-[10px] text-blue-100/85">Status hari ini, jadwal &amp; profil</span>
+                    </div>
                   </button>
                 </div>
               </div>
@@ -907,22 +885,18 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
               {/* Primary Check In / Check Out CTA */}
               <div>
                 {isLiburToday ? (
-                  <div className="w-full py-3 rounded-2xl bg-slate-100 text-slate-600 text-sm font-semibold text-center">
+                  <div className="w-full py-3 rounded-2xl bg-blue-50 border border-blue-200 text-blue-700 text-sm font-semibold text-center">
                     Hari Ini Jadwal Libur
                   </div>
                 ) : !todayAttendance ? (
                   <button
                     type="button"
-                    onClick={() => executeCheckIn(false)}
+                    onClick={() => void executeCheckIn()}
                     disabled={submitting}
                     className="w-full py-3.5 rounded-2xl bg-[#093275] hover:bg-[#062152] text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-50 min-h-[48px] shadow-sm"
                   >
                     <MapPin className="w-4 h-4" />
-                    {submitting
-                      ? 'Memvalidasi Lokasi GPS...'
-                      : staff.jenisPegawai === 'Pegawai Freelance'
-                      ? 'Check In & Absen Santri'
-                      : 'Check In Sekarang'}
+                    {submitting ? 'Memvalidasi Lokasi GPS...' : 'Check In Sekarang'}
                   </button>
                 ) : !todayAttendance.jamCheckOut ? (
                   <button
@@ -1402,37 +1376,6 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
             )}
           </section>
         )}
-
-        {/* TAB: INFORMASI APLIKASI */}
-        {tab === 'informasi' && (
-          <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div>
-                <h2 className="text-base font-bold text-[#1F2937]">Informasi Aplikasi</h2>
-                <p className="text-xs text-[#6B7280]">{school.namaSekolah}</p>
-              </div>
-              <span className="px-3 py-1 rounded-xl bg-blue-50 text-[#093275] font-mono-tabular text-xs font-bold">
-                v{school.versiAplikasi || '4.2.0'}
-              </span>
-            </div>
-
-            <div className="space-y-3">
-              {releases.map((r) => (
-                <div key={r.id} className="rounded-xl border border-slate-200 p-3.5 space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-[#093275]">Versi {r.versi}</span>
-                    <span className="text-[#6B7280] font-mono-tabular">{r.tanggal}</span>
-                  </div>
-                  <ul className="list-disc pl-4 space-y-1 text-xs text-[#1F2937]">
-                    {r.perubahan.map((item, i) => (
-                      <li key={i}>{item}</li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
       </main>
 
       {/* Solid Deep Navy Bottom Navigation Bar matching reference theme */}
@@ -1446,7 +1389,6 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
             ...(staff.isKepalaUnit
               ? [{ id: 'kepala_unit', label: 'Kepala Unit', icon: FileCheck2, badge: kepalaUnitPendingCount }]
               : []),
-            { id: 'informasi', label: 'Informasi', icon: Info, badge: 0 },
           ].map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
@@ -1483,86 +1425,6 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
       </nav>
 
       {/* --- MODALS --- */}
-
-      {/* Freelance Check-In Modal */}
-      {showFreelanceCheckInModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
-            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
-              <h3 className="font-bold text-base">Check In Pengajar Freelance</h3>
-              <button type="button" onClick={() => setShowFreelanceCheckInModal(false)}>
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="p-5 space-y-4 overflow-y-auto">
-              <div>
-                <label className="block text-xs font-bold text-[#1F2937] mb-1">Materi Pengajaran Hari Ini *</label>
-                <textarea
-                  rows={2}
-                  value={freelanceMateri}
-                  onChange={(e) => setFreelanceMateri(e.target.value)}
-                  placeholder="Contoh: Tahsin Al-Qur'an Surah Al-Mulk ayat 1-15"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-                />
-              </div>
-              <div>
-                <p className="text-xs font-bold text-[#1F2937] mb-2">Absensi Santri Aktif</p>
-                {santriList.filter((s) => s.status === 'Aktif').length === 0 ? (
-                  <p className="text-xs text-red-600">Belum ada data santri aktif. Hubungi Administrator.</p>
-                ) : (
-                  <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-                    {santriList
-                      .filter((s) => s.status === 'Aktif')
-                      .map((s) => (
-                        <div
-                          key={s.id}
-                          className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 text-xs"
-                        >
-                          <div>
-                            <p className="font-semibold text-[#1F2937]">{s.namaSantri}</p>
-                            <p className="text-[11px] text-[#6B7280]">Kelas {s.kelas}</p>
-                          </div>
-                          <select
-                            value={santriStatuses[s.id] || 'Hadir'}
-                            onChange={(e) =>
-                              setSantriStatuses((prev) => ({
-                                ...prev,
-                                [s.id]: e.target.value as 'Hadir' | 'Sakit' | 'Izin' | 'Alpa',
-                              }))
-                            }
-                            className="px-2.5 py-1.5 rounded-lg border border-slate-300 font-semibold"
-                          >
-                            <option value="Hadir">Hadir</option>
-                            <option value="Sakit">Sakit</option>
-                            <option value="Izin">Izin</option>
-                            <option value="Alpa">Alpa</option>
-                          </select>
-                        </div>
-                      ))}
-                  </div>
-                )}
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowFreelanceCheckInModal(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold"
-                >
-                  Batal
-                </button>
-                <button
-                  type="button"
-                  disabled={submitting || freelanceMateri.trim().length < 2}
-                  onClick={() => executeCheckIn(true)}
-                  className="px-4 py-2.5 rounded-xl bg-[#093275] text-white text-xs font-bold hover:bg-[#062152] disabled:opacity-50"
-                >
-                  {submitting ? 'Memvalidasi GPS...' : 'Simpan & Check In'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Izin Tidak Masuk Modal */}
       {showIzinModal && (
@@ -1970,34 +1832,107 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
       {/* Colleague Attendance Modal */}
       {showColleaguesModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[85vh] flex flex-col overflow-hidden">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-xl max-h-[88vh] flex flex-col overflow-hidden">
             <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
-              <h3 className="font-bold text-base">Info Kehadiran Pegawai ({clock.formattedDate})</h3>
+              <div>
+                <h3 className="font-bold text-base">Info Kehadiran Pegawai ({clock.formattedDate})</h3>
+                <p className="text-[11px] text-blue-100">Ketuk logo profil untuk melihat identitas &amp; jadwal lengkap pegawai</p>
+              </div>
               <button type="button" onClick={() => setShowColleaguesModal(false)}>
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="p-4 overflow-y-auto space-y-2 text-xs">
+
+            {/* Color Legend */}
+            <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap gap-2 text-[10px] font-bold">
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-200">
+                <span className="w-2 h-2 rounded-full bg-emerald-600" />
+                Hijau: Tepat Waktu
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300">
+                <span className="w-2 h-2 rounded-full bg-amber-500" />
+                Kuning: Terlambat
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-red-100 text-red-800 border border-red-200">
+                <span className="w-2 h-2 rounded-full bg-red-600" />
+                Merah: Belum Check In
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-blue-100 text-blue-800 border border-blue-200">
+                <span className="w-2 h-2 rounded-full bg-blue-600" />
+                Biru: Libur / Cuti / Izin
+              </span>
+            </div>
+
+            <div className="p-4 overflow-y-auto space-y-2.5 text-xs">
               {directory
                 .filter((d) => d.statusPegawai === 'Aktif' && d.statusAkun === 'Aktif')
                 .map((d) => {
                   const rec = colleaguePublicAtt.find((p) => p.staffId === d.id);
-                  const st = rec?.statusHari || 'Belum Check In';
+                  const slot = d.jadwalKerja?.[clock.dayKey];
+                  const hasWorkToday = Boolean(slot?.jamMasuk && slot?.jamPulang);
+                  const scheduleText = hasWorkToday ? `${slot!.jamMasuk} - ${slot!.jamPulang}` : 'Libur';
+
+                  let statusLabel = 'Belum Check In';
+                  let cardColorClass = 'bg-red-50/75 border-red-200';
+                  let badgeColorClass = 'bg-red-600 text-white';
+
+                  if (rec?.statusIzinCuti === 'Cuti' || rec?.statusIzinCuti === 'Izin') {
+                    statusLabel = rec.statusIzinCuti;
+                    cardColorClass = 'bg-blue-50/80 border-blue-200';
+                    badgeColorClass = 'bg-blue-600 text-white';
+                  } else if (rec?.jamCheckIn) {
+                    const isLate = (rec.statusMasuk || '').toLowerCase().includes('terlambat');
+                    if (isLate) {
+                      statusLabel = 'Terlambat';
+                      cardColorClass = 'bg-amber-50/90 border-amber-300';
+                      badgeColorClass = 'bg-amber-400 text-amber-950';
+                    } else {
+                      statusLabel = 'Tepat Waktu';
+                      cardColorClass = 'bg-emerald-50/80 border-emerald-200';
+                      badgeColorClass = 'bg-emerald-600 text-white';
+                    }
+                  } else if (!hasWorkToday) {
+                    statusLabel = 'Libur';
+                    cardColorClass = 'bg-blue-50/80 border-blue-200';
+                    badgeColorClass = 'bg-blue-600 text-white';
+                  }
+
                   return (
                     <div
                       key={d.id}
-                      className="p-2.5 rounded-xl border border-slate-200 flex items-center justify-between gap-2"
+                      className={`p-3 rounded-xl border flex items-center justify-between gap-2.5 transition-colors ${cardColorClass}`}
                     >
-                      <div>
-                        <p className="font-bold text-[#1F2937]">{d.namaLengkap}</p>
-                        <p className="text-[11px] text-[#6B7280]">{d.jabatan}</p>
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedColleagueProfile(d)}
+                          title={`Buka Profil Lengkap ${d.namaLengkap}`}
+                          className="w-10 h-10 rounded-xl bg-white border border-slate-200 hover:border-[#093275] shadow-sm flex items-center justify-center shrink-0 text-[#093275] hover:bg-blue-50 transition-colors"
+                        >
+                          <User className="w-5 h-5" />
+                        </button>
+                        <div className="min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedColleagueProfile(d)}
+                            className="font-bold text-[#1F2937] hover:text-[#093275] text-left truncate block max-w-full"
+                          >
+                            {d.namaLengkap}
+                          </button>
+                          <p className="text-[11px] text-[#4B5563] truncate">
+                            {d.jabatan} · {d.jenisPegawai}
+                          </p>
+                          <p className="text-[11px] font-semibold text-[#093275] font-mono-tabular mt-0.5">
+                            Jadwal: {scheduleText}
+                          </p>
+                        </div>
                       </div>
-                      <div className="text-right">
-                        <span className={`inline-block px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(st)}`}>
-                          {st}
+                      <div className="text-right shrink-0 space-y-1">
+                        <span className={`inline-block px-2.5 py-0.5 rounded-lg text-[10px] font-bold ${badgeColorClass}`}>
+                          {statusLabel}
                         </span>
                         {rec?.jamCheckIn && (
-                          <p className="text-[10px] text-[#6B7280] font-mono-tabular mt-0.5">
+                          <p className="text-[10px] text-[#374151] font-mono-tabular">
                             In: {rec.jamCheckIn} {rec.jamCheckOut ? `· Out: ${rec.jamCheckOut}` : ''}
                           </p>
                         )}
@@ -2009,6 +1944,116 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
           </div>
         </div>
       )}
+
+      {/* Colleague Complete Profile Modal */}
+      {selectedColleagueProfile && (() => {
+        const p = selectedColleagueProfile;
+        const pDuration = computeDurationLabel(p.tanggalMulaiBekerja, p.tanggalAkhirKontrak);
+        return (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-4 overflow-y-auto">
+            <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+              <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
+                    <User className="w-5 h-5 text-white" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="font-bold text-sm truncate">Profil Lengkap Pegawai</h3>
+                    <p className="text-xs text-blue-100 truncate">{p.namaLengkap}</p>
+                  </div>
+                </div>
+                <button type="button" onClick={() => setSelectedColleagueProfile(null)}>
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <div className="p-5 overflow-y-auto space-y-4 text-xs">
+                <div>
+                  <h4 className="font-bold text-[#093275] uppercase tracking-wider text-[11px] mb-2">
+                    Identitas Pegawai
+                  </h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                    <div>
+                      <span className="text-[#6B7280] block">Nama Lengkap</span>
+                      <strong className="text-[#1F2937]">{p.namaLengkap}</strong>
+                    </div>
+                    <div>
+                      <span className="text-[#6B7280] block">Username / NIY</span>
+                      <strong className="font-mono-tabular text-[#1F2937]">
+                        @{p.username || '-'} · {p.niy || '-'}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="text-[#6B7280] block">Jabatan</span>
+                      <strong className="text-[#1F2937]">{p.jabatan || '-'}</strong>
+                    </div>
+                    <div>
+                      <span className="text-[#6B7280] block">Jenis Pegawai</span>
+                      <strong className="text-[#1F2937]">
+                        {p.jenisPegawai} ({p.statusPegawai})
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="text-[#6B7280] block">Tanggal Mulai Bekerja</span>
+                      <strong className="text-[#1F2937]">{formatTanggalID(p.tanggalMulaiBekerja)}</strong>
+                    </div>
+                    <div>
+                      <span className="text-[#6B7280] block">Masa Kerja</span>
+                      <strong className="text-[#093275]">{pDuration.masaKerja}</strong>
+                    </div>
+                    <div>
+                      <span className="text-[#6B7280] block">No. WhatsApp</span>
+                      <strong className="font-mono-tabular text-[#1F2937]">{p.noWa || '-'}</strong>
+                    </div>
+                    <div>
+                      <span className="text-[#6B7280] block">Pendidikan Terakhir</span>
+                      <strong className="text-[#1F2937]">{p.pendidikanTerakhir || '-'}</strong>
+                    </div>
+                    <div>
+                      <span className="text-[#6B7280] block">Tempat, Tgl Lahir</span>
+                      <strong className="text-[#1F2937]">
+                        {p.tempatLahir || '-'}, {formatTanggalID(p.tanggalLahir)}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="text-[#6B7280] block">Email</span>
+                      <strong className="text-[#1F2937]">{p.email || '-'}</strong>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <span className="text-[#6B7280] block">Alamat Rumah</span>
+                      <strong className="text-[#1F2937]">{p.alamatRumah || '-'}</strong>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <h4 className="font-bold text-[#093275] uppercase tracking-wider text-[11px] mb-2">
+                    Jadwal Kerja Pegawai (Senin – Minggu)
+                  </h4>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {HARI_LIST.map((h) => {
+                      const slot = p.jadwalKerja?.[h.key];
+                      const libur = !slot || !slot.jamMasuk || !slot.jamPulang;
+                      return (
+                        <div
+                          key={h.key}
+                          className={`p-2 rounded-xl border ${
+                            libur ? 'bg-blue-50/70 border-blue-200' : 'bg-slate-50 border-slate-200'
+                          }`}
+                        >
+                          <div className="font-bold text-[#1F2937]">{h.label}</div>
+                          <div className={`font-mono-tabular text-[11px] font-semibold ${libur ? 'text-blue-700' : 'text-[#093275]'}`}>
+                            {libur ? 'Libur' : `${slot.jamMasuk} - ${slot.jamPulang}`}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Weekly Schedule Modal */}
       {showScheduleModal && (
@@ -2027,10 +2072,12 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
                 return (
                   <div
                     key={h.key}
-                    className="flex items-center justify-between p-2.5 rounded-xl border border-slate-100 bg-slate-50"
+                    className={`flex items-center justify-between p-2.5 rounded-xl border ${
+                      libur ? 'bg-blue-50/70 border-blue-200' : 'bg-slate-50 border-slate-100'
+                    }`}
                   >
                     <span className="font-bold text-[#1F2937]">{h.label}</span>
-                    <span className="font-mono-tabular font-semibold text-[#093275]">
+                    <span className={`font-mono-tabular font-semibold ${libur ? 'text-blue-700' : 'text-[#093275]'}`}>
                       {libur ? 'Libur' : `${slot.jamMasuk} - ${slot.jamPulang}`}
                     </span>
                   </div>
@@ -2046,56 +2093,70 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
             <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
-              <h3 className="font-bold text-base">Profil Saya</h3>
+              <div className="flex items-center gap-2.5">
+                <User className="w-5 h-5" />
+                <h3 className="font-bold text-base">Profil Lengkap Pegawai</h3>
+              </div>
               <button type="button" onClick={() => setShowProfileModal(false)}>
                 <X className="w-5 h-5" />
               </button>
             </div>
             <div className="p-5 overflow-y-auto space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-                <div>
-                  <span className="text-[#6B7280] block">Nama Lengkap</span>
-                  <strong>{staff.namaLengkap}</strong>
-                </div>
-                <div>
-                  <span className="text-[#6B7280] block">NIY / Jabatan</span>
-                  <strong>
-                    {staff.niy || '-'} · {staff.jabatan}
-                  </strong>
-                </div>
-                <div>
-                  <span className="text-[#6B7280] block">Tempat, Tgl Lahir</span>
-                  <strong>
-                    {staff.tempatLahir || '-'}, {formatTanggalID(staff.tanggalLahir)}
-                  </strong>
-                </div>
-                <div>
-                  <span className="text-[#6B7280] block">Email</span>
-                  <strong>{staff.email}</strong>
-                </div>
-                <div>
-                  <span className="text-[#6B7280] block">Jenis / Status Pegawai</span>
-                  <strong>
-                    {staff.jenisPegawai} ({staff.statusPegawai})
-                  </strong>
-                </div>
-                <div>
-                  <span className="text-[#6B7280] block">Mulai Bekerja / Masa Kerja</span>
-                  <strong>
-                    {formatTanggalID(staff.tanggalMulaiBekerja)} ({durationInfo.masaKerja})
-                  </strong>
-                </div>
-                <div>
-                  <span className="text-[#6B7280] block">Status Kontrak / Sisa</span>
-                  <strong>
-                    {staff.statusKontrak || '-'} ({durationInfo.sisaKontrak})
-                  </strong>
-                </div>
-                <div>
-                  <span className="text-[#6B7280] block">Rekening</span>
-                  <strong>
-                    {staff.namaBank || '-'} {staff.noRekening || ''}
-                  </strong>
+              <div>
+                <h4 className="font-bold text-[#093275] uppercase tracking-wider text-[11px] mb-2">
+                  Identitas Pegawai
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                  <div>
+                    <span className="text-[#6B7280] block">Nama Lengkap</span>
+                    <strong>{staff.namaLengkap}</strong>
+                  </div>
+                  <div>
+                    <span className="text-[#6B7280] block">Username / NIY</span>
+                    <strong className="font-mono-tabular">
+                      @{staff.username || '-'} · {staff.niy || '-'}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-[#6B7280] block">Jabatan</span>
+                    <strong>{staff.jabatan}</strong>
+                  </div>
+                  <div>
+                    <span className="text-[#6B7280] block">Jenis Pegawai</span>
+                    <strong>
+                      {staff.jenisPegawai} ({staff.statusPegawai})
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-[#6B7280] block">Tanggal Mulai Bekerja</span>
+                    <strong>{formatTanggalID(staff.tanggalMulaiBekerja)}</strong>
+                  </div>
+                  <div>
+                    <span className="text-[#6B7280] block">Masa Kerja</span>
+                    <strong className="text-[#093275]">{durationInfo.masaKerja}</strong>
+                  </div>
+                  <div>
+                    <span className="text-[#6B7280] block">Tempat, Tgl Lahir</span>
+                    <strong>
+                      {staff.tempatLahir || '-'}, {formatTanggalID(staff.tanggalLahir)}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-[#6B7280] block">Email</span>
+                    <strong>{staff.email || '-'}</strong>
+                  </div>
+                  <div>
+                    <span className="text-[#6B7280] block">Status Kontrak / Sisa</span>
+                    <strong>
+                      {staff.statusKontrak || '-'} ({durationInfo.sisaKontrak})
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-[#6B7280] block">Rekening</span>
+                    <strong>
+                      {staff.namaBank || '-'} {staff.noRekening || ''}
+                    </strong>
+                  </div>
                 </div>
               </div>
 

@@ -14,7 +14,6 @@ import {
   Send,
   ShieldAlert,
   UserPlus,
-  Users,
 } from 'lucide-react';
 import {
   apiGet,
@@ -23,7 +22,6 @@ import {
   saveActivity,
   saveGeofence,
   savePayrollBatch,
-  saveSantri,
   saveSchoolSettings,
   saveStaffRecord,
   saveWhatsAppSettings,
@@ -46,7 +44,6 @@ import type {
   AuditLog,
   GeofenceLocation,
   JenisPegawai,
-  SantriRecord,
   SchoolSettings,
   StaffProfile,
   WhatsAppSettings,
@@ -54,7 +51,7 @@ import type {
 import { AdminLokasiAbsensi } from './AdminLokasiAbsensi';
 import { AdminTambahPegawai } from './AdminTambahPegawai';
 
-type MasterTab = 'pegawai' | 'lokasi' | 'santri' | 'sekolah_wa' | 'csv' | 'rilis_audit';
+type MasterTab = 'pegawai' | 'lokasi' | 'sekolah_wa' | 'csv' | 'rilis_audit';
 
 type CsvDataset = 'pegawai' | 'lokasi' | 'absensi' | 'payroll' | 'kegiatan';
 
@@ -63,7 +60,6 @@ interface AdminMasterDataProps {
   waSettings: WhatsAppSettings;
   staffList: StaffProfile[];
   geofences: GeofenceLocation[];
-  santriList: SantriRecord[];
   attendanceList: AttendanceRecord[];
   releases: AppRelease[];
   auditLogs: AuditLog[];
@@ -159,7 +155,6 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
   waSettings,
   staffList,
   geofences,
-  santriList,
   attendanceList,
   releases,
   auditLogs,
@@ -167,13 +162,6 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
   onFeedback,
 }) => {
   const [subTab, setSubTab] = useState<MasterTab>('pegawai');
-
-  // Santri state
-  const [santriNo, setSantriNo] = useState<number>(1);
-  const [santriNama, setSantriNama] = useState('');
-  const [santriKelas, setSantriKelas] = useState('');
-  const [editingSantri, setEditingSantri] = useState<SantriRecord | null>(null);
-  const [savingSantri, setSavingSantri] = useState(false);
 
   // School & WA state
   const [namaSekolah, setNamaSekolah] = useState(school.namaSekolah);
@@ -216,69 +204,12 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
   }, [waSettings]);
 
   useEffect(() => {
-    setSantriNo(santriList.length + 1);
-  }, [santriList.length]);
-
-  useEffect(() => {
     if (subTab === 'sekolah_wa') {
       void apiGet<{ configured: boolean; message: string }>('/api/whatsapp/status')
         .then(setFonnteStatus)
         .catch(() => setFonnteStatus({ configured: false, message: 'Gagal memeriksa status Fonnte.' }));
     }
   }, [subTab]);
-
-  // --- Santri Handlers ---
-  const handleSaveSantri = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!santriNama.trim() || !santriKelas.trim()) {
-      onFeedback('err', 'Nama santri dan kelas wajib diisi.');
-      return;
-    }
-    setSavingSantri(true);
-    try {
-      await saveSantri(
-        {
-          id: editingSantri ? editingSantri.id : generateId('snt'),
-          noUrut: Number(santriNo) || 1,
-          namaSantri: santriNama.trim(),
-          kelas: santriKelas.trim(),
-          status: editingSantri ? editingSantri.status : 'Aktif',
-        },
-        !editingSantri
-      );
-      setEditingSantri(null);
-      setSantriNama('');
-      setSantriKelas('');
-      await onRefresh();
-      onFeedback('ok', 'Data santri berhasil disimpan.');
-    } catch (err) {
-      onFeedback('err', err instanceof Error ? err.message : 'Gagal menyimpan data santri.');
-    } finally {
-      setSavingSantri(false);
-    }
-  };
-
-  const handleToggleSantri = async (s: SantriRecord) => {
-    setSavingSantri(true);
-    try {
-      await saveSantri(
-        {
-          id: s.id,
-          noUrut: s.noUrut,
-          namaSantri: s.namaSantri,
-          kelas: s.kelas,
-          status: s.status === 'Aktif' ? 'Nonaktif' : 'Aktif',
-        },
-        false
-      );
-      await onRefresh();
-      onFeedback('ok', `Status santri ${s.namaSantri} diperbarui.`);
-    } catch (err) {
-      onFeedback('err', err instanceof Error ? err.message : 'Gagal mengubah status santri.');
-    } finally {
-      setSavingSantri(false);
-    }
-  };
 
   // --- School & WhatsApp Handlers ---
   const handleLogoUpload = async (file: File | undefined, target: 'login' | 'header') => {
@@ -363,8 +294,8 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
       if (csvDataset === 'pegawai') {
         const username = (r.username || '').trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
         const password = String(r.password || '');
-        if (!r.namaLengkap || username.length < 3 || password.length < 6 || !r.jabatan) {
-          errors.push(`Baris ${lineNo}: namaLengkap, username (min 3 karakter), password (min 6 karakter), dan jabatan wajib diisi.`);
+        if (!r.namaLengkap || username.length < 3 || password.length < 2 || !r.jabatan) {
+          errors.push(`Baris ${lineNo}: namaLengkap, username (min 3 karakter), password (min 2 karakter), dan jabatan wajib diisi.`);
           return;
         }
         if (existingUsernames.has(username)) {
@@ -654,11 +585,10 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
   return (
     <div className="space-y-4">
       {/* Prominent Quick Access Sub-Navigation (highlights Tambah Pegawai & Lokasi Valid Absensi) */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
         {[
           { key: 'pegawai' as const, label: 'Tambah Pegawai', sub: `${staffList.length} Pegawai`, icon: UserPlus },
           { key: 'lokasi' as const, label: 'Lokasi Valid Absensi', sub: `${geofences.length} Titik GPS`, icon: MapPin },
-          { key: 'santri' as const, label: 'Data Santri', sub: `${santriList.length} Santri`, icon: Users },
           { key: 'sekolah_wa' as const, label: 'Sekolah & WA', sub: 'Logo & Fonnte', icon: Building2 },
           { key: 'csv' as const, label: 'Migrasi CSV', sub: 'Impor Aman', icon: FileSpreadsheet },
           { key: 'rilis_audit' as const, label: 'Rilis & Audit', sub: `v${school.versiAplikasi || '4.2.0'}`, icon: History },
@@ -706,122 +636,6 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
           onRefresh={onRefresh}
           onFeedback={onFeedback}
         />
-      )}
-
-      {subTab === 'santri' && (
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
-          <div>
-            <h3 className="text-base font-bold text-[#1F2937]">Master Data Santri (Absensi Pengajar Freelance)</h3>
-            <p className="text-xs text-[#6B7280]">
-              Santri berstatus Aktif muncul otomatis pada form Check In Pengajar Freelance.
-            </p>
-          </div>
-          <form onSubmit={handleSaveSantri} className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
-            <input
-              type="number"
-              min={1}
-              value={santriNo}
-              onChange={(e) => setSantriNo(Number(e.target.value))}
-              placeholder="No. Urut"
-              className="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-mono-tabular"
-            />
-            <input
-              type="text"
-              value={santriNama}
-              onChange={(e) => setSantriNama(e.target.value)}
-              placeholder="Nama Santri *"
-              required
-              className="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"
-            />
-            <input
-              type="text"
-              value={santriKelas}
-              onChange={(e) => setSantriKelas(e.target.value)}
-              placeholder="Kelas / Halaqah *"
-              required
-              className="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"
-            />
-            <div className="flex gap-2">
-              <button
-                type="submit"
-                disabled={savingSantri}
-                className="flex-1 py-2 px-3 rounded-xl bg-[#0A3A82] text-white text-xs font-semibold flex items-center justify-center gap-1"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                {editingSantri ? 'Perbarui' : 'Tambah'}
-              </button>
-              {editingSantri && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingSantri(null);
-                    setSantriNama('');
-                    setSantriKelas('');
-                  }}
-                  className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs"
-                >
-                  Batal
-                </button>
-              )}
-            </div>
-          </form>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead>
-                <tr className="bg-slate-100 border-b border-slate-200">
-                  <th className="p-2.5 w-16">No</th>
-                  <th className="p-2.5">Nama Santri</th>
-                  <th className="p-2.5">Kelas / Halaqah</th>
-                  <th className="p-2.5">Status</th>
-                  <th className="p-2.5">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {santriList.map((s) => (
-                  <tr key={s.id}>
-                    <td className="p-2.5 font-mono-tabular">{s.noUrut}</td>
-                    <td className="p-2.5 font-semibold">{s.namaSantri}</td>
-                    <td className="p-2.5">{s.kelas}</td>
-                    <td className="p-2.5">
-                      <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${getStatusBadgeClass(s.status)}`}>
-                        {s.status}
-                      </span>
-                    </td>
-                    <td className="p-2.5 flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingSantri(s);
-                          setSantriNo(s.noUrut);
-                          setSantriNama(s.namaSantri);
-                          setSantriKelas(s.kelas);
-                        }}
-                        className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#0A3A82] font-semibold"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleToggleSantri(s)}
-                        className="px-2.5 py-1 rounded-lg border border-slate-200 font-semibold"
-                      >
-                        {s.status === 'Aktif' ? 'Nonaktifkan' : 'Aktifkan'}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-                {santriList.length === 0 && (
-                  <tr>
-                    <td colSpan={5} className="p-6 text-center text-[#6B7280]">
-                      Belum ada data santri.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
       )}
 
       {subTab === 'sekolah_wa' && (
