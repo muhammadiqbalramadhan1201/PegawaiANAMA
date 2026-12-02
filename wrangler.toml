@@ -1,17 +1,17 @@
-
 name = "pegawaianama"
 main = "src/worker.ts"
 compatibility_date = "2025-04-01"
 
-# Static Frontend
 [assets]
 directory = "./dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*"]
 
-# D1 Database
-[[d1_databases]]
-binding = "DB"
-database_name = "app-pegawai-db"
-database_id = "9e118044-16e2-4440-8fe7-8b387309f040"
+# Hubungkan D1 database di Cloudflare Dashboard:
+# Workers & Pages -> Settings -> Bindings -> Add -> D1 Database -> Variable name: DB
+# Atau aktifkan blok di bawah ini setelah mengisi database_id D1 Anda:
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "app-pegawai-db"
+# database_id = "ISI_DATABASE_ID_D1_ANDA"
+# migrations_dir = "migrations"
