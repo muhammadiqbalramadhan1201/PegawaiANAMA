@@ -10,8 +10,8 @@ not_found_handling = "single-page-application"
 # Hubungkan D1 database di Cloudflare Dashboard:
 # Workers & Pages -> Settings -> Bindings -> Add -> D1 Database -> Variable name: DB
 # Atau aktifkan blok di bawah ini setelah mengisi database_id D1 Anda:
-# [[d1_databases]]
+[[d1_databases]]
 # binding = "DB"
 # database_name = "app-pegawai-db"
-# database_id = "ISI_DATABASE_ID_D1_ANDA"
+# database_id = "9e118044-16e2-4440-8fe7-8b387309f040"
 # migrations_dir = "migrations"
