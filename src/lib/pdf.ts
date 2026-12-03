@@ -10,7 +10,7 @@ import type {
   RapotBundle,
   StaffProfile,
 } from '../types/app';
-import { formatRibuan, formatRupiah, formatTanggalID, formatTanggalPanjangID, NAMA_BULAN } from './utils';
+import { formatRibuan, formatRupiah, formatTanggalID, NAMA_BULAN } from './utils';
 
 function addHeader(doc: jsPDF, schoolName: string, title: string, subtitle?: string) {
   doc.setFillColor(10, 58, 130);
@@ -233,9 +233,6 @@ export function downloadPayrollRecapPdf(schoolName: string, bulan: number, tahun
 
 export interface SlipGajiPdfOptions {
   schoolLogoUrl?: string;
-  signerTitle?: string;
-  signerName?: string;
-  signerNiy?: string;
   employeeEmail?: string;
 }
 
@@ -289,7 +286,7 @@ async function fetchImageAsDataUrl(url: string): Promise<{ dataUrl: string; form
 }
 
 export async function downloadSlipGajiPdf(
-  schoolName: string,
+  _schoolName: string,
   payroll: PayrollRecord,
   signature?: PayrollSignature | null,
   options?: SlipGajiPdfOptions
@@ -488,41 +485,22 @@ export async function downloadSlipGajiPdf(
   doc.text('Rp', totalBoxX + 4, y + 8.6);
   doc.text(formatRibuan(payroll.totalMukafaah), totalBoxX + totalBoxW - 3.5, y + 8.6, { align: 'right' });
 
-  // Signature block (bottom right) + optional employee signature on left
-  y += box3H + 9;
-  const resolvedDate = formatTanggalPanjangID(payroll.publishedAt || payroll.signedAt);
-  const resolvedTitle = options?.signerTitle || 'Bendahara Yayasan';
-  const resolvedSigner = options?.signerName || schoolName;
-  const sigX = pageW - marginX - 60;
-
+  // Optional employee signature on left
+  let footerLineY = y + box3H + 8;
   if (signature?.signatureDataUrl && signature.signatureDataUrl.startsWith('data:image/')) {
+    const sigY = y + box3H + 8;
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8.5);
     doc.setTextColor(107, 114, 128);
-    doc.text('Tanda Tangan Penerima', marginX, y);
+    doc.text('Tanda Tangan Penerima', marginX, sigY);
     try {
-      doc.addImage(signature.signatureDataUrl, 'PNG', marginX, y + 2, 42, 16);
+      doc.addImage(signature.signatureDataUrl, 'PNG', marginX, sigY + 2, 42, 16);
     } catch {
       // ignore invalid image
     }
     doc.setFontSize(7.5);
-    doc.text(`${payroll.nama} · ${signature.signedAt}`, marginX, y + 21);
-  }
-
-  doc.setTextColor(75, 85, 99);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9.5);
-  doc.text(resolvedDate, sigX, y);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(31, 41, 55);
-  doc.text(resolvedTitle, sigX, y + 5.2);
-  doc.setTextColor(9, 50, 117);
-  doc.text(resolvedSigner, sigX, y + 10.4);
-  if (options?.signerNiy) {
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.5);
-    doc.setTextColor(107, 114, 128);
-    doc.text(`NIY : ${options.signerNiy}`, sigX, y + 15.2);
+    doc.text(`${payroll.nama} · ${signature.signedAt}`, marginX, sigY + 21);
+    footerLineY = sigY + 26;
   }
 
   // Footer
@@ -531,14 +509,14 @@ export async function downloadSlipGajiPdf(
     : payroll.noRekening || '-';
   const resolvedEmail = payroll.email || options?.employeeEmail || '-';
   doc.setDrawColor(226, 232, 240);
-  doc.line(marginX, y + 23, pageW - marginX, y + 23);
+  doc.line(marginX, footerLineY, pageW - marginX, footerLineY);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(107, 114, 128);
   doc.text(
     `Periode kerja: ${payroll.periodeLabel}  ·  Rekening: ${resolvedRekening}  ·  Email: ${resolvedEmail}`,
     pageW / 2,
-    y + 28,
+    footerLineY + 5,
     { align: 'center' }
   );
 

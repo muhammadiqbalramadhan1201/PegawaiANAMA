@@ -1,16 +1,13 @@
 import React, { useState } from 'react';
 import { Download, X } from 'lucide-react';
 import { downloadSlipGajiPdf } from '../lib/pdf';
-import { formatRibuan, formatTanggalPanjangID, sanitizeSafeUrl } from '../lib/utils';
+import { formatRibuan, sanitizeSafeUrl } from '../lib/utils';
 import type { PayrollRecord, PayrollSignature, SchoolSettings } from '../types/app';
 
 interface SlipGajiModalProps {
   payroll: PayrollRecord | null;
   school: SchoolSettings;
   signature?: PayrollSignature | null;
-  signerTitle?: string;
-  signerName?: string;
-  signerNiy?: string;
   employeeEmail?: string;
   onClose: () => void;
 }
@@ -47,9 +44,6 @@ export const SlipGajiModal: React.FC<SlipGajiModalProps> = ({
   payroll,
   school,
   signature,
-  signerTitle,
-  signerName,
-  signerNiy,
   employeeEmail,
   onClose,
 }) => {
@@ -62,9 +56,6 @@ export const SlipGajiModal: React.FC<SlipGajiModalProps> = ({
   const resolvedRekening = payroll.namaBank
     ? `${payroll.namaBank} ${payroll.noRekening || ''}`.trim()
     : payroll.noRekening || '-';
-  const resolvedDate = formatTanggalPanjangID(payroll.publishedAt || payroll.signedAt);
-  const resolvedSignerTitle = signerTitle || 'Bendahara Yayasan';
-  const resolvedSignerName = signerName || school.namaSekolah;
 
   const kehadiranFormula =
     payroll.tarifKehadiran > 0
@@ -86,9 +77,6 @@ export const SlipGajiModal: React.FC<SlipGajiModalProps> = ({
     try {
       await downloadSlipGajiPdf(school.namaSekolah, payroll, signature, {
         schoolLogoUrl: logoUrl || undefined,
-        signerTitle: resolvedSignerTitle,
-        signerName: resolvedSignerName,
-        signerNiy,
         employeeEmail: resolvedEmail,
       });
     } finally {
@@ -230,9 +218,9 @@ export const SlipGajiModal: React.FC<SlipGajiModalProps> = ({
               </div>
             </div>
 
-            {/* Pengesahan & Tanda Tangan */}
-            <div className="pt-2 flex flex-col sm:flex-row sm:items-end justify-between gap-4 text-xs text-[#1F2937]">
-              {signature?.signatureDataUrl ? (
+            {/* Tanda Tangan Penerima (jika sudah TTD) */}
+            {signature?.signatureDataUrl && (
+              <div className="pt-2 flex items-start justify-start text-xs text-[#1F2937]">
                 <div className="space-y-1">
                   <p className="text-[11px] font-semibold text-[#6B7280]">Tanda Tangan Penerima</p>
                   <div className="inline-block rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-1.5">
@@ -246,19 +234,8 @@ export const SlipGajiModal: React.FC<SlipGajiModalProps> = ({
                     {payroll.nama} · {signature.signedAt}
                   </p>
                 </div>
-              ) : (
-                <div />
-              )}
-
-              <div className="text-left sm:min-w-[220px] sm:ml-auto space-y-0.5">
-                <p className="text-[#4B5563]">{resolvedDate}</p>
-                <p className="font-bold text-[#1F2937]">{resolvedSignerTitle}</p>
-                <p className="font-bold text-[#093275]">{resolvedSignerName}</p>
-                {signerNiy && (
-                  <p className="text-[11px] font-mono-tabular text-[#6B7280]">NIY : {signerNiy}</p>
-                )}
               </div>
-            </div>
+            )}
 
             {/* Footer Metadata */}
             <div className="border-t border-slate-200 pt-2.5 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[11px] text-[#6B7280]">

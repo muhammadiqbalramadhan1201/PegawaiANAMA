@@ -754,17 +754,6 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
     [myPayrollSigs]
   );
 
-  const treasurerInfo = useMemo(() => {
-    const found =
-      directory.find((d) => /bendahara/i.test(d.jabatan)) ||
-      directory.find((d) => /keuangan/i.test(d.jabatan));
-    return {
-      title: found?.jabatan || 'Bendahara Yayasan',
-      name: found?.namaLengkap || school.namaSekolah,
-      niy: found?.niy || '',
-    };
-  }, [directory, school.namaSekolah]);
-
   const handleLogout = async () => {
     await onLogout();
   };
@@ -1261,9 +1250,6 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
                           onClick={() =>
                             void downloadSlipGajiPdf(school.namaSekolah, p, sig, {
                               schoolLogoUrl: sanitizeSafeUrl(school.logoHeaderUrl) || sanitizeSafeUrl(school.logoLoginUrl) || undefined,
-                              signerTitle: treasurerInfo.title,
-                              signerName: treasurerInfo.name,
-                              signerNiy: treasurerInfo.niy || undefined,
                               employeeEmail: staff.email,
                             })
                           }
@@ -1985,8 +1971,21 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
             <div className="p-4 overflow-y-auto space-y-2.5 text-xs">
               {directory
                 .filter((d) => d.statusPegawai === 'Aktif' && d.statusAkun === 'Aktif')
-                .map((d) => {
-                  const rec = colleaguePublicAtt.find((p) => p.staffId === d.id);
+                .map((d) => ({ d, rec: colleaguePublicAtt.find((p) => p.staffId === d.id) }))
+                .sort((a, b) => {
+                  const aTime = a.rec?.jamCheckIn || '';
+                  const bTime = b.rec?.jamCheckIn || '';
+                  if (aTime && bTime) {
+                    const cmp = bTime.localeCompare(aTime);
+                    if (cmp !== 0) return cmp;
+                  } else if (bTime) {
+                    return 1;
+                  } else if (aTime) {
+                    return -1;
+                  }
+                  return a.d.namaLengkap.localeCompare(b.d.namaLengkap, 'id');
+                })
+                .map(({ d, rec }) => {
                   const slot = d.jadwalKerja?.[clock.dayKey];
                   const hasWorkToday = Boolean(slot?.jamMasuk && slot?.jamPulang);
                   const scheduleText = hasWorkToday ? `${slot!.jamMasuk} - ${slot!.jamPulang}` : 'Libur';
@@ -2612,9 +2611,6 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
         payroll={selectedPayrollSlip}
         school={school}
         signature={selectedPayrollSlip ? payrollSigMap.get(selectedPayrollSlip.id) || null : null}
-        signerTitle={treasurerInfo.title}
-        signerName={treasurerInfo.name}
-        signerNiy={treasurerInfo.niy || undefined}
         employeeEmail={staff.email}
         onClose={() => setSelectedPayrollSlip(null)}
       />

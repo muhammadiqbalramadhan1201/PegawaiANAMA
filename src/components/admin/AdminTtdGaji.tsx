@@ -23,17 +23,6 @@ export const AdminTtdGaji: React.FC<AdminTtdGajiProps> = ({
   const [inspectSig, setInspectSig] = useState<{ payroll: PayrollRecord; sig?: PayrollSignature } | null>(null);
   const [inspectSlip, setInspectSlip] = useState<{ payroll: PayrollRecord; sig?: PayrollSignature } | null>(null);
 
-  const treasurerInfo = useMemo(() => {
-    const found =
-      staffList.find((s) => /bendahara/i.test(s.jabatan)) ||
-      staffList.find((s) => /keuangan/i.test(s.jabatan));
-    return {
-      title: found?.jabatan || 'Bendahara Yayasan',
-      name: found?.namaLengkap || school.namaSekolah,
-      niy: found?.niy || '',
-    };
-  }, [staffList, school.namaSekolah]);
-
   const sigMap = useMemo(() => new Map(signatures.map((s) => [s.payrollId, s])), [signatures]);
 
   const rows = useMemo(
@@ -187,9 +176,6 @@ export const AdminTtdGaji: React.FC<AdminTtdGajiProps> = ({
         payroll={inspectSlip?.payroll || null}
         school={school}
         signature={inspectSlip?.sig || null}
-        signerTitle={treasurerInfo.title}
-        signerName={treasurerInfo.name}
-        signerNiy={treasurerInfo.niy || undefined}
         employeeEmail={
           inspectSlip
             ? inspectSlip.payroll.email ||
