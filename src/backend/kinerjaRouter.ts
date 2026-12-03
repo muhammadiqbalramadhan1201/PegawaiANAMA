@@ -2111,6 +2111,7 @@ export async function handleKinerjaApiRequest(
         jabatan: String(staffRow.jabatan || ''),
         jenisPegawai: String(staffRow.jenisPegawai || ''),
         niy: String(staffRow.niy || ''),
+        fotoProfilUrl: sanitizeSafeUrl(String(staffRow.fotoProfilUrl || '')),
       },
       kpis,
       kpiTotalBobot,

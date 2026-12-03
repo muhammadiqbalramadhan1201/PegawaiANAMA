@@ -475,7 +475,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
         {menu === 'ttd_gaji' && (
           <AdminTtdGaji
-            schoolName={school.namaSekolah}
+            school={school}
+            staffList={staffList}
             payrollList={payrollList}
             signatures={signatures}
           />

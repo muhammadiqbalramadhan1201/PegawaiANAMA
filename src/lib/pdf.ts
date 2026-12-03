@@ -10,7 +10,7 @@ import type {
   RapotBundle,
   StaffProfile,
 } from '../types/app';
-import { formatRupiah, formatTanggalID, NAMA_BULAN } from './utils';
+import { formatRibuan, formatRupiah, formatTanggalID, formatTanggalPanjangID, NAMA_BULAN } from './utils';
 
 function addHeader(doc: jsPDF, schoolName: string, title: string, subtitle?: string) {
   doc.setFillColor(10, 58, 130);
@@ -231,44 +231,318 @@ export function downloadPayrollRecapPdf(schoolName: string, bulan: number, tahun
   doc.save(`Laporan_Penggajian_${bulanNama}_${tahun}.pdf`);
 }
 
-export function downloadSlipGajiPdf(schoolName: string, payroll: PayrollRecord, signature?: PayrollSignature | null) {
+export interface SlipGajiPdfOptions {
+  schoolLogoUrl?: string;
+  signerTitle?: string;
+  signerName?: string;
+  signerNiy?: string;
+  employeeEmail?: string;
+}
+
+async function fetchImageAsDataUrl(url: string): Promise<{ dataUrl: string; format: 'PNG' | 'JPEG' } | null> {
+  if (!url) return null;
+  if (url.startsWith('data:image/')) {
+    const format = url.startsWith('data:image/jpeg') || url.startsWith('data:image/jpg') ? 'JPEG' : 'PNG';
+    return { dataUrl: url, format };
+  }
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+    const res = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    const mime = blob.type.toLowerCase();
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('read error'));
+      reader.readAsDataURL(blob);
+    });
+    if (!dataUrl.startsWith('data:image/')) return null;
+    if (mime.includes('webp')) {
+      // Convert WebP to PNG via offscreen canvas so jsPDF supports it cleanly
+      const pngUrl = await new Promise<string>((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = img.width || 120;
+          canvas.height = img.height || 120;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve('');
+            return;
+          }
+          ctx.drawImage(img, 0, 0);
+          resolve(canvas.toDataURL('image/png'));
+        };
+        img.onerror = () => resolve('');
+        img.src = dataUrl;
+      });
+      return pngUrl ? { dataUrl: pngUrl, format: 'PNG' } : null;
+    }
+    const format = mime.includes('jpeg') || mime.includes('jpg') ? 'JPEG' : 'PNG';
+    return { dataUrl, format };
+  } catch {
+    return null;
+  }
+}
+
+export async function downloadSlipGajiPdf(
+  schoolName: string,
+  payroll: PayrollRecord,
+  signature?: PayrollSignature | null,
+  options?: SlipGajiPdfOptions
+) {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  addHeader(doc, schoolName, `SLIP MUKAFAAH PEGAWAI — ${payroll.periodeLabel}`, `TA ${payroll.tahunAjaran}`);
+  const pageW = doc.internal.pageSize.getWidth();
+  const marginX = 14;
+  const contentW = pageW - marginX * 2;
+  const fmtCurrencyOrDash = (v?: number, isDeduction?: boolean) => {
+    const num = Number(v) || 0;
+    if (num <= 0) return '-';
+    return `${isDeduction ? '-' : ''}Rp ${formatRibuan(num)}`;
+  };
 
-  autoTable(doc, {
-    startY: 32,
-    body: [
-      ['Nama Pegawai', payroll.nama],
-      ['Jabatan', payroll.jabatan || '-'],
-      ['Periode', payroll.periodeLabel],
-      ['Kehadiran / Tepat Waktu', `${payroll.jumlahHadir ?? 0} hari / ${payroll.jumlahTepatWaktu ?? 0} TW`],
-      ['Gaji Pokok', formatRupiah(payroll.gajiPokok)],
-      ['Tunjangan Kehadiran', formatRupiah(payroll.tunjanganKehadiran)],
-      ['Tunjangan Pendidikan', formatRupiah(payroll.tunjanganPendidikan)],
-      ['Tunjangan Jabatan', formatRupiah(payroll.tunjanganJabatan)],
-      ['Pengajar Freelance', formatRupiah(payroll.pengajarFreelance)],
-      ['Lembur', formatRupiah(payroll.lembur)],
-      ['Potongan Kasbon', `-${formatRupiah(payroll.kasbon)}`],
-      ['TOTAL MUKAFAAH DITERIMA', formatRupiah(payroll.totalMukafaah)],
-      ['Fasilitas Non Tunai (Terpisah)', formatRupiah(payroll.fasilitasNonTunai)],
-      ['Rekening Tujuan', `${payroll.namaBank || '-'} — ${payroll.noRekening || '-'}`],
-      ['Status Tanda Tangan', payroll.isSigned ? `Sudah TTD (${payroll.signedAt || ''})` : 'Belum TTD'],
-    ],
-    theme: 'grid',
-    styles: { fontSize: 9.5, cellPadding: 2.8 },
-    columnStyles: { 0: { cellWidth: 65, fontStyle: 'bold' } },
-  });
+  const logoData = options?.schoolLogoUrl ? await fetchImageAsDataUrl(options.schoolLogoUrl) : null;
 
-  const finalY = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || 180;
-  if (signature?.signatureDataUrl && signature.signatureDataUrl.startsWith('data:image/')) {
-    doc.setFontSize(9);
-    doc.text('Tanda Tangan Penerima:', 14, finalY + 10);
-    doc.addImage(signature.signatureDataUrl, 'PNG', 14, finalY + 13, 55, 22);
-    doc.setFontSize(8);
-    doc.text(`${payroll.nama} · ${signature.signedAt}`, 14, finalY + 38);
+  // Kop: Logo left + Centered SLIP GAJI / Bulan ...
+  if (logoData) {
+    try {
+      doc.addImage(logoData.dataUrl, logoData.format, marginX, 12, 20, 16);
+    } catch {
+      // skip invalid image
+    }
   }
 
-  doc.save(`Slip_Mukafaah_${payroll.nama.replace(/\s+/g, '_')}_${payroll.periodeLabel.replace(/\s+/g, '_')}.pdf`);
+  doc.setTextColor(9, 50, 117);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(20);
+  doc.text('SLIP GAJI', pageW / 2, 19, { align: 'center' });
+
+  doc.setTextColor(75, 85, 99);
+  doc.setFont('helvetica', 'bolditalic');
+  doc.setFontSize(11);
+  doc.text(`Bulan ${payroll.periodeLabel}`, pageW / 2, 25.5, { align: 'center' });
+
+  doc.setDrawColor(219, 234, 254);
+  doc.setLineWidth(0.6);
+  doc.line(marginX, 30, pageW - marginX, 30);
+
+  // Box 1: Identitas & Kehadiran
+  let y = 34;
+  const box1H = 27;
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(203, 213, 225);
+  doc.setLineWidth(0.35);
+  doc.roundedRect(marginX, y, contentW, box1H, 2.5, 2.5, 'FD');
+
+  const idRows: [string, string][] = [
+    ['Nama', payroll.nama],
+    ['Jabatan', payroll.jabatan || '-'],
+    ['Hadir Kerja', `${payroll.jumlahHadir ?? 0} Hari`],
+    ['Tepat Waktu', `${payroll.jumlahTepatWaktu ?? 0} Hari`],
+  ];
+  let iy = y + 6.5;
+  for (const [lbl, val] of idRows) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9.5);
+    doc.setTextColor(107, 114, 128);
+    doc.text(lbl, marginX + 4, iy);
+    doc.text(':', marginX + 34, iy);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(31, 41, 55);
+    doc.text(val, marginX + 38, iy);
+    iy += 5.7;
+  }
+
+  // Box 2: Rincian Gaji, Tunjangan, Lain-lain
+  y += box1H + 4;
+  const box2H = 88;
+  doc.setFillColor(255, 255, 255);
+  doc.setDrawColor(203, 213, 225);
+  doc.roundedRect(marginX, y, contentW, box2H, 2.5, 2.5, 'FD');
+
+  // Gaji Pokok top strip
+  doc.setFillColor(248, 250, 252);
+  doc.roundedRect(marginX, y, contentW, 10, 2.5, 2.5, 'F');
+  doc.line(marginX, y + 10, marginX + contentW, y + 10);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(31, 41, 55);
+  doc.text('Gaji Pokok', marginX + 4, y + 6.5);
+
+  doc.setFontSize(11);
+  doc.setTextColor(9, 50, 117);
+  doc.text(fmtCurrencyOrDash(payroll.gajiPokok), pageW - marginX - 4, y + 6.5, { align: 'right' });
+
+  const drawSectionBar = (barY: number, title: string) => {
+    doc.setFillColor(241, 245, 249);
+    doc.rect(marginX + 0.2, barY, contentW - 0.4, 7, 'F');
+    doc.setDrawColor(226, 232, 240);
+    doc.line(marginX, barY, marginX + contentW, barY);
+    doc.line(marginX, barY + 7, marginX + contentW, barY + 7);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(9, 50, 117);
+    doc.text(title.toUpperCase(), marginX + 4, barY + 4.8);
+  };
+
+  const drawCleanRow = (
+    rowY: number,
+    label: string,
+    amount: number,
+    opts?: { formula?: string; isDeduction?: boolean; divider?: boolean }
+  ) => {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.2);
+    doc.setTextColor(55, 65, 81);
+    doc.text(label, marginX + 4, rowY);
+
+    if (opts?.formula) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(107, 114, 128);
+      doc.text(opts.formula, marginX + 58, rowY);
+    }
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    if (amount > 0) {
+      if (opts?.isDeduction) {
+        doc.setTextColor(220, 38, 38);
+      } else {
+        doc.setTextColor(31, 41, 55);
+      }
+    } else {
+      doc.setTextColor(148, 163, 184);
+    }
+    doc.text(fmtCurrencyOrDash(amount, opts?.isDeduction), pageW - marginX - 4, rowY, { align: 'right' });
+
+    if (opts?.divider) {
+      doc.setDrawColor(241, 245, 249);
+      doc.line(marginX + 4, rowY + 2.5, pageW - marginX - 4, rowY + 2.5);
+    }
+  };
+
+  // Section: Tunjangan
+  let ry = y + 10;
+  drawSectionBar(ry, 'Tunjangan');
+  ry += 12.5;
+  drawCleanRow(ry, 'Kehadiran', payroll.tunjanganKehadiran, {
+    formula:
+      payroll.tarifKehadiran > 0
+        ? `Rp ${formatRibuan(payroll.tarifKehadiran)} x ${payroll.jumlahTepatWaktu ?? 0} hari`
+        : undefined,
+    divider: true,
+  });
+  ry += 7.5;
+  drawCleanRow(ry, 'Pendidikan', payroll.tunjanganPendidikan, { divider: true });
+  ry += 7.5;
+  drawCleanRow(ry, 'Jabatan', payroll.tunjanganJabatan);
+
+  // Section: Lain - lain
+  ry += 4;
+  drawSectionBar(ry, 'Lain - lain');
+  ry += 12.5;
+  drawCleanRow(ry, 'Pengajar Freelance', payroll.pengajarFreelance, {
+    formula:
+      payroll.tarifFreelance > 0 || payroll.jumlahFreelance > 0
+        ? `Rp ${formatRibuan(payroll.tarifFreelance)} x ${payroll.jumlahFreelance || 0}`
+        : undefined,
+    divider: true,
+  });
+  ry += 7.5;
+  drawCleanRow(ry, 'Kasbon', payroll.kasbon, { isDeduction: true, divider: true });
+  ry += 7.5;
+  drawCleanRow(ry, 'Fasilitas (Non Tunai)', payroll.fasilitasNonTunai, { divider: true });
+  ry += 7.5;
+  drawCleanRow(ry, 'Lembur', payroll.lembur, {
+    formula:
+      payroll.tarifLembur > 0 || payroll.jumlahLembur > 0
+        ? `Rp ${formatRibuan(payroll.tarifLembur)} x ${payroll.jumlahLembur || 0}`
+        : undefined,
+  });
+
+  // Box 3: Total
+  y += box2H + 4;
+  const box3H = 14;
+  doc.setFillColor(239, 246, 255);
+  doc.setDrawColor(191, 219, 254);
+  doc.roundedRect(marginX, y, contentW, box3H, 2.5, 2.5, 'FD');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10.5);
+  doc.setTextColor(9, 50, 117);
+  doc.text('Total', marginX + 4, y + 8.5);
+
+  const totalBoxW = 74;
+  const totalBoxX = pageW - marginX - totalBoxW - 3;
+  doc.setFillColor(255, 255, 255);
+  doc.setDrawColor(147, 197, 253);
+  doc.roundedRect(totalBoxX, y + 2.2, totalBoxW, 9.6, 1.8, 1.8, 'FD');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  doc.setTextColor(9, 50, 117);
+  doc.text('Rp', totalBoxX + 4, y + 8.6);
+  doc.text(formatRibuan(payroll.totalMukafaah), totalBoxX + totalBoxW - 3.5, y + 8.6, { align: 'right' });
+
+  // Signature block (bottom right) + optional employee signature on left
+  y += box3H + 9;
+  const resolvedDate = formatTanggalPanjangID(payroll.publishedAt || payroll.signedAt);
+  const resolvedTitle = options?.signerTitle || 'Bendahara Yayasan';
+  const resolvedSigner = options?.signerName || schoolName;
+  const sigX = pageW - marginX - 60;
+
+  if (signature?.signatureDataUrl && signature.signatureDataUrl.startsWith('data:image/')) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(107, 114, 128);
+    doc.text('Tanda Tangan Penerima', marginX, y);
+    try {
+      doc.addImage(signature.signatureDataUrl, 'PNG', marginX, y + 2, 42, 16);
+    } catch {
+      // ignore invalid image
+    }
+    doc.setFontSize(7.5);
+    doc.text(`${payroll.nama} · ${signature.signedAt}`, marginX, y + 21);
+  }
+
+  doc.setTextColor(75, 85, 99);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.5);
+  doc.text(resolvedDate, sigX, y);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(31, 41, 55);
+  doc.text(resolvedTitle, sigX, y + 5.2);
+  doc.setTextColor(9, 50, 117);
+  doc.text(resolvedSigner, sigX, y + 10.4);
+  if (options?.signerNiy) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(107, 114, 128);
+    doc.text(`NIY : ${options.signerNiy}`, sigX, y + 15.2);
+  }
+
+  // Footer
+  const resolvedRekening = payroll.namaBank
+    ? `${payroll.namaBank} ${payroll.noRekening || ''}`.trim()
+    : payroll.noRekening || '-';
+  const resolvedEmail = payroll.email || options?.employeeEmail || '-';
+  doc.setDrawColor(226, 232, 240);
+  doc.line(marginX, y + 23, pageW - marginX, y + 23);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(107, 114, 128);
+  doc.text(
+    `Periode kerja: ${payroll.periodeLabel}  ·  Rekening: ${resolvedRekening}  ·  Email: ${resolvedEmail}`,
+    pageW / 2,
+    y + 28,
+    { align: 'center' }
+  );
+
+  doc.save(`Slip_Gaji_${payroll.nama.replace(/\s+/g, '_')}_${payroll.periodeLabel.replace(/\s+/g, '_')}.pdf`);
 }
 
 export function downloadTtdGajiRecapPdf(

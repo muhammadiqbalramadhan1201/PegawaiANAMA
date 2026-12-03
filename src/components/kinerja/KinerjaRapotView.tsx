@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Award, CheckCircle2, Download, Lock, Printer, RefreshCw, Save, Unlock } from 'lucide-react';
+import { Award, CheckCircle2, Download, Lock, Printer, RefreshCw, Save, Unlock, User } from 'lucide-react';
 import { finalizeRapotEvaluation, getRapotBundle, saveRapotEvaluation } from '../../lib/apiService';
 import { downloadRapotKinerjaPdf } from '../../lib/pdf';
-import { formatRupiah, formatTanggalID, getJakartaDateParts, getStatusBadgeClass, NAMA_BULAN } from '../../lib/utils';
+import { formatRupiah, formatTanggalID, getJakartaDateParts, getStatusBadgeClass, NAMA_BULAN, sanitizeSafeUrl } from '../../lib/utils';
 import type { RapotBundle, RapotEvaluation, RapotJenisPeriode, StaffDirectoryEntry } from '../../types/app';
 import { buildRapotPeriodPresets } from './KinerjaPeriodUtils';
 
@@ -312,8 +312,19 @@ export const KinerjaRapotView: React.FC<KinerjaRapotViewProps> = ({
               A. Identitas Pegawai &amp; Predikat Kinerja
             </h3>
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 text-xs">
-              <div className="lg:col-span-2 overflow-hidden border border-slate-300 rounded-xl print:rounded-none">
-                <table className="w-full text-xs">
+              <div className="lg:col-span-2 flex items-stretch gap-3 overflow-hidden border border-slate-300 rounded-xl print:rounded-none">
+                <div className="w-20 sm:w-24 bg-slate-50 border-r border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
+                  {sanitizeSafeUrl(bundle.staff.fotoProfilUrl) ? (
+                    <img
+                      src={sanitizeSafeUrl(bundle.staff.fotoProfilUrl)!}
+                      alt={bundle.staff.namaLengkap}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <User className="w-8 h-8 text-slate-400" />
+                  )}
+                </div>
+                <table className="w-full text-xs flex-1">
                   <tbody className="divide-y divide-slate-200">
                     <tr>
                       <td className="bg-slate-50 font-semibold text-[#4B5563] px-3 py-2 w-32 border-r border-slate-200">Nama Pegawai</td>

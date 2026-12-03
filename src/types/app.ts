@@ -674,6 +674,7 @@ export interface RapotBundle {
     jabatan: string;
     jenisPegawai: string;
     niy: string;
+    fotoProfilUrl?: string;
   };
   kpis: KpiRecord[];
   kpiTotalBobot: number;

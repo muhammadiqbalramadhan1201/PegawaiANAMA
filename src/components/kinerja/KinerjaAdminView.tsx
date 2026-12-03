@@ -14,7 +14,6 @@ import {
   FolderKanban,
   History,
   Lock,
-  Megaphone,
   Plus,
   Search,
   Settings2,
@@ -27,7 +26,6 @@ import {
   deleteKinerjaPeriod,
   deleteKontrolTemplate,
   deleteKpiRecord,
-  deletePengumuman,
   deleteTanggalPenting,
   evaluateKpiRecord,
   getAllKinerjaAccess,
@@ -37,7 +35,6 @@ import {
   listKontrolTemplates,
   listKpis,
   listLpjRecords,
-  listPengumuman,
   listProgramKerja,
   listRabAccounts,
   listRabRecords,
@@ -51,7 +48,6 @@ import {
   saveKinerjaPeriod,
   saveKontrolTemplate,
   saveKpiRecord,
-  savePengumuman,
   saveRabAccount,
   saveTanggalPenting,
 } from '../../lib/apiService';
@@ -68,7 +64,6 @@ import type {
   KpiRecord,
   KpiStatusPenilaian,
   LpjRecord,
-  PengumumanItem,
   ProgramKerjaRecord,
   RabAccount,
   RabRecord,
@@ -125,7 +120,6 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   const [rabAccounts, setRabAccounts] = useState<RabAccount[]>([]);
   const [rabs, setRabs] = useState<RabRecord[]>([]);
   const [tanggalPenting, setTanggalPenting] = useState<TanggalPentingItem[]>([]);
-  const [pengumumanList, setPengumumanList] = useState<PengumumanItem[]>([]);
   const [historyList, setHistoryList] = useState<KinerjaHistoryItem[]>([]);
 
   // Filters
@@ -184,7 +178,6 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
 
   const [accModal, setAccModal] = useState<Partial<RabAccount> & { isNew: boolean } | null>(null);
   const [tgpModal, setTgpModal] = useState<Partial<TanggalPentingItem> & { isNew: boolean } | null>(null);
-  const [pgmModal, setPgmModal] = useState<Partial<PengumumanItem> & { isNew: boolean } | null>(null);
 
   useEffect(() => {
     setSubtab(initialSubtab);
@@ -219,7 +212,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [accRes, prdRes, tplRes, logRes, kpiRes, prgRes, lpjRes, rabAccRes, rabRes, tgpRes, pgmRes, histRes] =
+      const [accRes, prdRes, tplRes, logRes, kpiRes, prgRes, lpjRes, rabAccRes, rabRes, tgpRes, histRes] =
         await Promise.all([
           getAllKinerjaAccess(),
           listKinerjaPeriods(true),
@@ -231,7 +224,6 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
           listRabAccounts(true),
           listRabRecords(true),
           listTanggalPenting(true),
-          listPengumuman(true),
           listKinerjaHistory(true),
         ]);
 
@@ -265,7 +257,6 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
       setRabAccounts(rabAccRes);
       setRabs(rabRes);
       setTanggalPenting(tgpRes);
-      setPengumumanList(pgmRes);
       setHistoryList(histRes);
     } catch (err) {
       onFeedback('err', err instanceof Error ? err.message : 'Gagal memuat data Kinerja.');
@@ -1651,59 +1642,6 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
             )}
           </section>
 
-          {/* Pengumuman Admin */}
-          <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Megaphone className="w-4 h-4 text-[#093275]" />
-                <h3 className="text-sm font-bold text-[#1F2937]">Pengumuman Dashboard</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPgmModal({ isNew: true, judul: '', isi: '', targetStaffIds: [], statusAktif: 'Aktif' })}
-                className="px-3.5 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold inline-flex items-center gap-1.5"
-              >
-                <Plus className="w-4 h-4" />
-                Tambah Pengumuman
-              </button>
-            </div>
-            {pengumumanList.length === 0 ? (
-              <p className="text-xs text-[#6B7280] py-4 text-center">Belum ada pengumuman aktif.</p>
-            ) : (
-              <div className="space-y-2 text-xs">
-                {pengumumanList.map((p) => (
-                  <div key={p.id} className="p-3 rounded-xl border border-slate-200 flex items-start justify-between gap-3">
-                    <div>
-                      <span className="font-bold text-sm text-[#1F2937]">{p.judul}</span>
-                      <p className="text-[#4B5563] mt-0.5 whitespace-pre-line">{p.isi}</p>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button type="button" onClick={() => setPgmModal({ ...p, isNew: false })} className="p-1.5 rounded-lg border border-slate-200">
-                        <Edit3 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setConfirmDelete({
-                            label: `Hapus pengumuman "${p.judul}"?`,
-                            onConfirm: async () => {
-                              await deletePengumuman(p.id);
-                              onFeedback('ok', 'Pengumuman dihapus.');
-                              await loadData();
-                            },
-                          })
-                        }
-                        className="p-1.5 rounded-lg border border-red-200 text-red-600"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
           {/* Riwayat Aktivitas Kinerja */}
           <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
             <div className="flex items-center gap-2">
@@ -2439,60 +2377,6 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
               </div>
               <div className="flex justify-end gap-2">
                 <button type="button" onClick={() => setTgpModal(null)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold">Batal</button>
-                <button type="submit" disabled={saving} className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold">Simpan</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Pengumuman Modal */}
-      {pgmModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden text-xs">
-            <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between">
-              <h3 className="font-bold text-sm">{pgmModal.isNew ? 'Buat Pengumuman' : 'Edit Pengumuman'}</h3>
-              <button type="button" onClick={() => setPgmModal(null)}><X className="w-5 h-5" /></button>
-            </div>
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                setSaving(true);
-                try {
-                  await savePengumuman(pgmModal, pgmModal.isNew);
-                  setPgmModal(null);
-                  onFeedback('ok', 'Pengumuman disimpan.');
-                  await loadData();
-                } catch (err) {
-                  onFeedback('err', err instanceof Error ? err.message : 'Gagal menyimpan pengumuman.');
-                } finally {
-                  setSaving(false);
-                }
-              }}
-              className="p-5 space-y-3"
-            >
-              <div>
-                <label className="block font-bold mb-1">Judul Pengumuman *</label>
-                <input
-                  type="text"
-                  required
-                  value={pgmModal.judul || ''}
-                  onChange={(e) => setPgmModal({ ...pgmModal, judul: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
-                />
-              </div>
-              <div>
-                <label className="block font-bold mb-1">Isi Pengumuman *</label>
-                <textarea
-                  rows={3}
-                  required
-                  value={pgmModal.isi || ''}
-                  onChange={(e) => setPgmModal({ ...pgmModal, isi: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
-                />
-              </div>
-              <div className="flex justify-end gap-2">
-                <button type="button" onClick={() => setPgmModal(null)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold">Batal</button>
                 <button type="submit" disabled={saving} className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold">Simpan</button>
               </div>
             </form>

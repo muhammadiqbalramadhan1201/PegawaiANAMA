@@ -9,6 +9,7 @@ import {
   History,
   MessageCircle,
   RefreshCw,
+  User,
   X,
 } from 'lucide-react';
 import {
@@ -22,6 +23,7 @@ import {
   formatTanggalID,
   getJakartaDateParts,
   getStatusBadgeClass,
+  sanitizeSafeUrl,
 } from '../../lib/utils';
 import type {
   AttendanceRecord,
@@ -158,13 +160,26 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
                 className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3 flex flex-col justify-between"
               >
                 <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h3 className="font-bold text-sm text-[#1F2937]">{s.namaLengkap}</h3>
-                    <p className="text-xs text-[#6B7280]">
-                      {s.jabatan} · {s.jenisPegawai}
-                    </p>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-11 h-11 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
+                      {sanitizeSafeUrl(s.fotoProfilUrl) ? (
+                        <img
+                          src={sanitizeSafeUrl(s.fotoProfilUrl)!}
+                          alt={s.namaLengkap}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <User className="w-5 h-5 text-slate-400" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="font-bold text-sm text-[#1F2937] truncate">{s.namaLengkap}</h3>
+                      <p className="text-xs text-[#6B7280] truncate">
+                        {s.jabatan} · {s.jenisPegawai}
+                      </p>
+                    </div>
                   </div>
-                  <div className="flex flex-col items-end gap-1">
+                  <div className="flex flex-col items-end gap-1 shrink-0">
                     <span className={`px-2.5 py-0.5 rounded-lg text-[11px] font-bold ${getStatusBadgeClass(daily.status)}`}>
                       {daily.status}
                     </span>
@@ -262,18 +277,31 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
       {selectedStaff && modalKind && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden">
-            <div className="bg-gradient-to-r from-[#0A3A82] to-[#062454] text-white px-5 py-4 flex items-center justify-between">
-              <div>
-                <h3 className="font-bold text-base">
-                  {modalKind === 'persetujuan' && `Persetujuan Izin & Cuti — ${selectedStaff.namaLengkap}`}
-                  {modalKind === 'profil' && `Profil Pegawai — ${selectedStaff.namaLengkap}`}
-                  {modalKind === 'gaji' && `Riwayat Gaji — ${selectedStaff.namaLengkap}`}
-                  {modalKind === 'izin' && `Riwayat Izin & Cuti — ${selectedStaff.namaLengkap}`}
-                  {modalKind === 'hadir' && `Riwayat Kehadiran — ${selectedStaff.namaLengkap}`}
-                </h3>
-                <p className="text-xs text-blue-100">{selectedStaff.jabatan}</p>
+            <div className="bg-gradient-to-r from-[#0A3A82] to-[#062454] text-white px-5 py-4 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-11 h-11 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center overflow-hidden shrink-0">
+                  {sanitizeSafeUrl(selectedStaff.fotoProfilUrl) ? (
+                    <img
+                      src={sanitizeSafeUrl(selectedStaff.fotoProfilUrl)!}
+                      alt={selectedStaff.namaLengkap}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <User className="w-5 h-5 text-white" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <h3 className="font-bold text-base truncate">
+                    {modalKind === 'persetujuan' && `Persetujuan Izin & Cuti — ${selectedStaff.namaLengkap}`}
+                    {modalKind === 'profil' && `Profil Pegawai — ${selectedStaff.namaLengkap}`}
+                    {modalKind === 'gaji' && `Riwayat Gaji — ${selectedStaff.namaLengkap}`}
+                    {modalKind === 'izin' && `Riwayat Izin & Cuti — ${selectedStaff.namaLengkap}`}
+                    {modalKind === 'hadir' && `Riwayat Kehadiran — ${selectedStaff.namaLengkap}`}
+                  </h3>
+                  <p className="text-xs text-blue-100 truncate">{selectedStaff.jabatan}</p>
+                </div>
               </div>
-              <button type="button" onClick={() => setModalKind(null)}>
+              <button type="button" onClick={() => setModalKind(null)} className="shrink-0">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -426,40 +454,62 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
               )}
 
               {modalKind === 'profil' && (
-                <div className="grid grid-cols-2 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
-                  <div>
-                    <span className="text-[#6B7280] block">Email</span>
-                    <strong>{selectedStaff.email}</strong>
+                <div className="space-y-3">
+                  <div className="flex items-center gap-3.5 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                    <div className="w-16 h-16 rounded-2xl bg-white border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
+                      {sanitizeSafeUrl(selectedStaff.fotoProfilUrl) ? (
+                        <img
+                          src={sanitizeSafeUrl(selectedStaff.fotoProfilUrl)!}
+                          alt={selectedStaff.namaLengkap}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <User className="w-7 h-7 text-slate-400" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-[#1F2937]">{selectedStaff.namaLengkap}</div>
+                      <div className="text-[11px] font-mono-tabular text-[#0A3A82]">@{selectedStaff.username || '-'}</div>
+                      <div className="text-xs text-[#6B7280] mt-0.5">
+                        {selectedStaff.jabatan} · {selectedStaff.jenisPegawai}
+                      </div>
+                    </div>
                   </div>
-                  <div>
-                    <span className="text-[#6B7280] block">No. WhatsApp</span>
-                    <strong>{selectedStaff.noWa || '-'}</strong>
-                  </div>
-                  <div>
-                    <span className="text-[#6B7280] block">NIY / Pendidikan</span>
-                    <strong>
-                      {selectedStaff.niy || '-'} · {selectedStaff.pendidikanTerakhir || '-'}
-                    </strong>
-                  </div>
-                  <div>
-                    <span className="text-[#6B7280] block">Mulai Bekerja</span>
-                    <strong>{formatTanggalID(selectedStaff.tanggalMulaiBekerja)}</strong>
-                  </div>
-                  <div>
-                    <span className="text-[#6B7280] block">Akhir Kontrak / Status</span>
-                    <strong>
-                      {formatTanggalID(selectedStaff.tanggalAkhirKontrak)} ({selectedStaff.statusKontrak || '-'})
-                    </strong>
-                  </div>
-                  <div>
-                    <span className="text-[#6B7280] block">Rekening</span>
-                    <strong>
-                      {selectedStaff.namaBank || '-'} {selectedStaff.noRekening || ''}
-                    </strong>
-                  </div>
-                  <div className="col-span-2">
-                    <span className="text-[#6B7280] block">Alamat</span>
-                    <strong>{selectedStaff.alamatRumah || '-'}</strong>
+                  <div className="grid grid-cols-2 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                    <div>
+                      <span className="text-[#6B7280] block">Email</span>
+                      <strong>{selectedStaff.email || '-'}</strong>
+                    </div>
+                    <div>
+                      <span className="text-[#6B7280] block">No. WhatsApp</span>
+                      <strong>{selectedStaff.noWa || '-'}</strong>
+                    </div>
+                    <div>
+                      <span className="text-[#6B7280] block">NIY / Pendidikan</span>
+                      <strong>
+                        {selectedStaff.niy || '-'} · {selectedStaff.pendidikanTerakhir || '-'}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="text-[#6B7280] block">Mulai Bekerja</span>
+                      <strong>{formatTanggalID(selectedStaff.tanggalMulaiBekerja)}</strong>
+                    </div>
+                    <div>
+                      <span className="text-[#6B7280] block">Akhir Kontrak / Status</span>
+                      <strong>
+                        {formatTanggalID(selectedStaff.tanggalAkhirKontrak)} ({selectedStaff.statusKontrak || '-'})
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="text-[#6B7280] block">Rekening</span>
+                      <strong>
+                        {selectedStaff.namaBank || '-'} {selectedStaff.noRekening || ''}
+                      </strong>
+                    </div>
+                    <div className="col-span-2">
+                      <span className="text-[#6B7280] block">Alamat</span>
+                      <strong>{selectedStaff.alamatRumah || '-'}</strong>
+                    </div>
                   </div>
                 </div>
               )}

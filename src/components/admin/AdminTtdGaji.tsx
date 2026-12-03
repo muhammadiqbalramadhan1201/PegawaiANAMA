@@ -1,22 +1,38 @@
 import React, { useMemo, useState } from 'react';
-import { Download, Eye, X } from 'lucide-react';
+import { Download, Eye, FileText, X } from 'lucide-react';
 import { downloadTtdGajiRecapPdf } from '../../lib/pdf';
 import { formatRupiah, getAcademicYearOptions, getCurrentAcademicYear, getStatusBadgeClass } from '../../lib/utils';
-import type { PayrollRecord, PayrollSignature } from '../../types/app';
+import type { PayrollRecord, PayrollSignature, SchoolSettings, StaffProfile } from '../../types/app';
+import { SlipGajiModal } from '../SlipGajiModal';
 
 interface AdminTtdGajiProps {
-  schoolName: string;
+  school: SchoolSettings;
+  staffList: StaffProfile[];
   payrollList: PayrollRecord[];
   signatures: PayrollSignature[];
 }
 
 export const AdminTtdGaji: React.FC<AdminTtdGajiProps> = ({
-  schoolName,
+  school,
+  staffList,
   payrollList,
   signatures,
 }) => {
+  const schoolName = school.namaSekolah;
   const [tahunAjaran, setTahunAjaran] = useState(getCurrentAcademicYear());
   const [inspectSig, setInspectSig] = useState<{ payroll: PayrollRecord; sig?: PayrollSignature } | null>(null);
+  const [inspectSlip, setInspectSlip] = useState<{ payroll: PayrollRecord; sig?: PayrollSignature } | null>(null);
+
+  const treasurerInfo = useMemo(() => {
+    const found =
+      staffList.find((s) => /bendahara/i.test(s.jabatan)) ||
+      staffList.find((s) => /keuangan/i.test(s.jabatan));
+    return {
+      title: found?.jabatan || 'Bendahara Yayasan',
+      name: found?.namaLengkap || school.namaSekolah,
+      niy: found?.niy || '',
+    };
+  }, [staffList, school.namaSekolah]);
 
   const sigMap = useMemo(() => new Map(signatures.map((s) => [s.payrollId, s])), [signatures]);
 
@@ -100,18 +116,26 @@ export const AdminTtdGaji: React.FC<AdminTtdGajiProps> = ({
                     {r.signature?.signedAt || r.payroll.signedAt || '-'}
                   </td>
                   <td className="py-2.5 px-3 text-right">
-                    {r.payroll.isSigned ? (
+                    <div className="inline-flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => setInspectSig({ payroll: r.payroll, sig: r.signature })}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 font-semibold"
+                        onClick={() => setInspectSlip({ payroll: r.payroll, sig: r.signature })}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-blue-200 bg-blue-50 text-[#0A3A82] hover:bg-blue-100 font-semibold"
                       >
-                        <Eye className="w-3.5 h-3.5" />
-                        Lihat TTD
+                        <FileText className="w-3.5 h-3.5" />
+                        Slip
                       </button>
-                    ) : (
-                      <span className="text-[#6B7280]">-</span>
-                    )}
+                      {r.payroll.isSigned && (
+                        <button
+                          type="button"
+                          onClick={() => setInspectSig({ payroll: r.payroll, sig: r.signature })}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 font-semibold"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          TTD
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))
@@ -159,6 +183,22 @@ export const AdminTtdGaji: React.FC<AdminTtdGajiProps> = ({
           </div>
         </div>
       )}
+      <SlipGajiModal
+        payroll={inspectSlip?.payroll || null}
+        school={school}
+        signature={inspectSlip?.sig || null}
+        signerTitle={treasurerInfo.title}
+        signerName={treasurerInfo.name}
+        signerNiy={treasurerInfo.niy || undefined}
+        employeeEmail={
+          inspectSlip
+            ? inspectSlip.payroll.email ||
+              staffList.find((s) => s.id === inspectSlip.payroll.staffId)?.email ||
+              ''
+            : ''
+        }
+        onClose={() => setInspectSlip(null)}
+      />
     </div>
   );
 };

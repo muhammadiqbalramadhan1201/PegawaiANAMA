@@ -106,6 +106,37 @@ export function formatRupiah(amount: number): string {
   }).format(val);
 }
 
+export function formatRibuan(amount: number): string {
+  const val = Number.isFinite(amount) ? Math.round(amount) : 0;
+  return new Intl.NumberFormat('id-ID', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(val);
+}
+
+export function formatTanggalPanjangID(dateInput?: string): string {
+  if (dateInput) {
+    const isoMatch = dateInput.match(/(\d{4})-(\d{2})-(\d{2})/);
+    if (isoMatch) {
+      const y = Number(isoMatch[1]);
+      const m = Number(isoMatch[2]);
+      const d = Number(isoMatch[3]);
+      const monthName = NAMA_BULAN[m - 1] || '';
+      if (monthName) return `${d} ${monthName} ${y}`;
+    }
+    const idMatch = dateInput.match(/(\d{1,2})\/(\d{2})\/(\d{4})/);
+    if (idMatch) {
+      const d = Number(idMatch[1]);
+      const m = Number(idMatch[2]);
+      const y = Number(idMatch[3]);
+      const monthName = NAMA_BULAN[m - 1] || '';
+      if (monthName) return `${d} ${monthName} ${y}`;
+    }
+  }
+  const now = getJakartaDateParts();
+  return `${now.day} ${NAMA_BULAN[now.month - 1] || ''} ${now.year}`;
+}
+
 export function sanitizeId(raw: string): string {
   return raw.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
 }

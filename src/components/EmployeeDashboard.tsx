@@ -16,7 +16,6 @@ import {
   KeyRound,
   LogOut,
   MapPin,
-  Megaphone,
   PenTool,
   RefreshCw,
   Trash2,
@@ -81,6 +80,7 @@ import type {
 } from '../types/app';
 import { ChangePasswordModal } from './ChangePasswordModal';
 import { SignaturePadModal } from './SignaturePadModal';
+import { SlipGajiModal } from './SlipGajiModal';
 import { KinerjaEmployeeView } from './kinerja/KinerjaEmployeeView';
 
 type EmpTab = 'awal' | 'ttd' | 'kegiatan' | 'kinerja' | 'kepala_unit';
@@ -124,9 +124,13 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
   const [showIzinModal, setShowIzinModal] = useState(false);
   const [showCutiModal, setShowCutiModal] = useState(false);
   const [showColleaguesModal, setShowColleaguesModal] = useState(false);
+  const [showTanggalPentingModal, setShowTanggalPentingModal] = useState(false);
+  const [showForceCheckOutConfirm, setShowForceCheckOutConfirm] = useState(false);
   const [showAttendanceHistoryModal, setShowAttendanceHistoryModal] = useState(false);
   const [showPermitHistoryModal, setShowPermitHistoryModal] = useState(false);
   const [showScheduleModal, setShowScheduleModal] = useState(false);
+  const [seenAttMap, setSeenAttMap] = useState<Record<string, string>>({});
+  const [seenTgpKeys, setSeenTgpKeys] = useState<string[]>([]);
   const [showJournalModal, setShowJournalModal] = useState(false);
   const [editingJournal, setEditingJournal] = useState<TeachingJournal | null>(null);
   const [selectedPayrollSlip, setSelectedPayrollSlip] = useState<PayrollRecord | null>(null);
@@ -257,6 +261,107 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
     () => myAttendance.find((a) => a.tanggal === todayIso) || null,
     [myAttendance, todayIso]
   );
+
+  const seenAttStorageKey = `app_pegawai_seen_att_${staff.id}_${todayIso}`;
+  const seenTgpStorageKey = `app_pegawai_seen_tgp_${staff.id}`;
+
+  useEffect(() => {
+    try {
+      const rawAtt = localStorage.getItem(seenAttStorageKey);
+      setSeenAttMap(rawAtt ? (JSON.parse(rawAtt) as Record<string, string>) : {});
+    } catch {
+      setSeenAttMap({});
+    }
+  }, [seenAttStorageKey]);
+
+  useEffect(() => {
+    try {
+      const rawTgp = localStorage.getItem(seenTgpStorageKey);
+      setSeenTgpKeys(rawTgp ? (JSON.parse(rawTgp) as string[]) : []);
+    } catch {
+      setSeenTgpKeys([]);
+    }
+  }, [seenTgpStorageKey]);
+
+  // Background refresh for colleague attendance & important dates notifications
+  useEffect(() => {
+    const refreshSignals = async () => {
+      try {
+        const [pubAtt, dashSum] = await Promise.all([
+          listAttendancePublicByDate(todayIso),
+          getDashboardSummary().catch(() => null),
+        ]);
+        setColleaguePublicAtt(pubAtt);
+        if (dashSum) setDashboardSummary(dashSum);
+      } catch {
+        // silent background check
+      }
+    };
+    const intervalId = setInterval(() => {
+      if (document.visibilityState === 'visible') void refreshSignals();
+    }, 45000);
+    const onFocus = () => void refreshSignals();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      clearInterval(intervalId);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [todayIso]);
+
+  const buildAttFingerprint = (rec: AttendancePublicSummary) =>
+    `${rec.jamCheckIn || ''}|${rec.jamCheckOut || ''}|${rec.statusMasuk || ''}|${rec.statusHari || ''}|${rec.statusIzinCuti || ''}`;
+
+  const colleagueUpdateCount = useMemo(() => {
+    let count = 0;
+    for (const rec of colleaguePublicAtt) {
+      if (rec.staffId === staff.id) continue;
+      if (!rec.jamCheckIn && !rec.jamCheckOut && !rec.statusIzinCuti) continue;
+      if (seenAttMap[rec.staffId] !== buildAttFingerprint(rec)) {
+        count++;
+      }
+    }
+    return count;
+  }, [colleaguePublicAtt, seenAttMap, staff.id]);
+
+  const importantDates = useMemo(
+    () => dashboardSummary?.tanggalPenting || [],
+    [dashboardSummary]
+  );
+
+  const getTgpSignature = (item: { id: string; tanggalMulai: string; updatedAt?: unknown; createdAt?: unknown }) =>
+    `${item.id}:${String(item.updatedAt || item.createdAt || item.tanggalMulai)}`;
+
+  const newImportantDatesCount = useMemo(() => {
+    const seenSet = new Set(seenTgpKeys);
+    return importantDates.filter((item) => !seenSet.has(getTgpSignature(item))).length;
+  }, [importantDates, seenTgpKeys]);
+
+  const openColleaguesModal = () => {
+    const nextMap: Record<string, string> = { ...seenAttMap };
+    for (const rec of colleaguePublicAtt) {
+      if (rec.staffId === staff.id) continue;
+      if (!rec.jamCheckIn && !rec.jamCheckOut && !rec.statusIzinCuti) continue;
+      nextMap[rec.staffId] = buildAttFingerprint(rec);
+    }
+    setSeenAttMap(nextMap);
+    try {
+      localStorage.setItem(seenAttStorageKey, JSON.stringify(nextMap));
+    } catch {
+      // ignore storage quota errors
+    }
+    setShowColleaguesModal(true);
+  };
+
+  const openTanggalPentingModal = () => {
+    const allSigs = Array.from(new Set([...seenTgpKeys, ...importantDates.map(getTgpSignature)]));
+    setSeenTgpKeys(allSigs);
+    try {
+      localStorage.setItem(seenTgpStorageKey, JSON.stringify(allSigs));
+    } catch {
+      // ignore storage quota errors
+    }
+    setShowTanggalPentingModal(true);
+  };
 
   // Period Summary (26th prev month - 25th current month)
   const periodDates = useMemo(() => {
@@ -648,6 +753,17 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
     [myPayrollSigs]
   );
 
+  const treasurerInfo = useMemo(() => {
+    const found =
+      directory.find((d) => /bendahara/i.test(d.jabatan)) ||
+      directory.find((d) => /keuangan/i.test(d.jabatan));
+    return {
+      title: found?.jabatan || 'Bendahara Yayasan',
+      name: found?.namaLengkap || school.namaSekolah,
+      niy: found?.niy || '',
+    };
+  }, [directory, school.namaSekolah]);
+
   const handleLogout = async () => {
     await onLogout();
   };
@@ -846,56 +962,118 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
                 );
               })()}
 
-              {/* Jam Masuk & Jam Pulang Hari Ini */}
-              <div className="grid grid-cols-2 gap-3">
-                <div className="bg-[#F7F9FC] rounded-2xl py-3 px-3 text-center border border-slate-100">
-                  <span className="text-[11px] font-semibold text-[#6B7280] block">Jam Masuk Hari Ini</span>
-                  <span className="mt-1 block font-extrabold text-xl text-[#111827] tabular-nums">
+              {/* Baris 1: Jam Masuk | Jam Pulang | Check In / Check Out (tetap sejajar HP & Laptop) */}
+              <div className="grid grid-cols-3 gap-2 sm:gap-3 items-stretch">
+                <div className="bg-[#F7F9FC] rounded-2xl py-2.5 px-2 sm:px-3 text-center border border-slate-100 flex flex-col justify-center">
+                  <span className="text-[10px] sm:text-[11px] font-semibold text-[#6B7280] leading-tight block">
+                    Jam Masuk Hari Ini
+                  </span>
+                  <span className="mt-1 block font-extrabold text-base sm:text-xl text-[#111827] tabular-nums">
                     {todayAttendance?.jamCheckIn || '--:--'}
                   </span>
                 </div>
-                <div className="bg-[#F7F9FC] rounded-2xl py-3 px-3 text-center border border-slate-100">
-                  <span className="text-[11px] font-semibold text-[#6B7280] block">Jam Pulang Hari Ini</span>
-                  <span className="mt-1 block font-extrabold text-xl text-[#111827] tabular-nums">
+                <div className="bg-[#F7F9FC] rounded-2xl py-2.5 px-2 sm:px-3 text-center border border-slate-100 flex flex-col justify-center">
+                  <span className="text-[10px] sm:text-[11px] font-semibold text-[#6B7280] leading-tight block">
+                    Jam Pulang Hari Ini
+                  </span>
+                  <span className="mt-1 block font-extrabold text-base sm:text-xl text-[#111827] tabular-nums">
                     {todayAttendance?.jamCheckOut || '--:--'}
                   </span>
                 </div>
+                <div className="flex">
+                  {isLiburToday ? (
+                    <div className="w-full rounded-2xl bg-blue-50 border border-blue-200 text-blue-700 px-2 py-2 flex flex-col items-center justify-center text-center text-[11px] sm:text-xs font-bold leading-tight">
+                      <Calendar className="w-4 h-4 mb-1 shrink-0" />
+                      <span>Jadwal Libur</span>
+                    </div>
+                  ) : !todayAttendance ? (
+                    <button
+                      type="button"
+                      onClick={() => void executeCheckIn()}
+                      disabled={submitting}
+                      className="w-full rounded-2xl bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 text-emerald-900 px-2 py-2 flex flex-col items-center justify-center text-center gap-1 text-[11px] sm:text-xs font-extrabold leading-tight transition-colors disabled:opacity-50 shadow-sm"
+                    >
+                      <MapPin className="w-4 h-4 shrink-0 text-emerald-700" />
+                      <span>{submitting ? 'Memvalidasi...' : 'Check In Sekarang'}</span>
+                    </button>
+                  ) : !todayAttendance.jamCheckOut ? (
+                    (() => {
+                      const isBeforeScheduleOut = clock.hhmm < (todaySchedule?.jamPulang || '15:30');
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isBeforeScheduleOut) {
+                              setShowForceCheckOutConfirm(true);
+                            } else {
+                              void executeCheckOut();
+                            }
+                          }}
+                          disabled={submitting}
+                          className="w-full rounded-2xl bg-rose-100 hover:bg-rose-200 border border-rose-300 text-rose-900 px-2 py-2 flex flex-col items-center justify-center text-center gap-1 text-[11px] sm:text-xs font-extrabold leading-tight transition-colors disabled:opacity-50 shadow-sm"
+                        >
+                          <MapPin className="w-4 h-4 shrink-0 text-rose-700" />
+                          <span>
+                            {submitting
+                              ? 'Memvalidasi...'
+                              : isBeforeScheduleOut
+                              ? 'Check Out Paksa'
+                              : 'Check Out Sekarang'}
+                          </span>
+                        </button>
+                      );
+                    })()
+                  ) : (
+                    <div className="w-full rounded-2xl bg-[#D7FBE6] border border-[#9CE8BD] text-[#065F46] px-2 py-2 flex flex-col items-center justify-center text-center gap-1 text-[11px] sm:text-xs font-bold leading-tight">
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>Sudah Check Out</span>
+                    </div>
+                  )}
+                </div>
               </div>
 
-              {/* Jadwal Hari Ini + Info Kehadiran Pegawai Tile */}
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-stretch">
-                <div className="sm:col-span-6 grid grid-cols-2 gap-2 items-center py-2 text-center">
-                  <div>
-                    <span className="text-[11px] font-semibold text-[#6B7280] block">Jadwal Masuk Hari Ini</span>
-                    <span className="mt-1 block text-lg font-extrabold text-[#093275] tabular-nums">
-                      {isLiburToday ? 'Libur' : todaySchedule.jamMasuk}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-[11px] font-semibold text-[#6B7280] block">Jadwal Pulang Hari Ini</span>
-                    <span className="mt-1 block text-lg font-extrabold text-[#093275] tabular-nums">
-                      {isLiburToday ? 'Libur' : todaySchedule.jamPulang}
-                    </span>
-                  </div>
+              {/* Baris 2: Jadwal Masuk | Jadwal Pulang | Info Kehadiran Pegawai (tetap sejajar HP & Laptop) */}
+              <div className="grid grid-cols-3 gap-2 sm:gap-3 items-stretch">
+                <div className="py-1.5 px-1 text-center flex flex-col justify-center">
+                  <span className="text-[10px] sm:text-[11px] font-semibold text-[#6B7280] leading-tight block">
+                    Jadwal Masuk Hari Ini
+                  </span>
+                  <span className="mt-1 block text-base sm:text-lg font-extrabold text-[#093275] tabular-nums">
+                    {isLiburToday ? 'Libur' : todaySchedule.jamMasuk}
+                  </span>
                 </div>
-
-                <div className="sm:col-span-6">
+                <div className="py-1.5 px-1 text-center flex flex-col justify-center">
+                  <span className="text-[10px] sm:text-[11px] font-semibold text-[#6B7280] leading-tight block">
+                    Jadwal Pulang Hari Ini
+                  </span>
+                  <span className="mt-1 block text-base sm:text-lg font-extrabold text-[#093275] tabular-nums">
+                    {isLiburToday ? 'Libur' : todaySchedule.jamPulang}
+                  </span>
+                </div>
+                <div className="flex">
                   <button
                     type="button"
-                    onClick={() => setShowColleaguesModal(true)}
-                    className="w-full h-full min-h-[68px] rounded-2xl bg-[#093275] hover:bg-[#062152] text-white px-4 py-3 flex items-center gap-3 shadow-sm transition-colors text-left"
+                    onClick={openColleaguesModal}
+                    className="relative w-full rounded-2xl bg-[#093275] hover:bg-[#062152] text-white px-2 py-2 sm:px-3 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 shadow-sm transition-colors text-center sm:text-left"
                   >
-                    <div className="w-10 h-10 rounded-xl bg-[#062152] border border-white/15 flex items-center justify-center shrink-0">
-                      <svg viewBox="0 0 24 24" className="w-5 h-5" aria-hidden="true">
+                    {colleagueUpdateCount > 0 && (
+                      <span
+                        title={`${colleagueUpdateCount} pembaruan status kehadiran pegawai`}
+                        className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow ring-2 ring-white tabular-nums"
+                      >
+                        {colleagueUpdateCount}
+                      </span>
+                    )}
+                    <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-[#062152] border border-white/15 flex items-center justify-center shrink-0">
+                      <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true">
                         <rect x="4" y="10" width="4" height="10" rx="1" fill="#34D399" />
                         <rect x="10" y="5" width="4" height="15" rx="1" fill="#F87171" />
                         <rect x="16" y="8" width="4" height="12" rx="1" fill="#60A5FA" />
                       </svg>
                     </div>
-                    <div className="min-w-0">
-                      <span className="block text-sm font-bold leading-snug">Info Kehadiran Pegawai</span>
-                      <span className="block text-[10px] text-blue-100/85">Status hari ini, jadwal &amp; profil</span>
-                    </div>
+                    <span className="text-[10px] sm:text-xs font-bold leading-tight">
+                      Info Kehadiran Pegawai
+                    </span>
                   </button>
                 </div>
               </div>
@@ -916,40 +1094,6 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
                   </span>
                 </div>
               )}
-
-              {/* Primary Check In / Check Out CTA */}
-              <div>
-                {isLiburToday ? (
-                  <div className="w-full py-3 rounded-2xl bg-blue-50 border border-blue-200 text-blue-700 text-sm font-semibold text-center">
-                    Hari Ini Jadwal Libur
-                  </div>
-                ) : !todayAttendance ? (
-                  <button
-                    type="button"
-                    onClick={() => void executeCheckIn()}
-                    disabled={submitting}
-                    className="w-full py-3.5 rounded-2xl bg-[#093275] hover:bg-[#062152] text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-50 min-h-[48px] shadow-sm"
-                  >
-                    <MapPin className="w-4 h-4" />
-                    {submitting ? 'Memvalidasi Lokasi GPS...' : 'Check In Sekarang'}
-                  </button>
-                ) : !todayAttendance.jamCheckOut ? (
-                  <button
-                    type="button"
-                    onClick={executeCheckOut}
-                    disabled={submitting}
-                    className="w-full py-3.5 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-50 min-h-[48px] shadow-sm"
-                  >
-                    <MapPin className="w-4 h-4" />
-                    {submitting ? 'Memvalidasi Lokasi GPS...' : 'Check Out Sekarang'}
-                  </button>
-                ) : (
-                  <div className="w-full py-3 rounded-2xl bg-[#D7FBE6] border border-[#9CE8BD] text-[#065F46] text-sm font-bold flex items-center justify-center gap-2">
-                    <CheckCircle2 className="w-4 h-4" />
-                    Absensi Hari Ini Selesai ({todayAttendance.statusHari})
-                  </div>
-                )}
-              </div>
             </section>
 
             {/* Card 2: Kehadiran & Perizinan */}
@@ -1027,94 +1171,23 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setShowProfileModal(true)}
-                  className="p-3 rounded-2xl border border-slate-200 bg-[#F7F9FC] hover:border-[#093275] hover:bg-blue-50/40 text-left transition-colors min-h-[48px]"
+                  onClick={openTanggalPentingModal}
+                  className="relative p-3 rounded-2xl border border-slate-200 bg-[#F7F9FC] hover:border-[#093275] hover:bg-blue-50/40 text-left transition-colors min-h-[48px]"
                 >
-                  <User className="w-4 h-4 text-[#093275] mb-1" />
-                  <span className="block text-xs font-bold text-[#111827]">Profil Saya</span>
-                  <span className="block text-[10px] text-[#6B7280]">Biodata, SPK &amp; sandi</span>
+                  {newImportantDatesCount > 0 && (
+                    <span
+                      title={`${newImportantDatesCount} agenda Tanggal Penting baru`}
+                      className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow ring-2 ring-white tabular-nums"
+                    >
+                      {newImportantDatesCount}
+                    </span>
+                  )}
+                  <Calendar className="w-4 h-4 text-[#093275] mb-1" />
+                  <span className="block text-xs font-bold text-[#111827]">Tanggal Penting</span>
+                  <span className="block text-[10px] text-[#6B7280]">
+                    {importantDates.length > 0 ? `${importantDates.length} agenda terjadwal` : 'Agenda & informasi'}
+                  </span>
                 </button>
-              </div>
-            </section>
-
-            {/* Card 3 (Unified): Pengumuman & Tanggal Penting */}
-            <section className="bg-white rounded-[24px] shadow-[0_6px_24px_rgba(6,33,82,0.16)] p-4 sm:p-5 space-y-4">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Calendar className="w-4 h-4 text-[#093275]" />
-                  <h2 className="text-sm sm:text-base font-extrabold text-[#111827]">Pengumuman &amp; Tanggal Penting</h2>
-                </div>
-                <span className="text-[11px] font-semibold text-[#6B7280]">Informasi &amp; Agenda Terdekat</span>
-              </div>
-
-              {dashboardSummary && dashboardSummary.pengumuman.length > 0 && (
-                <div className="space-y-2">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#093275]">
-                    <Megaphone className="w-3.5 h-3.5" />
-                    <span>Pengumuman</span>
-                  </div>
-                  <div className="space-y-2">
-                    {dashboardSummary.pengumuman.slice(0, 5).map((p) => (
-                      <div key={p.id} className="p-3 rounded-2xl bg-blue-50/70 border border-blue-100 space-y-1 text-xs">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-[#093275]">{p.judul}</span>
-                          {p.createdAt && (
-                            <span className="text-[10px] text-[#6B7280] font-mono-tabular">
-                              {formatTanggalID(String(p.createdAt).slice(0, 10))}
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[#1F2937] whitespace-pre-line">{p.isi}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div
-                className={
-                  dashboardSummary && dashboardSummary.pengumuman.length > 0
-                    ? 'space-y-2.5 border-t border-slate-100 pt-3'
-                    : 'space-y-2.5'
-                }
-              >
-                <p className="text-xs font-bold text-[#1F2937]">Tanggal Penting</p>
-                {!dashboardSummary || dashboardSummary.tanggalPenting.length === 0 ? (
-                  <div className="p-4 rounded-2xl bg-[#F7F9FC] border border-slate-100 text-xs text-[#6B7280] text-center">
-                    Belum ada agenda Tanggal Penting mendatang.
-                  </div>
-                ) : (
-                  <div className="space-y-2.5">
-                    {dashboardSummary.tanggalPenting.slice(0, 8).map((item) => {
-                      const isToday = item.tanggalMulai <= todayIso && (item.tanggalSelesai || item.tanggalMulai) >= todayIso;
-                      return (
-                        <div
-                          key={item.id}
-                          className={`p-3 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${
-                            isToday ? 'bg-amber-50/80 border-amber-300' : 'bg-[#F7F9FC] border-slate-200'
-                          }`}
-                        >
-                          <div className="space-y-0.5 min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-bold text-[#1F2937]">{item.namaKegiatan}</span>
-                              {isToday && (
-                                <span className="px-2 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-bold">
-                                  Hari Ini
-                                </span>
-                              )}
-                            </div>
-                            {item.keterangan && <p className="text-[#4B5563]">{item.keterangan}</p>}
-                          </div>
-                          <div className="text-left sm:text-right shrink-0">
-                            <span className="font-mono-tabular font-bold text-[#093275]">
-                              {formatTanggalRentangID(item.tanggalMulai, item.tanggalSelesai)}
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
               </div>
             </section>
           </div>
@@ -1183,7 +1256,15 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() => downloadSlipGajiPdf(school.namaSekolah, p, sig)}
+                          onClick={() =>
+                            void downloadSlipGajiPdf(school.namaSekolah, p, sig, {
+                              schoolLogoUrl: sanitizeSafeUrl(school.logoHeaderUrl) || sanitizeSafeUrl(school.logoLoginUrl) || undefined,
+                              signerTitle: treasurerInfo.title,
+                              signerName: treasurerInfo.name,
+                              signerNiy: treasurerInfo.niy || undefined,
+                              employeeEmail: staff.email,
+                            })
+                          }
                           className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-[#1F2937] hover:bg-slate-50"
                         >
                           <Download className="w-3.5 h-3.5" />
@@ -2138,12 +2219,21 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
       {showProfileModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
-            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <User className="w-5 h-5" />
-                <h3 className="font-bold text-base">Profil Lengkap Pegawai</h3>
+            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-11 h-11 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center overflow-hidden shrink-0">
+                  {safeOwnPhotoUrl ? (
+                    <img src={safeOwnPhotoUrl} alt={staff.namaLengkap} className="w-full h-full object-cover" />
+                  ) : (
+                    <User className="w-5 h-5 text-white" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <h3 className="font-bold text-base truncate">Profil Lengkap Pegawai</h3>
+                  <p className="text-xs text-blue-100 truncate">{staff.namaLengkap}</p>
+                </div>
               </div>
-              <button type="button" onClick={() => setShowProfileModal(false)}>
+              <button type="button" onClick={() => setShowProfileModal(false)} className="shrink-0">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -2516,42 +2606,16 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
       )}
 
       {/* Slip Gaji Preview Modal */}
-      {selectedPayrollSlip && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
-            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
-              <h3 className="font-bold text-base">Rincian Slip Mukafaah — {selectedPayrollSlip.periodeLabel}</h3>
-              <button type="button" onClick={() => setSelectedPayrollSlip(null)}>
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="p-5 space-y-2.5 text-xs">
-              {[
-                ['Gaji Pokok', formatRupiah(selectedPayrollSlip.gajiPokok)],
-                ['Tunjangan Kehadiran', formatRupiah(selectedPayrollSlip.tunjanganKehadiran)],
-                ['Tunjangan Pendidikan', formatRupiah(selectedPayrollSlip.tunjanganPendidikan)],
-                ['Tunjangan Jabatan', formatRupiah(selectedPayrollSlip.tunjanganJabatan)],
-                ['Pengajar Freelance', formatRupiah(selectedPayrollSlip.pengajarFreelance)],
-                ['Lembur', formatRupiah(selectedPayrollSlip.lembur)],
-                ['Potongan Kasbon', `-${formatRupiah(selectedPayrollSlip.kasbon)}`],
-              ].map(([k, v]) => (
-                <div key={k} className="flex justify-between py-1 border-b border-slate-100">
-                  <span className="text-[#6B7280]">{k}</span>
-                  <span className="font-mono-tabular font-semibold">{v}</span>
-                </div>
-              ))}
-              <div className="flex justify-between py-2 text-sm font-bold text-[#093275]">
-                <span>Total Mukafaah</span>
-                <span className="font-mono-tabular">{formatRupiah(selectedPayrollSlip.totalMukafaah)}</span>
-              </div>
-              <div className="flex justify-between py-1.5 px-3 rounded-xl bg-slate-50 text-[#6B7280]">
-                <span>Fasilitas Non Tunai (Terpisah)</span>
-                <span className="font-mono-tabular font-semibold">{formatRupiah(selectedPayrollSlip.fasilitasNonTunai)}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <SlipGajiModal
+        payroll={selectedPayrollSlip}
+        school={school}
+        signature={selectedPayrollSlip ? payrollSigMap.get(selectedPayrollSlip.id) || null : null}
+        signerTitle={treasurerInfo.title}
+        signerName={treasurerInfo.name}
+        signerNiy={treasurerInfo.niy || undefined}
+        employeeEmail={staff.email}
+        onClose={() => setSelectedPayrollSlip(null)}
+      />
 
       {/* Activity Izin Modal */}
       {izinActivityTarget && (
@@ -2619,6 +2683,104 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
         onConfirm={handleConfirmActivitySignature}
         submitting={submitting}
       />
+
+      {/* Tanggal Penting Modal */}
+      {showTanggalPentingModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[88vh] flex flex-col overflow-hidden">
+            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Calendar className="w-5 h-5" />
+                <div>
+                  <h3 className="font-bold text-base">Tanggal Penting</h3>
+                  <p className="text-[11px] text-blue-100">Agenda &amp; jadwal penting lembaga</p>
+                </div>
+              </div>
+              <button type="button" onClick={() => setShowTanggalPentingModal(false)}>
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-4 overflow-y-auto space-y-2.5 text-xs">
+              {importantDates.length === 0 ? (
+                <div className="p-6 rounded-2xl bg-[#F7F9FC] border border-slate-100 text-xs text-[#6B7280] text-center">
+                  Belum ada agenda Tanggal Penting mendatang.
+                </div>
+              ) : (
+                importantDates.map((item) => {
+                  const isToday = item.tanggalMulai <= todayIso && (item.tanggalSelesai || item.tanggalMulai) >= todayIso;
+                  return (
+                    <div
+                      key={item.id}
+                      className={`p-3.5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${
+                        isToday ? 'bg-amber-50/80 border-amber-300' : 'bg-[#F7F9FC] border-slate-200'
+                      }`}
+                    >
+                      <div className="space-y-0.5 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-bold text-[#1F2937]">{item.namaKegiatan}</span>
+                          {isToday && (
+                            <span className="px-2 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-bold">
+                              Hari Ini
+                            </span>
+                          )}
+                        </div>
+                        {item.keterangan && <p className="text-[#4B5563] whitespace-pre-line">{item.keterangan}</p>}
+                      </div>
+                      <div className="text-left sm:text-right shrink-0">
+                        <span className="font-mono-tabular font-bold text-[#093275]">
+                          {formatTanggalRentangID(item.tanggalMulai, item.tanggalSelesai)}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Force Check Out Confirmation Modal */}
+      {showForceCheckOutConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm overflow-hidden">
+            <div className="bg-rose-600 text-white px-5 py-3.5 flex items-center justify-between">
+              <h3 className="font-bold text-sm">Konfirmasi Check Out Paksa</h3>
+              <button type="button" disabled={submitting} onClick={() => setShowForceCheckOutConfirm(false)}>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-3 text-xs text-[#1F2937]">
+              <p className="leading-relaxed">
+                Waktu saat ini (<strong>{clock.hhmm} WIB</strong>) masih lebih awal dari jadwal pulang Anda (
+                <strong>{todaySchedule?.jamPulang || '15:30'} WIB</strong>). Status pulang akan tercatat sebagai{' '}
+                <strong>Pulang Cepat</strong>.
+              </p>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => setShowForceCheckOutConfirm(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => {
+                    setShowForceCheckOutConfirm(false);
+                    void executeCheckOut();
+                  }}
+                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold"
+                >
+                  Ya, Check Out Paksa
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Change Password Modal */}
       <ChangePasswordModal
