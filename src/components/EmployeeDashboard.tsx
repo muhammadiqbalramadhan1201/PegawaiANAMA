@@ -82,6 +82,7 @@ import { ChangePasswordModal } from './ChangePasswordModal';
 import { SignaturePadModal } from './SignaturePadModal';
 import { SlipGajiModal } from './SlipGajiModal';
 import { KinerjaEmployeeView } from './kinerja/KinerjaEmployeeView';
+import { PWAInstallButton } from './PWAInstallButton';
 
 type EmpTab = 'awal' | 'ttd' | 'kegiatan' | 'kinerja' | 'kepala_unit';
 
@@ -813,7 +814,8 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
           </div>
 
           {/* Right Profile Logo / Emblem Column (clickable to open own profile) */}
-          <div className="shrink-0 flex flex-col items-end justify-end">
+          <div className="shrink-0 flex flex-col items-end justify-end gap-2">
+            <PWAInstallButton variant="header" />
             <button
               type="button"
               onClick={() => setShowProfileModal(true)}

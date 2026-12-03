@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { AlertCircle, Building2, Lock, LogIn, ShieldCheck, User } from 'lucide-react';
+import { AlertCircle, Lock, LogIn, ShieldCheck, User } from 'lucide-react';
 import {
   bootstrapFirstAdmin,
   loginWithUsernamePassword,
   type AuthSessionResponse,
 } from '../lib/apiService';
 import type { SchoolSettings } from '../types/app';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface LoginViewProps {
   school: SchoolSettings;
@@ -97,11 +98,15 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 className="w-full h-full object-contain p-1.5 bg-white"
               />
             ) : (
-              <Building2 className="w-8 h-8 text-white" />
+              <img
+                src="/pwa-192x192.png"
+                alt="PegawaiMAN"
+                className="w-full h-full object-cover"
+              />
             )}
           </div>
           <h1 className="text-xl font-extrabold tracking-tight">
-            {needsBootstrap ? 'Setup Administrator Awal' : 'Login Aplikasi Pegawai'}
+            {needsBootstrap ? 'Setup Administrator Awal' : 'PegawaiMAN'}
           </h1>
           <p className="text-sm text-blue-100 mt-1 font-medium">{school.namaSekolah}</p>
         </div>
@@ -239,11 +244,13 @@ export const LoginView: React.FC<LoginViewProps> = ({
               </p>
             </form>
           )}
+
+          <PWAInstallButton variant="banner" />
         </div>
       </div>
 
       <p className="mt-5 text-xs text-white/90 font-medium text-center drop-shadow-sm">
-        APP PEGAWAI · Versi {school.versiAplikasi || '4.2.0'} · Zona Waktu Asia/Jakarta
+        PegawaiMAN · Versi {school.versiAplikasi || '4.2.0'} · Zona Waktu Asia/Jakarta
       </p>
     </div>
   );

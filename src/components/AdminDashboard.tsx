@@ -3,7 +3,6 @@ import {
   Activity as ActivityIcon,
   Award,
   BarChart3,
-  Building2,
   Calendar,
   CalendarDays,
   CheckCircle2,
@@ -57,6 +56,7 @@ import { AdminResumeAbsensi } from './admin/AdminResumeAbsensi';
 import { AdminStatusHarian } from './admin/AdminStatusHarian';
 import { AdminTtdGaji } from './admin/AdminTtdGaji';
 import { KinerjaAdminView, type KinerjaAdminSubtab } from './kinerja/KinerjaAdminView';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export type AdminMenu =
   | 'status_harian'
@@ -226,12 +226,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   className="w-full h-full object-contain bg-white p-0.5"
                 />
               ) : (
-                <Building2 className="w-5 h-5 text-white" />
+                <img
+                  src="/pwa-192x192.png"
+                  alt="PegawaiMAN"
+                  className="w-full h-full object-cover"
+                />
               )}
             </div>
             <div className="min-w-0">
               <div className="text-sm font-bold tracking-tight truncate">
-                APP PEGAWAI · Panel Administrator
+                PegawaiMAN · Panel Administrator
               </div>
               <div className="text-[11px] text-blue-100 truncate">
                 {school.namaSekolah} · {now.formattedDate} (WIB)
@@ -240,6 +244,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <PWAInstallButton variant="header" />
             {onSwitchToEmployeeView && (
               <button
                 type="button"

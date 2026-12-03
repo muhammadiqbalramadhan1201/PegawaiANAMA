@@ -3,6 +3,7 @@ import { AdminDashboard } from './components/AdminDashboard';
 import { EmployeeDashboard } from './components/EmployeeDashboard';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoginView } from './components/LoginView';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import {
   getCurrentSession,
   getPublicSettings,
@@ -87,7 +88,7 @@ function AppContent() {
     return (
       <div className="min-h-screen bg-app-pattern flex flex-col items-center justify-center p-6">
         <div className="w-10 h-10 rounded-full border-4 border-white/30 border-t-white animate-spin mb-3" />
-        <p className="text-xs font-semibold text-white">Memuat APP PEGAWAI...</p>
+        <p className="text-xs font-semibold text-white">Memuat PegawaiMAN...</p>
       </div>
     );
   }
@@ -143,6 +144,7 @@ export default function App() {
   return (
     <ErrorBoundary>
       <AppContent />
+      <OfflineIndicator />
     </ErrorBoundary>
   );
 }
