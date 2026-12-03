@@ -1,0 +1,2538 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  Award,
+  BookOpen,
+  Calendar,
+  CalendarClock,
+  CheckCircle2,
+  ClipboardCheck,
+  DollarSign,
+  Edit3,
+  ExternalLink,
+  FileSpreadsheet,
+  FolderKanban,
+  History,
+  Lock,
+  Megaphone,
+  Plus,
+  Search,
+  Settings2,
+  Target,
+  Trash2,
+  Unlock,
+  X,
+} from 'lucide-react';
+import {
+  deleteKinerjaPeriod,
+  deleteKontrolTemplate,
+  deleteKpiRecord,
+  deletePengumuman,
+  deleteTanggalPenting,
+  evaluateKpiRecord,
+  getAllKinerjaAccess,
+  listKinerjaHistory,
+  listKinerjaPeriods,
+  listKontrolLogs,
+  listKontrolTemplates,
+  listKpis,
+  listLpjRecords,
+  listPengumuman,
+  listProgramKerja,
+  listRabAccounts,
+  listRabRecords,
+  listTanggalPenting,
+  reopenKinerjaPeriodForStaff,
+  reviewLpjRecord,
+  reviewProgramKerja,
+  reviewRabRecord,
+  saveKinerjaAccessEntries,
+  saveKinerjaModuleConfigs,
+  saveKinerjaPeriod,
+  saveKontrolTemplate,
+  saveKpiRecord,
+  savePengumuman,
+  saveRabAccount,
+  saveTanggalPenting,
+} from '../../lib/apiService';
+import { formatRupiah, formatTanggalID, formatTanggalRentangID, getJakartaDateParts, getStatusBadgeClass, HARI_LIST, sanitizeSafeUrl } from '../../lib/utils';
+import type {
+  KinerjaAccessEntry,
+  KinerjaHistoryItem,
+  KinerjaModuleConfig,
+  KinerjaPeriod,
+  KinerjaPeriodModule,
+  KontrolKerjaFrekuensi,
+  KontrolKerjaLog,
+  KontrolKerjaTemplate,
+  KpiRecord,
+  KpiStatusPenilaian,
+  LpjRecord,
+  PengumumanItem,
+  ProgramKerjaRecord,
+  RabAccount,
+  RabRecord,
+  StaffDirectoryEntry,
+  StaffProfile,
+  TanggalPentingItem,
+  TeachingJournal,
+} from '../../types/app';
+import { AdminJurnal } from '../admin/AdminJurnal';
+import { KinerjaRapotView } from './KinerjaRapotView';
+
+export type KinerjaAdminSubtab =
+  | 'akses_periode'
+  | 'jurnal'
+  | 'kontrol_kerja'
+  | 'kpi'
+  | 'program_kerja'
+  | 'lpj'
+  | 'rab'
+  | 'rapot'
+  | 'agenda_riwayat';
+
+interface KinerjaAdminViewProps {
+  adminStaff: StaffProfile;
+  schoolName: string;
+  staffList: StaffProfile[];
+  journals: TeachingJournal[];
+  initialSubtab?: KinerjaAdminSubtab;
+  onFeedback: (type: 'ok' | 'err', text: string) => void;
+}
+
+export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
+  adminStaff,
+  schoolName,
+  staffList,
+  journals,
+  initialSubtab = 'akses_periode',
+  onFeedback,
+}) => {
+  const now = getJakartaDateParts();
+  const [subtab, setSubtab] = useState<KinerjaAdminSubtab>(initialSubtab);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  // Core data
+  const [moduleConfigs, setModuleConfigs] = useState<KinerjaModuleConfig[]>([]);
+  const [accessMap, setAccessMap] = useState<Record<string, KinerjaAccessEntry>>({});
+  const [periods, setPeriods] = useState<KinerjaPeriod[]>([]);
+  const [kontrolTemplates, setKontrolTemplates] = useState<KontrolKerjaTemplate[]>([]);
+  const [kontrolLogs, setKontrolLogs] = useState<KontrolKerjaLog[]>([]);
+  const [kpis, setKpis] = useState<KpiRecord[]>([]);
+  const [programs, setPrograms] = useState<ProgramKerjaRecord[]>([]);
+  const [lpjs, setLpjs] = useState<LpjRecord[]>([]);
+  const [rabAccounts, setRabAccounts] = useState<RabAccount[]>([]);
+  const [rabs, setRabs] = useState<RabRecord[]>([]);
+  const [tanggalPenting, setTanggalPenting] = useState<TanggalPentingItem[]>([]);
+  const [pengumumanList, setPengumumanList] = useState<PengumumanItem[]>([]);
+  const [historyList, setHistoryList] = useState<KinerjaHistoryItem[]>([]);
+
+  // Filters
+  const [searchText, setSearchText] = useState('');
+  const [filterStaffId, setFilterStaffId] = useState('ALL');
+  const [filterJabatan, setFilterJabatan] = useState('ALL');
+  const [filterUnit, setFilterUnit] = useState('ALL');
+  const [filterStatus, setFilterStatus] = useState('ALL');
+  const [filterPeriode, setFilterPeriode] = useState('ALL');
+  const [filterAccountId, setFilterAccountId] = useState('ALL');
+  const [filterKkDate, setFilterKkDate] = useState(now.isoDate);
+
+  // Confirm delete modal
+  const [confirmDelete, setConfirmDelete] = useState<{ label: string; onConfirm: () => Promise<void> } | null>(null);
+
+  // Modals: Period, Kontrol Template, KPI, KPI Eval, Review Decision, RAB Account, Tanggal Penting, Pengumuman
+  const [periodModal, setPeriodModal] = useState<Partial<KinerjaPeriod> & { isNew: boolean } | null>(null);
+  const [reopenPeriodTarget, setReopenPeriodTarget] = useState<KinerjaPeriod | null>(null);
+  const [reopenStaffId, setReopenStaffId] = useState('');
+
+  const [tplModal, setTplModal] = useState<{
+    isNew: boolean;
+    id?: string;
+    nama: string;
+    deskripsi: string;
+    checklistText: string;
+    assignedStaffIds: string[];
+    frekuensi: KontrolKerjaFrekuensi;
+    hariPelaksanaan: string[];
+    tanggalKhususMulai: string;
+    tanggalKhususAkhir: string;
+    jamMulai: string;
+    jamAkhir: string;
+    wajibCatatan: boolean;
+    wajibDokumentasi: boolean;
+    kpiId: string;
+    programKerjaId: string;
+    statusAktif: 'Aktif' | 'Tidak Aktif';
+  } | null>(null);
+
+  const [kpiModal, setKpiModal] = useState<Partial<KpiRecord> & { isNew: boolean } | null>(null);
+  const [kpiEvalModal, setKpiEvalModal] = useState<{
+    kpi: KpiRecord;
+    statusPenilaian: KpiStatusPenilaian;
+    skor: string;
+    catatanPenilai: string;
+  } | null>(null);
+
+  const [reviewModal, setReviewModal] = useState<{
+    type: 'program' | 'lpj' | 'rab';
+    id: string;
+    title: string;
+    decision: 'Disetujui' | 'Perlu Revisi' | 'Ditolak';
+    note: string;
+  } | null>(null);
+
+  const [accModal, setAccModal] = useState<Partial<RabAccount> & { isNew: boolean } | null>(null);
+  const [tgpModal, setTgpModal] = useState<Partial<TanggalPentingItem> & { isNew: boolean } | null>(null);
+  const [pgmModal, setPgmModal] = useState<Partial<PengumumanItem> & { isNew: boolean } | null>(null);
+
+  useEffect(() => {
+    setSubtab(initialSubtab);
+  }, [initialSubtab]);
+
+  const activeStaff = useMemo(
+    () => staffList.filter((s) => s.statusPegawai === 'Aktif'),
+    [staffList]
+  );
+
+  const staffDirList: StaffDirectoryEntry[] = useMemo(
+    () =>
+      activeStaff.map((s) => ({
+        id: s.id,
+        uid: s.uid,
+        username: s.username,
+        namaLengkap: s.namaLengkap,
+        niy: s.niy,
+        jabatan: s.jabatan,
+        jenisPegawai: s.jenisPegawai,
+        statusPegawai: s.statusPegawai,
+        statusAkun: s.statusAkun,
+        isKepalaUnit: s.isKepalaUnit,
+      })),
+    [activeStaff]
+  );
+
+  const staffById = useMemo(() => new Map(staffList.map((s) => [s.id, s])), [staffList]);
+  const jabatanOptions = useMemo(() => Array.from(new Set(activeStaff.map((s) => s.jabatan).filter(Boolean))), [activeStaff]);
+  const unitOptions = useMemo(() => Array.from(new Set(activeStaff.map((s) => s.jenisPegawai).filter(Boolean))), [activeStaff]);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [accRes, prdRes, tplRes, logRes, kpiRes, prgRes, lpjRes, rabAccRes, rabRes, tgpRes, pgmRes, histRes] =
+        await Promise.all([
+          getAllKinerjaAccess(),
+          listKinerjaPeriods(true),
+          listKontrolTemplates(true),
+          listKontrolLogs(true),
+          listKpis('all'),
+          listProgramKerja(true),
+          listLpjRecords(true),
+          listRabAccounts(true),
+          listRabRecords(true),
+          listTanggalPenting(true),
+          listPengumuman(true),
+          listKinerjaHistory(true),
+        ]);
+
+      setModuleConfigs(accRes.modules);
+      const nextMap: Record<string, KinerjaAccessEntry> = {};
+      for (const e of accRes.entries) nextMap[e.staffId] = e;
+      for (const s of activeStaff) {
+        if (!nextMap[s.id]) {
+          nextMap[s.id] = {
+            staffId: s.id,
+            jurnalMengajar: true,
+            kontrolKerja: true,
+            kpi: true,
+            programKerja: true,
+            lpj: true,
+            rab: true,
+            rapotKinerja: true,
+            verifikatorId: '',
+            statusAktif: true,
+            catatanAdmin: '',
+          };
+        }
+      }
+      setAccessMap(nextMap);
+      setPeriods(prdRes);
+      setKontrolTemplates(tplRes);
+      setKontrolLogs(logRes);
+      setKpis(kpiRes);
+      setPrograms(prgRes);
+      setLpjs(lpjRes);
+      setRabAccounts(rabAccRes);
+      setRabs(rabRes);
+      setTanggalPenting(tgpRes);
+      setPengumumanList(pgmRes);
+      setHistoryList(histRes);
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal memuat data Kinerja.');
+    } finally {
+      setLoading(false);
+    }
+  }, [activeStaff, onFeedback]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  const matchesStaffFilters = useCallback(
+    (staffId: string, textFields: string[] = []) => {
+      if (filterStaffId !== 'ALL' && staffId !== filterStaffId) return false;
+      const st = staffById.get(staffId);
+      if (filterJabatan !== 'ALL' && st?.jabatan !== filterJabatan) return false;
+      if (filterUnit !== 'ALL' && st?.jenisPegawai !== filterUnit) return false;
+      if (searchText.trim()) {
+        const q = searchText.trim().toLowerCase();
+        const hay = [st?.namaLengkap || '', st?.jabatan || '', ...textFields].join(' ').toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    },
+    [filterStaffId, filterJabatan, filterUnit, searchText, staffById]
+  );
+
+  // Handlers
+  const handleSaveAccessAll = async () => {
+    setSaving(true);
+    try {
+      await saveKinerjaModuleConfigs(moduleConfigs);
+      await saveKinerjaAccessEntries(Object.values(accessMap));
+      onFeedback('ok', 'Pengaturan hak akses & aktivasi submenu Kinerja berhasil disimpan.');
+      await loadData();
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal menyimpan pengaturan akses.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSavePeriodSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!periodModal) return;
+    setSaving(true);
+    try {
+      await saveKinerjaPeriod(periodModal, periodModal.isNew);
+      setPeriodModal(null);
+      onFeedback('ok', 'Periode pengisian kinerja berhasil disimpan.');
+      await loadData();
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal menyimpan periode.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveTemplateSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tplModal) return;
+    const checklist = tplModal.checklistText
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    setSaving(true);
+    try {
+      await saveKontrolTemplate(
+        {
+          id: tplModal.id,
+          nama: tplModal.nama,
+          deskripsi: tplModal.deskripsi,
+          checklist,
+          assignedStaffIds: tplModal.assignedStaffIds,
+          frekuensi: tplModal.frekuensi,
+          hariPelaksanaan: tplModal.hariPelaksanaan,
+          tanggalKhususMulai: tplModal.tanggalKhususMulai,
+          tanggalKhususAkhir: tplModal.tanggalKhususAkhir,
+          jamMulai: tplModal.jamMulai,
+          jamAkhir: tplModal.jamAkhir,
+          wajibCatatan: tplModal.wajibCatatan,
+          wajibDokumentasi: tplModal.wajibDokumentasi,
+          kpiId: tplModal.kpiId,
+          programKerjaId: tplModal.programKerjaId,
+          statusAktif: tplModal.statusAktif,
+        },
+        tplModal.isNew
+      );
+      setTplModal(null);
+      onFeedback('ok', 'Pengaturan Kontrol Kerja berhasil disimpan.');
+      await loadData();
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal menyimpan Kontrol Kerja.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveKpiSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!kpiModal) return;
+    setSaving(true);
+    try {
+      await saveKpiRecord(kpiModal, kpiModal.isNew);
+      setKpiModal(null);
+      onFeedback('ok', 'Data KPI berhasil disimpan.');
+      await loadData();
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal menyimpan KPI.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveKpiEval = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!kpiEvalModal) return;
+    setSaving(true);
+    try {
+      await evaluateKpiRecord(kpiEvalModal.kpi.id, {
+        statusPenilaian: kpiEvalModal.statusPenilaian,
+        skor: kpiEvalModal.skor === '' ? null : Number(kpiEvalModal.skor),
+        catatanPenilai: kpiEvalModal.catatanPenilai,
+      });
+      setKpiEvalModal(null);
+      onFeedback('ok', 'Penilaian KPI berhasil disimpan.');
+      await loadData();
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal menilai KPI.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleConfirmReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reviewModal) return;
+    setSaving(true);
+    try {
+      if (reviewModal.type === 'program') {
+        await reviewProgramKerja(reviewModal.id, reviewModal.decision, reviewModal.note);
+      } else if (reviewModal.type === 'lpj') {
+        await reviewLpjRecord(reviewModal.id, reviewModal.decision, reviewModal.note);
+      } else {
+        await reviewRabRecord(reviewModal.id, reviewModal.decision, reviewModal.note);
+      }
+      setReviewModal(null);
+      onFeedback('ok', `Status berhasil diperbarui menjadi ${reviewModal.decision}.`);
+      await loadData();
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal memproses persetujuan.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSeedDefaultAccounts = async () => {
+    setSaving(true);
+    try {
+      const defaults = [
+        { nomorAkun: '1.2.1', namaAkun: 'Mukafaah', keterangan: 'Pos mukafaah dan honor kegiatan' },
+        { nomorAkun: '1.2.2', namaAkun: 'Kebutuhan Operasional', keterangan: 'ATK, konsumsi, dan operasional harian' },
+        { nomorAkun: '1.2.3', namaAkun: 'Perlengkapan', keterangan: 'Pengadaan perlengkapan pendidikan & asrama' },
+        { nomorAkun: '1.2.4', namaAkun: 'Pemeliharaan Sarana', keterangan: 'Perawatan fasilitas, bangunan, dan inventaris' },
+      ];
+      for (const d of defaults) {
+        if (!rabAccounts.some((a) => a.nomorAkun === d.nomorAkun)) {
+          await saveRabAccount({ ...d, statusAktif: 'Aktif' }, true);
+        }
+      }
+      onFeedback('ok', 'Contoh Master Akun Biaya berhasil ditambahkan.');
+      await loadData();
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal menambahkan akun default.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const subtabs: { key: KinerjaAdminSubtab; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }[] = [
+    { key: 'akses_periode', label: 'Akses & Periode', icon: Settings2 },
+    { key: 'jurnal', label: 'Jurnal Mengajar', icon: BookOpen },
+    { key: 'kontrol_kerja', label: 'Kontrol Kerja', icon: ClipboardCheck },
+    { key: 'kpi', label: 'KPI', icon: Target },
+    { key: 'program_kerja', label: 'Program Kerja', icon: FolderKanban, badge: programs.filter((p) => p.status === 'Diajukan').length },
+    { key: 'lpj', label: 'LPJ', icon: FileSpreadsheet, badge: lpjs.filter((l) => l.status === 'Diajukan').length },
+    { key: 'rab', label: 'RAB', icon: DollarSign, badge: rabs.filter((r) => r.status === 'Diajukan').length },
+    { key: 'rapot', label: 'Rapot Kinerja', icon: Award },
+    { key: 'agenda_riwayat', label: 'Tanggal Penting & Log', icon: Calendar },
+  ];
+
+  // Filtered datasets
+  const filteredKpis = useMemo(
+    () =>
+      kpis.filter((k) => {
+        if (!matchesStaffFilters(k.staffId, [k.namaKpi, k.sasaran, k.indikator, k.periodePenilaian])) return false;
+        if (filterStatus !== 'ALL' && k.statusPenilaian !== filterStatus) return false;
+        if (filterPeriode !== 'ALL' && k.periodePenilaian !== filterPeriode) return false;
+        return true;
+      }),
+    [kpis, matchesStaffFilters, filterStatus, filterPeriode]
+  );
+
+  const filteredPrograms = useMemo(
+    () =>
+      programs.filter((p) => {
+        if (!matchesStaffFilters(p.staffId, [p.namaProgram, p.tujuanProgram, p.kpiNama])) return false;
+        if (filterStatus !== 'ALL' && p.status !== filterStatus) return false;
+        return true;
+      }),
+    [programs, matchesStaffFilters, filterStatus]
+  );
+
+  const filteredLpjs = useMemo(
+    () =>
+      lpjs.filter((l) => {
+        if (!matchesStaffFilters(l.staffId, [l.namaKegiatan, l.programKerjaNama, l.ringkasanPelaksanaan])) return false;
+        if (filterStatus !== 'ALL' && l.status !== filterStatus) return false;
+        return true;
+      }),
+    [lpjs, matchesStaffFilters, filterStatus]
+  );
+
+  const filteredRabs = useMemo(
+    () =>
+      rabs.filter((r) => {
+        if (!matchesStaffFilters(r.staffId, [r.namaBarang, r.nomorAkun, r.namaAkun, r.programKerjaNama])) return false;
+        if (filterStatus !== 'ALL' && r.status !== filterStatus) return false;
+        if (filterAccountId !== 'ALL' && r.accountId !== filterAccountId) return false;
+        return true;
+      }),
+    [rabs, matchesStaffFilters, filterStatus, filterAccountId]
+  );
+
+  const rabSummary = useMemo(() => {
+    const totalDiajukan = filteredRabs.reduce((acc, r) => acc + r.totalBiaya, 0);
+    const totalDisetujui = filteredRabs.filter((r) => r.status === 'Disetujui').reduce((acc, r) => acc + r.totalBiaya, 0);
+    const byAccount = new Map<string, { label: string; total: number; count: number }>();
+    for (const r of filteredRabs) {
+      const k = `${r.nomorAkun} - ${r.namaAkun}`;
+      const cur = byAccount.get(k) || { label: k, total: 0, count: 0 };
+      cur.total += r.totalBiaya;
+      cur.count += 1;
+      byAccount.set(k, cur);
+    }
+    return { totalDiajukan, totalDisetujui, byAccount: Array.from(byAccount.values()) };
+  }, [filteredRabs]);
+
+  const kpiPeriodeOptions = useMemo(() => Array.from(new Set(kpis.map((k) => k.periodePenilaian).filter(Boolean))), [kpis]);
+
+  return (
+    <div className="space-y-4">
+      {/* Top Submenu Navigation */}
+      <div className="print:hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        {subtabs.map((t) => {
+          const Icon = t.icon;
+          const active = subtab === t.key;
+          return (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => {
+                setSubtab(t.key);
+                setFilterStatus('ALL');
+                setSearchText('');
+              }}
+              className={`px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-colors ${
+                active ? 'bg-[#093275] text-white shadow-sm' : 'text-[#4B5563] hover:bg-slate-100'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              <span>{t.label}</span>
+              {t.badge !== undefined && t.badge > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-bold leading-none">
+                  {t.badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Shared Search & Filter Bar for KPI, Program Kerja, LPJ, RAB */}
+      {['kpi', 'program_kerja', 'lpj', 'rab'].includes(subtab) && (
+        <div className="bg-white rounded-2xl border border-slate-200 p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 text-xs">
+          <div className="relative lg:col-span-2">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              placeholder="Cari nama pegawai, judul, atau kata kunci..."
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-300"
+            />
+          </div>
+          <select value={filterStaffId} onChange={(e) => setFilterStaffId(e.target.value)} className="px-2.5 py-2 rounded-xl border border-slate-300">
+            <option value="ALL">Semua Pegawai</option>
+            {activeStaff.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.namaLengkap}
+              </option>
+            ))}
+          </select>
+          <select value={filterJabatan} onChange={(e) => setFilterJabatan(e.target.value)} className="px-2.5 py-2 rounded-xl border border-slate-300">
+            <option value="ALL">Semua Jabatan</option>
+            {jabatanOptions.map((j) => (
+              <option key={j} value={j}>
+                {j}
+              </option>
+            ))}
+          </select>
+          <select value={filterUnit} onChange={(e) => setFilterUnit(e.target.value)} className="px-2.5 py-2 rounded-xl border border-slate-300">
+            <option value="ALL">Semua Unit / Jenis</option>
+            {unitOptions.map((u) => (
+              <option key={u} value={u}>
+                {u}
+              </option>
+            ))}
+          </select>
+          <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className="px-2.5 py-2 rounded-xl border border-slate-300">
+            <option value="ALL">Semua Status</option>
+            {subtab === 'kpi' ? (
+              <>
+                <option value="Belum dinilai">Belum dinilai</option>
+                <option value="Tercapai">Tercapai</option>
+                <option value="Sebagian tercapai">Sebagian tercapai</option>
+                <option value="Belum tercapai">Belum tercapai</option>
+                <option value="Perlu revisi">Perlu revisi</option>
+              </>
+            ) : (
+              <>
+                <option value="Draft">Draft</option>
+                <option value="Diajukan">Diajukan</option>
+                <option value="Perlu Revisi">Perlu Revisi</option>
+                <option value="Disetujui">Disetujui</option>
+                <option value="Ditolak">Ditolak</option>
+              </>
+            )}
+          </select>
+        </div>
+      )}
+
+      {/* SUBTAB 1: AKSES & PERIODE */}
+      {subtab === 'akses_periode' && (
+        <div className="space-y-4">
+          {/* Periode Pengisian */}
+          <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-[#1F2937]">Pengaturan Periode Pengisian (KPI, Program Kerja, LPJ, RAB)</h3>
+                <p className="text-xs text-[#6B7280]">
+                  Pegawai hanya dapat mengisi atau mengirim modul terkait saat periode dibuka oleh Admin.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setPeriodModal({
+                    isNew: true,
+                    namaPeriode: '',
+                    modul: ['kpi', 'program_kerja', 'lpj', 'rab'],
+                    targetStaffIds: [],
+                    tanggalMulai: now.isoDate,
+                    tanggalAkhir: now.isoDate,
+                    batasWaktuJam: '23:59',
+                    statusOverride: 'AUTO',
+                    reopenedStaffIds: [],
+                    keterangan: '',
+                  })
+                }
+                className="px-3.5 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+                Buat Periode Baru
+              </button>
+            </div>
+
+            {periods.length === 0 ? (
+              <p className="text-xs text-[#6B7280] py-6 text-center">Belum ada periode pengisian kinerja yang dibuat.</p>
+            ) : (
+              <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-[#0A3A82] text-white">
+                    <tr>
+                      <th className="py-2.5 px-3">Nama Periode</th>
+                      <th className="py-2.5 px-3">Modul Dibuka</th>
+                      <th className="py-2.5 px-3">Tanggal &amp; Batas Jam</th>
+                      <th className="py-2.5 px-3">Sasaran</th>
+                      <th className="py-2.5 px-3">Status</th>
+                      <th className="py-2.5 px-3 text-right">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {periods.map((p) => (
+                      <tr key={p.id} className="hover:bg-slate-50">
+                        <td className="py-2.5 px-3 font-semibold text-[#1F2937]">
+                          {p.namaPeriode}
+                          {p.reopenedStaffIds.length > 0 && (
+                            <span className="block text-[10px] text-blue-700 font-normal">
+                              Dibuka ulang khusus: {p.reopenedStaffIds.length} pegawai
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3">{p.modul.map((m) => m.replace('_', ' ').toUpperCase()).join(', ')}</td>
+                        <td className="py-2.5 px-3 tabular-nums whitespace-nowrap">
+                          {formatTanggalRentangID(p.tanggalMulai, p.tanggalAkhir)} · {p.batasWaktuJam} WIB
+                        </td>
+                        <td className="py-2.5 px-3">
+                          {p.targetStaffIds.length === 0 ? 'Semua Pegawai' : `${p.targetStaffIds.length} Pegawai`}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(p.computedStatus || 'AUTO')}`}>
+                            {p.computedStatus}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 text-right whitespace-nowrap space-x-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setReopenPeriodTarget(p);
+                              setReopenStaffId(activeStaff[0]?.id || '');
+                            }}
+                            className="px-2 py-1 rounded-lg border border-blue-200 text-blue-700 font-semibold hover:bg-blue-50"
+                            title="Buka ulang periode untuk pegawai tertentu"
+                          >
+                            Akses Khusus
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPeriodModal({ ...p, isNew: false })}
+                            className="p-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmDelete({
+                                label: `Hapus periode "${p.namaPeriode}"?`,
+                                onConfirm: async () => {
+                                  await deleteKinerjaPeriod(p.id);
+                                  onFeedback('ok', 'Periode dihapus.');
+                                  await loadData();
+                                },
+                              })
+                            }
+                            className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          {/* Pengaturan Global & Matriks Hak Akses Submenu Per Pegawai */}
+          <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-[#1F2937]">Pengaturan Submenu Kinerja &amp; Hak Akses Pegawai</h3>
+                <p className="text-xs text-[#6B7280]">
+                  Menu yang dinonaktifkan Admin tidak akan ditampilkan di akun pegawai terkait.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void handleSaveAccessAll()}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shrink-0"
+              >
+                {saving ? 'Menyimpan...' : 'Simpan Semua Pengaturan Akses'}
+              </button>
+            </div>
+
+            {/* Global 7 Submenu Activation Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+              {moduleConfigs.map((cfg, idx) => (
+                <div key={cfg.modul} className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-[#1F2937]">{cfg.label}</span>
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={cfg.isActive}
+                        onChange={(e) => {
+                          const next = [...moduleConfigs];
+                          next[idx] = { ...cfg, isActive: e.target.checked };
+                          setModuleConfigs(next);
+                        }}
+                      />
+                      <span className={cfg.isActive ? 'text-emerald-700 font-bold' : 'text-red-600 font-bold'}>
+                        {cfg.isActive ? 'Aktif' : 'Nonaktif'}
+                      </span>
+                    </label>
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="Periode default (opsional)"
+                    value={cfg.periodeDefault}
+                    onChange={(e) => {
+                      const next = [...moduleConfigs];
+                      next[idx] = { ...cfg, periodeDefault: e.target.value };
+                      setModuleConfigs(next);
+                    }}
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px]"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Batas waktu default (opsional)"
+                    value={cfg.batasWaktuDefault}
+                    onChange={(e) => {
+                      const next = [...moduleConfigs];
+                      next[idx] = { ...cfg, batasWaktuDefault: e.target.value };
+                      setModuleConfigs(next);
+                    }}
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px]"
+                  />
+                </div>
+              ))}
+            </div>
+
+            {/* Per-Pegawai Table */}
+            <div className="overflow-x-auto border border-slate-200 rounded-xl">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-[#0A3A82] text-white">
+                  <tr>
+                    <th className="py-2.5 px-3">Pegawai</th>
+                    <th className="py-2.5 px-2 text-center">Aktif</th>
+                    <th className="py-2.5 px-2 text-center">Jurnal</th>
+                    <th className="py-2.5 px-2 text-center">Kontrol</th>
+                    <th className="py-2.5 px-2 text-center">KPI</th>
+                    <th className="py-2.5 px-2 text-center">Proker</th>
+                    <th className="py-2.5 px-2 text-center">LPJ</th>
+                    <th className="py-2.5 px-2 text-center">RAB</th>
+                    <th className="py-2.5 px-2 text-center">Rapot</th>
+                    <th className="py-2.5 px-3">Verifikator / Penilai Default</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {activeStaff.map((s) => {
+                    const entry = accessMap[s.id];
+                    if (!entry) return null;
+                    const toggleField = (field: keyof KinerjaAccessEntry, val: boolean) => {
+                      setAccessMap((prev) => ({ ...prev, [s.id]: { ...prev[s.id], [field]: val } }));
+                    };
+                    return (
+                      <tr key={s.id} className="hover:bg-slate-50">
+                        <td className="py-2 px-3">
+                          <div className="font-semibold text-[#1F2937]">{s.namaLengkap}</div>
+                          <div className="text-[10px] text-[#6B7280]">{s.jabatan}</div>
+                        </td>
+                        {(
+                          [
+                            'statusAktif',
+                            'jurnalMengajar',
+                            'kontrolKerja',
+                            'kpi',
+                            'programKerja',
+                            'lpj',
+                            'rab',
+                            'rapotKinerja',
+                          ] as const
+                        ).map((field) => (
+                          <td key={field} className="py-2 px-2 text-center">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(entry[field])}
+                              onChange={(e) => toggleField(field, e.target.checked)}
+                            />
+                          </td>
+                        ))}
+                        <td className="py-2 px-3">
+                          <select
+                            value={entry.verifikatorId || ''}
+                            onChange={(e) =>
+                              setAccessMap((prev) => ({
+                                ...prev,
+                                [s.id]: { ...prev[s.id], verifikatorId: e.target.value },
+                              }))
+                            }
+                            className="px-2 py-1 rounded-lg border border-slate-300 text-[11px] max-w-[160px]"
+                          >
+                            <option value="">Administrator</option>
+                            {activeStaff
+                              .filter((cand) => cand.id !== s.id)
+                              .map((cand) => (
+                                <option key={cand.id} value={cand.id}>
+                                  {cand.namaLengkap}
+                                </option>
+                              ))}
+                          </select>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* SUBTAB 2: JURNAL MENGAJAR (EXISTING PRESERVED) */}
+      {subtab === 'jurnal' && <AdminJurnal staffList={staffList} journals={journals} />}
+
+      {/* SUBTAB 3: KONTROL KERJA */}
+      {subtab === 'kontrol_kerja' && (
+        <div className="space-y-4">
+          <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-[#1F2937]">Daftar Pengaturan Kontrol Kerja Rutin</h3>
+                <p className="text-xs text-[#6B7280]">
+                  Bukti pelaksanaan tugas rutin berbasis checklist. Dapat dikaitkan ke KPI atau Program Kerja secara opsional.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setTplModal({
+                    isNew: true,
+                    nama: '',
+                    deskripsi: '',
+                    checklistText: '',
+                    assignedStaffIds: [],
+                    frekuensi: 'Harian',
+                    hariPelaksanaan: ['senin', 'selasa', 'rabu', 'kamis', 'jumat'],
+                    tanggalKhususMulai: '',
+                    tanggalKhususAkhir: '',
+                    jamMulai: '19:00',
+                    jamAkhir: '21:00',
+                    wajibCatatan: false,
+                    wajibDokumentasi: false,
+                    kpiId: '',
+                    programKerjaId: '',
+                    statusAktif: 'Aktif',
+                  })
+                }
+                className="px-3.5 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <Plus className="w-4 h-4" />
+                Tambah Kontrol Kerja
+              </button>
+            </div>
+
+            {kontrolTemplates.length === 0 ? (
+              <p className="text-xs text-[#6B7280] py-6 text-center">Belum ada daftar Kontrol Kerja.</p>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                {kontrolTemplates.map((tpl) => (
+                  <div key={tpl.id} className="p-3.5 rounded-xl border border-slate-200 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="font-bold text-sm text-[#1F2937]">{tpl.nama}</span>
+                        <p className="text-[11px] text-[#6B7280]">
+                          {tpl.frekuensi} · Pukul {tpl.jamMulai}–{tpl.jamAkhir} WIB · {tpl.assignedStaffIds.length} pegawai
+                        </p>
+                      </div>
+                      <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(tpl.statusAktif)}`}>
+                        {tpl.statusAktif}
+                      </span>
+                    </div>
+                    {tpl.deskripsi && <p className="text-[#4B5563]">{tpl.deskripsi}</p>}
+                    <ul className="list-disc list-inside text-[11px] text-[#374151] space-y-0.5">
+                      {tpl.checklist.map((item, idx) => (
+                        <li key={idx}>{item}</li>
+                      ))}
+                    </ul>
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                      <span className="text-[10px] text-[#6B7280]">
+                        {tpl.wajibCatatan ? 'Wajib Catatan' : 'Catatan Opsional'} ·{' '}
+                        {tpl.wajibDokumentasi ? 'Wajib Dokumentasi' : 'Dokumentasi Opsional'}
+                      </span>
+                      <div className="space-x-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setTplModal({
+                              isNew: false,
+                              id: tpl.id,
+                              nama: tpl.nama,
+                              deskripsi: tpl.deskripsi,
+                              checklistText: tpl.checklist.join('\n'),
+                              assignedStaffIds: tpl.assignedStaffIds,
+                              frekuensi: tpl.frekuensi,
+                              hariPelaksanaan: tpl.hariPelaksanaan,
+                              tanggalKhususMulai: tpl.tanggalKhususMulai,
+                              tanggalKhususAkhir: tpl.tanggalKhususAkhir,
+                              jamMulai: tpl.jamMulai,
+                              jamAkhir: tpl.jamAkhir,
+                              wajibCatatan: tpl.wajibCatatan,
+                              wajibDokumentasi: tpl.wajibDokumentasi,
+                              kpiId: tpl.kpiId,
+                              programKerjaId: tpl.programKerjaId,
+                              statusAktif: tpl.statusAktif,
+                            })
+                          }
+                          className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setConfirmDelete({
+                              label: `Hapus Kontrol Kerja "${tpl.nama}" beserta riwayatnya?`,
+                              onConfirm: async () => {
+                                await deleteKontrolTemplate(tpl.id);
+                                onFeedback('ok', 'Kontrol Kerja dihapus.');
+                                await loadData();
+                              },
+                            })
+                          }
+                          className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Rekap Pelaksanaan Kontrol Kerja */}
+          <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-[#1F2937]">Rekap Pelaksanaan Kontrol Kerja Pegawai</h3>
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <input
+                  type="date"
+                  value={filterKkDate}
+                  onChange={(e) => setFilterKkDate(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-xl border border-slate-300"
+                />
+                <button
+                  type="button"
+                  onClick={() => setFilterKkDate('')}
+                  className="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold hover:bg-slate-50"
+                >
+                  Semua Tanggal
+                </button>
+              </div>
+            </div>
+
+            {kontrolLogs.filter((l) => !filterKkDate || l.tanggal === filterKkDate).length === 0 ? (
+              <p className="text-xs text-[#6B7280] py-6 text-center">Belum ada catatan pengisian Kontrol Kerja pada filter ini.</p>
+            ) : (
+              <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-[#0A3A82] text-white">
+                    <tr>
+                      <th className="py-2 px-3">Tanggal</th>
+                      <th className="py-2 px-3">Pegawai</th>
+                      <th className="py-2 px-3">Kontrol Kerja</th>
+                      <th className="py-2 px-3 text-right">Capaian</th>
+                      <th className="py-2 px-3">Status</th>
+                      <th className="py-2 px-3">Catatan &amp; Dokumentasi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {kontrolLogs
+                      .filter((l) => !filterKkDate || l.tanggal === filterKkDate)
+                      .map((l) => {
+                        const tpl = kontrolTemplates.find((t) => t.id === l.templateId);
+                        const safeDoc = sanitizeSafeUrl(l.dokumentasiUrl);
+                        return (
+                          <tr key={l.id} className="hover:bg-slate-50">
+                            <td className="py-2 px-3 tabular-nums whitespace-nowrap">
+                              {formatTanggalID(l.tanggal)}
+                              <span className="block text-[10px] text-[#6B7280]">{l.submittedAt}</span>
+                            </td>
+                            <td className="py-2 px-3 font-semibold">{l.staffNama}</td>
+                            <td className="py-2 px-3">{tpl?.nama || l.templateId}</td>
+                            <td className="py-2 px-3 text-right font-bold tabular-nums">
+                              {l.completedItems}/{l.totalItems} ({l.persentase}%)
+                            </td>
+                            <td className="py-2 px-3">
+                              <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(l.status)}`}>
+                                {l.status}
+                              </span>
+                              {l.isTerlambat && (
+                                <span className="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                                  Terlambat
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2 px-3 max-w-xs">
+                              <p className="text-[#374151]">{l.catatan || '-'}</p>
+                              {safeDoc && (
+                                <a
+                                  href={safeDoc}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 text-[#093275] font-semibold hover:underline mt-0.5"
+                                >
+                                  <ExternalLink className="w-3 h-3" />
+                                  Lihat Dokumentasi
+                                </a>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* SUBTAB 4: KPI */}
+      {subtab === 'kpi' && (
+        <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-[#1F2937]">Pengelolaan KPI &amp; Penunjukan Penilai</h3>
+              <p className="text-xs text-[#6B7280]">
+                Nilai KPI Tertimbang = Skor × Bobot / 100. Pastikan total bobot per pegawai per periode adalah 100%.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={filterPeriode}
+                onChange={(e) => setFilterPeriode(e.target.value)}
+                className="px-2.5 py-2 rounded-xl border border-slate-300 text-xs font-semibold"
+              >
+                <option value="ALL">Semua Periode KPI</option>
+                {kpiPeriodeOptions.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() =>
+                  setKpiModal({
+                    isNew: true,
+                    namaKpi: '',
+                    sasaran: '',
+                    indikator: '',
+                    targetNilai: '100',
+                    satuanTarget: '%',
+                    bobot: 25,
+                    periodePenilaian: 'Januari 2027',
+                    periodId: periods[0]?.id || '',
+                    staffId: activeStaff[0]?.id || '',
+                    penilaiId: 'ADMIN',
+                    petunjukPengisian: '',
+                    statusAktif: 'Aktif',
+                  })
+                }
+                className="px-3.5 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <Plus className="w-4 h-4" />
+                Tetapkan KPI Baru
+              </button>
+            </div>
+          </div>
+
+          {filteredKpis.length === 0 ? (
+            <p className="text-xs text-[#6B7280] py-6 text-center">Belum ada KPI pada filter ini.</p>
+          ) : (
+            <div className="overflow-x-auto border border-slate-200 rounded-xl">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-[#0A3A82] text-white">
+                  <tr>
+                    <th className="py-2.5 px-3">Pegawai &amp; Periode</th>
+                    <th className="py-2.5 px-3">KPI, Sasaran &amp; Indikator</th>
+                    <th className="py-2.5 px-3">Target</th>
+                    <th className="py-2.5 px-3 text-right">Bobot</th>
+                    <th className="py-2.5 px-3">Realisasi &amp; Bukti</th>
+                    <th className="py-2.5 px-3">Penilai &amp; Skor</th>
+                    <th className="py-2.5 px-3 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredKpis.map((k) => {
+                    const safeDoc = sanitizeSafeUrl(k.dokumentasiUrl);
+                    return (
+                      <tr key={k.id} className="hover:bg-slate-50">
+                        <td className="py-2.5 px-3">
+                          <div className="font-semibold text-[#1F2937]">{k.staffNama}</div>
+                          <div className="text-[11px] text-[#093275] font-medium">{k.periodePenilaian}</div>
+                        </td>
+                        <td className="py-2.5 px-3 max-w-xs">
+                          <div className="font-bold text-[#1F2937]">{k.namaKpi}</div>
+                          <div className="text-[11px] text-[#4B5563]">Sasaran: {k.sasaran}</div>
+                          <div className="text-[11px] text-[#6B7280]">Indikator: {k.indikator}</div>
+                        </td>
+                        <td className="py-2.5 px-3 tabular-nums">
+                          {k.targetNilai} {k.satuanTarget}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-bold tabular-nums">{k.bobot}%</td>
+                        <td className="py-2.5 px-3 max-w-xs">
+                          <div className="font-semibold text-[#1F2937]">{k.realisasi || '-'}</div>
+                          {k.catatanPegawai && <p className="text-[11px] text-[#6B7280]">{k.catatanPegawai}</p>}
+                          {safeDoc && (
+                            <a href={safeDoc} target="_blank" rel="noopener noreferrer" className="text-[#093275] hover:underline inline-flex items-center gap-1 mt-0.5">
+                              <ExternalLink className="w-3 h-3" /> Bukti
+                            </a>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <div className="text-[11px] text-[#6B7280]">Penilai: {k.penilaiNama}</div>
+                          <span className={`inline-block mt-0.5 px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(k.statusPenilaian)}`}>
+                            {k.statusPenilaian}
+                          </span>
+                          {k.skor !== null && (
+                            <div className="text-[11px] font-bold text-[#093275] mt-0.5 tabular-nums">
+                              Skor: {k.skor} (Tertimbang: {k.nilaiTertimbang})
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3 text-right whitespace-nowrap space-x-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setKpiEvalModal({
+                                kpi: k,
+                                statusPenilaian: k.statusPenilaian,
+                                skor: k.skor !== null ? String(k.skor) : '',
+                                catatanPenilai: k.catatanPenilai || '',
+                              })
+                            }
+                            className="px-2.5 py-1 rounded-lg bg-[#093275] text-white font-semibold hover:bg-[#062152]"
+                          >
+                            Nilai
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setKpiModal({ ...k, isNew: false })}
+                            className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmDelete({
+                                label: `Hapus KPI "${k.namaKpi}" milik ${k.staffNama}?`,
+                                onConfirm: async () => {
+                                  await deleteKpiRecord(k.id);
+                                  onFeedback('ok', 'KPI dihapus.');
+                                  await loadData();
+                                },
+                              })
+                            }
+                            className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* SUBTAB 5: PROGRAM KERJA */}
+      {subtab === 'program_kerja' && (
+        <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+          <div>
+            <h3 className="text-sm font-bold text-[#1F2937]">Daftar Program Kerja Pegawai</h3>
+            <p className="text-xs text-[#6B7280]">Periksa, setujui, minta revisi, atau tolak pengajuan Program Kerja pegawai.</p>
+          </div>
+          {filteredPrograms.length === 0 ? (
+            <p className="text-xs text-[#6B7280] py-6 text-center">Belum ada Program Kerja pada filter ini.</p>
+          ) : (
+            <div className="space-y-3">
+              {filteredPrograms.map((p) => (
+                <div key={p.id} className="rounded-xl border border-slate-200 p-3.5 text-xs space-y-2">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <span className="font-bold text-sm text-[#1F2937]">{p.namaProgram}</span>
+                      <p className="text-[#6B7280]">
+                        {p.staffNama} ({p.staffJabatan}) · Waktu: {p.waktuPelaksanaan}
+                        {p.kpiNama ? ` · Terkait KPI: ${p.kpiNama}` : ''}
+                      </p>
+                    </div>
+                    <span className={`px-2.5 py-0.5 rounded-lg text-[11px] font-bold ${getStatusBadgeClass(p.status)}`}>
+                      {p.status}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2 bg-slate-50 p-2.5 rounded-xl">
+                    <p><strong>Tujuan:</strong> {p.tujuanProgram}</p>
+                    <p><strong>Target:</strong> {p.targetProgram}</p>
+                    {p.sasaranProgram && <p><strong>Sasaran:</strong> {p.sasaranProgram}</p>}
+                    {p.catatanAdmin && <p className="text-amber-800"><strong>Catatan Admin:</strong> {p.catatanAdmin}</p>}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-end gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setReviewModal({ type: 'program', id: p.id, title: p.namaProgram, decision: 'Disetujui', note: '' })}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700"
+                    >
+                      Setujui
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setReviewModal({ type: 'program', id: p.id, title: p.namaProgram, decision: 'Perlu Revisi', note: '' })}
+                      className="px-3 py-1.5 rounded-lg bg-amber-500 text-white font-semibold hover:bg-amber-600"
+                    >
+                      Minta Revisi
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setReviewModal({ type: 'program', id: p.id, title: p.namaProgram, decision: 'Ditolak', note: '' })}
+                      className="px-3 py-1.5 rounded-lg bg-red-600 text-white font-semibold hover:bg-red-700"
+                    >
+                      Tolak
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* SUBTAB 6: LPJ */}
+      {subtab === 'lpj' && (
+        <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+          <div>
+            <h3 className="text-sm font-bold text-[#1F2937]">Rekap &amp; Verifikasi LPJ Pegawai</h3>
+            <p className="text-xs text-[#6B7280]">Membedakan LPJ dari Program Kerja dan LPJ Mandiri. Periksa kesesuaian target dan realisasi.</p>
+          </div>
+          {filteredLpjs.length === 0 ? (
+            <p className="text-xs text-[#6B7280] py-6 text-center">Belum ada LPJ pada filter ini.</p>
+          ) : (
+            <div className="space-y-3">
+              {filteredLpjs.map((l) => {
+                const safeDoc = sanitizeSafeUrl(l.dokumentasiUrl);
+                return (
+                  <div key={l.id} className="rounded-xl border border-slate-200 p-3.5 text-xs space-y-2">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-bold text-sm text-[#1F2937]">{l.namaKegiatan}</span>
+                          <span className="px-2 py-0.5 rounded bg-slate-100 text-[#093275] text-[10px] font-bold">
+                            {l.jenisLpj === 'PROGRAM_KERJA' ? `Ref Program: ${l.programKerjaNama}` : 'LPJ Mandiri'}
+                          </span>
+                        </div>
+                        <p className="text-[#6B7280]">
+                          {l.staffNama} ({l.staffJabatan}) · Pelaksanaan: {l.waktuPelaksanaan}
+                        </p>
+                      </div>
+                      <span className={`px-2.5 py-0.5 rounded-lg text-[11px] font-bold ${getStatusBadgeClass(l.status)}`}>
+                        {l.status}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2 bg-slate-50 p-2.5 rounded-xl">
+                      {l.targetDirencanakan && (
+                        <p><strong>Target Direncanakan:</strong> {l.targetDirencanakan}</p>
+                      )}
+                      <p><strong>Realisasi Target:</strong> {l.realisasiTarget}</p>
+                      <p className="md:col-span-2"><strong>Ringkasan:</strong> {l.ringkasanPelaksanaan}</p>
+                      {l.kendala && <p><strong>Kendala:</strong> {l.kendala}</p>}
+                      {l.solusi && <p><strong>Solusi:</strong> {l.solusi}</p>}
+                      {safeDoc && (
+                        <p className="md:col-span-2">
+                          <a href={safeDoc} target="_blank" rel="noopener noreferrer" className="text-[#093275] font-bold hover:underline inline-flex items-center gap-1">
+                            <ExternalLink className="w-3.5 h-3.5" /> Buka Lampiran Dokumentasi
+                          </a>
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setReviewModal({ type: 'lpj', id: l.id, title: l.namaKegiatan, decision: 'Disetujui', note: '' })}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700"
+                      >
+                        Setujui
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setReviewModal({ type: 'lpj', id: l.id, title: l.namaKegiatan, decision: 'Perlu Revisi', note: '' })}
+                        className="px-3 py-1.5 rounded-lg bg-amber-500 text-white font-semibold hover:bg-amber-600"
+                      >
+                        Minta Revisi
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setReviewModal({ type: 'lpj', id: l.id, title: l.namaKegiatan, decision: 'Ditolak', note: '' })}
+                        className="px-3 py-1.5 rounded-lg bg-red-600 text-white font-semibold hover:bg-red-700"
+                      >
+                        Tolak
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* SUBTAB 7: RAB & MASTER AKUN BIAYA */}
+      {subtab === 'rab' && (
+        <div className="space-y-4">
+          {/* Master Akun Biaya */}
+          <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-[#1F2937]">Master Akun Biaya RAB</h3>
+                <p className="text-xs text-[#6B7280]">Kelola pos akun biaya sebagai pilihan resmi pengajuan RAB pegawai.</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {rabAccounts.length === 0 && (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void handleSeedDefaultAccounts()}
+                    className="px-3 py-2 rounded-xl border border-[#093275] text-[#093275] text-xs font-bold hover:bg-blue-50"
+                  >
+                    Isi Contoh Akun Standar
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setAccModal({ isNew: true, nomorAkun: '', namaAkun: '', keterangan: '', statusAktif: 'Aktif' })}
+                  className="px-3.5 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <Plus className="w-4 h-4" />
+                  Tambah Akun Biaya
+                </button>
+              </div>
+            </div>
+
+            {rabAccounts.length === 0 ? (
+              <p className="text-xs text-[#6B7280] py-4 text-center">Belum ada Master Akun Biaya.</p>
+            ) : (
+              <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-100 text-[#1F2937]">
+                    <tr>
+                      <th className="py-2 px-3">Nomor Akun</th>
+                      <th className="py-2 px-3">Nama Akun / Jenis Biaya</th>
+                      <th className="py-2 px-3">Keterangan</th>
+                      <th className="py-2 px-3">Status</th>
+                      <th className="py-2 px-3 text-right">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {rabAccounts.map((a) => (
+                      <tr key={a.id}>
+                        <td className="py-2 px-3 font-mono font-bold text-[#093275]">{a.nomorAkun}</td>
+                        <td className="py-2 px-3 font-semibold">{a.namaAkun}</td>
+                        <td className="py-2 px-3 text-[#6B7280]">{a.keterangan || '-'}</td>
+                        <td className="py-2 px-3">
+                          <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(a.statusAktif)}`}>
+                            {a.statusAktif}
+                          </span>
+                        </td>
+                        <td className="py-2 px-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => setAccModal({ ...a, isNew: false })}
+                            className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          {/* Rekap Pengajuan RAB */}
+          <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-[#1F2937]">Rekap Pengajuan RAB Pegawai</h3>
+                <p className="text-[11px] text-[#6B7280]">
+                  Catatan: RAB merupakan rencana pengajuan anggaran, bukan transaksi realisasi pengeluaran keuangan.
+                </p>
+              </div>
+              <select
+                value={filterAccountId}
+                onChange={(e) => setFilterAccountId(e.target.value)}
+                className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold"
+              >
+                <option value="ALL">Semua Akun Biaya</option>
+                {rabAccounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.nomorAkun} - {a.namaAkun}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <span className="text-[#6B7280] block">Jumlah Item RAB</span>
+                <strong className="text-base text-[#1F2937] tabular-nums">{filteredRabs.length} item</strong>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <span className="text-[#6B7280] block">Total Pengajuan RAB</span>
+                <strong className="text-base text-[#093275] tabular-nums">{formatRupiah(rabSummary.totalDiajukan)}</strong>
+              </div>
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                <span className="text-emerald-800 block">Total RAB Disetujui</span>
+                <strong className="text-base text-emerald-700 tabular-nums">{formatRupiah(rabSummary.totalDisetujui)}</strong>
+              </div>
+            </div>
+
+            {filteredRabs.length === 0 ? (
+              <p className="text-xs text-[#6B7280] py-6 text-center">Belum ada pengajuan RAB pada filter ini.</p>
+            ) : (
+              <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-[#0A3A82] text-white">
+                    <tr>
+                      <th className="py-2 px-3">Pegawai</th>
+                      <th className="py-2 px-3">Akun Biaya</th>
+                      <th className="py-2 px-3">Barang / Kebutuhan</th>
+                      <th className="py-2 px-3 text-right">Vol × Satuan</th>
+                      <th className="py-2 px-3 text-right">Biaya Satuan</th>
+                      <th className="py-2 px-3 text-right">Total Biaya</th>
+                      <th className="py-2 px-3">Status</th>
+                      <th className="py-2 px-3 text-right">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredRabs.map((r) => (
+                      <tr key={r.id} className="hover:bg-slate-50">
+                        <td className="py-2 px-3 font-semibold">{r.staffNama}</td>
+                        <td className="py-2 px-3">
+                          <span className="font-mono text-[#093275] font-bold">{r.nomorAkun}</span> · {r.namaAkun}
+                        </td>
+                        <td className="py-2 px-3">
+                          <div className="font-semibold text-[#1F2937]">{r.namaBarang}</div>
+                          {r.programKerjaNama && (
+                            <div className="text-[10px] text-[#6B7280]">Proker: {r.programKerjaNama}</div>
+                          )}
+                        </td>
+                        <td className="py-2 px-3 text-right tabular-nums">
+                          {r.volume} {r.satuan}
+                        </td>
+                        <td className="py-2 px-3 text-right tabular-nums">{formatRupiah(r.biayaSatuan)}</td>
+                        <td className="py-2 px-3 text-right font-bold text-[#093275] tabular-nums">
+                          {formatRupiah(r.totalBiaya)}
+                        </td>
+                        <td className="py-2 px-3">
+                          <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(r.status)}`}>
+                            {r.status}
+                          </span>
+                        </td>
+                        <td className="py-2 px-3 text-right whitespace-nowrap space-x-1">
+                          <button
+                            type="button"
+                            onClick={() => setReviewModal({ type: 'rab', id: r.id, title: r.namaBarang, decision: 'Disetujui', note: '' })}
+                            className="px-2 py-1 rounded bg-emerald-600 text-white font-semibold"
+                          >
+                            Setujui
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setReviewModal({ type: 'rab', id: r.id, title: r.namaBarang, decision: 'Perlu Revisi', note: '' })}
+                            className="px-2 py-1 rounded bg-amber-500 text-white font-semibold"
+                          >
+                            Revisi
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setReviewModal({ type: 'rab', id: r.id, title: r.namaBarang, decision: 'Ditolak', note: '' })}
+                            className="px-2 py-1 rounded bg-red-600 text-white font-semibold"
+                          >
+                            Tolak
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* SUBTAB 8: RAPOT KINERJA */}
+      {subtab === 'rapot' && (
+        <KinerjaRapotView
+          schoolName={schoolName}
+          currentStaffId={adminStaff.id}
+          isAdmin={true}
+          selectableStaff={staffDirList}
+          onFeedback={onFeedback}
+        />
+      )}
+
+      {/* SUBTAB 9: TANGGAL PENTING, PENGUMUMAN & RIWAYAT */}
+      {subtab === 'agenda_riwayat' && (
+        <div className="space-y-4">
+          {/* Tanggal Penting */}
+          <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-[#1F2937]">Tanggal Penting (Tampil di Dashboard Pegawai)</h3>
+                <p className="text-xs text-[#6B7280]">Mendukung kegiatan 1 hari atau rentang beberapa hari.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setTgpModal({
+                    isNew: true,
+                    namaKegiatan: '',
+                    tanggalMulai: now.isoDate,
+                    tanggalSelesai: now.isoDate,
+                    keterangan: '',
+                    targetStaffIds: [],
+                    statusAktif: 'Aktif',
+                  })
+                }
+                className="px-3.5 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <Plus className="w-4 h-4" />
+                Tambah Tanggal Penting
+              </button>
+            </div>
+
+            {tanggalPenting.length === 0 ? (
+              <p className="text-xs text-[#6B7280] py-4 text-center">Belum ada Tanggal Penting.</p>
+            ) : (
+              <div className="space-y-2 text-xs">
+                {tanggalPenting.map((t) => (
+                  <div key={t.id} className="p-3 rounded-xl border border-slate-200 flex items-center justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-sm text-[#1F2937]">{t.namaKegiatan}</span>
+                        <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(t.statusAktif)}`}>
+                          {t.statusAktif}
+                        </span>
+                      </div>
+                      <p className="font-semibold text-[#093275] mt-0.5">{formatTanggalRentangID(t.tanggalMulai, t.tanggalSelesai)}</p>
+                      {t.keterangan && <p className="text-[#6B7280] mt-0.5">{t.keterangan}</p>}
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setTgpModal({ ...t, isNew: false })}
+                        className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setConfirmDelete({
+                            label: `Hapus Tanggal Penting "${t.namaKegiatan}"?`,
+                            onConfirm: async () => {
+                              await deleteTanggalPenting(t.id);
+                              onFeedback('ok', 'Tanggal Penting dihapus.');
+                              await loadData();
+                            },
+                          })
+                        }
+                        className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Pengumuman Admin */}
+          <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Megaphone className="w-4 h-4 text-[#093275]" />
+                <h3 className="text-sm font-bold text-[#1F2937]">Pengumuman Dashboard</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPgmModal({ isNew: true, judul: '', isi: '', targetStaffIds: [], statusAktif: 'Aktif' })}
+                className="px-3.5 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <Plus className="w-4 h-4" />
+                Tambah Pengumuman
+              </button>
+            </div>
+            {pengumumanList.length === 0 ? (
+              <p className="text-xs text-[#6B7280] py-4 text-center">Belum ada pengumuman aktif.</p>
+            ) : (
+              <div className="space-y-2 text-xs">
+                {pengumumanList.map((p) => (
+                  <div key={p.id} className="p-3 rounded-xl border border-slate-200 flex items-start justify-between gap-3">
+                    <div>
+                      <span className="font-bold text-sm text-[#1F2937]">{p.judul}</span>
+                      <p className="text-[#4B5563] mt-0.5 whitespace-pre-line">{p.isi}</p>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button type="button" onClick={() => setPgmModal({ ...p, isNew: false })} className="p-1.5 rounded-lg border border-slate-200">
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setConfirmDelete({
+                            label: `Hapus pengumuman "${p.judul}"?`,
+                            onConfirm: async () => {
+                              await deletePengumuman(p.id);
+                              onFeedback('ok', 'Pengumuman dihapus.');
+                              await loadData();
+                            },
+                          })
+                        }
+                        className="p-1.5 rounded-lg border border-red-200 text-red-600"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Riwayat Aktivitas Kinerja */}
+          <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+            <div className="flex items-center gap-2">
+              <History className="w-4 h-4 text-[#093275]" />
+              <h3 className="text-sm font-bold text-[#1F2937]">Riwayat Aktivitas &amp; Perubahan Status Kinerja</h3>
+            </div>
+            {historyList.length === 0 ? (
+              <p className="text-xs text-[#6B7280] py-4 text-center">Belum ada riwayat aktivitas kinerja.</p>
+            ) : (
+              <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 text-xs">
+                {historyList.map((h) => (
+                  <div key={h.id} className="py-2 flex items-start justify-between gap-2">
+                    <div>
+                      <span className="font-bold text-[#1F2937]">{h.actorName}</span> ·{' '}
+                      <span className="text-[#093275] font-semibold uppercase">{h.entityType.replace('_', ' ')}</span> ({h.action})
+                      {h.toStatus && <span className="ml-1 text-[#4B5563]">→ {h.toStatus}</span>}
+                      {h.note && <p className="text-[#6B7280]">{h.note}</p>}
+                    </div>
+                    <span className="text-[10px] text-[#6B7280] whitespace-nowrap">{h.createdAt.slice(0, 16).replace('T', ' ')}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* ==================== MODALS ==================== */}
+
+      {/* Period Modal */}
+      {periodModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between">
+              <h3 className="font-bold text-sm">{periodModal.isNew ? 'Buat Periode Pengisian Kinerja' : 'Edit Periode Pengisian'}</h3>
+              <button type="button" onClick={() => setPeriodModal(null)}><X className="w-5 h-5" /></button>
+            </div>
+            <form onSubmit={handleSavePeriodSubmit} className="p-5 space-y-3 overflow-y-auto text-xs">
+              <div>
+                <label className="block font-bold mb-1">Nama Periode *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Misal: Pengisian Kinerja Januari 2027"
+                  value={periodModal.namaPeriode || ''}
+                  onChange={(e) => setPeriodModal({ ...periodModal, namaPeriode: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Modul yang Dibuka *</label>
+                <div className="grid grid-cols-2 gap-2">
+                  {(['kpi', 'program_kerja', 'lpj', 'rab'] as KinerjaPeriodModule[]).map((m) => {
+                    const checked = (periodModal.modul || []).includes(m);
+                    return (
+                      <label key={m} className="flex items-center gap-2 p-2 rounded-xl border border-slate-200 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            const cur = new Set(periodModal.modul || []);
+                            if (e.target.checked) cur.add(m);
+                            else cur.delete(m);
+                            setPeriodModal({ ...periodModal, modul: Array.from(cur) });
+                          }}
+                        />
+                        <span className="font-semibold uppercase">{m.replace('_', ' ')}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block font-bold mb-1">Tanggal Mulai *</label>
+                  <input
+                    type="date"
+                    required
+                    value={periodModal.tanggalMulai || ''}
+                    onChange={(e) => setPeriodModal({ ...periodModal, tanggalMulai: e.target.value })}
+                    className="w-full px-2.5 py-2 rounded-xl border border-slate-300"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Tanggal Akhir *</label>
+                  <input
+                    type="date"
+                    required
+                    value={periodModal.tanggalAkhir || ''}
+                    onChange={(e) => setPeriodModal({ ...periodModal, tanggalAkhir: e.target.value })}
+                    className="w-full px-2.5 py-2 rounded-xl border border-slate-300"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Batas Jam (WIB)</label>
+                  <input
+                    type="time"
+                    value={periodModal.batasWaktuJam || '23:59'}
+                    onChange={(e) => setPeriodModal({ ...periodModal, batasWaktuJam: e.target.value })}
+                    className="w-full px-2.5 py-2 rounded-xl border border-slate-300"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Status Pengisian</label>
+                <select
+                  value={periodModal.statusOverride || 'AUTO'}
+                  onChange={(e) => setPeriodModal({ ...periodModal, statusOverride: e.target.value as KinerjaPeriod['statusOverride'] })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                >
+                  <option value="AUTO">Otomatis sesuai tanggal</option>
+                  <option value="DIBUKA">Paksa Dibuka</option>
+                  <option value="DITUTUP">Tutup Periode</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Keterangan</label>
+                <textarea
+                  rows={2}
+                  value={periodModal.keterangan || ''}
+                  onChange={(e) => setPeriodModal({ ...periodModal, keterangan: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setPeriodModal(null)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold">
+                  Batal
+                </button>
+                <button type="submit" disabled={saving} className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold">
+                  {saving ? 'Menyimpan...' : 'Simpan Periode'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Reopen Period For Staff Modal */}
+      {reopenPeriodTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden text-xs">
+            <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between">
+              <h3 className="font-bold text-sm">Buka Kembali Akses Pegawai</h3>
+              <button type="button" onClick={() => setReopenPeriodTarget(null)}><X className="w-5 h-5" /></button>
+            </div>
+            <div className="p-5 space-y-3">
+              <p className="text-[#4B5563]">
+                Periode: <strong>{reopenPeriodTarget.namaPeriode}</strong>. Pilih pegawai untuk membuka atau menutup akses khusus pengisian:
+              </p>
+              <select
+                value={reopenStaffId}
+                onChange={(e) => setReopenStaffId(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300"
+              >
+                {activeStaff.map((s) => (
+                  <option key={s.id} value={s.id}>{s.namaLengkap}</option>
+                ))}
+              </select>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={async () => {
+                    setSaving(true);
+                    try {
+                      await reopenKinerjaPeriodForStaff(reopenPeriodTarget.id, reopenStaffId, false);
+                      onFeedback('ok', 'Akses khusus pegawai ditutup.');
+                      setReopenPeriodTarget(null);
+                      await loadData();
+                    } finally {
+                      setSaving(false);
+                    }
+                  }}
+                  className="px-3 py-2 rounded-xl border border-red-200 text-red-700 font-semibold"
+                >
+                  Tutup Akses Khusus
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={async () => {
+                    setSaving(true);
+                    try {
+                      await reopenKinerjaPeriodForStaff(reopenPeriodTarget.id, reopenStaffId, true);
+                      onFeedback('ok', 'Periode dibuka kembali untuk pegawai terpilih.');
+                      setReopenPeriodTarget(null);
+                      await loadData();
+                    } finally {
+                      setSaving(false);
+                    }
+                  }}
+                  className="px-3 py-2 rounded-xl bg-emerald-600 text-white font-bold"
+                >
+                  Buka Ulang Akses
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Kontrol Kerja Template Modal */}
+      {tplModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between">
+              <h3 className="font-bold text-sm">{tplModal.isNew ? 'Buat Kontrol Kerja Baru' : 'Edit Kontrol Kerja'}</h3>
+              <button type="button" onClick={() => setTplModal(null)}><X className="w-5 h-5" /></button>
+            </div>
+            <form onSubmit={handleSaveTemplateSubmit} className="p-5 space-y-3 overflow-y-auto text-xs">
+              <div>
+                <label className="block font-bold mb-1">Nama Kontrol Kerja *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Misal: Kontrol Kebersihan Asrama"
+                  value={tplModal.nama}
+                  onChange={(e) => setTplModal({ ...tplModal, nama: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Deskripsi / Petunjuk Pekerjaan</label>
+                <textarea
+                  rows={2}
+                  value={tplModal.deskripsi}
+                  onChange={(e) => setTplModal({ ...tplModal, deskripsi: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Daftar Checklist Kegiatan (satu kegiatan per baris) *</label>
+                <textarea
+                  rows={4}
+                  required
+                  placeholder={'Kamar tidur bersih.\nKamar mandi bersih.\nBarang santri tertata.\nLantai bersih.\nSampah sudah dibuang.'}
+                  value={tplModal.checklistText}
+                  onChange={(e) => setTplModal({ ...tplModal, checklistText: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Pegawai Penanggung Jawab *</label>
+                <div className="max-h-32 overflow-y-auto border border-slate-200 rounded-xl p-2 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  {activeStaff.map((s) => {
+                    const checked = tplModal.assignedStaffIds.includes(s.id);
+                    return (
+                      <label key={s.id} className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            const next = new Set(tplModal.assignedStaffIds);
+                            if (e.target.checked) next.add(s.id);
+                            else next.delete(s.id);
+                            setTplModal({ ...tplModal, assignedStaffIds: Array.from(next) });
+                          }}
+                        />
+                        <span className="truncate">{s.namaLengkap}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div>
+                  <label className="block font-bold mb-1">Frekuensi</label>
+                  <select
+                    value={tplModal.frekuensi}
+                    onChange={(e) => setTplModal({ ...tplModal, frekuensi: e.target.value as KontrolKerjaFrekuensi })}
+                    className="w-full px-2.5 py-2 rounded-xl border border-slate-300"
+                  >
+                    <option value="Harian">Setiap hari</option>
+                    <option value="Pekanan">Setiap pekan</option>
+                    <option value="Beberapa Kali Sepekan">Beberapa kali dalam sepekan</option>
+                    <option value="Bulanan">Setiap bulan</option>
+                    <option value="Periode Khusus">Periode khusus</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Jam Mulai</label>
+                  <input
+                    type="time"
+                    value={tplModal.jamMulai}
+                    onChange={(e) => setTplModal({ ...tplModal, jamMulai: e.target.value })}
+                    className="w-full px-2.5 py-2 rounded-xl border border-slate-300"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Batas Akhir Jam</label>
+                  <input
+                    type="time"
+                    value={tplModal.jamAkhir}
+                    onChange={(e) => setTplModal({ ...tplModal, jamAkhir: e.target.value })}
+                    className="w-full px-2.5 py-2 rounded-xl border border-slate-300"
+                  />
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-4">
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={tplModal.wajibCatatan}
+                    onChange={(e) => setTplModal({ ...tplModal, wajibCatatan: e.target.checked })}
+                  />
+                  <span className="font-semibold">Wajib isi catatan</span>
+                </label>
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={tplModal.wajibDokumentasi}
+                    onChange={(e) => setTplModal({ ...tplModal, wajibDokumentasi: e.target.checked })}
+                  />
+                  <span className="font-semibold">Wajib tautan dokumentasi</span>
+                </label>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-bold mb-1">Kaitkan dengan KPI (Opsional)</label>
+                  <select
+                    value={tplModal.kpiId}
+                    onChange={(e) => setTplModal({ ...tplModal, kpiId: e.target.value })}
+                    className="w-full px-2.5 py-2 rounded-xl border border-slate-300"
+                  >
+                    <option value="">-- Tidak dikaitkan --</option>
+                    {kpis.map((k) => (
+                      <option key={k.id} value={k.id}>{k.namaKpi} ({k.staffNama})</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Status</label>
+                  <select
+                    value={tplModal.statusAktif}
+                    onChange={(e) => setTplModal({ ...tplModal, statusAktif: e.target.value as 'Aktif' | 'Tidak Aktif' })}
+                    className="w-full px-2.5 py-2 rounded-xl border border-slate-300"
+                  >
+                    <option value="Aktif">Aktif</option>
+                    <option value="Tidak Aktif">Tidak Aktif</option>
+                  </select>
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setTplModal(null)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold">Batal</button>
+                <button type="submit" disabled={saving} className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold">
+                  {saving ? 'Menyimpan...' : 'Simpan Kontrol Kerja'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* KPI Create/Edit Modal */}
+      {kpiModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between">
+              <h3 className="font-bold text-sm">{kpiModal.isNew ? 'Tetapkan KPI Pegawai' : 'Edit KPI Pegawai'}</h3>
+              <button type="button" onClick={() => setKpiModal(null)}><X className="w-5 h-5" /></button>
+            </div>
+            <form onSubmit={handleSaveKpiSubmit} className="p-5 space-y-3 overflow-y-auto text-xs">
+              <div>
+                <label className="block font-bold mb-1">Pegawai Penerima KPI *</label>
+                <select
+                  required
+                  value={kpiModal.staffId || ''}
+                  onChange={(e) => setKpiModal({ ...kpiModal, staffId: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                >
+                  {activeStaff.map((s) => (
+                    <option key={s.id} value={s.id}>{s.namaLengkap} ({s.jabatan})</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Nama KPI *</label>
+                <input
+                  type="text"
+                  required
+                  value={kpiModal.namaKpi || ''}
+                  onChange={(e) => setKpiModal({ ...kpiModal, namaKpi: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Sasaran *</label>
+                <input
+                  type="text"
+                  required
+                  value={kpiModal.sasaran || ''}
+                  onChange={(e) => setKpiModal({ ...kpiModal, sasaran: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Indikator Keberhasilan *</label>
+                <textarea
+                  rows={2}
+                  required
+                  value={kpiModal.indikator || ''}
+                  onChange={(e) => setKpiModal({ ...kpiModal, indikator: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block font-bold mb-1">Target *</label>
+                  <input
+                    type="text"
+                    required
+                    value={kpiModal.targetNilai || ''}
+                    onChange={(e) => setKpiModal({ ...kpiModal, targetNilai: e.target.value })}
+                    className="w-full px-2.5 py-2 rounded-xl border border-slate-300"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Satuan *</label>
+                  <input
+                    type="text"
+                    required
+                    value={kpiModal.satuanTarget || ''}
+                    onChange={(e) => setKpiModal({ ...kpiModal, satuanTarget: e.target.value })}
+                    className="w-full px-2.5 py-2 rounded-xl border border-slate-300"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Bobot (%) *</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    required
+                    value={kpiModal.bobot ?? 0}
+                    onChange={(e) => setKpiModal({ ...kpiModal, bobot: Number(e.target.value) })}
+                    className="w-full px-2.5 py-2 rounded-xl border border-slate-300"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-bold mb-1">Periode Penilaian *</label>
+                  <input
+                    type="text"
+                    required
+                    value={kpiModal.periodePenilaian || ''}
+                    onChange={(e) => setKpiModal({ ...kpiModal, periodePenilaian: e.target.value })}
+                    className="w-full px-2.5 py-2 rounded-xl border border-slate-300"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Penilai yang Ditunjuk</label>
+                  <select
+                    value={kpiModal.penilaiId || 'ADMIN'}
+                    onChange={(e) => setKpiModal({ ...kpiModal, penilaiId: e.target.value })}
+                    className="w-full px-2.5 py-2 rounded-xl border border-slate-300"
+                  >
+                    <option value="ADMIN">Administrator</option>
+                    {activeStaff
+                      .filter((s) => s.id !== kpiModal.staffId)
+                      .map((s) => (
+                        <option key={s.id} value={s.id}>{s.namaLengkap}</option>
+                      ))}
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Petunjuk Pengisian</label>
+                <textarea
+                  rows={2}
+                  value={kpiModal.petunjukPengisian || ''}
+                  onChange={(e) => setKpiModal({ ...kpiModal, petunjukPengisian: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setKpiModal(null)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold">Batal</button>
+                <button type="submit" disabled={saving} className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold">
+                  {saving ? 'Menyimpan...' : 'Simpan KPI'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* KPI Evaluation Modal */}
+      {kpiEvalModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden text-xs">
+            <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between">
+              <h3 className="font-bold text-sm">Penilaian KPI Pegawai</h3>
+              <button type="button" onClick={() => setKpiEvalModal(null)}><X className="w-5 h-5" /></button>
+            </div>
+            <form onSubmit={handleSaveKpiEval} className="p-5 space-y-3">
+              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-1">
+                <p className="font-bold text-[#1F2937]">{kpiEvalModal.kpi.namaKpi}</p>
+                <p className="text-[#6B7280]">{kpiEvalModal.kpi.staffNama} · Target: {kpiEvalModal.kpi.targetNilai} {kpiEvalModal.kpi.satuanTarget} (Bobot {kpiEvalModal.kpi.bobot}%)</p>
+                <p><strong>Realisasi Pegawai:</strong> {kpiEvalModal.kpi.realisasi || 'Belum diisi'}</p>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Status Pencapaian *</label>
+                <select
+                  value={kpiEvalModal.statusPenilaian}
+                  onChange={(e) => setKpiEvalModal({ ...kpiEvalModal, statusPenilaian: e.target.value as KpiStatusPenilaian })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                >
+                  <option value="Belum dinilai">Belum dinilai</option>
+                  <option value="Tercapai">Tercapai</option>
+                  <option value="Sebagian tercapai">Sebagian tercapai</option>
+                  <option value="Belum tercapai">Belum tercapai</option>
+                  <option value="Perlu revisi">Perlu revisi</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Skor (0–100)</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  step="0.5"
+                  value={kpiEvalModal.skor}
+                  onChange={(e) => setKpiEvalModal({ ...kpiEvalModal, skor: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Catatan Evaluasi</label>
+                <textarea
+                  rows={2}
+                  value={kpiEvalModal.catatanPenilai}
+                  onChange={(e) => setKpiEvalModal({ ...kpiEvalModal, catatanPenilai: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setKpiEvalModal(null)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold">Batal</button>
+                <button type="submit" disabled={saving} className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold">
+                  {saving ? 'Menyimpan...' : 'Simpan Penilaian'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Review Decision Modal (Program Kerja / LPJ / RAB) */}
+      {reviewModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden text-xs">
+            <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between">
+              <h3 className="font-bold text-sm">Konfirmasi Review: {reviewModal.decision}</h3>
+              <button type="button" onClick={() => setReviewModal(null)}><X className="w-5 h-5" /></button>
+            </div>
+            <form onSubmit={handleConfirmReview} className="p-5 space-y-3">
+              <p className="text-[#1F2937]">Item: <strong>{reviewModal.title}</strong></p>
+              <div>
+                <label className="block font-bold mb-1">
+                  Catatan / Alasan {reviewModal.decision === 'Disetujui' ? '(Opsional)' : '*'}
+                </label>
+                <textarea
+                  rows={3}
+                  required={reviewModal.decision !== 'Disetujui'}
+                  placeholder="Tuliskan catatan pemeriksaan atau alasan revisi/penolakan..."
+                  value={reviewModal.note}
+                  onChange={(e) => setReviewModal({ ...reviewModal, note: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setReviewModal(null)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold">Batal</button>
+                <button type="submit" disabled={saving} className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold">
+                  Simpan Keputusan
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* RAB Account Modal */}
+      {accModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden text-xs">
+            <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between">
+              <h3 className="font-bold text-sm">{accModal.isNew ? 'Tambah Master Akun Biaya' : 'Edit Master Akun Biaya'}</h3>
+              <button type="button" onClick={() => setAccModal(null)}><X className="w-5 h-5" /></button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setSaving(true);
+                try {
+                  await saveRabAccount(accModal, accModal.isNew);
+                  setAccModal(null);
+                  onFeedback('ok', 'Master akun biaya disimpan.');
+                  await loadData();
+                } catch (err) {
+                  onFeedback('err', err instanceof Error ? err.message : 'Gagal menyimpan akun.');
+                } finally {
+                  setSaving(false);
+                }
+              }}
+              className="p-5 space-y-3"
+            >
+              <div>
+                <label className="block font-bold mb-1">Nomor Akun *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Misal: 1.2.1"
+                  value={accModal.nomorAkun || ''}
+                  onChange={(e) => setAccModal({ ...accModal, nomorAkun: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Nama Akun / Jenis Biaya *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Misal: Kebutuhan Operasional"
+                  value={accModal.namaAkun || ''}
+                  onChange={(e) => setAccModal({ ...accModal, namaAkun: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Keterangan</label>
+                <textarea
+                  rows={2}
+                  value={accModal.keterangan || ''}
+                  onChange={(e) => setAccModal({ ...accModal, keterangan: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Status</label>
+                <select
+                  value={accModal.statusAktif || 'Aktif'}
+                  onChange={(e) => setAccModal({ ...accModal, statusAktif: e.target.value as 'Aktif' | 'Tidak Aktif' })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                >
+                  <option value="Aktif">Aktif</option>
+                  <option value="Tidak Aktif">Tidak Aktif</option>
+                </select>
+              </div>
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setAccModal(null)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold">Batal</button>
+                <button type="submit" disabled={saving} className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold">Simpan Akun</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Tanggal Penting Modal */}
+      {tgpModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden text-xs">
+            <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between">
+              <h3 className="font-bold text-sm">{tgpModal.isNew ? 'Tambah Tanggal Penting' : 'Edit Tanggal Penting'}</h3>
+              <button type="button" onClick={() => setTgpModal(null)}><X className="w-5 h-5" /></button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setSaving(true);
+                try {
+                  await saveTanggalPenting(tgpModal, tgpModal.isNew);
+                  setTgpModal(null);
+                  onFeedback('ok', 'Tanggal Penting disimpan.');
+                  await loadData();
+                } catch (err) {
+                  onFeedback('err', err instanceof Error ? err.message : 'Gagal menyimpan Tanggal Penting.');
+                } finally {
+                  setSaving(false);
+                }
+              }}
+              className="p-5 space-y-3"
+            >
+              <div>
+                <label className="block font-bold mb-1">Nama Kegiatan *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Misal: Rapat Kerja Ma'had"
+                  value={tgpModal.namaKegiatan || ''}
+                  onChange={(e) => setTgpModal({ ...tgpModal, namaKegiatan: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-bold mb-1">Tanggal Mulai *</label>
+                  <input
+                    type="date"
+                    required
+                    value={tgpModal.tanggalMulai || ''}
+                    onChange={(e) => setTgpModal({ ...tgpModal, tanggalMulai: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Tanggal Selesai</label>
+                  <input
+                    type="date"
+                    value={tgpModal.tanggalSelesai || tgpModal.tanggalMulai || ''}
+                    onChange={(e) => setTgpModal({ ...tgpModal, tanggalSelesai: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Keterangan / Deskripsi</label>
+                <textarea
+                  rows={2}
+                  value={tgpModal.keterangan || ''}
+                  onChange={(e) => setTgpModal({ ...tgpModal, keterangan: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Status</label>
+                <select
+                  value={tgpModal.statusAktif || 'Aktif'}
+                  onChange={(e) => setTgpModal({ ...tgpModal, statusAktif: e.target.value as 'Aktif' | 'Tidak Aktif' })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                >
+                  <option value="Aktif">Aktif</option>
+                  <option value="Tidak Aktif">Tidak Aktif</option>
+                </select>
+              </div>
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setTgpModal(null)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold">Batal</button>
+                <button type="submit" disabled={saving} className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold">Simpan</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Pengumuman Modal */}
+      {pgmModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden text-xs">
+            <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between">
+              <h3 className="font-bold text-sm">{pgmModal.isNew ? 'Buat Pengumuman' : 'Edit Pengumuman'}</h3>
+              <button type="button" onClick={() => setPgmModal(null)}><X className="w-5 h-5" /></button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setSaving(true);
+                try {
+                  await savePengumuman(pgmModal, pgmModal.isNew);
+                  setPgmModal(null);
+                  onFeedback('ok', 'Pengumuman disimpan.');
+                  await loadData();
+                } catch (err) {
+                  onFeedback('err', err instanceof Error ? err.message : 'Gagal menyimpan pengumuman.');
+                } finally {
+                  setSaving(false);
+                }
+              }}
+              className="p-5 space-y-3"
+            >
+              <div>
+                <label className="block font-bold mb-1">Judul Pengumuman *</label>
+                <input
+                  type="text"
+                  required
+                  value={pgmModal.judul || ''}
+                  onChange={(e) => setPgmModal({ ...pgmModal, judul: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Isi Pengumuman *</label>
+                <textarea
+                  rows={3}
+                  required
+                  value={pgmModal.isi || ''}
+                  onChange={(e) => setPgmModal({ ...pgmModal, isi: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setPgmModal(null)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold">Batal</button>
+                <button type="submit" disabled={saving} className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold">Simpan</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {confirmDelete && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-4">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm p-5 space-y-3 text-xs">
+            <div className="flex items-center gap-2 text-red-700 font-bold text-sm">
+              <AlertTriangle className="w-5 h-5" />
+              <span>Konfirmasi Penghapusan</span>
+            </div>
+            <p className="text-[#374151]">{confirmDelete.label}</p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setConfirmDelete(null)} className="px-3.5 py-2 rounded-xl border border-slate-200 font-semibold">
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={async () => {
+                  setSaving(true);
+                  try {
+                    await confirmDelete.onConfirm();
+                    setConfirmDelete(null);
+                  } finally {
+                    setSaving(false);
+                  }
+                }}
+                className="px-3.5 py-2 rounded-xl bg-red-600 text-white font-bold"
+              >
+                {saving ? 'Menghapus...' : 'Ya, Hapus'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

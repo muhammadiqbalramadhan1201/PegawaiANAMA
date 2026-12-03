@@ -1,0 +1,2609 @@
+import type { DbAdapter } from './db';
+import type {
+  DayKey,
+  KinerjaAccessEntry,
+  KinerjaHistoryItem,
+  KinerjaModuleConfig,
+  KinerjaNotificationItem,
+  KinerjaPeriod,
+  KinerjaPeriodComputedStatus,
+  KinerjaPeriodModule,
+  KinerjaSubmenuKey,
+  KontrolKerjaFrekuensi,
+  KontrolKerjaLog,
+  KontrolKerjaTemplate,
+  KpiRecord,
+  KpiStatusPenilaian,
+  LpjRecord,
+  PengumumanItem,
+  ProgramKerjaRecord,
+  RabAccount,
+  RabRecord,
+  RapotBundle,
+  RapotEvaluation,
+  RapotJenisPeriode,
+  StaffProfile,
+  TanggalPentingItem,
+  WeeklySchedule,
+  WorkflowStatus,
+} from '../types/app';
+import { createDefaultSchedule, generateId, sanitizeId, sanitizeSafeUrl } from '../lib/utils';
+
+const DEFAULT_MODULES: { modul: KinerjaSubmenuKey; label: string }[] = [
+  { modul: 'jurnal_mengajar', label: 'Jurnal Mengajar' },
+  { modul: 'kontrol_kerja', label: 'Kontrol Kerja' },
+  { modul: 'kpi', label: 'KPI' },
+  { modul: 'program_kerja', label: 'Program Kerja' },
+  { modul: 'lpj', label: 'LPJ' },
+  { modul: 'rab', label: 'RAB' },
+  { modul: 'rapot_kinerja', label: 'Rapot Kinerja' },
+];
+
+function jsonRes(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
+function errRes(error: string, status = 400): Response {
+  return jsonRes({ error }, status);
+}
+
+async function readJsonBody<T = Record<string, unknown>>(request: Request): Promise<T> {
+  try {
+    return (await request.json()) as T;
+  } catch {
+    return {} as T;
+  }
+}
+
+function safeParse<T>(raw: unknown, fallback: T): T {
+  if (typeof raw !== 'string' || !raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function getJakartaNowInfo() {
+  const now = new Date();
+  const fmt = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  });
+  const parts = fmt.formatToParts(now);
+  const map: Record<string, string> = {};
+  for (const p of parts) {
+    if (p.type !== 'literal') map[p.type] = p.value;
+  }
+  const hourStr = map.hour === '24' ? '00' : map.hour;
+  const isoDate = `${map.year}-${map.month}-${map.day}`;
+  const formattedDate = `${map.day}/${map.month}/${map.year}`;
+  const hhmm = `${hourStr}:${map.minute}`;
+  const wd = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jakarta', weekday: 'short' }).format(now);
+  const dayMap: Record<string, DayKey> = {
+    Mon: 'senin',
+    Tue: 'selasa',
+    Wed: 'rabu',
+    Thu: 'kamis',
+    Fri: 'jumat',
+    Sat: 'sabtu',
+    Sun: 'minggu',
+  };
+  return {
+    isoNow: now.toISOString(),
+    isoDate,
+    formattedDate,
+    hhmm,
+    dayKey: dayMap[wd] || 'senin',
+  };
+}
+
+function diffDaysUtc(fromIso: string, toIso: string): number {
+  const [fy, fm, fd] = fromIso.split('-').map(Number);
+  const [ty, tm, td] = toIso.split('-').map(Number);
+  if (!fy || !fm || !fd || !ty || !tm || !td) return 0;
+  const f = Date.UTC(fy, fm - 1, fd);
+  const t = Date.UTC(ty, tm - 1, td);
+  return Math.floor((t - f) / (1000 * 60 * 60 * 24));
+}
+
+export function computePeriodStatusForStaff(
+  period: KinerjaPeriod,
+  staffId: string,
+  nowInfo: { isoDate: string; hhmm: string }
+): { status: KinerjaPeriodComputedStatus; sisaHari: number; isOpen: boolean } {
+  const sisaHari = diffDaysUtc(nowInfo.isoDate, period.tanggalAkhir);
+  if (period.reopenedStaffIds.includes(staffId)) {
+    return { status: 'Sedang Dibuka', sisaHari: Math.max(0, sisaHari), isOpen: true };
+  }
+  if (period.statusOverride === 'DITUTUP') {
+    return { status: 'Ditutup', sisaHari, isOpen: false };
+  }
+  if (period.statusOverride === 'DIBUKA') {
+    return {
+      status: sisaHari >= 0 && sisaHari <= 2 ? 'Hampir Ditutup' : 'Sedang Dibuka',
+      sisaHari,
+      isOpen: true,
+    };
+  }
+  if (nowInfo.isoDate < period.tanggalMulai) {
+    return { status: 'Belum Dibuka', sisaHari, isOpen: false };
+  }
+  if (nowInfo.isoDate > period.tanggalAkhir || (nowInfo.isoDate === period.tanggalAkhir && nowInfo.hhmm > (period.batasWaktuJam || '23:59'))) {
+    return { status: 'Ditutup', sisaHari, isOpen: false };
+  }
+  if (sisaHari <= 2) {
+    return { status: 'Hampir Ditutup', sisaHari, isOpen: true };
+  }
+  return { status: 'Sedang Dibuka', sisaHari, isOpen: true };
+}
+
+function mapPeriodRow(row: Record<string, unknown>, staffId: string, nowInfo: { isoDate: string; hhmm: string }): KinerjaPeriod {
+  const p: KinerjaPeriod = {
+    id: String(row.id),
+    namaPeriode: String(row.namaPeriode || ''),
+    modul: safeParse<KinerjaPeriodModule[]>(row.modulJson, []),
+    targetStaffIds: safeParse<string[]>(row.targetStaffIdsJson, []),
+    tanggalMulai: String(row.tanggalMulai || ''),
+    tanggalAkhir: String(row.tanggalAkhir || ''),
+    batasWaktuJam: String(row.batasWaktuJam || '23:59'),
+    statusOverride: (row.statusOverride as KinerjaPeriod['statusOverride']) || 'AUTO',
+    reopenedStaffIds: safeParse<string[]>(row.reopenedStaffIdsJson, []),
+    keterangan: String(row.keterangan || ''),
+    createdAt: String(row.createdAt || ''),
+    updatedAt: String(row.updatedAt || ''),
+    createdBy: String(row.createdBy || ''),
+  };
+  const comp = computePeriodStatusForStaff(p, staffId, nowInfo);
+  p.computedStatus = comp.status;
+  p.sisaHari = comp.sisaHari;
+  return p;
+}
+
+function mapTemplateRow(row: Record<string, unknown>): KontrolKerjaTemplate {
+  return {
+    id: String(row.id),
+    nama: String(row.nama || ''),
+    deskripsi: String(row.deskripsi || ''),
+    checklist: safeParse<string[]>(row.checklistJson, []),
+    assignedStaffIds: safeParse<string[]>(row.assignedStaffIdsJson, []),
+    frekuensi: (row.frekuensi as KontrolKerjaFrekuensi) || 'Harian',
+    hariPelaksanaan: safeParse<string[]>(row.hariPelaksanaanJson, []),
+    tanggalKhususMulai: String(row.tanggalKhususMulai || ''),
+    tanggalKhususAkhir: String(row.tanggalKhususAkhir || ''),
+    jamMulai: String(row.jamMulai || '07:00'),
+    jamAkhir: String(row.jamAkhir || '21:00'),
+    wajibCatatan: Boolean(row.wajibCatatan),
+    wajibDokumentasi: Boolean(row.wajibDokumentasi),
+    kpiId: String(row.kpiId || ''),
+    programKerjaId: String(row.programKerjaId || ''),
+    statusAktif: row.statusAktif === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif',
+    createdAt: String(row.createdAt || ''),
+    updatedAt: String(row.updatedAt || ''),
+    createdBy: String(row.createdBy || ''),
+  };
+}
+
+function mapLogRow(row: Record<string, unknown>): KontrolKerjaLog {
+  return {
+    id: String(row.id),
+    templateId: String(row.templateId || ''),
+    staffId: String(row.staffId || ''),
+    staffNama: String(row.staffNama || ''),
+    tanggal: String(row.tanggal || ''),
+    periodKey: String(row.periodKey || ''),
+    checkedItems: safeParse<boolean[]>(row.checkedItemsJson, []),
+    totalItems: Number(row.totalItems || 0),
+    completedItems: Number(row.completedItems || 0),
+    persentase: Number(row.persentase || 0),
+    catatan: String(row.catatan || ''),
+    dokumentasiUrl: String(row.dokumentasiUrl || ''),
+    status: row.status === 'Selesai' ? 'Selesai' : 'Belum Selesai',
+    isTerlambat: Boolean(row.isTerlambat),
+    submittedAt: String(row.submittedAt || ''),
+    createdAt: String(row.createdAt || ''),
+    updatedAt: String(row.updatedAt || ''),
+  };
+}
+
+function mapKpiRow(row: Record<string, unknown>): KpiRecord {
+  return {
+    id: String(row.id),
+    namaKpi: String(row.namaKpi || ''),
+    sasaran: String(row.sasaran || ''),
+    indikator: String(row.indikator || ''),
+    targetNilai: String(row.targetNilai || ''),
+    satuanTarget: String(row.satuanTarget || '%'),
+    bobot: Number(row.bobot || 0),
+    periodePenilaian: String(row.periodePenilaian || ''),
+    periodId: String(row.periodId || ''),
+    staffId: String(row.staffId || ''),
+    staffNama: String(row.staffNama || ''),
+    penilaiId: String(row.penilaiId || ''),
+    penilaiNama: String(row.penilaiNama || ''),
+    petunjukPengisian: String(row.petunjukPengisian || ''),
+    statusAktif: row.statusAktif === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif',
+    realisasi: String(row.realisasi || ''),
+    catatanPegawai: String(row.catatanPegawai || ''),
+    dokumentasiUrl: String(row.dokumentasiUrl || ''),
+    submittedAt: String(row.submittedAt || ''),
+    statusPenilaian: (row.statusPenilaian as KpiStatusPenilaian) || 'Belum dinilai',
+    skor: row.skor === null || row.skor === undefined ? null : Number(row.skor),
+    nilaiTertimbang: Number(row.nilaiTertimbang || 0),
+    catatanPenilai: String(row.catatanPenilai || ''),
+    evaluatedAt: String(row.evaluatedAt || ''),
+    evaluatedById: String(row.evaluatedById || ''),
+    evaluatedByName: String(row.evaluatedByName || ''),
+    createdAt: String(row.createdAt || ''),
+    updatedAt: String(row.updatedAt || ''),
+    createdBy: String(row.createdBy || ''),
+  };
+}
+
+function mapProgramRow(row: Record<string, unknown>): ProgramKerjaRecord {
+  return {
+    id: String(row.id),
+    staffId: String(row.staffId || ''),
+    staffNama: String(row.staffNama || ''),
+    staffJabatan: String(row.staffJabatan || ''),
+    periodId: String(row.periodId || ''),
+    periodeLabel: String(row.periodeLabel || ''),
+    namaProgram: String(row.namaProgram || ''),
+    kpiId: String(row.kpiId || ''),
+    kpiNama: String(row.kpiNama || ''),
+    tujuanProgram: String(row.tujuanProgram || ''),
+    waktuPelaksanaan: String(row.waktuPelaksanaan || ''),
+    targetProgram: String(row.targetProgram || ''),
+    sasaranProgram: String(row.sasaranProgram || ''),
+    keteranganTambahan: String(row.keteranganTambahan || ''),
+    status: (row.status as WorkflowStatus) || 'Draft',
+    catatanAdmin: String(row.catatanAdmin || ''),
+    submittedAt: String(row.submittedAt || ''),
+    reviewedBy: String(row.reviewedBy || ''),
+    reviewedAt: String(row.reviewedAt || ''),
+    createdAt: String(row.createdAt || ''),
+    updatedAt: String(row.updatedAt || ''),
+  };
+}
+
+function mapLpjRow(row: Record<string, unknown>): LpjRecord {
+  return {
+    id: String(row.id),
+    staffId: String(row.staffId || ''),
+    staffNama: String(row.staffNama || ''),
+    staffJabatan: String(row.staffJabatan || ''),
+    periodId: String(row.periodId || ''),
+    periodeLabel: String(row.periodeLabel || ''),
+    jenisLpj: row.jenisLpj === 'PROGRAM_KERJA' ? 'PROGRAM_KERJA' : 'MANDIRI',
+    programKerjaId: String(row.programKerjaId || ''),
+    programKerjaNama: String(row.programKerjaNama || ''),
+    programKerjaTujuan: String(row.programKerjaTujuan || ''),
+    programKerjaWaktu: String(row.programKerjaWaktu || ''),
+    targetDirencanakan: String(row.targetDirencanakan || ''),
+    namaKegiatan: String(row.namaKegiatan || ''),
+    ringkasanPelaksanaan: String(row.ringkasanPelaksanaan || ''),
+    realisasiTarget: String(row.realisasiTarget || ''),
+    waktuPelaksanaan: String(row.waktuPelaksanaan || ''),
+    kendala: String(row.kendala || ''),
+    solusi: String(row.solusi || ''),
+    dokumentasiUrl: String(row.dokumentasiUrl || ''),
+    status: (row.status as WorkflowStatus) || 'Draft',
+    catatanAdmin: String(row.catatanAdmin || ''),
+    submittedAt: String(row.submittedAt || ''),
+    reviewedBy: String(row.reviewedBy || ''),
+    reviewedAt: String(row.reviewedAt || ''),
+    createdAt: String(row.createdAt || ''),
+    updatedAt: String(row.updatedAt || ''),
+  };
+}
+
+function mapRabAccountRow(row: Record<string, unknown>): RabAccount {
+  return {
+    id: String(row.id),
+    nomorAkun: String(row.nomorAkun || ''),
+    namaAkun: String(row.namaAkun || ''),
+    keterangan: String(row.keterangan || ''),
+    statusAktif: row.statusAktif === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif',
+    createdAt: String(row.createdAt || ''),
+    updatedAt: String(row.updatedAt || ''),
+    createdBy: String(row.createdBy || ''),
+  };
+}
+
+function mapRabRow(row: Record<string, unknown>): RabRecord {
+  return {
+    id: String(row.id),
+    staffId: String(row.staffId || ''),
+    staffNama: String(row.staffNama || ''),
+    staffJabatan: String(row.staffJabatan || ''),
+    periodId: String(row.periodId || ''),
+    periodeLabel: String(row.periodeLabel || ''),
+    accountId: String(row.accountId || ''),
+    nomorAkun: String(row.nomorAkun || ''),
+    namaAkun: String(row.namaAkun || ''),
+    namaBarang: String(row.namaBarang || ''),
+    volume: Number(row.volume || 0),
+    satuan: String(row.satuan || 'Unit'),
+    biayaSatuan: Number(row.biayaSatuan || 0),
+    totalBiaya: Number(row.totalBiaya || 0),
+    programKerjaId: String(row.programKerjaId || ''),
+    programKerjaNama: String(row.programKerjaNama || ''),
+    keterangan: String(row.keterangan || ''),
+    status: (row.status as WorkflowStatus) || 'Draft',
+    catatanAdmin: String(row.catatanAdmin || ''),
+    submittedAt: String(row.submittedAt || ''),
+    reviewedBy: String(row.reviewedBy || ''),
+    reviewedAt: String(row.reviewedAt || ''),
+    createdAt: String(row.createdAt || ''),
+    updatedAt: String(row.updatedAt || ''),
+  };
+}
+
+function mapRapotEvalRow(row: Record<string, unknown>): RapotEvaluation {
+  return {
+    id: String(row.id),
+    staffId: String(row.staffId || ''),
+    staffNama: String(row.staffNama || ''),
+    staffJabatan: String(row.staffJabatan || ''),
+    staffUnitKerja: String(row.staffUnitKerja || ''),
+    jenisPeriode: (row.jenisPeriode as RapotJenisPeriode) || 'Bulanan',
+    periodeKey: String(row.periodeKey || ''),
+    periodeLabel: String(row.periodeLabel || ''),
+    startDate: String(row.startDate || ''),
+    endDate: String(row.endDate || ''),
+    kelebihan: String(row.kelebihan || ''),
+    perluDitingkatkan: String(row.perluDitingkatkan || ''),
+    catatanEvaluator: String(row.catatanEvaluator || ''),
+    rekomendasi: String(row.rekomendasi || ''),
+    statusEvaluasi: (row.statusEvaluasi as RapotEvaluation['statusEvaluasi']) || 'Draft',
+    isFinalized: Boolean(row.isFinalized),
+    finalizedAt: String(row.finalizedAt || ''),
+    finalizedBy: String(row.finalizedBy || ''),
+    evaluatorId: String(row.evaluatorId || ''),
+    evaluatorName: String(row.evaluatorName || ''),
+    createdAt: String(row.createdAt || ''),
+    updatedAt: String(row.updatedAt || ''),
+  };
+}
+
+function mapAccessRow(row: Record<string, unknown>): KinerjaAccessEntry {
+  return {
+    staffId: String(row.staffId),
+    jurnalMengajar: Boolean(row.jurnalMengajar),
+    kontrolKerja: Boolean(row.kontrolKerja),
+    kpi: Boolean(row.kpi),
+    programKerja: Boolean(row.programKerja),
+    lpj: Boolean(row.lpj),
+    rab: Boolean(row.rab),
+    rapotKinerja: Boolean(row.rapotKinerja),
+    verifikatorId: String(row.verifikatorId || ''),
+    statusAktif: Boolean(row.statusAktif),
+    catatanAdmin: String(row.catatanAdmin || ''),
+    updatedAt: String(row.updatedAt || ''),
+    updatedBy: String(row.updatedBy || ''),
+  };
+}
+
+function defaultAccessForStaff(staffId: string): KinerjaAccessEntry {
+  return {
+    staffId,
+    jurnalMengajar: true,
+    kontrolKerja: true,
+    kpi: true,
+    programKerja: true,
+    lpj: true,
+    rab: true,
+    rapotKinerja: true,
+    verifikatorId: '',
+    statusAktif: true,
+    catatanAdmin: '',
+  };
+}
+
+async function ensureModuleConfigs(db: DbAdapter): Promise<KinerjaModuleConfig[]> {
+  const res = await db.prepare('SELECT * FROM kinerjaModuleConfig').all<Record<string, unknown>>();
+  const map = new Map<string, KinerjaModuleConfig>();
+  for (const r of res.results) {
+    map.set(String(r.modul), {
+      modul: r.modul as KinerjaSubmenuKey,
+      label: String(r.label),
+      isActive: Boolean(r.isActive),
+      periodeDefault: String(r.periodeDefault || ''),
+      batasWaktuDefault: String(r.batasWaktuDefault || ''),
+      verifikatorDefaultId: String(r.verifikatorDefaultId || ''),
+      updatedAt: String(r.updatedAt || ''),
+      updatedBy: String(r.updatedBy || ''),
+    });
+  }
+  const nowIso = new Date().toISOString();
+  const missing: KinerjaModuleConfig[] = [];
+  for (const d of DEFAULT_MODULES) {
+    if (!map.has(d.modul)) {
+      const cfg: KinerjaModuleConfig = {
+        modul: d.modul,
+        label: d.label,
+        isActive: true,
+        periodeDefault: '',
+        batasWaktuDefault: '',
+        verifikatorDefaultId: '',
+        updatedAt: nowIso,
+        updatedBy: 'system',
+      };
+      missing.push(cfg);
+      map.set(d.modul, cfg);
+    }
+  }
+  if (missing.length > 0) {
+    await db.batch(
+      missing.map((m) =>
+        db
+          .prepare(
+            'INSERT OR IGNORE INTO kinerjaModuleConfig (modul, label, isActive, periodeDefault, batasWaktuDefault, verifikatorDefaultId, updatedAt, updatedBy) VALUES (?, ?, 1, ?, ?, ?, ?, ?)'
+          )
+          .bind(m.modul, m.label, m.periodeDefault, m.batasWaktuDefault, m.verifikatorDefaultId, nowIso, 'system')
+      )
+    );
+  }
+  return DEFAULT_MODULES.map((d) => map.get(d.modul)!);
+}
+
+async function addKinerjaHistory(
+  db: DbAdapter,
+  params: {
+    entityType: string;
+    entityId: string;
+    staffId: string;
+    actor: StaffProfile;
+    action: string;
+    fromStatus?: string;
+    toStatus?: string;
+    note?: string;
+  }
+) {
+  await db
+    .prepare(
+      'INSERT INTO kinerjaHistory (id, entityType, entityId, staffId, actorId, actorName, action, fromStatus, toStatus, note, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    )
+    .bind(
+      generateId('khist'),
+      params.entityType,
+      params.entityId,
+      params.staffId,
+      params.actor.id,
+      params.actor.namaLengkap,
+      params.action,
+      params.fromStatus || '',
+      params.toStatus || '',
+      String(params.note || '').slice(0, 400),
+      new Date().toISOString()
+    )
+    .run();
+}
+
+async function addKinerjaNotification(
+  db: DbAdapter,
+  params: {
+    staffId: string;
+    title: string;
+    message: string;
+    type: string;
+    targetMenu?: string;
+  }
+) {
+  await db
+    .prepare(
+      'INSERT INTO kinerjaNotifications (id, staffId, title, message, type, targetMenu, isRead, createdAt) VALUES (?, ?, ?, ?, ?, ?, 0, ?)'
+    )
+    .bind(
+      generateId('knotif'),
+      params.staffId,
+      params.title.slice(0, 120),
+      params.message.slice(0, 400),
+      params.type,
+      params.targetMenu || 'kinerja',
+      new Date().toISOString()
+    )
+    .run();
+}
+
+async function checkOpenPeriodForModule(
+  db: DbAdapter,
+  modul: KinerjaPeriodModule,
+  staffId: string,
+  periodId?: string
+): Promise<{ ok: boolean; period?: KinerjaPeriod; message?: string }> {
+  const nowInfo = getJakartaNowInfo();
+  const res = await db.prepare('SELECT * FROM kinerjaPeriods ORDER BY tanggalMulai DESC').all<Record<string, unknown>>();
+  const allPeriods = res.results.map((r) => mapPeriodRow(r, staffId, nowInfo));
+  const matching = allPeriods.filter(
+    (p) =>
+      p.modul.includes(modul) &&
+      (p.targetStaffIds.length === 0 || p.targetStaffIds.includes(staffId)) &&
+      (!periodId || p.id === periodId)
+  );
+  if (matching.length === 0) {
+    return {
+      ok: false,
+      message: 'Periode pengisian belum dibuka oleh Administrator untuk modul ini.',
+    };
+  }
+  const openOne = matching.find((p) => computePeriodStatusForStaff(p, staffId, nowInfo).isOpen);
+  if (!openOne) {
+    return {
+      ok: false,
+      period: matching[0],
+      message: `Periode "${matching[0].namaPeriode}" berstatus ${matching[0].computedStatus}. Pengisian atau perubahan data tidak diizinkan kecuali Admin membuka akses revisi.`,
+    };
+  }
+  return { ok: true, period: openOne };
+}
+
+export async function handleKinerjaApiRequest(
+  request: Request,
+  db: DbAdapter,
+  currentStaff: StaffProfile,
+  isAdmin: boolean,
+  path: string,
+  method: string,
+  url: URL
+): Promise<Response | null> {
+  const nowInfo = getJakartaNowInfo();
+
+  // ==========================================================
+  // 1. MODULE ACCESS & CONFIG
+  // ==========================================================
+  if (method === 'GET' && path === '/api/kinerja/access/me') {
+    const [modules, row, penilaiRow] = await Promise.all([
+      ensureModuleConfigs(db),
+      db.prepare('SELECT * FROM kinerjaAccess WHERE staffId = ? LIMIT 1').bind(currentStaff.id).first<Record<string, unknown>>(),
+      db.prepare("SELECT COUNT(*) AS cnt FROM kpis WHERE penilaiId = ? AND statusAktif = 'Aktif'").bind(currentStaff.id).first<{ cnt: number }>(),
+    ]);
+    const access = row ? mapAccessRow(row) : defaultAccessForStaff(currentStaff.id);
+    const modMap = new Map(modules.map((m) => [m.modul, m]));
+    const effective: KinerjaAccessEntry = {
+      ...access,
+      jurnalMengajar: access.statusAktif && access.jurnalMengajar && Boolean(modMap.get('jurnal_mengajar')?.isActive ?? true),
+      kontrolKerja: access.statusAktif && access.kontrolKerja && Boolean(modMap.get('kontrol_kerja')?.isActive ?? true),
+      kpi: access.statusAktif && access.kpi && Boolean(modMap.get('kpi')?.isActive ?? true),
+      programKerja: access.statusAktif && access.programKerja && Boolean(modMap.get('program_kerja')?.isActive ?? true),
+      lpj: access.statusAktif && access.lpj && Boolean(modMap.get('lpj')?.isActive ?? true),
+      rab: access.statusAktif && access.rab && Boolean(modMap.get('rab')?.isActive ?? true),
+      rapotKinerja: access.statusAktif && access.rapotKinerja && Boolean(modMap.get('rapot_kinerja')?.isActive ?? true),
+    };
+    return jsonRes({
+      access: effective,
+      modules,
+      isPenilai: Number(penilaiRow?.cnt || 0) > 0,
+    });
+  }
+
+  if (method === 'GET' && path === '/api/kinerja/access') {
+    if (!isAdmin) return errRes('Akses khusus Administrator.', 403);
+    const [modules, rows] = await Promise.all([
+      ensureModuleConfigs(db),
+      db.prepare('SELECT * FROM kinerjaAccess').all<Record<string, unknown>>(),
+    ]);
+    return jsonRes({
+      modules,
+      entries: rows.results.map(mapAccessRow),
+    });
+  }
+
+  if (method === 'POST' && path === '/api/kinerja/access') {
+    if (!isAdmin) return errRes('Akses khusus Administrator.', 403);
+    const body = await readJsonBody<{ entries?: KinerjaAccessEntry[] }>(request);
+    const entries = Array.isArray(body.entries) ? body.entries : [];
+    if (entries.length === 0) return errRes('Data pengaturan akses kosong.');
+    const nowIso = new Date().toISOString();
+    await db.batch(
+      entries.map((e) =>
+        db
+          .prepare(
+            `INSERT OR REPLACE INTO kinerjaAccess (
+              staffId, jurnalMengajar, kontrolKerja, kpi, programKerja, lpj, rab, rapotKinerja,
+              verifikatorId, statusAktif, catatanAdmin, updatedAt, updatedBy
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .bind(
+            sanitizeId(e.staffId),
+            e.jurnalMengajar ? 1 : 0,
+            e.kontrolKerja ? 1 : 0,
+            e.kpi ? 1 : 0,
+            e.programKerja ? 1 : 0,
+            e.lpj ? 1 : 0,
+            e.rab ? 1 : 0,
+            e.rapotKinerja ? 1 : 0,
+            String(e.verifikatorId || ''),
+            e.statusAktif !== false ? 1 : 0,
+            String(e.catatanAdmin || '').slice(0, 300),
+            nowIso,
+            currentStaff.id
+          )
+      )
+    );
+    return jsonRes({ ok: true, count: entries.length });
+  }
+
+  if (method === 'POST' && path === '/api/kinerja/module-config') {
+    if (!isAdmin) return errRes('Akses khusus Administrator.', 403);
+    const body = await readJsonBody<{ configs?: KinerjaModuleConfig[] }>(request);
+    const configs = Array.isArray(body.configs) ? body.configs : [];
+    const nowIso = new Date().toISOString();
+    await db.batch(
+      configs.map((c) =>
+        db
+          .prepare(
+            `INSERT OR REPLACE INTO kinerjaModuleConfig (
+              modul, label, isActive, periodeDefault, batasWaktuDefault, verifikatorDefaultId, updatedAt, updatedBy
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .bind(
+            c.modul,
+            String(c.label || c.modul),
+            c.isActive ? 1 : 0,
+            String(c.periodeDefault || '').slice(0, 100),
+            String(c.batasWaktuDefault || '').slice(0, 50),
+            String(c.verifikatorDefaultId || ''),
+            nowIso,
+            currentStaff.id
+          )
+      )
+    );
+    return jsonRes({ ok: true });
+  }
+
+  // ==========================================================
+  // 2. PERIODE PENGISIAN KINERJA (H)
+  // ==========================================================
+  if (method === 'GET' && path === '/api/kinerja/periods') {
+    const res = await db.prepare('SELECT * FROM kinerjaPeriods ORDER BY tanggalMulai DESC').all<Record<string, unknown>>();
+    const list = res.results.map((r) => mapPeriodRow(r, currentStaff.id, nowInfo));
+    if (isAdmin && url.searchParams.get('scope') === 'all') {
+      return jsonRes(list);
+    }
+    return jsonRes(list.filter((p) => p.targetStaffIds.length === 0 || p.targetStaffIds.includes(currentStaff.id)));
+  }
+
+  if (method === 'POST' && path === '/api/kinerja/periods') {
+    if (!isAdmin) return errRes('Akses khusus Administrator.', 403);
+    const body = await readJsonBody<{ period?: Partial<KinerjaPeriod>; isNew?: boolean }>(request);
+    const p = body.period || {};
+    const namaPeriode = String(p.namaPeriode || '').trim();
+    const tanggalMulai = String(p.tanggalMulai || '');
+    const tanggalAkhir = String(p.tanggalAkhir || '');
+    const modul = Array.isArray(p.modul) ? p.modul : [];
+
+    if (!namaPeriode || !tanggalMulai || !tanggalAkhir || modul.length === 0) {
+      return errRes('Nama periode, modul, tanggal mulai, dan tanggal akhir wajib diisi.');
+    }
+    if (tanggalAkhir < tanggalMulai) {
+      return errRes('Tanggal akhir tidak boleh lebih kecil dari tanggal mulai.');
+    }
+
+    const id = sanitizeId(String(p.id || generateId('prd')));
+    const nowIso = new Date().toISOString();
+    const targetStaffIds = Array.isArray(p.targetStaffIds) ? p.targetStaffIds : [];
+    const reopenedStaffIds = Array.isArray(p.reopenedStaffIds) ? p.reopenedStaffIds : [];
+
+    if (body.isNew) {
+      await db
+        .prepare(
+          `INSERT INTO kinerjaPeriods (
+            id, namaPeriode, modulJson, targetStaffIdsJson, tanggalMulai, tanggalAkhir, batasWaktuJam,
+            statusOverride, reopenedStaffIdsJson, keterangan, createdAt, updatedAt, createdBy
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          id,
+          namaPeriode.slice(0, 140),
+          JSON.stringify(modul),
+          JSON.stringify(targetStaffIds),
+          tanggalMulai,
+          tanggalAkhir,
+          String(p.batasWaktuJam || '23:59'),
+          p.statusOverride || 'AUTO',
+          JSON.stringify(reopenedStaffIds),
+          String(p.keterangan || '').slice(0, 400),
+          nowIso,
+          nowIso,
+          currentStaff.id
+        )
+        .run();
+
+      const staffRows =
+        targetStaffIds.length > 0
+          ? targetStaffIds
+          : (await db.prepare("SELECT id FROM staff WHERE statusPegawai = 'Aktif'").all<{ id: string }>()).results.map((r) => r.id);
+
+      for (const sid of staffRows.slice(0, 200)) {
+        await addKinerjaNotification(db, {
+          staffId: sid,
+          title: `Periode Dibuka: ${namaPeriode}`,
+          message: `Periode pengisian ${modul.join(', ').toUpperCase()} (${tanggalMulai} s/d ${tanggalAkhir}) telah dijadwalkan.`,
+          type: 'PERIOD_OPEN',
+        });
+      }
+    } else {
+      await db
+        .prepare(
+          `UPDATE kinerjaPeriods SET
+            namaPeriode = ?, modulJson = ?, targetStaffIdsJson = ?, tanggalMulai = ?, tanggalAkhir = ?,
+            batasWaktuJam = ?, statusOverride = ?, reopenedStaffIdsJson = ?, keterangan = ?, updatedAt = ?
+           WHERE id = ?`
+        )
+        .bind(
+          namaPeriode.slice(0, 140),
+          JSON.stringify(modul),
+          JSON.stringify(targetStaffIds),
+          tanggalMulai,
+          tanggalAkhir,
+          String(p.batasWaktuJam || '23:59'),
+          p.statusOverride || 'AUTO',
+          JSON.stringify(reopenedStaffIds),
+          String(p.keterangan || '').slice(0, 400),
+          nowIso,
+          id
+        )
+        .run();
+    }
+    return jsonRes({ ok: true, id });
+  }
+
+  if (method === 'POST' && path.startsWith('/api/kinerja/periods/') && path.endsWith('/reopen')) {
+    if (!isAdmin) return errRes('Akses khusus Administrator.', 403);
+    const id = sanitizeId(path.slice('/api/kinerja/periods/'.length, -'/reopen'.length));
+    const body = await readJsonBody<{ staffId?: string; reopen?: boolean }>(request);
+    const targetStaffId = sanitizeId(String(body.staffId || ''));
+    if (!targetStaffId) return errRes('Pegawai wajib dipilih.');
+    const row = await db.prepare('SELECT * FROM kinerjaPeriods WHERE id = ? LIMIT 1').bind(id).first<Record<string, unknown>>();
+    if (!row) return errRes('Periode tidak ditemukan.', 404);
+    const list = new Set(safeParse<string[]>(row.reopenedStaffIdsJson, []));
+    if (body.reopen !== false) list.add(targetStaffId);
+    else list.delete(targetStaffId);
+    await db
+      .prepare('UPDATE kinerjaPeriods SET reopenedStaffIdsJson = ?, updatedAt = ? WHERE id = ?')
+      .bind(JSON.stringify(Array.from(list)), new Date().toISOString(), id)
+      .run();
+    if (body.reopen !== false) {
+      await addKinerjaNotification(db, {
+        staffId: targetStaffId,
+        title: 'Akses Pengisian Dibuka Kembali',
+        message: `Admin membuka kembali akses pengisian untuk periode ${String(row.namaPeriode)}.`,
+        type: 'PERIOD_OPEN',
+      });
+    }
+    return jsonRes({ ok: true });
+  }
+
+  if (method === 'DELETE' && path.startsWith('/api/kinerja/periods/')) {
+    if (!isAdmin) return errRes('Akses khusus Administrator.', 403);
+    const id = sanitizeId(path.slice('/api/kinerja/periods/'.length));
+    await db.prepare('DELETE FROM kinerjaPeriods WHERE id = ?').bind(id).run();
+    return jsonRes({ ok: true });
+  }
+
+  // ==========================================================
+  // 3. KONTROL KERJA (B)
+  // ==========================================================
+  if (method === 'GET' && path === '/api/kinerja/kontrol-kerja/templates') {
+    const res = await db.prepare('SELECT * FROM kontrolKerjaTemplates ORDER BY createdAt DESC').all<Record<string, unknown>>();
+    const all = res.results.map(mapTemplateRow);
+    if (isAdmin && url.searchParams.get('scope') === 'all') {
+      return jsonRes(all);
+    }
+    return jsonRes(all.filter((t) => t.statusAktif === 'Aktif' && t.assignedStaffIds.includes(currentStaff.id)));
+  }
+
+  if (method === 'POST' && path === '/api/kinerja/kontrol-kerja/templates') {
+    if (!isAdmin) return errRes('Akses khusus Administrator.', 403);
+    const body = await readJsonBody<{ template?: Partial<KontrolKerjaTemplate>; isNew?: boolean }>(request);
+    const t = body.template || {};
+    const nama = String(t.nama || '').trim();
+    const checklist = Array.isArray(t.checklist) ? t.checklist.map((c) => String(c).trim()).filter(Boolean) : [];
+    const assignedStaffIds = Array.isArray(t.assignedStaffIds) ? t.assignedStaffIds : [];
+    if (!nama || checklist.length === 0 || assignedStaffIds.length === 0) {
+      return errRes('Nama kontrol kerja, daftar checklist, dan pegawai penanggung jawab wajib diisi.');
+    }
+    const id = sanitizeId(String(t.id || generateId('kkt')));
+    const nowIso = new Date().toISOString();
+    if (body.isNew) {
+      await db
+        .prepare(
+          `INSERT INTO kontrolKerjaTemplates (
+            id, nama, deskripsi, checklistJson, assignedStaffIdsJson, frekuensi, hariPelaksanaanJson,
+            tanggalKhususMulai, tanggalKhususAkhir, jamMulai, jamAkhir, wajibCatatan, wajibDokumentasi,
+            kpiId, programKerjaId, statusAktif, createdAt, updatedAt, createdBy
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          id,
+          nama.slice(0, 140),
+          String(t.deskripsi || '').slice(0, 500),
+          JSON.stringify(checklist),
+          JSON.stringify(assignedStaffIds),
+          t.frekuensi || 'Harian',
+          JSON.stringify(Array.isArray(t.hariPelaksanaan) ? t.hariPelaksanaan : []),
+          String(t.tanggalKhususMulai || ''),
+          String(t.tanggalKhususAkhir || ''),
+          String(t.jamMulai || '07:00'),
+          String(t.jamAkhir || '21:00'),
+          t.wajibCatatan ? 1 : 0,
+          t.wajibDokumentasi ? 1 : 0,
+          String(t.kpiId || ''),
+          String(t.programKerjaId || ''),
+          t.statusAktif === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif',
+          nowIso,
+          nowIso,
+          currentStaff.id
+        )
+        .run();
+    } else {
+      await db
+        .prepare(
+          `UPDATE kontrolKerjaTemplates SET
+            nama = ?, deskripsi = ?, checklistJson = ?, assignedStaffIdsJson = ?, frekuensi = ?,
+            hariPelaksanaanJson = ?, tanggalKhususMulai = ?, tanggalKhususAkhir = ?, jamMulai = ?, jamAkhir = ?,
+            wajibCatatan = ?, wajibDokumentasi = ?, kpiId = ?, programKerjaId = ?, statusAktif = ?, updatedAt = ?
+           WHERE id = ?`
+        )
+        .bind(
+          nama.slice(0, 140),
+          String(t.deskripsi || '').slice(0, 500),
+          JSON.stringify(checklist),
+          JSON.stringify(assignedStaffIds),
+          t.frekuensi || 'Harian',
+          JSON.stringify(Array.isArray(t.hariPelaksanaan) ? t.hariPelaksanaan : []),
+          String(t.tanggalKhususMulai || ''),
+          String(t.tanggalKhususAkhir || ''),
+          String(t.jamMulai || '07:00'),
+          String(t.jamAkhir || '21:00'),
+          t.wajibCatatan ? 1 : 0,
+          t.wajibDokumentasi ? 1 : 0,
+          String(t.kpiId || ''),
+          String(t.programKerjaId || ''),
+          t.statusAktif === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif',
+          nowIso,
+          id
+        )
+        .run();
+    }
+    return jsonRes({ ok: true, id });
+  }
+
+  if (method === 'DELETE' && path.startsWith('/api/kinerja/kontrol-kerja/templates/')) {
+    if (!isAdmin) return errRes('Akses khusus Administrator.', 403);
+    const id = sanitizeId(path.slice('/api/kinerja/kontrol-kerja/templates/'.length));
+    await db.batch([
+      db.prepare('DELETE FROM kontrolKerjaLogs WHERE templateId = ?').bind(id),
+      db.prepare('DELETE FROM kontrolKerjaTemplates WHERE id = ?').bind(id),
+    ]);
+    return jsonRes({ ok: true });
+  }
+
+  if (method === 'GET' && path === '/api/kinerja/kontrol-kerja/logs') {
+    if (isAdmin && url.searchParams.get('scope') === 'all') {
+      const res = await db.prepare('SELECT * FROM kontrolKerjaLogs ORDER BY tanggal DESC, updatedAt DESC').all<Record<string, unknown>>();
+      return jsonRes(res.results.map(mapLogRow));
+    }
+    const res = await db
+      .prepare('SELECT * FROM kontrolKerjaLogs WHERE staffId = ? ORDER BY tanggal DESC, updatedAt DESC')
+      .bind(currentStaff.id)
+      .all<Record<string, unknown>>();
+    return jsonRes(res.results.map(mapLogRow));
+  }
+
+  if (method === 'POST' && path === '/api/kinerja/kontrol-kerja/logs') {
+    const body = await readJsonBody<{
+      templateId?: string;
+      periodKey?: string;
+      checkedItems?: boolean[];
+      catatan?: string;
+      dokumentasiUrl?: string;
+    }>(request);
+
+    const templateId = sanitizeId(String(body.templateId || ''));
+    const tplRow = await db.prepare('SELECT * FROM kontrolKerjaTemplates WHERE id = ? LIMIT 1').bind(templateId).first<Record<string, unknown>>();
+    if (!tplRow) return errRes('Kontrol Kerja tidak ditemukan.', 404);
+    const tpl = mapTemplateRow(tplRow);
+
+    if (tpl.statusAktif !== 'Aktif') {
+      return errRes('Kontrol Kerja ini sedang tidak aktif.');
+    }
+    if (!tpl.assignedStaffIds.includes(currentStaff.id)) {
+      return errRes('Kontrol Kerja ini tidak ditugaskan kepada Anda.', 403);
+    }
+
+    const totalItems = tpl.checklist.length;
+    const rawChecked = Array.isArray(body.checkedItems) ? body.checkedItems : [];
+    const checkedItems = tpl.checklist.map((_, i) => Boolean(rawChecked[i]));
+    const completedItems = checkedItems.filter(Boolean).length;
+    const persentase = totalItems > 0 ? Math.round((completedItems / totalItems) * 100) : 0;
+    const catatan = String(body.catatan || '').trim().slice(0, 600);
+    const safeDocUrl = body.dokumentasiUrl ? sanitizeSafeUrl(body.dokumentasiUrl) : '';
+    if (body.dokumentasiUrl && !safeDocUrl) {
+      return errRes('Tautan dokumentasi harus menggunakan URL http/https yang valid.');
+    }
+
+    const allDone = totalItems > 0 && completedItems === totalItems;
+    if (allDone && tpl.wajibCatatan && !catatan) {
+      return errRes('Catatan wajib diisi sebelum menyelesaikan Kontrol Kerja ini.');
+    }
+    if (allDone && tpl.wajibDokumentasi && !safeDocUrl) {
+      return errRes('Tautan dokumentasi wajib dilampirkan untuk Kontrol Kerja ini.');
+    }
+
+    const periodKey = String(body.periodKey || nowInfo.isoDate).slice(0, 30);
+    const logId = sanitizeId(`${templateId}_${currentStaff.id}_${periodKey}`);
+    const isTerlambat = tpl.jamAkhir && nowInfo.hhmm > tpl.jamAkhir ? 1 : 0;
+    const status = allDone ? 'Selesai' : 'Belum Selesai';
+    const submittedAt = `${nowInfo.formattedDate} ${nowInfo.hhmm}`;
+    const nowIso = new Date().toISOString();
+
+    await db
+      .prepare(
+        `INSERT OR REPLACE INTO kontrolKerjaLogs (
+          id, templateId, staffId, staffNama, tanggal, periodKey, checkedItemsJson,
+          totalItems, completedItems, persentase, catatan, dokumentasiUrl, status,
+          isTerlambat, submittedAt, createdAt, updatedAt
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        logId,
+        templateId,
+        currentStaff.id,
+        currentStaff.namaLengkap,
+        nowInfo.isoDate,
+        periodKey,
+        JSON.stringify(checkedItems),
+        totalItems,
+        completedItems,
+        persentase,
+        catatan,
+        safeDocUrl,
+        status,
+        isTerlambat,
+        submittedAt,
+        nowIso,
+        nowIso
+      )
+      .run();
+
+    await addKinerjaHistory(db, {
+      entityType: 'kontrol_kerja',
+      entityId: logId,
+      staffId: currentStaff.id,
+      actor: currentStaff,
+      action: status === 'Selesai' ? 'SUBMIT' : 'UPDATE',
+      toStatus: status,
+      note: `${tpl.nama}: ${completedItems}/${totalItems} selesai (${persentase}%)${isTerlambat ? ' [Terlambat]' : ''}`,
+    });
+
+    return jsonRes({ ok: true, id: logId, persentase, status, isTerlambat: Boolean(isTerlambat) });
+  }
+
+  // ==========================================================
+  // 4. KPI (C)
+  // ==========================================================
+  if (method === 'GET' && path === '/api/kinerja/kpis') {
+    const scope = url.searchParams.get('scope');
+    if (isAdmin && scope === 'all') {
+      const res = await db.prepare('SELECT * FROM kpis ORDER BY periodePenilaian DESC, staffNama ASC').all<Record<string, unknown>>();
+      return jsonRes(res.results.map(mapKpiRow));
+    }
+    if (scope === 'penilai') {
+      const res = await db
+        .prepare("SELECT * FROM kpis WHERE penilaiId = ? AND statusAktif = 'Aktif' ORDER BY staffNama ASC, namaKpi ASC")
+        .bind(currentStaff.id)
+        .all<Record<string, unknown>>();
+      return jsonRes(res.results.map(mapKpiRow));
+    }
+    const res = await db
+      .prepare("SELECT * FROM kpis WHERE staffId = ? AND statusAktif = 'Aktif' ORDER BY periodePenilaian DESC, namaKpi ASC")
+      .bind(currentStaff.id)
+      .all<Record<string, unknown>>();
+    return jsonRes(res.results.map(mapKpiRow));
+  }
+
+  if (method === 'POST' && path === '/api/kinerja/kpis') {
+    if (!isAdmin) return errRes('Akses khusus Administrator.', 403);
+    const body = await readJsonBody<{ kpi?: Partial<KpiRecord>; isNew?: boolean }>(request);
+    const k = body.kpi || {};
+    const namaKpi = String(k.namaKpi || '').trim();
+    const sasaran = String(k.sasaran || '').trim();
+    const indikator = String(k.indikator || '').trim();
+    const targetNilai = String(k.targetNilai || '').trim();
+    const periodePenilaian = String(k.periodePenilaian || '').trim();
+    const staffId = sanitizeId(String(k.staffId || ''));
+    const penilaiId = String(k.penilaiId || 'ADMIN');
+
+    if (!namaKpi || !sasaran || !indikator || !targetNilai || !periodePenilaian || !staffId) {
+      return errRes('Nama KPI, sasaran, indikator, target, periode penilaian, dan pegawai wajib diisi.');
+    }
+
+    const staffRow = await db.prepare('SELECT namaLengkap FROM staff WHERE id = ? LIMIT 1').bind(staffId).first<{ namaLengkap: string }>();
+    if (!staffRow) return errRes('Pegawai tidak ditemukan.', 404);
+
+    let penilaiNama = 'Administrator';
+    if (penilaiId && penilaiId !== 'ADMIN') {
+      const penRow = await db.prepare('SELECT namaLengkap FROM staff WHERE id = ? LIMIT 1').bind(penilaiId).first<{ namaLengkap: string }>();
+      if (penRow) penilaiNama = penRow.namaLengkap;
+    }
+
+    const bobot = Number(k.bobot || 0);
+    if (bobot < 0 || bobot > 100) return errRes('Bobot KPI harus berada antara 0 sampai 100%.');
+
+    const id = sanitizeId(String(k.id || generateId('kpi')));
+    const nowIso = new Date().toISOString();
+
+    if (body.isNew) {
+      await db
+        .prepare(
+          `INSERT INTO kpis (
+            id, namaKpi, sasaran, indikator, targetNilai, satuanTarget, bobot, periodePenilaian, periodId,
+            staffId, staffNama, penilaiId, penilaiNama, petunjukPengisian, statusAktif, createdAt, updatedAt, createdBy
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          id,
+          namaKpi.slice(0, 160),
+          sasaran.slice(0, 300),
+          indikator.slice(0, 300),
+          targetNilai.slice(0, 120),
+          String(k.satuanTarget || '%').slice(0, 40),
+          bobot,
+          periodePenilaian.slice(0, 80),
+          String(k.periodId || ''),
+          staffId,
+          staffRow.namaLengkap,
+          penilaiId,
+          penilaiNama,
+          String(k.petunjukPengisian || '').slice(0, 400),
+          k.statusAktif === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif',
+          nowIso,
+          nowIso,
+          currentStaff.id
+        )
+        .run();
+
+      await addKinerjaNotification(db, {
+        staffId,
+        title: `KPI Baru: ${namaKpi}`,
+        message: `Admin menetapkan KPI baru untuk periode ${periodePenilaian} (Bobot ${bobot}%).`,
+        type: 'INFO',
+      });
+    } else {
+      const existing = await db.prepare('SELECT skor FROM kpis WHERE id = ? LIMIT 1').bind(id).first<{ skor: number | null }>();
+      const curSkor = existing?.skor ?? null;
+      const nilaiTertimbang = curSkor !== null ? Number(((curSkor * bobot) / 100).toFixed(2)) : 0;
+      await db
+        .prepare(
+          `UPDATE kpis SET
+            namaKpi = ?, sasaran = ?, indikator = ?, targetNilai = ?, satuanTarget = ?, bobot = ?,
+            periodePenilaian = ?, periodId = ?, staffId = ?, staffNama = ?, penilaiId = ?, penilaiNama = ?,
+            petunjukPengisian = ?, statusAktif = ?, nilaiTertimbang = ?, updatedAt = ?
+           WHERE id = ?`
+        )
+        .bind(
+          namaKpi.slice(0, 160),
+          sasaran.slice(0, 300),
+          indikator.slice(0, 300),
+          targetNilai.slice(0, 120),
+          String(k.satuanTarget || '%').slice(0, 40),
+          bobot,
+          periodePenilaian.slice(0, 80),
+          String(k.periodId || ''),
+          staffId,
+          staffRow.namaLengkap,
+          penilaiId,
+          penilaiNama,
+          String(k.petunjukPengisian || '').slice(0, 400),
+          k.statusAktif === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif',
+          nilaiTertimbang,
+          nowIso,
+          id
+        )
+        .run();
+    }
+
+    return jsonRes({ ok: true, id });
+  }
+
+  if (method === 'DELETE' && path.startsWith('/api/kinerja/kpis/')) {
+    if (!isAdmin) return errRes('Akses khusus Administrator.', 403);
+    const id = sanitizeId(path.slice('/api/kinerja/kpis/'.length));
+    await db.prepare('DELETE FROM kpis WHERE id = ?').bind(id).run();
+    return jsonRes({ ok: true });
+  }
+
+  if (method === 'POST' && path.startsWith('/api/kinerja/kpis/') && path.endsWith('/submit')) {
+    const id = sanitizeId(path.slice('/api/kinerja/kpis/'.length, -'/submit'.length));
+    const existingRow = await db.prepare('SELECT * FROM kpis WHERE id = ? LIMIT 1').bind(id).first<Record<string, unknown>>();
+    if (!existingRow) return errRes('Data KPI tidak ditemukan.', 404);
+    const kpi = mapKpiRow(existingRow);
+
+    if (kpi.staffId !== currentStaff.id) {
+      return errRes('Anda hanya dapat mengisi realisasi KPI milik sendiri.', 403);
+    }
+    if (kpi.statusPenilaian !== 'Perlu revisi') {
+      const periodCheck = await checkOpenPeriodForModule(db, 'kpi', currentStaff.id, kpi.periodId || undefined);
+      if (!periodCheck.ok) {
+        return errRes(periodCheck.message || 'Periode pengisian KPI sedang ditutup.');
+      }
+    }
+
+    const body = await readJsonBody<{ realisasi?: string; catatanPegawai?: string; dokumentasiUrl?: string }>(request);
+    const realisasi = String(body.realisasi || '').trim();
+    const catatanPegawai = String(body.catatanPegawai || '').trim();
+    const dokumentasiUrl = body.dokumentasiUrl ? sanitizeSafeUrl(body.dokumentasiUrl) : '';
+
+    if (!realisasi) return errRes('Realisasi pencapaian KPI wajib diisi.');
+    if (body.dokumentasiUrl && !dokumentasiUrl) {
+      return errRes('Tautan dokumentasi harus berupa URL http/https yang valid.');
+    }
+
+    const submittedAt = `${nowInfo.formattedDate} ${nowInfo.hhmm}`;
+    const nextStatus: KpiStatusPenilaian = kpi.statusPenilaian === 'Perlu revisi' ? 'Belum dinilai' : kpi.statusPenilaian;
+
+    await db
+      .prepare(
+        `UPDATE kpis SET
+          realisasi = ?, catatanPegawai = ?, dokumentasiUrl = ?, submittedAt = ?,
+          statusPenilaian = ?, updatedAt = ?
+         WHERE id = ?`
+      )
+      .bind(
+        realisasi.slice(0, 200),
+        catatanPegawai.slice(0, 600),
+        dokumentasiUrl,
+        submittedAt,
+        nextStatus,
+        new Date().toISOString(),
+        id
+      )
+      .run();
+
+    await addKinerjaHistory(db, {
+      entityType: 'kpi',
+      entityId: id,
+      staffId: currentStaff.id,
+      actor: currentStaff,
+      action: 'SUBMIT',
+      fromStatus: kpi.statusPenilaian,
+      toStatus: nextStatus,
+      note: `Realisasi diisi: ${realisasi}`,
+    });
+
+    if (kpi.penilaiId && kpi.penilaiId !== 'ADMIN' && kpi.penilaiId !== currentStaff.id) {
+      await addKinerjaNotification(db, {
+        staffId: kpi.penilaiId,
+        title: `Realisasi KPI Siap Dinilai`,
+        message: `${currentStaff.namaLengkap} mengisi realisasi KPI "${kpi.namaKpi}".`,
+        type: 'INFO',
+      });
+    }
+
+    return jsonRes({ ok: true });
+  }
+
+  if (method === 'POST' && path.startsWith('/api/kinerja/kpis/') && path.endsWith('/evaluate')) {
+    const id = sanitizeId(path.slice('/api/kinerja/kpis/'.length, -'/evaluate'.length));
+    const existingRow = await db.prepare('SELECT * FROM kpis WHERE id = ? LIMIT 1').bind(id).first<Record<string, unknown>>();
+    if (!existingRow) return errRes('Data KPI tidak ditemukan.', 404);
+    const kpi = mapKpiRow(existingRow);
+
+    const isDesignatedPenilai = kpi.penilaiId === currentStaff.id;
+    if (!isAdmin && !isDesignatedPenilai) {
+      return errRes('Anda tidak memiliki kewenangan menilai KPI ini.', 403);
+    }
+    if (!isAdmin && kpi.staffId === currentStaff.id) {
+      return errRes('Pegawai tidak diperbolehkan menilai KPI dirinya sendiri.', 403);
+    }
+
+    const body = await readJsonBody<{
+      statusPenilaian?: KpiStatusPenilaian;
+      skor?: number;
+      catatanPenilai?: string;
+    }>(request);
+
+    const validStatuses: KpiStatusPenilaian[] = [
+      'Belum dinilai',
+      'Tercapai',
+      'Sebagian tercapai',
+      'Belum tercapai',
+      'Perlu revisi',
+    ];
+    const statusPenilaian = validStatuses.includes(body.statusPenilaian as KpiStatusPenilaian)
+      ? (body.statusPenilaian as KpiStatusPenilaian)
+      : 'Belum dinilai';
+    const skorNum = body.skor === null || body.skor === undefined ? null : Number(body.skor);
+    if (skorNum !== null && (Number.isNaN(skorNum) || skorNum < 0 || skorNum > 100)) {
+      return errRes('Skor penilaian KPI harus bernilai antara 0 sampai 100.');
+    }
+    const catatanPenilai = String(body.catatanPenilai || '').trim().slice(0, 600);
+    if (statusPenilaian === 'Perlu revisi' && !catatanPenilai) {
+      return errRes('Catatan evaluasi wajib diisi saat meminta revisi.');
+    }
+
+    const nilaiTertimbang = skorNum !== null ? Number(((skorNum * kpi.bobot) / 100).toFixed(2)) : 0;
+    const evaluatedAt = `${nowInfo.formattedDate} ${nowInfo.hhmm}`;
+
+    await db
+      .prepare(
+        `UPDATE kpis SET
+          statusPenilaian = ?, skor = ?, nilaiTertimbang = ?, catatanPenilai = ?,
+          evaluatedAt = ?, evaluatedById = ?, evaluatedByName = ?, updatedAt = ?
+         WHERE id = ?`
+      )
+      .bind(
+        statusPenilaian,
+        skorNum,
+        nilaiTertimbang,
+        catatanPenilai,
+        evaluatedAt,
+        currentStaff.id,
+        currentStaff.namaLengkap,
+        new Date().toISOString(),
+        id
+      )
+      .run();
+
+    await addKinerjaHistory(db, {
+      entityType: 'kpi',
+      entityId: id,
+      staffId: kpi.staffId,
+      actor: currentStaff,
+      action: statusPenilaian === 'Perlu revisi' ? 'REVISE' : 'SCORE',
+      fromStatus: kpi.statusPenilaian,
+      toStatus: statusPenilaian,
+      note: `Skor: ${skorNum ?? '-'} · ${catatanPenilai || 'Penilaian KPI diperbarui'}`,
+    });
+
+    await addKinerjaNotification(db, {
+      staffId: kpi.staffId,
+      title: statusPenilaian === 'Perlu revisi' ? `KPI Perlu Revisi: ${kpi.namaKpi}` : `Penilaian KPI Selesai: ${kpi.namaKpi}`,
+      message:
+        statusPenilaian === 'Perlu revisi'
+          ? `Penilai (${currentStaff.namaLengkap}) meminta revisi: ${catatanPenilai}`
+          : `KPI "${kpi.namaKpi}" dinilai "${statusPenilaian}" dengan skor ${skorNum ?? '-'}.`,
+      type: statusPenilaian === 'Perlu revisi' ? 'REVISION' : 'KPI_SCORED',
+    });
+
+    return jsonRes({ ok: true, nilaiTertimbang });
+  }
+
+  // ==========================================================
+  // 5. PROGRAM KERJA (D)
+  // ==========================================================
+  if (method === 'GET' && path === '/api/kinerja/program-kerja') {
+    if (isAdmin && url.searchParams.get('scope') === 'all') {
+      const res = await db.prepare('SELECT * FROM programKerja ORDER BY updatedAt DESC').all<Record<string, unknown>>();
+      return jsonRes(res.results.map(mapProgramRow));
+    }
+    const res = await db
+      .prepare('SELECT * FROM programKerja WHERE staffId = ? ORDER BY updatedAt DESC')
+      .bind(currentStaff.id)
+      .all<Record<string, unknown>>();
+    return jsonRes(res.results.map(mapProgramRow));
+  }
+
+  if (method === 'POST' && path === '/api/kinerja/program-kerja') {
+    const body = await readJsonBody<{ program?: Partial<ProgramKerjaRecord>; isNew?: boolean }>(request);
+    const pr = body.program || {};
+    const namaProgram = String(pr.namaProgram || '').trim();
+    const tujuanProgram = String(pr.tujuanProgram || '').trim();
+    const waktuPelaksanaan = String(pr.waktuPelaksanaan || '').trim();
+    const targetProgram = String(pr.targetProgram || '').trim();
+
+    if (!namaProgram || !tujuanProgram || !waktuPelaksanaan || !targetProgram) {
+      return errRes('Nama program kerja, tujuan, waktu pelaksanaan, dan target wajib diisi.');
+    }
+
+    const desiredStatus: WorkflowStatus = pr.status === 'Diajukan' ? 'Diajukan' : 'Draft';
+    const id = sanitizeId(String(pr.id || generateId('prg')));
+    const nowIso = new Date().toISOString();
+
+    let existingStatus = '';
+    if (!body.isNew) {
+      const exRow = await db.prepare('SELECT * FROM programKerja WHERE id = ? LIMIT 1').bind(id).first<Record<string, unknown>>();
+      if (!exRow) return errRes('Program Kerja tidak ditemukan.', 404);
+      const ex = mapProgramRow(exRow);
+      if (ex.staffId !== currentStaff.id && !isAdmin) return errRes('Akses ditolak.', 403);
+      if (ex.status === 'Disetujui' && !isAdmin) {
+        return errRes('Program Kerja yang sudah disetujui tidak dapat diubah.');
+      }
+      existingStatus = ex.status;
+    }
+
+    if (!isAdmin && existingStatus !== 'Perlu Revisi') {
+      const periodCheck = await checkOpenPeriodForModule(db, 'program_kerja', currentStaff.id, pr.periodId || undefined);
+      if (!periodCheck.ok) {
+        return errRes(periodCheck.message || 'Periode pengisian Program Kerja sedang ditutup.');
+      }
+    }
+
+    let kpiNama = '';
+    if (pr.kpiId) {
+      const kpiRow = await db.prepare('SELECT namaKpi FROM kpis WHERE id = ? LIMIT 1').bind(String(pr.kpiId)).first<{ namaKpi: string }>();
+      if (kpiRow) kpiNama = kpiRow.namaKpi;
+    }
+
+    const submittedAt = desiredStatus === 'Diajukan' ? `${nowInfo.formattedDate} ${nowInfo.hhmm}` : '';
+
+    if (body.isNew) {
+      await db
+        .prepare(
+          `INSERT INTO programKerja (
+            id, staffId, staffNama, staffJabatan, periodId, periodeLabel, namaProgram, kpiId, kpiNama,
+            tujuanProgram, waktuPelaksanaan, targetProgram, sasaranProgram, keteranganTambahan, status,
+            submittedAt, createdAt, updatedAt
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          id,
+          currentStaff.id,
+          currentStaff.namaLengkap,
+          currentStaff.jabatan,
+          String(pr.periodId || ''),
+          String(pr.periodeLabel || '').slice(0, 80),
+          namaProgram.slice(0, 180),
+          String(pr.kpiId || ''),
+          kpiNama,
+          tujuanProgram.slice(0, 500),
+          waktuPelaksanaan.slice(0, 120),
+          targetProgram.slice(0, 500),
+          String(pr.sasaranProgram || '').slice(0, 200),
+          String(pr.keteranganTambahan || '').slice(0, 400),
+          desiredStatus,
+          submittedAt,
+          nowIso,
+          nowIso
+        )
+        .run();
+    } else {
+      await db
+        .prepare(
+          `UPDATE programKerja SET
+            periodId = ?, periodeLabel = ?, namaProgram = ?, kpiId = ?, kpiNama = ?,
+            tujuanProgram = ?, waktuPelaksanaan = ?, targetProgram = ?, sasaranProgram = ?,
+            keteranganTambahan = ?, status = ?, submittedAt = CASE WHEN ? != '' THEN ? ELSE submittedAt END, updatedAt = ?
+           WHERE id = ?`
+        )
+        .bind(
+          String(pr.periodId || ''),
+          String(pr.periodeLabel || '').slice(0, 80),
+          namaProgram.slice(0, 180),
+          String(pr.kpiId || ''),
+          kpiNama,
+          tujuanProgram.slice(0, 500),
+          waktuPelaksanaan.slice(0, 120),
+          targetProgram.slice(0, 500),
+          String(pr.sasaranProgram || '').slice(0, 200),
+          String(pr.keteranganTambahan || '').slice(0, 400),
+          desiredStatus,
+          submittedAt,
+          submittedAt,
+          nowIso,
+          id
+        )
+        .run();
+    }
+
+    await addKinerjaHistory(db, {
+      entityType: 'program_kerja',
+      entityId: id,
+      staffId: currentStaff.id,
+      actor: currentStaff,
+      action: desiredStatus === 'Diajukan' ? 'SUBMIT' : body.isNew ? 'CREATE' : 'UPDATE',
+      fromStatus: existingStatus,
+      toStatus: desiredStatus,
+      note: namaProgram,
+    });
+
+    return jsonRes({ ok: true, id });
+  }
+
+  if (method === 'POST' && path.startsWith('/api/kinerja/program-kerja/') && path.endsWith('/review')) {
+    if (!isAdmin) return errRes('Akses khusus Administrator.', 403);
+    const id = sanitizeId(path.slice('/api/kinerja/program-kerja/'.length, -'/review'.length));
+    const exRow = await db.prepare('SELECT * FROM programKerja WHERE id = ? LIMIT 1').bind(id).first<Record<string, unknown>>();
+    if (!exRow) return errRes('Program Kerja tidak ditemukan.', 404);
+    const pr = mapProgramRow(exRow);
+    const body = await readJsonBody<{ decision?: 'Disetujui' | 'Perlu Revisi' | 'Ditolak'; catatanAdmin?: string }>(request);
+    const decision = body.decision;
+    if (!decision || !['Disetujui', 'Perlu Revisi', 'Ditolak'].includes(decision)) {
+      return errRes('Keputusan review tidak valid.');
+    }
+    const catatanAdmin = String(body.catatanAdmin || '').trim().slice(0, 500);
+    if ((decision === 'Perlu Revisi' || decision === 'Ditolak') && !catatanAdmin) {
+      return errRes('Alasan/catatan wajib diisi saat meminta revisi atau menolak Program Kerja.');
+    }
+    const reviewedAt = `${nowInfo.formattedDate} ${nowInfo.hhmm}`;
+    await db
+      .prepare('UPDATE programKerja SET status = ?, catatanAdmin = ?, reviewedBy = ?, reviewedAt = ?, updatedAt = ? WHERE id = ?')
+      .bind(decision, catatanAdmin, currentStaff.namaLengkap, reviewedAt, new Date().toISOString(), id)
+      .run();
+
+    await addKinerjaHistory(db, {
+      entityType: 'program_kerja',
+      entityId: id,
+      staffId: pr.staffId,
+      actor: currentStaff,
+      action: decision === 'Disetujui' ? 'APPROVE' : decision === 'Ditolak' ? 'REJECT' : 'REVISE',
+      fromStatus: pr.status,
+      toStatus: decision,
+      note: catatanAdmin || `Program Kerja ${decision}`,
+    });
+
+    await addKinerjaNotification(db, {
+      staffId: pr.staffId,
+      title: `Program Kerja ${decision}`,
+      message: `Program "${pr.namaProgram}" berstatus ${decision}${catatanAdmin ? `: ${catatanAdmin}` : '.'}`,
+      type: decision === 'Disetujui' ? 'APPROVED' : decision === 'Ditolak' ? 'REJECTED' : 'REVISION',
+    });
+
+    return jsonRes({ ok: true });
+  }
+
+  if (method === 'DELETE' && path.startsWith('/api/kinerja/program-kerja/')) {
+    const id = sanitizeId(path.slice('/api/kinerja/program-kerja/'.length));
+    const exRow = await db.prepare('SELECT staffId, status FROM programKerja WHERE id = ? LIMIT 1').bind(id).first<{ staffId: string; status: string }>();
+    if (!exRow) return errRes('Program Kerja tidak ditemukan.', 404);
+    if (!isAdmin && exRow.staffId !== currentStaff.id) return errRes('Akses ditolak.', 403);
+    if (!isAdmin && exRow.status === 'Disetujui') return errRes('Program Kerja yang sudah disetujui tidak dapat dihapus.');
+    await db.prepare('DELETE FROM programKerja WHERE id = ?').bind(id).run();
+    return jsonRes({ ok: true });
+  }
+
+  // ==========================================================
+  // 6. LPJ (E)
+  // ==========================================================
+  if (method === 'GET' && path === '/api/kinerja/lpj') {
+    if (isAdmin && url.searchParams.get('scope') === 'all') {
+      const res = await db.prepare('SELECT * FROM lpjRecords ORDER BY updatedAt DESC').all<Record<string, unknown>>();
+      return jsonRes(res.results.map(mapLpjRow));
+    }
+    const res = await db
+      .prepare('SELECT * FROM lpjRecords WHERE staffId = ? ORDER BY updatedAt DESC')
+      .bind(currentStaff.id)
+      .all<Record<string, unknown>>();
+    return jsonRes(res.results.map(mapLpjRow));
+  }
+
+  if (method === 'POST' && path === '/api/kinerja/lpj') {
+    const body = await readJsonBody<{ lpj?: Partial<LpjRecord>; isNew?: boolean }>(request);
+    const l = body.lpj || {};
+    const jenisLpj = l.jenisLpj === 'PROGRAM_KERJA' ? 'PROGRAM_KERJA' : 'MANDIRI';
+    const ringkasanPelaksanaan = String(l.ringkasanPelaksanaan || '').trim();
+    const realisasiTarget = String(l.realisasiTarget || '').trim();
+    const waktuPelaksanaan = String(l.waktuPelaksanaan || '').trim();
+    const dokumentasiUrl = l.dokumentasiUrl ? sanitizeSafeUrl(l.dokumentasiUrl) : '';
+
+    if (l.dokumentasiUrl && !dokumentasiUrl) {
+      return errRes('Tautan dokumentasi harus berupa URL http/https yang valid.');
+    }
+
+    let programKerjaId = '';
+    let programKerjaNama = '';
+    let programKerjaTujuan = '';
+    let programKerjaWaktu = '';
+    let targetDirencanakan = String(l.targetDirencanakan || '').trim();
+    let namaKegiatan = String(l.namaKegiatan || '').trim();
+
+    if (jenisLpj === 'PROGRAM_KERJA') {
+      programKerjaId = sanitizeId(String(l.programKerjaId || ''));
+      if (!programKerjaId) return errRes('Silakan pilih Program Kerja referensi Anda.');
+      const pkRow = await db.prepare('SELECT * FROM programKerja WHERE id = ? LIMIT 1').bind(programKerjaId).first<Record<string, unknown>>();
+      if (!pkRow) return errRes('Program Kerja referensi tidak ditemukan.', 404);
+      const pk = mapProgramRow(pkRow);
+      if (pk.staffId !== currentStaff.id && !isAdmin) {
+        return errRes('Anda hanya dapat membuat LPJ dari Program Kerja milik sendiri.', 403);
+      }
+      programKerjaNama = pk.namaProgram;
+      programKerjaTujuan = pk.tujuanProgram;
+      programKerjaWaktu = pk.waktuPelaksanaan;
+      targetDirencanakan = pk.targetProgram; // Locked to Program Kerja target
+      if (!namaKegiatan) namaKegiatan = pk.namaProgram;
+    }
+
+    if (!namaKegiatan || !ringkasanPelaksanaan || !realisasiTarget || !waktuPelaksanaan) {
+      return errRes('Nama kegiatan, ringkasan pelaksanaan, realisasi target, dan waktu pelaksanaan wajib diisi.');
+    }
+
+    const desiredStatus: WorkflowStatus = l.status === 'Diajukan' ? 'Diajukan' : 'Draft';
+    const id = sanitizeId(String(l.id || generateId('lpj')));
+    const nowIso = new Date().toISOString();
+
+    let existingStatus = '';
+    if (!body.isNew) {
+      const exRow = await db.prepare('SELECT staffId, status FROM lpjRecords WHERE id = ? LIMIT 1').bind(id).first<{ staffId: string; status: string }>();
+      if (!exRow) return errRes('LPJ tidak ditemukan.', 404);
+      if (exRow.staffId !== currentStaff.id && !isAdmin) return errRes('Akses ditolak.', 403);
+      if (exRow.status === 'Disetujui' && !isAdmin) return errRes('LPJ yang sudah disetujui tidak dapat diubah.');
+      existingStatus = exRow.status;
+    }
+
+    if (!isAdmin && existingStatus !== 'Perlu Revisi') {
+      const periodCheck = await checkOpenPeriodForModule(db, 'lpj', currentStaff.id, l.periodId || undefined);
+      if (!periodCheck.ok) {
+        return errRes(periodCheck.message || 'Periode pengisian LPJ sedang ditutup.');
+      }
+    }
+
+    const submittedAt = desiredStatus === 'Diajukan' ? `${nowInfo.formattedDate} ${nowInfo.hhmm}` : '';
+
+    if (body.isNew) {
+      await db
+        .prepare(
+          `INSERT INTO lpjRecords (
+            id, staffId, staffNama, staffJabatan, periodId, periodeLabel, jenisLpj, programKerjaId,
+            programKerjaNama, programKerjaTujuan, programKerjaWaktu, targetDirencanakan, namaKegiatan,
+            ringkasanPelaksanaan, realisasiTarget, waktuPelaksanaan, kendala, solusi, dokumentasiUrl,
+            status, submittedAt, createdAt, updatedAt
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          id,
+          currentStaff.id,
+          currentStaff.namaLengkap,
+          currentStaff.jabatan,
+          String(l.periodId || ''),
+          String(l.periodeLabel || '').slice(0, 80),
+          jenisLpj,
+          programKerjaId,
+          programKerjaNama,
+          programKerjaTujuan,
+          programKerjaWaktu,
+          targetDirencanakan,
+          namaKegiatan.slice(0, 180),
+          ringkasanPelaksanaan.slice(0, 1000),
+          realisasiTarget.slice(0, 600),
+          waktuPelaksanaan.slice(0, 120),
+          String(l.kendala || '').slice(0, 500),
+          String(l.solusi || '').slice(0, 500),
+          dokumentasiUrl,
+          desiredStatus,
+          submittedAt,
+          nowIso,
+          nowIso
+        )
+        .run();
+    } else {
+      await db
+        .prepare(
+          `UPDATE lpjRecords SET
+            periodId = ?, periodeLabel = ?, jenisLpj = ?, programKerjaId = ?, programKerjaNama = ?,
+            programKerjaTujuan = ?, programKerjaWaktu = ?, targetDirencanakan = ?, namaKegiatan = ?,
+            ringkasanPelaksanaan = ?, realisasiTarget = ?, waktuPelaksanaan = ?, kendala = ?, solusi = ?,
+            dokumentasiUrl = ?, status = ?, submittedAt = CASE WHEN ? != '' THEN ? ELSE submittedAt END, updatedAt = ?
+           WHERE id = ?`
+        )
+        .bind(
+          String(l.periodId || ''),
+          String(l.periodeLabel || '').slice(0, 80),
+          jenisLpj,
+          programKerjaId,
+          programKerjaNama,
+          programKerjaTujuan,
+          programKerjaWaktu,
+          targetDirencanakan,
+          namaKegiatan.slice(0, 180),
+          ringkasanPelaksanaan.slice(0, 1000),
+          realisasiTarget.slice(0, 600),
+          waktuPelaksanaan.slice(0, 120),
+          String(l.kendala || '').slice(0, 500),
+          String(l.solusi || '').slice(0, 500),
+          dokumentasiUrl,
+          desiredStatus,
+          submittedAt,
+          submittedAt,
+          nowIso,
+          id
+        )
+        .run();
+    }
+
+    await addKinerjaHistory(db, {
+      entityType: 'lpj',
+      entityId: id,
+      staffId: currentStaff.id,
+      actor: currentStaff,
+      action: desiredStatus === 'Diajukan' ? 'SUBMIT' : body.isNew ? 'CREATE' : 'UPDATE',
+      fromStatus: existingStatus,
+      toStatus: desiredStatus,
+      note: `${jenisLpj === 'PROGRAM_KERJA' ? '[Ref Program Kerja]' : '[LPJ Mandiri]'} ${namaKegiatan}`,
+    });
+
+    return jsonRes({ ok: true, id });
+  }
+
+  if (method === 'POST' && path.startsWith('/api/kinerja/lpj/') && path.endsWith('/review')) {
+    if (!isAdmin) return errRes('Akses khusus Administrator.', 403);
+    const id = sanitizeId(path.slice('/api/kinerja/lpj/'.length, -'/review'.length));
+    const exRow = await db.prepare('SELECT * FROM lpjRecords WHERE id = ? LIMIT 1').bind(id).first<Record<string, unknown>>();
+    if (!exRow) return errRes('LPJ tidak ditemukan.', 404);
+    const lpj = mapLpjRow(exRow);
+    const body = await readJsonBody<{ decision?: 'Disetujui' | 'Perlu Revisi' | 'Ditolak'; catatanAdmin?: string }>(request);
+    const decision = body.decision;
+    if (!decision || !['Disetujui', 'Perlu Revisi', 'Ditolak'].includes(decision)) {
+      return errRes('Keputusan review tidak valid.');
+    }
+    const catatanAdmin = String(body.catatanAdmin || '').trim().slice(0, 500);
+    if ((decision === 'Perlu Revisi' || decision === 'Ditolak') && !catatanAdmin) {
+      return errRes('Catatan wajib diisi saat meminta revisi atau menolak LPJ.');
+    }
+    const reviewedAt = `${nowInfo.formattedDate} ${nowInfo.hhmm}`;
+    await db
+      .prepare('UPDATE lpjRecords SET status = ?, catatanAdmin = ?, reviewedBy = ?, reviewedAt = ?, updatedAt = ? WHERE id = ?')
+      .bind(decision, catatanAdmin, currentStaff.namaLengkap, reviewedAt, new Date().toISOString(), id)
+      .run();
+
+    await addKinerjaHistory(db, {
+      entityType: 'lpj',
+      entityId: id,
+      staffId: lpj.staffId,
+      actor: currentStaff,
+      action: decision === 'Disetujui' ? 'APPROVE' : decision === 'Ditolak' ? 'REJECT' : 'REVISE',
+      fromStatus: lpj.status,
+      toStatus: decision,
+      note: catatanAdmin || `LPJ ${decision}`,
+    });
+
+    await addKinerjaNotification(db, {
+      staffId: lpj.staffId,
+      title: `LPJ ${decision}`,
+      message: `LPJ "${lpj.namaKegiatan}" berstatus ${decision}${catatanAdmin ? `: ${catatanAdmin}` : '.'}`,
+      type: decision === 'Disetujui' ? 'APPROVED' : decision === 'Ditolak' ? 'REJECTED' : 'REVISION',
+    });
+
+    return jsonRes({ ok: true });
+  }
+
+  if (method === 'DELETE' && path.startsWith('/api/kinerja/lpj/')) {
+    const id = sanitizeId(path.slice('/api/kinerja/lpj/'.length));
+    const exRow = await db.prepare('SELECT staffId, status FROM lpjRecords WHERE id = ? LIMIT 1').bind(id).first<{ staffId: string; status: string }>();
+    if (!exRow) return errRes('LPJ tidak ditemukan.', 404);
+    if (!isAdmin && exRow.staffId !== currentStaff.id) return errRes('Akses ditolak.', 403);
+    if (!isAdmin && exRow.status === 'Disetujui') return errRes('LPJ yang sudah disetujui tidak dapat dihapus.');
+    await db.prepare('DELETE FROM lpjRecords WHERE id = ?').bind(id).run();
+    return jsonRes({ ok: true });
+  }
+
+  // ==========================================================
+  // 7. RAB & MASTER AKUN BIAYA (F)
+  // ==========================================================
+  if (method === 'GET' && path === '/api/kinerja/rab/accounts') {
+    if (isAdmin && url.searchParams.get('scope') === 'all') {
+      const res = await db.prepare('SELECT * FROM rabAccounts ORDER BY nomorAkun ASC').all<Record<string, unknown>>();
+      return jsonRes(res.results.map(mapRabAccountRow));
+    }
+    const res = await db.prepare("SELECT * FROM rabAccounts WHERE statusAktif = 'Aktif' ORDER BY nomorAkun ASC").all<Record<string, unknown>>();
+    return jsonRes(res.results.map(mapRabAccountRow));
+  }
+
+  if (method === 'POST' && path === '/api/kinerja/rab/accounts') {
+    if (!isAdmin) return errRes('Akses khusus Administrator.', 403);
+    const body = await readJsonBody<{ account?: Partial<RabAccount>; isNew?: boolean }>(request);
+    const a = body.account || {};
+    const nomorAkun = String(a.nomorAkun || '').trim();
+    const namaAkun = String(a.namaAkun || '').trim();
+    if (!nomorAkun || !namaAkun) return errRes('Nomor akun dan nama akun biaya wajib diisi.');
+    const id = sanitizeId(String(a.id || generateId('acc')));
+    const nowIso = new Date().toISOString();
+
+    const dup = await db
+      .prepare('SELECT id FROM rabAccounts WHERE nomorAkun = ? AND id != ? LIMIT 1')
+      .bind(nomorAkun, id)
+      .first();
+    if (dup) return errRes(`Nomor akun ${nomorAkun} sudah terdaftar.`, 409);
+
+    if (body.isNew) {
+      await db
+        .prepare(
+          'INSERT INTO rabAccounts (id, nomorAkun, namaAkun, keterangan, statusAktif, createdAt, updatedAt, createdBy) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+        )
+        .bind(
+          id,
+          nomorAkun.slice(0, 40),
+          namaAkun.slice(0, 120),
+          String(a.keterangan || '').slice(0, 300),
+          a.statusAktif === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif',
+          nowIso,
+          nowIso,
+          currentStaff.id
+        )
+        .run();
+    } else {
+      await db
+        .prepare('UPDATE rabAccounts SET nomorAkun = ?, namaAkun = ?, keterangan = ?, statusAktif = ?, updatedAt = ? WHERE id = ?')
+        .bind(
+          nomorAkun.slice(0, 40),
+          namaAkun.slice(0, 120),
+          String(a.keterangan || '').slice(0, 300),
+          a.statusAktif === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif',
+          nowIso,
+          id
+        )
+        .run();
+    }
+    return jsonRes({ ok: true, id });
+  }
+
+  if (method === 'GET' && path === '/api/kinerja/rab') {
+    if (isAdmin && url.searchParams.get('scope') === 'all') {
+      const res = await db.prepare('SELECT * FROM rabRecords ORDER BY updatedAt DESC').all<Record<string, unknown>>();
+      return jsonRes(res.results.map(mapRabRow));
+    }
+    const res = await db
+      .prepare('SELECT * FROM rabRecords WHERE staffId = ? ORDER BY updatedAt DESC')
+      .bind(currentStaff.id)
+      .all<Record<string, unknown>>();
+    return jsonRes(res.results.map(mapRabRow));
+  }
+
+  if (method === 'POST' && path === '/api/kinerja/rab') {
+    const body = await readJsonBody<{ rab?: Partial<RabRecord>; isNew?: boolean }>(request);
+    const r = body.rab || {};
+    const accountId = sanitizeId(String(r.accountId || ''));
+    const namaBarang = String(r.namaBarang || '').trim();
+    const satuan = String(r.satuan || '').trim();
+    const volume = Number(r.volume || 0);
+    const biayaSatuan = Number(r.biayaSatuan || 0);
+
+    if (!accountId || !namaBarang || !satuan || volume <= 0 || biayaSatuan < 0) {
+      return errRes('Akun biaya, nama barang/kebutuhan, volume (>0), satuan, dan biaya satuan wajib diisi.');
+    }
+
+    const accRow = await db.prepare('SELECT * FROM rabAccounts WHERE id = ? LIMIT 1').bind(accountId).first<Record<string, unknown>>();
+    if (!accRow) return errRes('Master akun biaya tidak ditemukan.', 404);
+    const acc = mapRabAccountRow(accRow);
+    if (acc.statusAktif !== 'Aktif' && body.isNew) {
+      return errRes('Akun biaya yang dipilih sedang nonaktif.');
+    }
+
+    const desiredStatus: WorkflowStatus = r.status === 'Diajukan' ? 'Diajukan' : 'Draft';
+    const id = sanitizeId(String(r.id || generateId('rab')));
+    const nowIso = new Date().toISOString();
+
+    let existingStatus = '';
+    if (!body.isNew) {
+      const exRow = await db.prepare('SELECT staffId, status FROM rabRecords WHERE id = ? LIMIT 1').bind(id).first<{ staffId: string; status: string }>();
+      if (!exRow) return errRes('Item RAB tidak ditemukan.', 404);
+      if (exRow.staffId !== currentStaff.id && !isAdmin) return errRes('Akses ditolak.', 403);
+      if (exRow.status === 'Disetujui' && !isAdmin) return errRes('RAB yang sudah disetujui tidak dapat diubah.');
+      existingStatus = exRow.status;
+    }
+
+    if (!isAdmin && existingStatus !== 'Perlu Revisi') {
+      const periodCheck = await checkOpenPeriodForModule(db, 'rab', currentStaff.id, r.periodId || undefined);
+      if (!periodCheck.ok) {
+        return errRes(periodCheck.message || 'Periode pengisian RAB sedang ditutup.');
+      }
+    }
+
+    let programKerjaNama = '';
+    const programKerjaId = r.programKerjaId ? sanitizeId(String(r.programKerjaId)) : '';
+    if (programKerjaId) {
+      const pkRow = await db.prepare('SELECT namaProgram FROM programKerja WHERE id = ? LIMIT 1').bind(programKerjaId).first<{ namaProgram: string }>();
+      if (pkRow) programKerjaNama = pkRow.namaProgram;
+    }
+
+    const totalBiaya = Math.round(volume * biayaSatuan);
+    const submittedAt = desiredStatus === 'Diajukan' ? `${nowInfo.formattedDate} ${nowInfo.hhmm}` : '';
+
+    if (body.isNew) {
+      await db
+        .prepare(
+          `INSERT INTO rabRecords (
+            id, staffId, staffNama, staffJabatan, periodId, periodeLabel, accountId, nomorAkun, namaAkun,
+            namaBarang, volume, satuan, biayaSatuan, totalBiaya, programKerjaId, programKerjaNama,
+            keterangan, status, submittedAt, createdAt, updatedAt
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          id,
+          currentStaff.id,
+          currentStaff.namaLengkap,
+          currentStaff.jabatan,
+          String(r.periodId || ''),
+          String(r.periodeLabel || '').slice(0, 80),
+          acc.id,
+          acc.nomorAkun,
+          acc.namaAkun,
+          namaBarang.slice(0, 180),
+          volume,
+          satuan.slice(0, 40),
+          biayaSatuan,
+          totalBiaya,
+          programKerjaId,
+          programKerjaNama,
+          String(r.keterangan || '').slice(0, 400),
+          desiredStatus,
+          submittedAt,
+          nowIso,
+          nowIso
+        )
+        .run();
+    } else {
+      await db
+        .prepare(
+          `UPDATE rabRecords SET
+            periodId = ?, periodeLabel = ?, accountId = ?, nomorAkun = ?, namaAkun = ?,
+            namaBarang = ?, volume = ?, satuan = ?, biayaSatuan = ?, totalBiaya = ?,
+            programKerjaId = ?, programKerjaNama = ?, keterangan = ?, status = ?,
+            submittedAt = CASE WHEN ? != '' THEN ? ELSE submittedAt END, updatedAt = ?
+           WHERE id = ?`
+        )
+        .bind(
+          String(r.periodId || ''),
+          String(r.periodeLabel || '').slice(0, 80),
+          acc.id,
+          acc.nomorAkun,
+          acc.namaAkun,
+          namaBarang.slice(0, 180),
+          volume,
+          satuan.slice(0, 40),
+          biayaSatuan,
+          totalBiaya,
+          programKerjaId,
+          programKerjaNama,
+          String(r.keterangan || '').slice(0, 400),
+          desiredStatus,
+          submittedAt,
+          submittedAt,
+          nowIso,
+          id
+        )
+        .run();
+    }
+
+    await addKinerjaHistory(db, {
+      entityType: 'rab',
+      entityId: id,
+      staffId: currentStaff.id,
+      actor: currentStaff,
+      action: desiredStatus === 'Diajukan' ? 'SUBMIT' : body.isNew ? 'CREATE' : 'UPDATE',
+      fromStatus: existingStatus,
+      toStatus: desiredStatus,
+      note: `${namaBarang} (${volume} ${satuan}) = Rp ${totalBiaya.toLocaleString('id-ID')}`,
+    });
+
+    return jsonRes({ ok: true, id, totalBiaya });
+  }
+
+  if (method === 'POST' && path === '/api/kinerja/rab/submit-drafts') {
+    const periodCheck = await checkOpenPeriodForModule(db, 'rab', currentStaff.id);
+    if (!periodCheck.ok) {
+      return errRes(periodCheck.message || 'Periode pengisian RAB sedang ditutup.');
+    }
+    const submittedAt = `${nowInfo.formattedDate} ${nowInfo.hhmm}`;
+    const res = await db
+      .prepare("UPDATE rabRecords SET status = 'Diajukan', submittedAt = ?, updatedAt = ? WHERE staffId = ? AND status = 'Draft'")
+      .bind(submittedAt, new Date().toISOString(), currentStaff.id)
+      .run();
+    return jsonRes({ ok: true, count: Number(res.meta?.changes || 0) });
+  }
+
+  if (method === 'POST' && path.startsWith('/api/kinerja/rab/') && path.endsWith('/review')) {
+    if (!isAdmin) return errRes('Akses khusus Administrator.', 403);
+    const id = sanitizeId(path.slice('/api/kinerja/rab/'.length, -'/review'.length));
+    const exRow = await db.prepare('SELECT * FROM rabRecords WHERE id = ? LIMIT 1').bind(id).first<Record<string, unknown>>();
+    if (!exRow) return errRes('Data RAB tidak ditemukan.', 404);
+    const rab = mapRabRow(exRow);
+    const body = await readJsonBody<{ decision?: 'Disetujui' | 'Perlu Revisi' | 'Ditolak'; catatanAdmin?: string }>(request);
+    const decision = body.decision;
+    if (!decision || !['Disetujui', 'Perlu Revisi', 'Ditolak'].includes(decision)) {
+      return errRes('Keputusan review RAB tidak valid.');
+    }
+    const catatanAdmin = String(body.catatanAdmin || '').trim().slice(0, 500);
+    if ((decision === 'Perlu Revisi' || decision === 'Ditolak') && !catatanAdmin) {
+      return errRes('Alasan/catatan wajib diisi saat meminta revisi atau menolak RAB.');
+    }
+    const reviewedAt = `${nowInfo.formattedDate} ${nowInfo.hhmm}`;
+    await db
+      .prepare('UPDATE rabRecords SET status = ?, catatanAdmin = ?, reviewedBy = ?, reviewedAt = ?, updatedAt = ? WHERE id = ?')
+      .bind(decision, catatanAdmin, currentStaff.namaLengkap, reviewedAt, new Date().toISOString(), id)
+      .run();
+
+    await addKinerjaHistory(db, {
+      entityType: 'rab',
+      entityId: id,
+      staffId: rab.staffId,
+      actor: currentStaff,
+      action: decision === 'Disetujui' ? 'APPROVE' : decision === 'Ditolak' ? 'REJECT' : 'REVISE',
+      fromStatus: rab.status,
+      toStatus: decision,
+      note: catatanAdmin || `RAB ${decision}`,
+    });
+
+    await addKinerjaNotification(db, {
+      staffId: rab.staffId,
+      title: `RAB ${decision}`,
+      message: `Pengajuan RAB "${rab.namaBarang}" berstatus ${decision}${catatanAdmin ? `: ${catatanAdmin}` : '.'}`,
+      type: decision === 'Disetujui' ? 'APPROVED' : decision === 'Ditolak' ? 'REJECTED' : 'REVISION',
+    });
+
+    return jsonRes({ ok: true });
+  }
+
+  if (method === 'DELETE' && path.startsWith('/api/kinerja/rab/')) {
+    const id = sanitizeId(path.slice('/api/kinerja/rab/'.length));
+    const exRow = await db.prepare('SELECT staffId, status FROM rabRecords WHERE id = ? LIMIT 1').bind(id).first<{ staffId: string; status: string }>();
+    if (!exRow) return errRes('Item RAB tidak ditemukan.', 404);
+    if (!isAdmin && exRow.staffId !== currentStaff.id) return errRes('Akses ditolak.', 403);
+    if (!isAdmin && exRow.status === 'Disetujui') return errRes('RAB yang sudah disetujui tidak dapat dihapus.');
+    await db.prepare('DELETE FROM rabRecords WHERE id = ?').bind(id).run();
+    return jsonRes({ ok: true });
+  }
+
+  // ==========================================================
+  // 8. RAPOT KINERJA (G)
+  // ==========================================================
+  if (method === 'GET' && path === '/api/kinerja/rapot/list') {
+    if (isAdmin) {
+      const res = await db.prepare('SELECT * FROM rapotEvaluations ORDER BY updatedAt DESC').all<Record<string, unknown>>();
+      return jsonRes(res.results.map(mapRapotEvalRow));
+    }
+    const penilaiKpis = await db
+      .prepare('SELECT DISTINCT staffId FROM kpis WHERE penilaiId = ?')
+      .bind(currentStaff.id)
+      .all<{ staffId: string }>();
+    const allowedIds = Array.from(new Set([currentStaff.id, ...penilaiKpis.results.map((r) => r.staffId)]));
+    const res = await db.prepare('SELECT * FROM rapotEvaluations ORDER BY updatedAt DESC').all<Record<string, unknown>>();
+    return jsonRes(res.results.map(mapRapotEvalRow).filter((r) => allowedIds.includes(r.staffId)));
+  }
+
+  if (method === 'GET' && path === '/api/kinerja/rapot') {
+    const targetStaffId = sanitizeId(url.searchParams.get('staffId') || currentStaff.id);
+    const jenisPeriode = (url.searchParams.get('jenisPeriode') as RapotJenisPeriode) || 'Bulanan';
+    const periodeKey = String(url.searchParams.get('periodeKey') || nowInfo.isoDate.slice(0, 7));
+    const periodeLabel = String(url.searchParams.get('periodeLabel') || periodeKey);
+    const startDate = String(url.searchParams.get('startDate') || `${nowInfo.isoDate.slice(0, 7)}-01`);
+    const endDate = String(url.searchParams.get('endDate') || nowInfo.isoDate);
+
+    if (!isAdmin && targetStaffId !== currentStaff.id) {
+      const penilaiCheck = await db
+        .prepare('SELECT id FROM kpis WHERE staffId = ? AND penilaiId = ? LIMIT 1')
+        .bind(targetStaffId, currentStaff.id)
+        .first();
+      if (!penilaiCheck) {
+        return errRes('Anda hanya berhak melihat Rapot Kinerja milik sendiri atau pegawai yang Anda nilai.', 403);
+      }
+    }
+
+    const staffRow = await db.prepare('SELECT * FROM staff WHERE id = ? LIMIT 1').bind(targetStaffId).first<Record<string, unknown>>();
+    if (!staffRow) return errRes('Pegawai tidak ditemukan.', 404);
+    const jadwal = safeParse<WeeklySchedule>(staffRow.jadwalKerjaJson, createDefaultSchedule());
+
+    const rapotId = sanitizeId(`${targetStaffId}_${jenisPeriode}_${periodeKey}`);
+    const [evalRow, kpiRes, tplRes, kkLogRes, progRes, lpjRes, rabRes, attRes, izinRes, cutiRes] = await Promise.all([
+      db.prepare('SELECT * FROM rapotEvaluations WHERE id = ? LIMIT 1').bind(rapotId).first<Record<string, unknown>>(),
+      db.prepare("SELECT * FROM kpis WHERE staffId = ? AND statusAktif = 'Aktif' ORDER BY namaKpi ASC").bind(targetStaffId).all<Record<string, unknown>>(),
+      db.prepare("SELECT * FROM kontrolKerjaTemplates WHERE statusAktif = 'Aktif'").all<Record<string, unknown>>(),
+      db.prepare('SELECT * FROM kontrolKerjaLogs WHERE staffId = ? AND tanggal >= ? AND tanggal <= ?').bind(targetStaffId, startDate, endDate).all<Record<string, unknown>>(),
+      db.prepare('SELECT * FROM programKerja WHERE staffId = ? ORDER BY updatedAt DESC').bind(targetStaffId).all<Record<string, unknown>>(),
+      db.prepare('SELECT * FROM lpjRecords WHERE staffId = ? ORDER BY updatedAt DESC').bind(targetStaffId).all<Record<string, unknown>>(),
+      db.prepare('SELECT * FROM rabRecords WHERE staffId = ? ORDER BY updatedAt DESC').bind(targetStaffId).all<Record<string, unknown>>(),
+      db.prepare('SELECT tanggal, statusMasuk FROM attendance WHERE staffId = ? AND tanggal >= ? AND tanggal <= ?').bind(targetStaffId, startDate, endDate).all<{ tanggal: string; statusMasuk: string }>(),
+      db.prepare("SELECT tanggal, jenisIzin, status FROM izinRequests WHERE staffId = ? AND status = 'DISETUJUI' AND tanggal >= ? AND tanggal <= ?").bind(targetStaffId, startDate, endDate).all<{ tanggal: string; jenisIzin: string }>(),
+      db.prepare("SELECT tanggalMulai, tanggalBerakhir FROM cutiRequests WHERE staffId = ? AND statusAkhir = 'DISETUJUI'").bind(targetStaffId).all<{ tanggalMulai: string; tanggalBerakhir: string }>(),
+    ]);
+
+    const evaluation: RapotEvaluation = evalRow
+      ? mapRapotEvalRow(evalRow)
+      : {
+          id: rapotId,
+          staffId: targetStaffId,
+          staffNama: String(staffRow.namaLengkap || ''),
+          staffJabatan: String(staffRow.jabatan || ''),
+          staffUnitKerja: String(staffRow.jenisPegawai || ''),
+          jenisPeriode,
+          periodeKey,
+          periodeLabel,
+          startDate,
+          endDate,
+          kelebihan: '',
+          perluDitingkatkan: '',
+          catatanEvaluator: '',
+          rekomendasi: '',
+          statusEvaluasi: 'Draft',
+          isFinalized: false,
+          finalizedAt: '',
+          finalizedBy: '',
+          evaluatorId: '',
+          evaluatorName: '',
+        };
+
+    const kpis = kpiRes.results.map(mapKpiRow);
+    const kpiTotalBobot = kpis.reduce((acc, k) => acc + (Number(k.bobot) || 0), 0);
+    const kpiNilaiAkhir = Number(kpis.reduce((acc, k) => acc + (Number(k.nilaiTertimbang) || 0), 0).toFixed(2));
+
+    const assignedTemplates = tplRes.results.map(mapTemplateRow).filter((t) => t.assignedStaffIds.includes(targetStaffId));
+    const kkLogs = kkLogRes.results.map(mapLogRow);
+    const selesaiCount = kkLogs.filter((l) => l.status === 'Selesai').length;
+    const terlambatCount = kkLogs.filter((l) => l.isTerlambat).length;
+    const totalTugas = Math.max(assignedTemplates.length, kkLogs.length);
+    const belumSelesai = Math.max(0, totalTugas - selesaiCount);
+    const kkPersentase = totalTugas > 0 ? Math.round((selesaiCount / totalTugas) * 100) : 0;
+
+    const programs = progRes.results.map(mapProgramRow);
+    const lpjs = lpjRes.results.map(mapLpjRow);
+    const rabs = rabRes.results.map(mapRabRow);
+
+    const lpjDoneProgIds = new Set(lpjs.filter((l) => l.status === 'Disetujui' && l.programKerjaId).map((l) => l.programKerjaId));
+    const progDisetujui = programs.filter((p) => p.status === 'Disetujui').length;
+    const progBelumTerlaksana = programs.filter((p) => p.status === 'Disetujui' && !lpjDoneProgIds.has(p.id)).length;
+
+    // Auto-calculate Attendance within startDate..endDate
+    const attMap = new Map(attRes.results.map((a) => [a.tanggal, a.statusMasuk]));
+    const izinMap = new Map(izinRes.results.map((i) => [i.tanggal, i.jenisIzin]));
+    const cutiDates = new Set<string>();
+    for (const c of cutiRes.results) {
+      let cur = c.tanggalMulai;
+      let guard = 0;
+      while (cur <= c.tanggalBerakhir && guard < 120) {
+        guard++;
+        if (cur >= startDate && cur <= endDate) cutiDates.add(cur);
+        const [yy, mm, dd] = cur.split('-').map(Number);
+        const dt = new Date(Date.UTC(yy, mm - 1, dd + 1));
+        cur = dt.toISOString().slice(0, 10);
+      }
+    }
+
+    let hariKerja = 0;
+    let hadir = 0;
+    let tepatWaktu = 0;
+    let terlambat = 0;
+    let izin = 0;
+    let sakit = 0;
+    let cuti = 0;
+    let tanpaKeterangan = 0;
+
+    if (startDate && endDate && endDate >= startDate) {
+      const [sy, sm, sd] = startDate.split('-').map(Number);
+      const [ey, em, ed] = endDate.split('-').map(Number);
+      const curDt = new Date(Date.UTC(sy, sm - 1, sd));
+      const endDt = new Date(Date.UTC(ey, em - 1, ed));
+      const dayKeys: DayKey[] = ['minggu', 'senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu'];
+      let guard = 0;
+      while (curDt <= endDt && guard < 370) {
+        guard++;
+        const iso = curDt.toISOString().slice(0, 10);
+        const slot = jadwal[dayKeys[curDt.getUTCDay()]];
+        const hasWork = Boolean(slot?.jamMasuk && slot?.jamPulang);
+        if (hasWork) {
+          hariKerja++;
+          const st = attMap.get(iso);
+          if (st) {
+            hadir++;
+            if (st.toLowerCase().includes('terlambat')) terlambat++;
+            else tepatWaktu++;
+          } else if (cutiDates.has(iso)) {
+            cuti++;
+          } else if (izinMap.has(iso)) {
+            const jns = (izinMap.get(iso) || '').toLowerCase();
+            if (jns.includes('sakit')) sakit++;
+            else izin++;
+          } else if (iso < nowInfo.isoDate) {
+            tanpaKeterangan++;
+          }
+        }
+        curDt.setUTCDate(curDt.getUTCDate() + 1);
+      }
+    }
+
+    const bundle: RapotBundle = {
+      evaluation,
+      staff: {
+        id: targetStaffId,
+        namaLengkap: String(staffRow.namaLengkap || ''),
+        jabatan: String(staffRow.jabatan || ''),
+        jenisPegawai: String(staffRow.jenisPegawai || ''),
+        niy: String(staffRow.niy || ''),
+      },
+      kpis,
+      kpiTotalBobot,
+      kpiNilaiAkhir,
+      kontrolKerja: {
+        totalTugas,
+        selesai: selesaiCount,
+        belumSelesai,
+        terlambat: terlambatCount,
+        persentase: kkPersentase,
+        catatanList: kkLogs.filter((l) => l.catatan).map((l) => `${l.tanggal}: ${l.catatan}`),
+      },
+      programKerja: {
+        total: programs.length,
+        disetujui: progDisetujui,
+        belumTerlaksana: progBelumTerlaksana,
+        items: programs,
+      },
+      lpj: {
+        total: lpjs.length,
+        disetujui: lpjs.filter((l) => l.status === 'Disetujui').length,
+        items: lpjs,
+      },
+      rab: {
+        totalPengajuan: rabs.length,
+        totalBiayaDiajukan: rabs.reduce((acc, r) => acc + (Number(r.totalBiaya) || 0), 0),
+        totalBiayaDisetujui: rabs.filter((r) => r.status === 'Disetujui').reduce((acc, r) => acc + (Number(r.totalBiaya) || 0), 0),
+        items: rabs,
+      },
+      kehadiran: {
+        hariKerja,
+        hadir,
+        tepatWaktu,
+        terlambat,
+        izin,
+        sakit,
+        cuti,
+        tanpaKeterangan,
+      },
+    };
+
+    return jsonRes(bundle);
+  }
+
+  if (method === 'POST' && path === '/api/kinerja/rapot/evaluate') {
+    const body = await readJsonBody<Partial<RapotEvaluation>>(request);
+    const staffId = sanitizeId(String(body.staffId || ''));
+    const jenisPeriode = (body.jenisPeriode as RapotJenisPeriode) || 'Bulanan';
+    const periodeKey = String(body.periodeKey || '');
+    if (!staffId || !periodeKey) return errRes('Pegawai dan periode rapot wajib diisi.');
+
+    if (!isAdmin) {
+      const penilaiCheck = await db
+        .prepare('SELECT id FROM kpis WHERE staffId = ? AND penilaiId = ? LIMIT 1')
+        .bind(staffId, currentStaff.id)
+        .first();
+      if (!penilaiCheck || staffId === currentStaff.id) {
+        return errRes('Anda tidak memiliki kewenangan mengisi evaluasi rapot pegawai ini.', 403);
+      }
+    }
+
+    const staffRow = await db.prepare('SELECT namaLengkap, jabatan, jenisPegawai FROM staff WHERE id = ? LIMIT 1').bind(staffId).first<{ namaLengkap: string; jabatan: string; jenisPegawai: string }>();
+    if (!staffRow) return errRes('Pegawai tidak ditemukan.', 404);
+
+    const rapotId = sanitizeId(`${staffId}_${jenisPeriode}_${periodeKey}`);
+    const existing = await db.prepare('SELECT isFinalized, createdAt FROM rapotEvaluations WHERE id = ? LIMIT 1').bind(rapotId).first<{ isFinalized: number; createdAt: string }>();
+    if (existing?.isFinalized && !isAdmin) {
+      return errRes('Rapot ini telah difinalisasi oleh Administrator dan terkunci.');
+    }
+
+    const nowIso = new Date().toISOString();
+    await db
+      .prepare(
+        `INSERT OR REPLACE INTO rapotEvaluations (
+          id, staffId, staffNama, staffJabatan, staffUnitKerja, jenisPeriode, periodeKey, periodeLabel,
+          startDate, endDate, kelebihan, perluDitingkatkan, catatanEvaluator, rekomendasi,
+          statusEvaluasi, isFinalized, finalizedAt, finalizedBy, evaluatorId, evaluatorName, createdAt, updatedAt
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', ?, ?, ?, ?)`
+      )
+      .bind(
+        rapotId,
+        staffId,
+        staffRow.namaLengkap,
+        staffRow.jabatan,
+        staffRow.jenisPegawai,
+        jenisPeriode,
+        periodeKey,
+        String(body.periodeLabel || periodeKey).slice(0, 100),
+        String(body.startDate || ''),
+        String(body.endDate || ''),
+        String(body.kelebihan || '').slice(0, 800),
+        String(body.perluDitingkatkan || '').slice(0, 800),
+        String(body.catatanEvaluator || '').slice(0, 800),
+        String(body.rekomendasi || '').slice(0, 800),
+        body.statusEvaluasi === 'Selesai' || body.statusEvaluasi === 'Perlu Revisi' ? body.statusEvaluasi : 'Draft',
+        existing?.isFinalized ? 1 : 0,
+        currentStaff.id,
+        currentStaff.namaLengkap,
+        existing?.createdAt || nowIso,
+        nowIso
+      )
+      .run();
+
+    return jsonRes({ ok: true, id: rapotId });
+  }
+
+  if (method === 'POST' && path === '/api/kinerja/rapot/finalize') {
+    if (!isAdmin) return errRes('Hanya Administrator yang dapat memfinalisasi Rapot Kinerja.', 403);
+    const body = await readJsonBody<{
+      staffId?: string;
+      jenisPeriode?: RapotJenisPeriode;
+      periodeKey?: string;
+      periodeLabel?: string;
+      startDate?: string;
+      endDate?: string;
+      finalize?: boolean;
+    }>(request);
+    const staffId = sanitizeId(String(body.staffId || ''));
+    const jenisPeriode = body.jenisPeriode || 'Bulanan';
+    const periodeKey = String(body.periodeKey || '');
+    if (!staffId || !periodeKey) return errRes('Pegawai dan periode wajib diisi.');
+
+    const staffRow = await db.prepare('SELECT namaLengkap, jabatan, jenisPegawai FROM staff WHERE id = ? LIMIT 1').bind(staffId).first<{ namaLengkap: string; jabatan: string; jenisPegawai: string }>();
+    if (!staffRow) return errRes('Pegawai tidak ditemukan.', 404);
+
+    const rapotId = sanitizeId(`${staffId}_${jenisPeriode}_${periodeKey}`);
+    const existing = await db.prepare('SELECT * FROM rapotEvaluations WHERE id = ? LIMIT 1').bind(rapotId).first<Record<string, unknown>>();
+    const finalize = body.finalize !== false;
+    const finalizedAt = finalize ? `${nowInfo.formattedDate} ${nowInfo.hhmm}` : '';
+    const nowIso = new Date().toISOString();
+
+    if (!existing) {
+      await db
+        .prepare(
+          `INSERT INTO rapotEvaluations (
+            id, staffId, staffNama, staffJabatan, staffUnitKerja, jenisPeriode, periodeKey, periodeLabel,
+            startDate, endDate, statusEvaluasi, isFinalized, finalizedAt, finalizedBy,
+            evaluatorId, evaluatorName, createdAt, updatedAt
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          rapotId,
+          staffId,
+          staffRow.namaLengkap,
+          staffRow.jabatan,
+          staffRow.jenisPegawai,
+          jenisPeriode,
+          periodeKey,
+          String(body.periodeLabel || periodeKey),
+          String(body.startDate || ''),
+          String(body.endDate || ''),
+          finalize ? 'Selesai' : 'Draft',
+          finalize ? 1 : 0,
+          finalizedAt,
+          finalize ? currentStaff.namaLengkap : '',
+          currentStaff.id,
+          currentStaff.namaLengkap,
+          nowIso,
+          nowIso
+        )
+        .run();
+    } else {
+      await db
+        .prepare('UPDATE rapotEvaluations SET isFinalized = ?, statusEvaluasi = ?, finalizedAt = ?, finalizedBy = ?, updatedAt = ? WHERE id = ?')
+        .bind(finalize ? 1 : 0, finalize ? 'Selesai' : 'Draft', finalizedAt, finalize ? currentStaff.namaLengkap : '', nowIso, rapotId)
+        .run();
+    }
+
+    await addKinerjaHistory(db, {
+      entityType: 'rapot',
+      entityId: rapotId,
+      staffId,
+      actor: currentStaff,
+      action: finalize ? 'FINALIZE' : 'UPDATE',
+      toStatus: finalize ? 'Selesai' : 'Draft',
+      note: `Rapot ${body.periodeLabel || periodeKey} ${finalize ? 'difinalisasi' : 'dibuka kembali'}`,
+    });
+
+    if (finalize) {
+      await addKinerjaNotification(db, {
+        staffId,
+        title: `Rapot Kinerja Difinalisasi`,
+        message: `Rapot Kinerja periode ${body.periodeLabel || periodeKey} telah difinalisasi dan siap diunduh.`,
+        type: 'APPROVED',
+      });
+    }
+
+    return jsonRes({ ok: true, id: rapotId, isFinalized: finalize });
+  }
+
+  // ==========================================================
+  // 9. DASHBOARD: TANGGAL PENTING, PENGUMUMAN, HISTORY & NOTIF
+  // ==========================================================
+  if (method === 'GET' && path === '/api/kinerja/tanggal-penting') {
+    const res = await db.prepare('SELECT * FROM tanggalPenting ORDER BY tanggalMulai ASC').all<Record<string, unknown>>();
+    const all: TanggalPentingItem[] = res.results.map((r) => ({
+      id: String(r.id),
+      namaKegiatan: String(r.namaKegiatan),
+      tanggalMulai: String(r.tanggalMulai),
+      tanggalSelesai: String(r.tanggalSelesai || r.tanggalMulai),
+      keterangan: String(r.keterangan || ''),
+      targetStaffIds: safeParse<string[]>(r.targetStaffIdsJson, []),
+      statusAktif: r.statusAktif === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif',
+      createdAt: String(r.createdAt || ''),
+      updatedAt: String(r.updatedAt || ''),
+      createdBy: String(r.createdBy || ''),
+    }));
+    if (isAdmin && url.searchParams.get('scope') === 'all') {
+      return jsonRes(all);
+    }
+    return jsonRes(
+      all.filter(
+        (item) =>
+          item.statusAktif === 'Aktif' &&
+          (item.targetStaffIds.length === 0 || item.targetStaffIds.includes(currentStaff.id))
+      )
+    );
+  }
+
+  if (method === 'POST' && path === '/api/kinerja/tanggal-penting') {
+    if (!isAdmin) return errRes('Hanya Administrator yang dapat mengelola Tanggal Penting.', 403);
+    const body = await readJsonBody<{ item?: Partial<TanggalPentingItem>; isNew?: boolean }>(request);
+    const it = body.item || {};
+    const namaKegiatan = String(it.namaKegiatan || '').trim();
+    const tanggalMulai = String(it.tanggalMulai || '');
+    const tanggalSelesai = String(it.tanggalSelesai || tanggalMulai);
+    if (!namaKegiatan || !tanggalMulai) {
+      return errRes('Nama kegiatan dan tanggal kegiatan wajib diisi.');
+    }
+    if (tanggalSelesai < tanggalMulai) {
+      return errRes('Tanggal selesai tidak boleh lebih awal dari tanggal mulai.');
+    }
+    const id = sanitizeId(String(it.id || generateId('tgp')));
+    const nowIso = new Date().toISOString();
+    const targets = Array.isArray(it.targetStaffIds) ? it.targetStaffIds : [];
+
+    if (body.isNew) {
+      await db
+        .prepare(
+          'INSERT INTO tanggalPenting (id, namaKegiatan, tanggalMulai, tanggalSelesai, keterangan, targetStaffIdsJson, statusAktif, createdAt, updatedAt, createdBy) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        )
+        .bind(
+          id,
+          namaKegiatan.slice(0, 160),
+          tanggalMulai,
+          tanggalSelesai,
+          String(it.keterangan || '').slice(0, 500),
+          JSON.stringify(targets),
+          it.statusAktif === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif',
+          nowIso,
+          nowIso,
+          currentStaff.id
+        )
+        .run();
+    } else {
+      await db
+        .prepare(
+          'UPDATE tanggalPenting SET namaKegiatan = ?, tanggalMulai = ?, tanggalSelesai = ?, keterangan = ?, targetStaffIdsJson = ?, statusAktif = ?, updatedAt = ? WHERE id = ?'
+        )
+        .bind(
+          namaKegiatan.slice(0, 160),
+          tanggalMulai,
+          tanggalSelesai,
+          String(it.keterangan || '').slice(0, 500),
+          JSON.stringify(targets),
+          it.statusAktif === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif',
+          nowIso,
+          id
+        )
+        .run();
+    }
+    return jsonRes({ ok: true, id });
+  }
+
+  if (method === 'DELETE' && path.startsWith('/api/kinerja/tanggal-penting/')) {
+    if (!isAdmin) return errRes('Hanya Administrator yang dapat menghapus Tanggal Penting.', 403);
+    const id = sanitizeId(path.slice('/api/kinerja/tanggal-penting/'.length));
+    await db.prepare('DELETE FROM tanggalPenting WHERE id = ?').bind(id).run();
+    return jsonRes({ ok: true });
+  }
+
+  if (method === 'GET' && path === '/api/kinerja/pengumuman') {
+    const res = await db.prepare('SELECT * FROM pengumuman ORDER BY updatedAt DESC').all<Record<string, unknown>>();
+    const all: PengumumanItem[] = res.results.map((r) => ({
+      id: String(r.id),
+      judul: String(r.judul),
+      isi: String(r.isi),
+      targetStaffIds: safeParse<string[]>(r.targetStaffIdsJson, []),
+      statusAktif: r.statusAktif === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif',
+      createdAt: String(r.createdAt || ''),
+      updatedAt: String(r.updatedAt || ''),
+      createdBy: String(r.createdBy || ''),
+    }));
+    if (isAdmin && url.searchParams.get('scope') === 'all') {
+      return jsonRes(all);
+    }
+    return jsonRes(
+      all.filter(
+        (p) =>
+          p.statusAktif === 'Aktif' &&
+          (p.targetStaffIds.length === 0 || p.targetStaffIds.includes(currentStaff.id))
+      )
+    );
+  }
+
+  if (method === 'POST' && path === '/api/kinerja/pengumuman') {
+    if (!isAdmin) return errRes('Hanya Administrator yang dapat mengelola Pengumuman.', 403);
+    const body = await readJsonBody<{ item?: Partial<PengumumanItem>; isNew?: boolean }>(request);
+    const it = body.item || {};
+    const judul = String(it.judul || '').trim();
+    const isi = String(it.isi || '').trim();
+    if (!judul || !isi) return errRes('Judul dan isi pengumuman wajib diisi.');
+    const id = sanitizeId(String(it.id || generateId('pgm')));
+    const nowIso = new Date().toISOString();
+    const targets = Array.isArray(it.targetStaffIds) ? it.targetStaffIds : [];
+
+    if (body.isNew) {
+      await db
+        .prepare(
+          'INSERT INTO pengumuman (id, judul, isi, targetStaffIdsJson, statusAktif, createdAt, updatedAt, createdBy) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+        )
+        .bind(id, judul.slice(0, 140), isi.slice(0, 800), JSON.stringify(targets), it.statusAktif === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif', nowIso, nowIso, currentStaff.id)
+        .run();
+    } else {
+      await db
+        .prepare('UPDATE pengumuman SET judul = ?, isi = ?, targetStaffIdsJson = ?, statusAktif = ?, updatedAt = ? WHERE id = ?')
+        .bind(judul.slice(0, 140), isi.slice(0, 800), JSON.stringify(targets), it.statusAktif === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif', nowIso, id)
+        .run();
+    }
+    return jsonRes({ ok: true, id });
+  }
+
+  if (method === 'DELETE' && path.startsWith('/api/kinerja/pengumuman/')) {
+    if (!isAdmin) return errRes('Hanya Administrator yang dapat menghapus Pengumuman.', 403);
+    const id = sanitizeId(path.slice('/api/kinerja/pengumuman/'.length));
+    await db.prepare('DELETE FROM pengumuman WHERE id = ?').bind(id).run();
+    return jsonRes({ ok: true });
+  }
+
+  if (method === 'GET' && path === '/api/kinerja/history') {
+    if (isAdmin && url.searchParams.get('scope') === 'all') {
+      const res = await db.prepare('SELECT * FROM kinerjaHistory ORDER BY createdAt DESC LIMIT 120').all<Record<string, unknown>>();
+      return jsonRes(res.results as unknown as KinerjaHistoryItem[]);
+    }
+    const res = await db
+      .prepare('SELECT * FROM kinerjaHistory WHERE staffId = ? ORDER BY createdAt DESC LIMIT 80')
+      .bind(currentStaff.id)
+      .all<Record<string, unknown>>();
+    return jsonRes(res.results as unknown as KinerjaHistoryItem[]);
+  }
+
+  if (method === 'GET' && path === '/api/kinerja/notifications') {
+    const res = await db
+      .prepare('SELECT * FROM kinerjaNotifications WHERE staffId = ? ORDER BY createdAt DESC LIMIT 40')
+      .bind(currentStaff.id)
+      .all<Record<string, unknown>>();
+    return jsonRes(
+      res.results.map((r) => ({
+        id: String(r.id),
+        staffId: String(r.staffId),
+        title: String(r.title),
+        message: String(r.message),
+        type: String(r.type),
+        targetMenu: String(r.targetMenu || 'kinerja'),
+        isRead: Boolean(r.isRead),
+        createdAt: String(r.createdAt),
+      })) as KinerjaNotificationItem[]
+    );
+  }
+
+  if (method === 'POST' && path === '/api/kinerja/notifications/read') {
+    const body = await readJsonBody<{ id?: string }>(request);
+    if (body.id) {
+      await db
+        .prepare('UPDATE kinerjaNotifications SET isRead = 1 WHERE id = ? AND staffId = ?')
+        .bind(sanitizeId(body.id), currentStaff.id)
+        .run();
+    } else {
+      await db.prepare('UPDATE kinerjaNotifications SET isRead = 1 WHERE staffId = ?').bind(currentStaff.id).run();
+    }
+    return jsonRes({ ok: true });
+  }
+
+  if (method === 'GET' && path === '/api/kinerja/dashboard-summary') {
+    const [periodsRes, tplRes, logRes, kpiRes, progRes, lpjRes, rabRes, tgpRes, pgmRes, notifRes] = await Promise.all([
+      db.prepare('SELECT * FROM kinerjaPeriods ORDER BY tanggalMulai ASC').all<Record<string, unknown>>(),
+      db.prepare("SELECT * FROM kontrolKerjaTemplates WHERE statusAktif = 'Aktif'").all<Record<string, unknown>>(),
+      db.prepare('SELECT * FROM kontrolKerjaLogs WHERE tanggal = ?').bind(nowInfo.isoDate).all<Record<string, unknown>>(),
+      db.prepare("SELECT * FROM kpis WHERE statusAktif = 'Aktif'").all<Record<string, unknown>>(),
+      db.prepare('SELECT * FROM programKerja').all<Record<string, unknown>>(),
+      db.prepare('SELECT * FROM lpjRecords').all<Record<string, unknown>>(),
+      db.prepare('SELECT * FROM rabRecords').all<Record<string, unknown>>(),
+      db.prepare("SELECT * FROM tanggalPenting WHERE statusAktif = 'Aktif' ORDER BY tanggalMulai ASC").all<Record<string, unknown>>(),
+      db.prepare("SELECT * FROM pengumuman WHERE statusAktif = 'Aktif' ORDER BY updatedAt DESC").all<Record<string, unknown>>(),
+      db.prepare('SELECT * FROM kinerjaNotifications WHERE staffId = ? ORDER BY createdAt DESC LIMIT 20').bind(currentStaff.id).all<Record<string, unknown>>(),
+    ]);
+
+    const periods = periodsRes.results.map((r) => mapPeriodRow(r, currentStaff.id, nowInfo));
+    const myPeriods = periods.filter((p) => p.targetStaffIds.length === 0 || p.targetStaffIds.includes(currentStaff.id));
+    const allTemplates = tplRes.results.map(mapTemplateRow);
+    const myTemplates = allTemplates.filter((t) => t.assignedStaffIds.includes(currentStaff.id));
+    const todayLogs = logRes.results.map(mapLogRow);
+    const myTodayLogMap = new Map(todayLogs.filter((l) => l.staffId === currentStaff.id).map((l) => [l.templateId, l]));
+    const myPendingKontrol = myTemplates.filter((t) => myTodayLogMap.get(t.id)?.status !== 'Selesai');
+
+    const myKpis = kpiRes.results.map(mapKpiRow).filter((k) => k.staffId === currentStaff.id);
+    const myProgs = progRes.results.map(mapProgramRow).filter((p) => p.staffId === currentStaff.id);
+    const myLpjs = lpjRes.results.map(mapLpjRow).filter((l) => l.staffId === currentStaff.id);
+    const myRabs = rabRes.results.map(mapRabRow).filter((r) => r.staffId === currentStaff.id);
+
+    const tanggalPenting = tgpRes.results
+      .map((r) => ({
+        id: String(r.id),
+        namaKegiatan: String(r.namaKegiatan),
+        tanggalMulai: String(r.tanggalMulai),
+        tanggalSelesai: String(r.tanggalSelesai || r.tanggalMulai),
+        keterangan: String(r.keterangan || ''),
+        targetStaffIds: safeParse<string[]>(r.targetStaffIdsJson, []),
+        statusAktif: 'Aktif' as const,
+      }))
+      .filter((t) => isAdmin || t.targetStaffIds.length === 0 || t.targetStaffIds.includes(currentStaff.id));
+
+    const pengumuman = pgmRes.results
+      .map((r) => ({
+        id: String(r.id),
+        judul: String(r.judul),
+        isi: String(r.isi),
+        targetStaffIds: safeParse<string[]>(r.targetStaffIdsJson, []),
+        statusAktif: 'Aktif' as const,
+        updatedAt: String(r.updatedAt || ''),
+      }))
+      .filter((p) => isAdmin || p.targetStaffIds.length === 0 || p.targetStaffIds.includes(currentStaff.id));
+
+    const notifications: KinerjaNotificationItem[] = notifRes.results.map((r) => ({
+      id: String(r.id),
+      staffId: String(r.staffId),
+      title: String(r.title),
+      message: String(r.message),
+      type: String(r.type),
+      targetMenu: String(r.targetMenu || 'kinerja'),
+      isRead: Boolean(r.isRead),
+      createdAt: String(r.createdAt),
+    }));
+
+    // Admin global stats
+    let adminStats = undefined;
+    if (isAdmin) {
+      const activeStaffRes = await db.prepare("SELECT id FROM staff WHERE statusPegawai = 'Aktif'").all<{ id: string }>();
+      const allKpis = kpiRes.results.map(mapKpiRow);
+      const staffWithUnfilledKpi = new Set(allKpis.filter((k) => !k.realisasi).map((k) => k.staffId)).size;
+      const allProgs = progRes.results.map(mapProgramRow);
+      const allLpjs = lpjRes.results.map(mapLpjRow);
+      const allRabs = rabRes.results.map(mapRabRow);
+
+      let totalAssignedPairs = 0;
+      let totalDonePairs = 0;
+      const doneSet = new Set(todayLogs.filter((l) => l.status === 'Selesai').map((l) => `${l.templateId}_${l.staffId}`));
+      for (const t of allTemplates) {
+        for (const sid of t.assignedStaffIds) {
+          totalAssignedPairs++;
+          if (doneSet.has(`${t.id}_${sid}`)) totalDonePairs++;
+        }
+      }
+
+      adminStats = {
+        activeStaffCount: activeStaffRes.results.length,
+        unfilledKpiStaffCount: staffWithUnfilledKpi,
+        pendingProgramCount: allProgs.filter((p) => p.status === 'Diajukan').length,
+        pendingLpjCount: allLpjs.filter((l) => l.status === 'Diajukan').length,
+        pendingRabCount: allRabs.filter((r) => r.status === 'Diajukan').length,
+        kontrolTotalAssignedToday: totalAssignedPairs,
+        kontrolCompletedToday: totalDonePairs,
+      };
+    }
+
+    return jsonRes({
+      todayIso: nowInfo.isoDate,
+      tanggalPenting,
+      pengumuman,
+      periods: myPeriods,
+      notifications,
+      mySummary: {
+        kontrolTotalToday: myTemplates.length,
+        kontrolPendingToday: myPendingKontrol.length,
+        kpiTotal: myKpis.length,
+        kpiFilled: myKpis.filter((k) => Boolean(k.realisasi)).length,
+        programCount: myProgs.length,
+        lpjCount: myLpjs.length,
+        rabCount: myRabs.length,
+      },
+      adminStats,
+    });
+  }
+
+  return null;
+}

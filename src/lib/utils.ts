@@ -271,15 +271,50 @@ export function getStatusBadgeClass(status: string): string {
     s === 'ttd' ||
     s === 'aktif' ||
     s === 'sudah check out' ||
-    s === 'dipublikasikan'
+    s === 'dipublikasikan' ||
+    s === 'tercapai' ||
+    s === 'selesai' ||
+    s === 'sedang dibuka'
   ) {
     return 'bg-emerald-50 text-emerald-700 border border-emerald-200';
   }
-  if (s.includes('terlambat') || s.includes('pulang cepat') || s.includes('menunggu') || s === 'pending' || s === 'draft') {
+  if (
+    s.includes('terlambat') ||
+    s.includes('pulang cepat') ||
+    s.includes('menunggu') ||
+    s === 'pending' ||
+    s === 'draft' ||
+    s === 'diajukan' ||
+    s === 'sebagian tercapai' ||
+    s === 'perlu revisi' ||
+    s === 'hampir ditutup'
+  ) {
     return 'bg-amber-50 text-amber-800 border border-amber-200';
   }
-  if (s.includes('cuti') || s.includes('izin') || s === 'libur') {
+  if (s.includes('cuti') || s.includes('izin') || s === 'libur' || s === 'belum dibuka' || s === 'belum dinilai') {
     return 'bg-blue-50 text-blue-700 border border-blue-200';
   }
   return 'bg-red-50 text-red-700 border border-red-200';
 }
+
+export function sanitizeSafeUrl(raw?: string): string {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('/api/files/')) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.toString();
+    }
+    return '';
+  } catch {
+    return '';
+  }
+}
+
+export function formatTanggalRentangID(startIso?: string, endIso?: string): string {
+  if (!startIso) return '-';
+  if (!endIso || endIso === startIso) return formatTanggalID(startIso);
+  return `${formatTanggalID(startIso)} s/d ${formatTanggalID(endIso)}`;
+}
+

@@ -1,0 +1,2749 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  Award,
+  Bell,
+  BookOpen,
+  CheckCircle2,
+  ClipboardCheck,
+  Clock,
+  DollarSign,
+  Edit3,
+  ExternalLink,
+  FileSpreadsheet,
+  FolderKanban,
+  History,
+  Info,
+  Lock,
+  Plus,
+  RefreshCw,
+  Send,
+  Target,
+  Trash2,
+  Upload,
+  UserCheck,
+  X,
+} from 'lucide-react';
+import {
+  deleteLpjRecord,
+  deleteProgramKerja,
+  deleteRabRecord,
+  evaluateKpiRecord,
+  getDashboardSummary,
+  getMyKinerjaAccess,
+  listKinerjaHistory,
+  listKinerjaPeriods,
+  listKontrolLogs,
+  listKontrolTemplates,
+  listKpis,
+  listLpjRecords,
+  listProgramKerja,
+  listRabAccounts,
+  listRabRecords,
+  markKinerjaNotificationRead,
+  saveLpjRecord,
+  saveProgramKerja,
+  saveRabRecord,
+  submitAllDraftRab,
+  submitKontrolLog,
+  submitKpiRealisasi,
+  uploadStaffDocument,
+  type DashboardSummaryResponse,
+} from '../../lib/apiService';
+import {
+  formatRupiah,
+  formatTanggalID,
+  getAcademicYearOptions,
+  getJakartaDateParts,
+  getStatusBadgeClass,
+  sanitizeSafeUrl,
+} from '../../lib/utils';
+import type {
+  KinerjaAccessEntry,
+  KinerjaHistoryItem,
+  KinerjaPeriod,
+  KinerjaPeriodModule,
+  KontrolKerjaLog,
+  KontrolKerjaTemplate,
+  KpiRecord,
+  KpiStatusPenilaian,
+  LpjRecord,
+  ProgramKerjaRecord,
+  RabAccount,
+  RabRecord,
+  SchoolSettings,
+  StaffDirectoryEntry,
+  StaffProfile,
+  TeachingJournal,
+  WorkflowStatus,
+} from '../../types/app';
+import { getActivePeriodForModule, getKontrolPeriodKey, isPeriodWritable } from './KinerjaPeriodUtils';
+import { KinerjaRapotView } from './KinerjaRapotView';
+
+export type KinerjaEmployeeSubtab =
+  | 'informasi'
+  | 'jurnal_mengajar'
+  | 'kontrol_kerja'
+  | 'kpi'
+  | 'penilaian_kpi'
+  | 'program_kerja'
+  | 'lpj'
+  | 'rab'
+  | 'rapot_kinerja';
+
+interface KinerjaEmployeeViewProps {
+  staff: StaffProfile;
+  school: SchoolSettings;
+  directory: StaffDirectoryEntry[];
+  journals: TeachingJournal[];
+  initialSubtab?: KinerjaEmployeeSubtab;
+  journalYearFilter: string;
+  onChangeJournalYearFilter: (year: string) => void;
+  onOpenNewJournal: () => void;
+  onEditJournal: (journal: TeachingJournal) => void;
+  onDeleteJournal: (id: string) => Promise<void>;
+  onFeedback: (type: 'ok' | 'err', text: string) => void;
+  onDataChanged?: () => Promise<void>;
+}
+
+const PeriodBanner: React.FC<{
+  period: KinerjaPeriod | null;
+  moduleLabel: string;
+  hasRevisionItem?: boolean;
+}> = ({ period, moduleLabel, hasRevisionItem }) => {
+  if (!period) {
+    return (
+      <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 flex items-start gap-2">
+        <Lock className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+        <div>
+          <p className="font-bold">Periode Pengisian {moduleLabel} Belum Dibuka</p>
+          <p className="text-[11px] opacity-90">
+            Hubungi Administrator untuk membuka jadwal pengisian.{hasRevisionItem ? ' Item berstatus Perlu Revisi tetap dapat diperbaiki.' : ''}
+          </p>
+        </div>
+      </div>
+    );
+  }
+  const open = isPeriodWritable(period);
+  return (
+    <div
+      className={`rounded-xl border p-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+        period.computedStatus === 'Hampir Ditutup'
+          ? 'border-amber-300 bg-amber-50 text-amber-950'
+          : open
+          ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+          : 'border-red-200 bg-red-50 text-red-900'
+      }`}
+    >
+      <div className="space-y-0.5">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="font-bold">Periode: {period.namaPeriode}</span>
+          <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(period.computedStatus || 'Ditutup')}`}>
+            {period.computedStatus}
+          </span>
+        </div>
+        <p className="text-[11px] opacity-90">
+          Jadwal: {formatTanggalID(period.tanggalMulai)} s/d {formatTanggalID(period.tanggalAkhir)} (Batas pukul {period.batasWaktuJam} WIB)
+        </p>
+      </div>
+      <div className="text-[11px] font-bold shrink-0">
+        {open ? (
+          <span>
+            {period.sisaHari !== undefined && period.sisaHari >= 0
+              ? `Sisa waktu: ${period.sisaHari === 0 ? 'Hari terakhir' : `${period.sisaHari} hari lagi`}`
+              : 'Sedang Dibuka'}
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1">
+            <Lock className="w-3.5 h-3.5" />
+            {hasRevisionItem ? 'Terkunci (kecuali revisi)' : 'Pengisian Ditutup'}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
+  staff,
+  school,
+  directory,
+  journals,
+  initialSubtab,
+  journalYearFilter,
+  onChangeJournalYearFilter,
+  onOpenNewJournal,
+  onEditJournal,
+  onDeleteJournal,
+  onFeedback,
+  onDataChanged,
+}) => {
+  const now = getJakartaDateParts();
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [uploadingDoc, setUploadingDoc] = useState(false);
+
+  const [access, setAccess] = useState<KinerjaAccessEntry | null>(null);
+  const [isPenilai, setIsPenilai] = useState(false);
+  const [periods, setPeriods] = useState<KinerjaPeriod[]>([]);
+  const [kontrolTemplates, setKontrolTemplates] = useState<KontrolKerjaTemplate[]>([]);
+  const [kontrolLogs, setKontrolLogs] = useState<KontrolKerjaLog[]>([]);
+  const [myKpis, setMyKpis] = useState<KpiRecord[]>([]);
+  const [penilaiKpis, setPenilaiKpis] = useState<KpiRecord[]>([]);
+  const [myPrograms, setMyPrograms] = useState<ProgramKerjaRecord[]>([]);
+  const [myLpjs, setMyLpjs] = useState<LpjRecord[]>([]);
+  const [rabAccounts, setRabAccounts] = useState<RabAccount[]>([]);
+  const [myRabs, setMyRabs] = useState<RabRecord[]>([]);
+  const [historyList, setHistoryList] = useState<KinerjaHistoryItem[]>([]);
+  const [dashboardSummary, setDashboardSummary] = useState<DashboardSummaryResponse | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
+
+  const [subtab, setSubtab] = useState<KinerjaEmployeeSubtab>(initialSubtab || 'informasi');
+
+  // Confirm delete dialog
+  const [confirmDelete, setConfirmDelete] = useState<{ label: string; onConfirm: () => Promise<void> } | null>(null);
+
+  // Filters
+  const [kkFilter, setKkFilter] = useState<'ALL' | 'PENDING' | 'DONE'>('ALL');
+  const [penilaiStaffFilter, setPenilaiStaffFilter] = useState('ALL');
+  const [prokerSearch, setProkerSearch] = useState('');
+  const [lpjSearch, setLpjSearch] = useState('');
+
+  // Kontrol Kerja execution modal
+  const [kkModal, setKkModal] = useState<{
+    template: KontrolKerjaTemplate;
+    periodKey: string;
+    checkedItems: boolean[];
+    catatan: string;
+    dokumentasiUrl: string;
+  } | null>(null);
+
+  // KPI realisasi modal
+  const [kpiInputModal, setKpiInputModal] = useState<{
+    kpi: KpiRecord;
+    realisasi: string;
+    catatanPegawai: string;
+    dokumentasiUrl: string;
+  } | null>(null);
+
+  // Penilai KPI evaluate modal
+  const [kpiEvalModal, setKpiEvalModal] = useState<{
+    kpi: KpiRecord;
+    statusPenilaian: KpiStatusPenilaian;
+    skor: string;
+    catatanPenilai: string;
+  } | null>(null);
+
+  // Program Kerja modal
+  const [prokerModal, setProkerModal] = useState<{
+    isNew: boolean;
+    id?: string;
+    periodId: string;
+    periodeLabel: string;
+    namaProgram: string;
+    kpiId: string;
+    tujuanProgram: string;
+    waktuPelaksanaan: string;
+    targetProgram: string;
+    sasaranProgram: string;
+    keteranganTambahan: string;
+    existingStatus?: WorkflowStatus;
+  } | null>(null);
+
+  // LPJ modal
+  const [lpjModal, setLpjModal] = useState<{
+    isNew: boolean;
+    id?: string;
+    periodId: string;
+    periodeLabel: string;
+    jenisLpj: 'PROGRAM_KERJA' | 'MANDIRI';
+    programKerjaId: string;
+    targetDirencanakan: string;
+    namaKegiatan: string;
+    ringkasanPelaksanaan: string;
+    realisasiTarget: string;
+    waktuPelaksanaan: string;
+    kendala: string;
+    solusi: string;
+    dokumentasiUrl: string;
+    existingStatus?: WorkflowStatus;
+  } | null>(null);
+
+  // RAB modal
+  const [rabModal, setRabModal] = useState<{
+    isNew: boolean;
+    id?: string;
+    periodId: string;
+    periodeLabel: string;
+    accountId: string;
+    namaBarang: string;
+    volume: number;
+    satuan: string;
+    biayaSatuan: number;
+    programKerjaId: string;
+    keterangan: string;
+    existingStatus?: WorkflowStatus;
+  } | null>(null);
+
+  const loadAllKinerja = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [accRes, prdRes, tplRes, logRes, kpiRes, pkRes, lpjRes, accListRes, rabRes, histRes, dashSumRes] = await Promise.all([
+        getMyKinerjaAccess(),
+        listKinerjaPeriods(false),
+        listKontrolTemplates(false),
+        listKontrolLogs(false),
+        listKpis('mine'),
+        listProgramKerja(false),
+        listLpjRecords(false),
+        listRabAccounts(false),
+        listRabRecords(false),
+        listKinerjaHistory(false),
+        getDashboardSummary().catch(() => null),
+      ]);
+      setAccess(accRes.access);
+      setIsPenilai(accRes.isPenilai);
+      setPeriods(prdRes);
+      setKontrolTemplates(tplRes);
+      setKontrolLogs(logRes);
+      setMyKpis(kpiRes);
+      setMyPrograms(pkRes);
+      setMyLpjs(lpjRes);
+      setRabAccounts(accListRes);
+      setMyRabs(rabRes);
+      setHistoryList(histRes);
+      setDashboardSummary(dashSumRes);
+
+      if (accRes.isPenilai) {
+        const pKpis = await listKpis('penilai');
+        setPenilaiKpis(pKpis);
+      } else {
+        setPenilaiKpis([]);
+      }
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal memuat data modul Kinerja.');
+    } finally {
+      setLoading(false);
+    }
+  }, [onFeedback]);
+
+  useEffect(() => {
+    void loadAllKinerja();
+  }, [loadAllKinerja]);
+
+  const visibleTabs = useMemo(() => {
+    if (!access) return [] as { key: KinerjaEmployeeSubtab; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }[];
+    const todayIso = now.isoDate;
+    const pendingKkCount = kontrolTemplates.filter((t) => {
+      const pKey = getKontrolPeriodKey(t.frekuensi, todayIso);
+      const log = kontrolLogs.find((l) => l.templateId === t.id && l.periodKey === pKey);
+      return !log || log.status !== 'Selesai';
+    }).length;
+    const pendingPenilaianCount = penilaiKpis.filter(
+      (k) => k.realisasi && (k.statusPenilaian === 'Belum dinilai' || k.statusPenilaian === 'Perlu revisi')
+    ).length;
+
+    const moduleTabs: { key: KinerjaEmployeeSubtab; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }[] = [];
+    if (access.jurnalMengajar) moduleTabs.push({ key: 'jurnal_mengajar', label: 'Jurnal Mengajar', icon: BookOpen });
+    if (access.kontrolKerja)
+      moduleTabs.push({ key: 'kontrol_kerja', label: 'Kontrol Kerja', icon: ClipboardCheck, badge: pendingKkCount });
+    if (access.kpi) moduleTabs.push({ key: 'kpi', label: 'KPI', icon: Target });
+    if (isPenilai)
+      moduleTabs.push({ key: 'penilaian_kpi', label: 'Penilaian KPI', icon: UserCheck, badge: pendingPenilaianCount });
+    if (access.programKerja) moduleTabs.push({ key: 'program_kerja', label: 'Program Kerja', icon: FolderKanban });
+    if (access.lpj) moduleTabs.push({ key: 'lpj', label: 'LPJ', icon: FileSpreadsheet });
+    if (access.rab) moduleTabs.push({ key: 'rab', label: 'RAB', icon: DollarSign });
+    if (access.rapotKinerja) moduleTabs.push({ key: 'rapot_kinerja', label: 'Rapot Kinerja', icon: Award });
+
+    if (moduleTabs.length === 0) return moduleTabs;
+    const unreadNotifCount = dashboardSummary?.notifications.filter((n) => !n.isRead).length || 0;
+    const allTabs: { key: KinerjaEmployeeSubtab; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }[] = [
+      { key: 'informasi', label: 'Informasi & Keterangan', icon: Info, badge: unreadNotifCount },
+      ...moduleTabs,
+    ];
+    return allTabs;
+  }, [access, isPenilai, kontrolTemplates, kontrolLogs, penilaiKpis, dashboardSummary, now.isoDate]);
+
+  useEffect(() => {
+    if (visibleTabs.length === 0) return;
+    if (initialSubtab && visibleTabs.some((t) => t.key === initialSubtab)) {
+      setSubtab(initialSubtab);
+    } else if (!visibleTabs.some((t) => t.key === subtab)) {
+      setSubtab(visibleTabs[0].key);
+    }
+  }, [initialSubtab, visibleTabs, subtab]);
+
+  const notifyChanged = async () => {
+    await loadAllKinerja();
+    if (onDataChanged) await onDataChanged();
+  };
+
+  // Period lookup helpers
+  const periodFor = (modul: KinerjaPeriodModule) => getActivePeriodForModule(periods, modul);
+  const kpiPeriod = useMemo(() => periodFor('kpi'), [periods]);
+  const prokerPeriod = useMemo(() => periodFor('program_kerja'), [periods]);
+  const lpjPeriod = useMemo(() => periodFor('lpj'), [periods]);
+  const rabPeriod = useMemo(() => periodFor('rab'), [periods]);
+
+  // Filtered Journals
+  const filteredJournals = useMemo(
+    () => journals.filter((j) => j.tahunAjaran === journalYearFilter),
+    [journals, journalYearFilter]
+  );
+
+  // KPI summary calculation
+  const kpiSummary = useMemo(() => {
+    const totalBobot = myKpis.reduce((s, k) => s + Number(k.bobot || 0), 0);
+    const totalNilaiTertimbang = myKpis.reduce((s, k) => s + Number(k.nilaiTertimbang || 0), 0);
+    return {
+      totalBobot: Math.round(totalBobot * 10) / 10,
+      totalNilaiTertimbang: Number(totalNilaiTertimbang.toFixed(2)),
+    };
+  }, [myKpis]);
+
+  // RAB totals
+  const rabSummary = useMemo(() => {
+    const totalSemua = myRabs.reduce((s, r) => s + Number(r.totalBiaya || 0), 0);
+    const totalDisetujui = myRabs.filter((r) => r.status === 'Disetujui').reduce((s, r) => s + Number(r.totalBiaya || 0), 0);
+    const draftCount = myRabs.filter((r) => r.status === 'Draft').length;
+    return { totalSemua, totalDisetujui, draftCount };
+  }, [myRabs]);
+
+  // Rapot selectable staff: self + evaluatees if Penilai
+  const rapotSelectableStaff = useMemo(() => {
+    const selfEntry: StaffDirectoryEntry = directory.find((d) => d.id === staff.id) || {
+      id: staff.id,
+      uid: staff.uid,
+      username: staff.username,
+      niy: staff.niy,
+      namaLengkap: staff.namaLengkap,
+      jabatan: staff.jabatan,
+      jenisPegawai: staff.jenisPegawai,
+      statusPegawai: staff.statusPegawai,
+      statusAkun: staff.statusAkun,
+      isKepalaUnit: staff.isKepalaUnit,
+      tanggalMulaiBekerja: staff.tanggalMulaiBekerja,
+      tanggalAkhirKontrak: staff.tanggalAkhirKontrak,
+      tempatLahir: staff.tempatLahir,
+      tanggalLahir: staff.tanggalLahir,
+      noWa: staff.noWa,
+      email: staff.email,
+      alamatRumah: staff.alamatRumah,
+      pendidikanTerakhir: staff.pendidikanTerakhir,
+      jadwalKerja: staff.jadwalKerja,
+    };
+    if (!isPenilai) return [selfEntry];
+    const evaluateeIds = new Set(penilaiKpis.map((k) => k.staffId));
+    const evaluatees = directory.filter((d) => evaluateeIds.has(d.id) && d.id !== staff.id);
+    return [selfEntry, ...evaluatees];
+  }, [directory, staff, isPenilai, penilaiKpis]);
+
+  // Helper file upload for documentation
+  const handleFileUpload = async (file: File | null, onUrl: (url: string) => void) => {
+    if (!file) return;
+    setUploadingDoc(true);
+    try {
+      const url = await uploadStaffDocument(file, 'kinerja');
+      onUrl(url);
+      onFeedback('ok', 'Berkas dokumentasi berhasil diunggah.');
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal mengunggah dokumentasi.');
+    } finally {
+      setUploadingDoc(false);
+    }
+  };
+
+  // --- Action Handlers ---
+  const handleSaveKontrolKerja = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!kkModal) return;
+    setSaving(true);
+    try {
+      const res = await submitKontrolLog({
+        templateId: kkModal.template.id,
+        periodKey: kkModal.periodKey,
+        checkedItems: kkModal.checkedItems,
+        catatan: kkModal.catatan,
+        dokumentasiUrl: kkModal.dokumentasiUrl,
+      });
+      onFeedback(
+        'ok',
+        `Kontrol Kerja "${kkModal.template.nama}" tersimpan (${res.persentase}% · ${res.status}${res.isTerlambat ? ' · Terlambat' : ''}).`
+      );
+      setKkModal(null);
+      await notifyChanged();
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal menyimpan Kontrol Kerja.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveKpiRealisasi = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!kpiInputModal) return;
+    setSaving(true);
+    try {
+      await submitKpiRealisasi(kpiInputModal.kpi.id, {
+        realisasi: kpiInputModal.realisasi,
+        catatanPegawai: kpiInputModal.catatanPegawai,
+        dokumentasiUrl: kpiInputModal.dokumentasiUrl,
+      });
+      onFeedback('ok', `Realisasi KPI "${kpiInputModal.kpi.namaKpi}" berhasil dikirim.`);
+      setKpiInputModal(null);
+      await notifyChanged();
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal menyimpan realisasi KPI.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveKpiEvaluation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!kpiEvalModal) return;
+    setSaving(true);
+    try {
+      const skorVal = kpiEvalModal.skor.trim() === '' ? null : Number(kpiEvalModal.skor);
+      const res = await evaluateKpiRecord(kpiEvalModal.kpi.id, {
+        statusPenilaian: kpiEvalModal.statusPenilaian,
+        skor: skorVal,
+        catatanPenilai: kpiEvalModal.catatanPenilai,
+      });
+      onFeedback('ok', `Penilaian KPI disimpan (Nilai Tertimbang: ${res.nilaiTertimbang}).`);
+      setKpiEvalModal(null);
+      await notifyChanged();
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal menyimpan penilaian KPI.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveProker = async (status: 'Draft' | 'Diajukan') => {
+    if (!prokerModal) return;
+    setSaving(true);
+    try {
+      await saveProgramKerja(
+        {
+          id: prokerModal.id,
+          periodId: prokerModal.periodId,
+          periodeLabel: prokerModal.periodeLabel,
+          namaProgram: prokerModal.namaProgram,
+          kpiId: prokerModal.kpiId,
+          tujuanProgram: prokerModal.tujuanProgram,
+          waktuPelaksanaan: prokerModal.waktuPelaksanaan,
+          targetProgram: prokerModal.targetProgram,
+          sasaranProgram: prokerModal.sasaranProgram,
+          keteranganTambahan: prokerModal.keteranganTambahan,
+          status,
+        },
+        prokerModal.isNew
+      );
+      onFeedback('ok', status === 'Diajukan' ? 'Program Kerja berhasil diajukan ke Admin.' : 'Draft Program Kerja disimpan.');
+      setProkerModal(null);
+      await notifyChanged();
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal menyimpan Program Kerja.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveLpj = async (status: 'Draft' | 'Diajukan') => {
+    if (!lpjModal) return;
+    setSaving(true);
+    try {
+      await saveLpjRecord(
+        {
+          id: lpjModal.id,
+          periodId: lpjModal.periodId,
+          periodeLabel: lpjModal.periodeLabel,
+          jenisLpj: lpjModal.jenisLpj,
+          programKerjaId: lpjModal.jenisLpj === 'PROGRAM_KERJA' ? lpjModal.programKerjaId : '',
+          targetDirencanakan: lpjModal.jenisLpj === 'MANDIRI' ? lpjModal.targetDirencanakan : undefined,
+          namaKegiatan: lpjModal.namaKegiatan,
+          ringkasanPelaksanaan: lpjModal.ringkasanPelaksanaan,
+          realisasiTarget: lpjModal.realisasiTarget,
+          waktuPelaksanaan: lpjModal.waktuPelaksanaan,
+          kendala: lpjModal.kendala,
+          solusi: lpjModal.solusi,
+          dokumentasiUrl: lpjModal.dokumentasiUrl,
+          status,
+        },
+        lpjModal.isNew
+      );
+      onFeedback('ok', status === 'Diajukan' ? 'LPJ berhasil diajukan ke Admin.' : 'Draft LPJ berhasil disimpan.');
+      setLpjModal(null);
+      await notifyChanged();
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal menyimpan LPJ.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveRab = async (status: 'Draft' | 'Diajukan') => {
+    if (!rabModal) return;
+    setSaving(true);
+    try {
+      const res = await saveRabRecord(
+        {
+          id: rabModal.id,
+          periodId: rabModal.periodId,
+          periodeLabel: rabModal.periodeLabel,
+          accountId: rabModal.accountId,
+          namaBarang: rabModal.namaBarang,
+          volume: Number(rabModal.volume),
+          satuan: rabModal.satuan,
+          biayaSatuan: Number(rabModal.biayaSatuan),
+          programKerjaId: rabModal.programKerjaId,
+          keterangan: rabModal.keterangan,
+          status,
+        },
+        rabModal.isNew
+      );
+      onFeedback(
+        'ok',
+        status === 'Diajukan'
+          ? `Item RAB diajukan (${formatRupiah(res.totalBiaya)}).`
+          : `Draft RAB disimpan (${formatRupiah(res.totalBiaya)}).`
+      );
+      setRabModal(null);
+      await notifyChanged();
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal menyimpan item RAB.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSubmitAllDraftRab = async () => {
+    setSaving(true);
+    try {
+      const res = await submitAllDraftRab();
+      onFeedback('ok', `${res.count} item draft RAB berhasil diajukan ke Admin.`);
+      await notifyChanged();
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal mengajukan draft RAB.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading && !access) {
+    return (
+      <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-[#6B7280]">
+        Memuat modul Kinerja...
+      </div>
+    );
+  }
+
+  if (visibleTabs.length === 0) {
+    return (
+      <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-2">
+        <Lock className="w-8 h-8 text-slate-400 mx-auto" />
+        <h3 className="font-bold text-sm text-[#1F2937]">Menu Kinerja Belum Diaktifkan</h3>
+        <p className="text-xs text-[#6B7280]">
+          Saat ini Administrator belum mengaktifkan submenu Kinerja untuk akun Anda.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* Submenu Selector Pill Bar */}
+      <section className="print:hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-3 space-y-2">
+        <div className="flex items-center justify-between gap-2 px-1">
+          <div>
+            <h2 className="text-sm sm:text-base font-extrabold text-[#093275]">KINERJA PEGAWAI</h2>
+            <p className="text-[11px] text-[#6B7280]">
+              Pusat target kerja, kontrol tugas, pelaporan, RAB, dan evaluasi kinerja
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadAllKinerja()}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-[#1F2937] hover:bg-slate-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            Muat Ulang
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+          {visibleTabs.map((t) => {
+            const Icon = t.icon;
+            const active = subtab === t.key;
+            return (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => setSubtab(t.key)}
+                className={`px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1.5 transition-colors shrink-0 ${
+                  active
+                    ? 'bg-[#093275] text-white shadow-sm'
+                    : 'bg-slate-50 text-[#374151] hover:bg-blue-50 hover:text-[#093275] border border-slate-200'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{t.label}</span>
+                {t.badge !== undefined && t.badge > 0 && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none ${
+                      active ? 'bg-white text-[#093275]' : 'bg-red-600 text-white'
+                    }`}
+                  >
+                    {t.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 0. INFORMASI & KETERANGAN KINERJA (Menu Pertama) */}
+      {subtab === 'informasi' && (
+        <section className="print:hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
+          <div className="flex items-center gap-2">
+            <Info className="w-4 h-4 text-[#093275]" />
+            <div>
+              <h3 className="text-base font-bold text-[#1F2937]">Informasi &amp; Keterangan Kinerja</h3>
+              <p className="text-xs text-[#6B7280]">Ringkasan capaian, jadwal tenggat pengisian, dan pemberitahuan</p>
+            </div>
+          </div>
+
+          {!dashboardSummary ? (
+            <div className="p-6 text-center text-xs text-[#6B7280]">
+              Memuat informasi dan keterangan kinerja...
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {/* Quick Summary Counters */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                {access?.kontrolKerja && (
+                  <button
+                    type="button"
+                    onClick={() => setSubtab('kontrol_kerja')}
+                    className="p-3 rounded-xl bg-[#F7F9FC] border border-slate-200 hover:border-[#093275] text-left transition-colors"
+                  >
+                    <span className="text-[10px] font-semibold text-[#6B7280] block">Kontrol Kerja Hari Ini</span>
+                    <strong className="text-sm font-extrabold text-[#093275]">
+                      {dashboardSummary.mySummary.kontrolPendingToday > 0
+                        ? `${dashboardSummary.mySummary.kontrolPendingToday} Belum Selesai`
+                        : dashboardSummary.mySummary.kontrolTotalToday > 0
+                        ? 'Selesai Semua'
+                        : 'Tidak Ada'}
+                    </strong>
+                  </button>
+                )}
+                {access?.kpi && (
+                  <button
+                    type="button"
+                    onClick={() => setSubtab('kpi')}
+                    className="p-3 rounded-xl bg-[#F7F9FC] border border-slate-200 hover:border-[#093275] text-left transition-colors"
+                  >
+                    <span className="text-[10px] font-semibold text-[#6B7280] block">KPI Terisi</span>
+                    <strong className="text-sm font-extrabold text-[#093275] font-mono-tabular">
+                      {dashboardSummary.mySummary.kpiFilled}/{dashboardSummary.mySummary.kpiTotal}
+                    </strong>
+                  </button>
+                )}
+                {(access?.programKerja || access?.lpj) && (
+                  <button
+                    type="button"
+                    onClick={() => setSubtab(access?.programKerja ? 'program_kerja' : 'lpj')}
+                    className="p-3 rounded-xl bg-[#F7F9FC] border border-slate-200 hover:border-[#093275] text-left transition-colors"
+                  >
+                    <span className="text-[10px] font-semibold text-[#6B7280] block">Proker &amp; LPJ</span>
+                    <strong className="text-sm font-extrabold text-[#093275] font-mono-tabular">
+                      {dashboardSummary.mySummary.programCount} / {dashboardSummary.mySummary.lpjCount}
+                    </strong>
+                  </button>
+                )}
+                {access?.rab && (
+                  <button
+                    type="button"
+                    onClick={() => setSubtab('rab')}
+                    className="p-3 rounded-xl bg-[#F7F9FC] border border-slate-200 hover:border-[#093275] text-left transition-colors"
+                  >
+                    <span className="text-[10px] font-semibold text-[#6B7280] block">Item RAB</span>
+                    <strong className="text-sm font-extrabold text-[#093275] font-mono-tabular">
+                      {dashboardSummary.mySummary.rabCount}
+                    </strong>
+                  </button>
+                )}
+              </div>
+
+              {/* Jadwal & Batas Pengisian */}
+              <div className="space-y-2">
+                <p className="text-xs font-bold text-[#1F2937]">Keterangan Jadwal &amp; Batas Pengisian</p>
+                {dashboardSummary.periods.length === 0 ? (
+                  <div className="p-4 rounded-xl bg-[#F7F9FC] border border-slate-100 text-xs text-[#6B7280] text-center">
+                    Belum ada jadwal periode pengisian Kinerja yang aktif.
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {dashboardSummary.periods.map((pr) => {
+                      const firstMod = pr.modul[0];
+                      const targetSubtab: KinerjaEmployeeSubtab =
+                        firstMod === 'program_kerja'
+                          ? 'program_kerja'
+                          : firstMod === 'lpj'
+                          ? 'lpj'
+                          : firstMod === 'rab'
+                          ? 'rab'
+                          : 'kpi';
+                      return (
+                        <div
+                          key={pr.id}
+                          className="p-3 rounded-xl border border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs"
+                        >
+                          <div>
+                            <span className="font-bold text-[#1F2937]">{pr.namaPeriode}</span>
+                            <span className="ml-2 text-[10px] uppercase font-bold text-[#093275]">
+                              ({pr.modul.join(', ').replace(/_/g, ' ')})
+                            </span>
+                            <p className="text-[11px] text-[#6B7280] mt-0.5">
+                              {formatTanggalID(pr.tanggalMulai)} s/d {formatTanggalID(pr.tanggalAkhir)} · Batas {pr.batasWaktuJam} WIB
+                              {pr.sisaHari !== undefined && pr.sisaHari >= 0 ? ` · Sisa ${pr.sisaHari} hari` : ''}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(pr.computedStatus || 'Ditutup')}`}>
+                              {pr.computedStatus}
+                            </span>
+                            {(pr.computedStatus === 'Sedang Dibuka' || pr.computedStatus === 'Hampir Ditutup') &&
+                              visibleTabs.some((vt) => vt.key === targetSubtab) && (
+                                <button
+                                  type="button"
+                                  onClick={() => setSubtab(targetSubtab)}
+                                  className="px-2.5 py-1 rounded-lg bg-[#093275] text-white text-[11px] font-semibold hover:bg-[#062152]"
+                                >
+                                  Buka
+                                </button>
+                              )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Unread Kinerja Notifications */}
+              {dashboardSummary.notifications.filter((n) => !n.isRead).length > 0 && (
+                <div className="space-y-2 border-t border-slate-100 pt-3">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-bold text-[#1F2937] inline-flex items-center gap-1.5">
+                      <Bell className="w-3.5 h-3.5 text-amber-600" />
+                      Pemberitahuan Kinerja Terbaru
+                    </p>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await markKinerjaNotificationRead();
+                        await notifyChanged();
+                      }}
+                      className="text-[11px] font-semibold text-[#093275] hover:underline"
+                    >
+                      Tandai Semua Dibaca
+                    </button>
+                  </div>
+                  <div className="space-y-1.5">
+                    {dashboardSummary.notifications
+                      .filter((n) => !n.isRead)
+                      .slice(0, 8)
+                      .map((n) => (
+                        <div
+                          key={n.id}
+                          className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200 flex items-start justify-between gap-2 text-xs"
+                        >
+                          <div>
+                            <p className="font-bold text-[#1F2937]">{n.title}</p>
+                            <p className="text-[11px] text-[#4B5563]">{n.message}</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await markKinerjaNotificationRead(n.id);
+                              await notifyChanged();
+                            }}
+                            className="text-[10px] font-bold text-[#093275] shrink-0 px-2 py-1 rounded-lg bg-white border border-slate-200"
+                          >
+                            Tutup
+                          </button>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* 1. JURNAL MENGAJAR (Compact Table) */}
+      {subtab === 'jurnal_mengajar' && (
+        <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-base font-bold text-[#1F2937]">Jurnal Mengajar</h3>
+              <p className="text-xs text-[#6B7280]">Catatan KBM pribadi milik {staff.namaLengkap}</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <select
+                value={journalYearFilter}
+                onChange={(e) => onChangeJournalYearFilter(e.target.value)}
+                className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold"
+              >
+                {getAcademicYearOptions().map((ta) => (
+                  <option key={ta} value={ta}>
+                    TA {ta}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={onOpenNewJournal}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#093275] text-white text-xs font-bold hover:bg-[#062152]"
+              >
+                <Plus className="w-4 h-4" />
+                Absen Mengajar
+              </button>
+            </div>
+          </div>
+
+          {filteredJournals.length === 0 ? (
+            <div className="p-8 text-center text-xs text-[#6B7280]">
+              Belum ada jurnal mengajar pada tahun ajaran {journalYearFilter}.
+            </div>
+          ) : (
+            <div className="overflow-x-auto border border-slate-200 rounded-xl">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-[#0A3A82] text-white">
+                  <tr>
+                    <th className="py-2 px-2.5 whitespace-nowrap">Tanggal</th>
+                    <th className="py-2 px-2.5 whitespace-nowrap">Jam</th>
+                    <th className="py-2 px-2.5 whitespace-nowrap">Mata Pelajaran</th>
+                    <th className="py-2 px-2.5">Materi Pelajaran</th>
+                    <th className="py-2 px-2.5 whitespace-nowrap">Absen Santri</th>
+                    <th className="py-2 px-2.5 text-center whitespace-nowrap">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredJournals.map((j) => (
+                    <tr key={j.id} className="hover:bg-slate-50/80 align-top">
+                      <td className="py-2 px-2.5 font-mono-tabular whitespace-nowrap text-[#374151]">
+                        {formatTanggalID(j.tanggalMengajar)}
+                      </td>
+                      <td className="py-2 px-2.5 font-mono-tabular whitespace-nowrap text-[#093275] font-semibold">
+                        {j.jamMulai}-{j.jamSelesai}
+                      </td>
+                      <td className="py-2 px-2.5 font-bold text-[#1F2937] whitespace-nowrap">{j.mataPelajaran}</td>
+                      <td className="py-2 px-2.5 text-[#374151] min-w-[180px]">{j.materiPelajaran}</td>
+                      <td className="py-2 px-2.5 text-[#6B7280]">{j.santriAbsen || 'Nihil'}</td>
+                      <td className="py-2 px-2.5 whitespace-nowrap">
+                        <div className="flex items-center justify-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onEditJournal(j)}
+                            className="p-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100"
+                            title="Edit Jurnal"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmDelete({
+                                label: `jurnal "${j.mataPelajaran}" (${formatTanggalID(j.tanggalMengajar)})`,
+                                onConfirm: () => onDeleteJournal(j.id),
+                              })
+                            }
+                            className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50"
+                            title="Hapus Jurnal"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* 2. KONTROL KERJA */}
+      {subtab === 'kontrol_kerja' && (
+        <section className="space-y-4">
+          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-bold text-[#1F2937]">Kontrol Kerja Rutin</h3>
+                <p className="text-xs text-[#6B7280]">
+                  Laksanakan checklist tugas rutin yang ditugaskan kepada Anda sesuai jadwal dan batas waktu.
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {(['ALL', 'PENDING', 'DONE'] as const).map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setKkFilter(f)}
+                    className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border ${
+                      kkFilter === f
+                        ? 'bg-[#093275] text-white border-[#093275]'
+                        : 'bg-slate-50 text-[#374151] border-slate-200'
+                    }`}
+                  >
+                    {f === 'ALL' ? 'Semua' : f === 'PENDING' ? 'Belum Selesai' : 'Selesai'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {kontrolTemplates.length === 0 ? (
+              <div className="p-8 text-center text-xs text-[#6B7280]">
+                Belum ada tugas Kontrol Kerja yang ditugaskan kepada Anda.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {kontrolTemplates
+                  .map((tpl) => {
+                    const periodKey = getKontrolPeriodKey(tpl.frekuensi, now.isoDate);
+                    const log = kontrolLogs.find((l) => l.templateId === tpl.id && l.periodKey === periodKey) || null;
+                    return { tpl, periodKey, log };
+                  })
+                  .filter(({ log }) => {
+                    if (kkFilter === 'PENDING') return !log || log.status !== 'Selesai';
+                    if (kkFilter === 'DONE') return log?.status === 'Selesai';
+                    return true;
+                  })
+                  .map(({ tpl, periodKey, log }) => {
+                    const isDone = log?.status === 'Selesai';
+                    const pct = log ? log.persentase : 0;
+                    const linkedKpi = tpl.kpiId ? myKpis.find((k) => k.id === tpl.kpiId) : null;
+                    const linkedProker = tpl.programKerjaId ? myPrograms.find((p) => p.id === tpl.programKerjaId) : null;
+                    return (
+                      <div
+                        key={tpl.id}
+                        className={`rounded-2xl border p-4 space-y-3 ${
+                          isDone ? 'border-emerald-200 bg-emerald-50/40' : 'border-slate-200 bg-white'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <h4 className="font-bold text-sm text-[#1F2937]">{tpl.nama}</h4>
+                            <p className="text-[11px] text-[#6B7280] mt-0.5">{tpl.deskripsi || 'Checklist tugas rutin'}</p>
+                          </div>
+                          <span
+                            className={`px-2 py-0.5 rounded-lg text-[10px] font-bold shrink-0 ${getStatusBadgeClass(
+                              isDone ? 'Selesai' : 'Belum Selesai'
+                            )}`}
+                          >
+                            {isDone ? 'Selesai' : 'Belum Selesai'}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap gap-1.5 text-[10px] font-semibold text-[#4B5563]">
+                          <span className="px-2 py-0.5 rounded-md bg-slate-100">Frekuensi: {tpl.frekuensi}</span>
+                          <span className="px-2 py-0.5 rounded-md bg-slate-100 font-mono-tabular">
+                            Waktu: {tpl.jamMulai}–{tpl.jamAkhir} WIB
+                          </span>
+                          <span className="px-2 py-0.5 rounded-md bg-slate-100">Periode: {periodKey}</span>
+                          {tpl.wajibCatatan && (
+                            <span className="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800">Wajib Catatan</span>
+                          )}
+                          {tpl.wajibDokumentasi && (
+                            <span className="px-2 py-0.5 rounded-md bg-blue-100 text-blue-800">Wajib Dokumentasi</span>
+                          )}
+                        </div>
+
+                        {(linkedKpi || linkedProker) && (
+                          <div className="text-[11px] text-[#093275] bg-blue-50/70 rounded-lg px-2.5 py-1.5">
+                            {linkedKpi && <span>Terhubung KPI: <strong>{linkedKpi.namaKpi}</strong></span>}
+                            {linkedKpi && linkedProker && ' · '}
+                            {linkedProker && <span>Proker: <strong>{linkedProker.namaProgram}</strong></span>}
+                          </div>
+                        )}
+
+                        {/* Progress bar */}
+                        <div className="space-y-1">
+                          <div className="flex justify-between text-[11px] font-semibold">
+                            <span>
+                              Checklist: {log ? `${log.completedItems}/${log.totalItems}` : `0/${tpl.checklist.length}`} item
+                            </span>
+                            <span className="font-mono-tabular">{pct}%</span>
+                          </div>
+                          <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                            <div
+                              className={`h-full transition-all ${isDone ? 'bg-emerald-600' : 'bg-[#093275]'}`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+
+                        {log?.isTerlambat && (
+                          <p className="text-[11px] text-amber-700 font-semibold inline-flex items-center gap-1">
+                            <Clock className="w-3.5 h-3.5" /> Disubmit melewati jam batas ({tpl.jamAkhir} WIB)
+                          </p>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setKkModal({
+                              template: tpl,
+                              periodKey,
+                              checkedItems: log
+                                ? tpl.checklist.map((_, i) => Boolean(log.checkedItems[i]))
+                                : tpl.checklist.map(() => false),
+                              catatan: log?.catatan || '',
+                              dokumentasiUrl: log?.dokumentasiUrl || '',
+                            })
+                          }
+                          className="w-full py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold"
+                        >
+                          {log ? 'Perbarui / Lihat Checklist' : 'Isi Checklist Sekarang'}
+                        </button>
+                      </div>
+                    );
+                  })}
+              </div>
+            )}
+          </div>
+
+          {/* History of Kontrol Kerja */}
+          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
+            <h4 className="font-bold text-sm text-[#1F2937]">Riwayat Pelaksanaan Kontrol Kerja Saya</h4>
+            {kontrolLogs.length === 0 ? (
+              <p className="text-xs text-[#6B7280]">Belum ada riwayat kontrol kerja.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50 text-[#6B7280] border-b">
+                    <tr>
+                      <th className="py-2 px-3">Tugas Kontrol</th>
+                      <th className="py-2 px-3">Periode</th>
+                      <th className="py-2 px-3">Progres</th>
+                      <th className="py-2 px-3">Status</th>
+                      <th className="py-2 px-3">Catatan &amp; Bukti</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {kontrolLogs.slice(0, 30).map((l) => {
+                      const tpl = kontrolTemplates.find((t) => t.id === l.templateId);
+                      const safeDoc = sanitizeSafeUrl(l.dokumentasiUrl);
+                      return (
+                        <tr key={l.id}>
+                          <td className="py-2.5 px-3 font-semibold text-[#1F2937]">{tpl?.nama || l.templateId}</td>
+                          <td className="py-2.5 px-3 font-mono-tabular">{l.periodKey}</td>
+                          <td className="py-2.5 px-3 font-mono-tabular">
+                            {l.completedItems}/{l.totalItems} ({l.persentase}%)
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(l.status)}`}>
+                              {l.status}
+                            </span>
+                            {l.isTerlambat && (
+                              <span className="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                                Terlambat
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <p className="text-[#374151]">{l.catatan || '-'}</p>
+                            {safeDoc && (
+                              <a
+                                href={safeDoc}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#093275] hover:underline"
+                              >
+                                <ExternalLink className="w-3 h-3" /> Dokumentasi
+                              </a>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* 3. KPI SAYA */}
+      {subtab === 'kpi' && (
+        <section className="space-y-4">
+          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
+            <div>
+              <h3 className="text-base font-bold text-[#1F2937]">KPI Saya (Key Performance Indicator)</h3>
+              <p className="text-xs text-[#6B7280]">
+                Target, indikator, dan bobot ditetapkan oleh Admin. Anda mengisi realisasi pencapaian dan bukti pendukung.
+              </p>
+            </div>
+
+            <PeriodBanner
+              period={kpiPeriod}
+              moduleLabel="KPI"
+              hasRevisionItem={myKpis.some((k) => k.statusPenilaian === 'Perlu revisi')}
+            />
+
+            {myKpis.length === 0 ? (
+              <div className="p-8 text-center text-xs text-[#6B7280]">Belum ada KPI yang ditetapkan untuk Anda.</div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50 text-[#6B7280] border-b border-slate-200">
+                    <tr>
+                      <th className="py-2.5 px-3 font-semibold">Nama KPI</th>
+                      <th className="py-2.5 px-3 font-semibold">Sasaran &amp; Indikator</th>
+                      <th className="py-2.5 px-3 font-semibold">Target</th>
+                      <th className="py-2.5 px-3 font-semibold">Bobot</th>
+                      <th className="py-2.5 px-3 font-semibold">Realisasi</th>
+                      <th className="py-2.5 px-3 font-semibold">Status &amp; Skor</th>
+                      <th className="py-2.5 px-3 font-semibold text-right">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {myKpis.map((k) => {
+                      const canEditRealisasi = isPeriodWritable(kpiPeriod) || k.statusPenilaian === 'Perlu revisi';
+                      const safeDoc = sanitizeSafeUrl(k.dokumentasiUrl);
+                      return (
+                        <tr key={k.id} className="hover:bg-slate-50/60 align-top">
+                          <td className="py-3 px-3">
+                            <p className="font-bold text-[#1F2937]">{k.namaKpi}</p>
+                            <p className="text-[11px] text-[#6B7280]">Periode: {k.periodePenilaian}</p>
+                            <p className="text-[10px] text-[#093275]">Penilai: {k.penilaiNama || 'Administrator'}</p>
+                          </td>
+                          <td className="py-3 px-3 max-w-xs">
+                            <p className="font-semibold text-[#1F2937]">{k.sasaran}</p>
+                            <p className="text-[11px] text-[#6B7280]">{k.indikator}</p>
+                          </td>
+                          <td className="py-3 px-3 font-mono-tabular whitespace-nowrap">
+                            {k.targetNilai} {k.satuanTarget}
+                          </td>
+                          <td className="py-3 px-3 font-mono-tabular font-bold">{k.bobot}%</td>
+                          <td className="py-3 px-3 max-w-xs">
+                            <p className="font-semibold text-[#1F2937]">{k.realisasi || '-'}</p>
+                            {k.catatanPegawai && <p className="text-[11px] text-[#6B7280]">{k.catatanPegawai}</p>}
+                            {safeDoc && (
+                              <a
+                                href={safeDoc}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#093275] hover:underline"
+                              >
+                                <ExternalLink className="w-3 h-3" /> Bukti
+                              </a>
+                            )}
+                          </td>
+                          <td className="py-3 px-3 space-y-1">
+                            <span className={`inline-block px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(k.statusPenilaian)}`}>
+                              {k.statusPenilaian}
+                            </span>
+                            <div className="text-[11px] font-mono-tabular text-[#374151]">
+                              Skor: <strong>{k.skor !== null ? k.skor : '-'}</strong> · Tertimbang: <strong>{k.nilaiTertimbang}</strong>
+                            </div>
+                            {k.catatanPenilai && <p className="text-[11px] text-amber-800 bg-amber-50 px-2 py-1 rounded">{k.catatanPenilai}</p>}
+                          </td>
+                          <td className="py-3 px-3 text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              disabled={!canEditRealisasi}
+                              onClick={() =>
+                                setKpiInputModal({
+                                  kpi: k,
+                                  realisasi: k.realisasi || '',
+                                  catatanPegawai: k.catatanPegawai || '',
+                                  dokumentasiUrl: k.dokumentasiUrl || '',
+                                })
+                              }
+                              className="px-3 py-1.5 rounded-xl bg-[#093275] text-white font-semibold hover:bg-[#062152] disabled:opacity-40"
+                            >
+                              {k.realisasi ? 'Perbarui Realisasi' : 'Isi Realisasi'}
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* Rincian Perhitungan Nilai KPI */}
+          {myKpis.length > 0 && (
+            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="font-bold text-sm text-[#1F2937]">Rincian Perhitungan Nilai KPI</h4>
+                  <p className="text-[11px] text-[#6B7280]">Rumus: Nilai KPI Tertimbang = Skor Penilaian × Bobot / 100</p>
+                </div>
+                <div className="flex items-center gap-3 text-xs">
+                  <span className="px-3 py-1.5 rounded-xl bg-slate-100 font-bold text-[#1F2937]">
+                    Total Bobot: {kpiSummary.totalBobot}%
+                  </span>
+                  <span className="px-3 py-1.5 rounded-xl bg-[#093275] text-white font-extrabold">
+                    Nilai Akhir KPI: {kpiSummary.totalNilaiTertimbang}
+                  </span>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
+                {myKpis.map((k) => (
+                  <div key={k.id} className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex justify-between items-center gap-2">
+                    <div className="min-w-0">
+                      <p className="font-bold text-[#1F2937] truncate">{k.namaKpi}</p>
+                      <p className="text-[11px] text-[#6B7280] font-mono-tabular">
+                        Skor ({k.skor ?? 0}) × {k.bobot}% / 100
+                      </p>
+                    </div>
+                    <span className="font-extrabold text-[#093275] font-mono-tabular text-sm shrink-0">
+                      {k.nilaiTertimbang}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* 4. PENILAIAN KPI (Khusus Pegawai Penilai) */}
+      {subtab === 'penilaian_kpi' && isPenilai && (
+        <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-base font-bold text-[#1F2937]">Penilaian KPI Pegawai Binaan</h3>
+              <p className="text-xs text-[#6B7280]">
+                Anda ditunjuk sebagai Penilai untuk KPI pegawai di bawah ini. Anda dapat menilai capaian atau meminta revisi.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <select
+                value={penilaiStaffFilter}
+                onChange={(e) => setPenilaiStaffFilter(e.target.value)}
+                className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold"
+              >
+                <option value="ALL">Semua Pegawai Dinilai</option>
+                {Array.from(new Map(penilaiKpis.map((k) => [k.staffId, k.staffNama])).entries()).map(([sid, sname]) => (
+                  <option key={sid} value={sid}>
+                    {sname}
+                  </option>
+                ))}
+              </select>
+              {access?.rapotKinerja && (
+                <button
+                  type="button"
+                  onClick={() => setSubtab('rapot_kinerja')}
+                  className="px-3 py-2 rounded-xl border border-[#093275] text-[#093275] text-xs font-bold hover:bg-blue-50"
+                >
+                  Evaluasi Rapot
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-slate-50 text-[#6B7280] border-b">
+                <tr>
+                  <th className="py-2.5 px-3">Pegawai</th>
+                  <th className="py-2.5 px-3">KPI &amp; Target</th>
+                  <th className="py-2.5 px-3">Realisasi Pegawai</th>
+                  <th className="py-2.5 px-3">Status &amp; Skor</th>
+                  <th className="py-2.5 px-3 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {penilaiKpis
+                  .filter((k) => penilaiStaffFilter === 'ALL' || k.staffId === penilaiStaffFilter)
+                  .map((k) => {
+                    const safeDoc = sanitizeSafeUrl(k.dokumentasiUrl);
+                    const isSelf = k.staffId === staff.id;
+                    return (
+                      <tr key={k.id} className="align-top">
+                        <td className="py-3 px-3">
+                          <p className="font-bold text-[#1F2937]">{k.staffNama}</p>
+                          <p className="text-[11px] text-[#6B7280]">{k.periodePenilaian}</p>
+                        </td>
+                        <td className="py-3 px-3">
+                          <p className="font-bold text-[#1F2937]">{k.namaKpi}</p>
+                          <p className="text-[11px] text-[#6B7280]">
+                            Target: {k.targetNilai} {k.satuanTarget} · Bobot {k.bobot}%
+                          </p>
+                        </td>
+                        <td className="py-3 px-3 max-w-xs">
+                          <p className="font-semibold">{k.realisasi || 'Belum diisi'}</p>
+                          {k.catatanPegawai && <p className="text-[11px] text-[#6B7280]">{k.catatanPegawai}</p>}
+                          {safeDoc && (
+                            <a href={safeDoc} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] text-[#093275] font-semibold hover:underline">
+                              <ExternalLink className="w-3 h-3" /> Lihat Bukti
+                            </a>
+                          )}
+                        </td>
+                        <td className="py-3 px-3">
+                          <span className={`inline-block px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(k.statusPenilaian)}`}>
+                            {k.statusPenilaian}
+                          </span>
+                          <p className="text-[11px] font-mono-tabular mt-1">
+                            Skor: <strong>{k.skor ?? '-'}</strong> · Tertimbang: <strong>{k.nilaiTertimbang}</strong>
+                          </p>
+                        </td>
+                        <td className="py-3 px-3 text-right">
+                          <button
+                            type="button"
+                            disabled={isSelf}
+                            title={isSelf ? 'Tidak dapat menilai KPI sendiri' : 'Beri Nilai KPI'}
+                            onClick={() =>
+                              setKpiEvalModal({
+                                kpi: k,
+                                statusPenilaian: k.statusPenilaian === 'Belum dinilai' ? 'Tercapai' : k.statusPenilaian,
+                                skor: k.skor !== null ? String(k.skor) : '',
+                                catatanPenilai: k.catatanPenilai || '',
+                              })
+                            }
+                            className="px-3 py-1.5 rounded-xl bg-[#093275] text-white font-semibold hover:bg-[#062152] disabled:opacity-40"
+                          >
+                            Nilai KPI
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {/* 5. PROGRAM KERJA */}
+      {subtab === 'program_kerja' && (
+        <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-base font-bold text-[#1F2937]">Program Kerja Saya</h3>
+              <p className="text-xs text-[#6B7280]">Rencana program kerja tahunan/semesteran untuk mendukung pencapaian KPI.</p>
+            </div>
+            <button
+              type="button"
+              disabled={!isPeriodWritable(prokerPeriod)}
+              onClick={() =>
+                setProkerModal({
+                  isNew: true,
+                  periodId: prokerPeriod?.id || '',
+                  periodeLabel: prokerPeriod?.namaPeriode || `${now.year}`,
+                  namaProgram: '',
+                  kpiId: '',
+                  tujuanProgram: '',
+                  waktuPelaksanaan: '',
+                  targetProgram: '',
+                  sasaranProgram: '',
+                  keteranganTambahan: '',
+                })
+              }
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#093275] text-white text-xs font-bold hover:bg-[#062152] disabled:opacity-40"
+            >
+              <Plus className="w-4 h-4" />
+              Buat Program Kerja
+            </button>
+          </div>
+
+          <PeriodBanner
+            period={prokerPeriod}
+            moduleLabel="Program Kerja"
+            hasRevisionItem={myPrograms.some((p) => p.status === 'Perlu Revisi')}
+          />
+
+          <input
+            type="text"
+            placeholder="Cari program kerja..."
+            value={prokerSearch}
+            onChange={(e) => setProkerSearch(e.target.value)}
+            className="w-full sm:w-72 px-3 py-2 rounded-xl border border-slate-300 text-xs"
+          />
+
+          {myPrograms.length === 0 ? (
+            <div className="p-8 text-center text-xs text-[#6B7280]">Belum ada Program Kerja yang dibuat.</div>
+          ) : (
+            <div className="space-y-3">
+              {myPrograms
+                .filter(
+                  (p) =>
+                    !prokerSearch.trim() ||
+                    p.namaProgram.toLowerCase().includes(prokerSearch.toLowerCase()) ||
+                    p.tujuanProgram.toLowerCase().includes(prokerSearch.toLowerCase())
+                )
+                .map((p) => {
+                  const lockedApproved = p.status === 'Disetujui';
+                  const canEdit = !lockedApproved && (isPeriodWritable(prokerPeriod) || p.status === 'Perlu Revisi');
+                  return (
+                    <div key={p.id} className="rounded-xl border border-slate-200 p-4 space-y-2 text-xs">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-bold text-sm text-[#1F2937]">{p.namaProgram}</span>
+                            <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(p.status)}`}>
+                              {p.status}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-[#6B7280] mt-0.5">
+                            Periode: {p.periodeLabel || '-'} · Waktu: {p.waktuPelaksanaan}
+                            {p.kpiNama ? ` · Terkait KPI: ${p.kpiNama}` : ''}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setProkerModal({
+                                  isNew: false,
+                                  id: p.id,
+                                  periodId: p.periodId,
+                                  periodeLabel: p.periodeLabel,
+                                  namaProgram: p.namaProgram,
+                                  kpiId: p.kpiId,
+                                  tujuanProgram: p.tujuanProgram,
+                                  waktuPelaksanaan: p.waktuPelaksanaan,
+                                  targetProgram: p.targetProgram,
+                                  sasaranProgram: p.sasaranProgram,
+                                  keteranganTambahan: p.keteranganTambahan,
+                                  existingStatus: p.status,
+                                })
+                              }
+                              className="p-2 rounded-lg border border-slate-200 hover:bg-slate-50"
+                              title="Edit Program Kerja"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          {!lockedApproved && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setConfirmDelete({
+                                  label: `Program Kerja "${p.namaProgram}"`,
+                                  onConfirm: async () => {
+                                    await deleteProgramKerja(p.id);
+                                    onFeedback('ok', 'Program Kerja dihapus.');
+                                    await notifyChanged();
+                                  },
+                                })
+                              }
+                              className="p-2 rounded-lg border border-red-200 text-red-600 hover:bg-red-50"
+                              title="Hapus Program Kerja"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50 p-3 rounded-xl">
+                        <p><strong>Tujuan:</strong> {p.tujuanProgram}</p>
+                        <p><strong>Target Program:</strong> {p.targetProgram}</p>
+                        {p.sasaranProgram && <p><strong>Sasaran:</strong> {p.sasaranProgram}</p>}
+                        {p.keteranganTambahan && <p><strong>Keterangan:</strong> {p.keteranganTambahan}</p>}
+                      </div>
+                      {p.catatanAdmin && (
+                        <p className="text-[11px] bg-amber-50 border border-amber-200 text-amber-900 px-3 py-1.5 rounded-lg">
+                          <strong>Catatan Admin:</strong> {p.catatanAdmin}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* 6. LPJ */}
+      {subtab === 'lpj' && (
+        <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-base font-bold text-[#1F2937]">LPJ (Laporan Pertanggungjawaban)</h3>
+              <p className="text-xs text-[#6B7280]">
+                Pilih buat LPJ dari Referensi Program Kerja (target terkunci otomatis) atau buat LPJ Mandiri baru.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={!isPeriodWritable(lpjPeriod)}
+              onClick={() =>
+                setLpjModal({
+                  isNew: true,
+                  periodId: lpjPeriod?.id || '',
+                  periodeLabel: lpjPeriod?.namaPeriode || `${now.year}`,
+                  jenisLpj: myPrograms.length > 0 ? 'PROGRAM_KERJA' : 'MANDIRI',
+                  programKerjaId: myPrograms[0]?.id || '',
+                  targetDirencanakan: myPrograms[0]?.targetProgram || '',
+                  namaKegiatan: myPrograms[0]?.namaProgram || '',
+                  ringkasanPelaksanaan: '',
+                  realisasiTarget: '',
+                  waktuPelaksanaan: '',
+                  kendala: '',
+                  solusi: '',
+                  dokumentasiUrl: '',
+                })
+              }
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#093275] text-white text-xs font-bold hover:bg-[#062152] disabled:opacity-40"
+            >
+              <Plus className="w-4 h-4" />
+              Buat LPJ
+            </button>
+          </div>
+
+          <PeriodBanner
+            period={lpjPeriod}
+            moduleLabel="LPJ"
+            hasRevisionItem={myLpjs.some((l) => l.status === 'Perlu Revisi')}
+          />
+
+          <input
+            type="text"
+            placeholder="Cari LPJ..."
+            value={lpjSearch}
+            onChange={(e) => setLpjSearch(e.target.value)}
+            className="w-full sm:w-72 px-3 py-2 rounded-xl border border-slate-300 text-xs"
+          />
+
+          {myLpjs.length === 0 ? (
+            <div className="p-8 text-center text-xs text-[#6B7280]">Belum ada LPJ yang dibuat.</div>
+          ) : (
+            <div className="space-y-3">
+              {myLpjs
+                .filter((l) => !lpjSearch.trim() || l.namaKegiatan.toLowerCase().includes(lpjSearch.toLowerCase()))
+                .map((l) => {
+                  const lockedApproved = l.status === 'Disetujui';
+                  const canEdit = !lockedApproved && (isPeriodWritable(lpjPeriod) || l.status === 'Perlu Revisi');
+                  const safeDoc = sanitizeSafeUrl(l.dokumentasiUrl);
+                  return (
+                    <div key={l.id} className="rounded-xl border border-slate-200 p-4 space-y-2 text-xs">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                                l.jenisLpj === 'PROGRAM_KERJA' ? 'bg-blue-100 text-[#093275]' : 'bg-purple-100 text-purple-800'
+                              }`}
+                            >
+                              {l.jenisLpj === 'PROGRAM_KERJA' ? '[Ref Program Kerja]' : '[LPJ Mandiri]'}
+                            </span>
+                            <span className="font-bold text-sm text-[#1F2937]">{l.namaKegiatan}</span>
+                            <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(l.status)}`}>
+                              {l.status}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-[#6B7280] mt-0.5">
+                            Pelaksanaan: {l.waktuPelaksanaan} · Periode: {l.periodeLabel || '-'}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setLpjModal({
+                                  isNew: false,
+                                  id: l.id,
+                                  periodId: l.periodId,
+                                  periodeLabel: l.periodeLabel,
+                                  jenisLpj: l.jenisLpj,
+                                  programKerjaId: l.programKerjaId,
+                                  targetDirencanakan: l.targetDirencanakan,
+                                  namaKegiatan: l.namaKegiatan,
+                                  ringkasanPelaksanaan: l.ringkasanPelaksanaan,
+                                  realisasiTarget: l.realisasiTarget,
+                                  waktuPelaksanaan: l.waktuPelaksanaan,
+                                  kendala: l.kendala,
+                                  solusi: l.solusi,
+                                  dokumentasiUrl: l.dokumentasiUrl,
+                                  existingStatus: l.status,
+                                })
+                              }
+                              className="p-2 rounded-lg border border-slate-200 hover:bg-slate-50"
+                              title="Edit LPJ"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          {!lockedApproved && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setConfirmDelete({
+                                  label: `LPJ "${l.namaKegiatan}"`,
+                                  onConfirm: async () => {
+                                    await deleteLpjRecord(l.id);
+                                    onFeedback('ok', 'LPJ berhasil dihapus.');
+                                    await notifyChanged();
+                                  },
+                                })
+                              }
+                              className="p-2 rounded-lg border border-red-200 text-red-600 hover:bg-red-50"
+                              title="Hapus LPJ"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50 p-3 rounded-xl">
+                        {l.targetDirencanakan && (
+                          <p><strong>Target Direncanakan:</strong> {l.targetDirencanakan}</p>
+                        )}
+                        <p><strong>Realisasi Target:</strong> {l.realisasiTarget}</p>
+                        <p className="sm:col-span-2"><strong>Ringkasan Pelaksanaan:</strong> {l.ringkasanPelaksanaan}</p>
+                        {l.kendala && <p><strong>Kendala:</strong> {l.kendala}</p>}
+                        {l.solusi && <p><strong>Solusi:</strong> {l.solusi}</p>}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        {safeDoc ? (
+                          <a href={safeDoc} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#093275] hover:underline">
+                            <ExternalLink className="w-3.5 h-3.5" /> Buka Lampiran Dokumentasi
+                          </a>
+                        ) : (
+                          <span className="text-[11px] text-[#6B7280]">Tanpa lampiran dokumentasi</span>
+                        )}
+                        {l.catatanAdmin && (
+                          <span className="text-[11px] bg-amber-50 border border-amber-200 text-amber-900 px-2.5 py-1 rounded-lg">
+                            <strong>Catatan Admin:</strong> {l.catatanAdmin}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* 7. RAB */}
+      {subtab === 'rab' && (
+        <section className="space-y-4">
+          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-[#1F2937]">RAB (Rencana Anggaran Biaya)</h3>
+                <p className="text-xs text-[#6B7280]">
+                  Perencanaan kebutuhan anggaran berbasis Master Akun Biaya. Terpisah dari data penggajian/mukafaah.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {rabSummary.draftCount > 0 && isPeriodWritable(rabPeriod) && (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void handleSubmitAllDraftRab()}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    Ajukan Semua Draft ({rabSummary.draftCount})
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={!isPeriodWritable(rabPeriod) || rabAccounts.length === 0}
+                  onClick={() =>
+                    setRabModal({
+                      isNew: true,
+                      periodId: rabPeriod?.id || '',
+                      periodeLabel: rabPeriod?.namaPeriode || `${now.year}`,
+                      accountId: rabAccounts[0]?.id || '',
+                      namaBarang: '',
+                      volume: 1,
+                      satuan: 'Unit',
+                      biayaSatuan: 0,
+                      programKerjaId: '',
+                      keterangan: '',
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#093275] text-white text-xs font-bold hover:bg-[#062152] disabled:opacity-40"
+                >
+                  <Plus className="w-4 h-4" />
+                  Tambah Item RAB
+                </button>
+              </div>
+            </div>
+
+            <PeriodBanner
+              period={rabPeriod}
+              moduleLabel="RAB"
+              hasRevisionItem={myRabs.some((r) => r.status === 'Perlu Revisi')}
+            />
+
+            {rabAccounts.length === 0 && (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                Master Akun Biaya belum tersedia. Silakan hubungi Administrator untuk menambahkan akun biaya terlebih dahulu.
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                <span className="text-[11px] font-semibold text-[#6B7280] block">Total Keseluruhan RAB Diajukan/Draft</span>
+                <strong className="text-lg font-extrabold text-[#093275] font-mono-tabular">
+                  {formatRupiah(rabSummary.totalSemua)}
+                </strong>
+              </div>
+              <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200">
+                <span className="text-[11px] font-semibold text-emerald-800 block">Total RAB Disetujui</span>
+                <strong className="text-lg font-extrabold text-emerald-700 font-mono-tabular">
+                  {formatRupiah(rabSummary.totalDisetujui)}
+                </strong>
+              </div>
+            </div>
+
+            {myRabs.length === 0 ? (
+              <div className="p-8 text-center text-xs text-[#6B7280]">Belum ada usulan item RAB.</div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50 text-[#6B7280] border-b">
+                    <tr>
+                      <th className="py-2.5 px-3">Akun Biaya</th>
+                      <th className="py-2.5 px-3">Nama Barang / Kebutuhan</th>
+                      <th className="py-2.5 px-3">Vol &amp; Satuan</th>
+                      <th className="py-2.5 px-3 text-right">Biaya Satuan</th>
+                      <th className="py-2.5 px-3 text-right">Total Biaya</th>
+                      <th className="py-2.5 px-3">Status</th>
+                      <th className="py-2.5 px-3 text-right">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {myRabs.map((r) => {
+                      const lockedApproved = r.status === 'Disetujui';
+                      const canEdit = !lockedApproved && (isPeriodWritable(rabPeriod) || r.status === 'Perlu Revisi');
+                      return (
+                        <tr key={r.id} className="align-top">
+                          <td className="py-2.5 px-3">
+                            <span className="font-mono-tabular font-bold text-[#093275]">{r.nomorAkun}</span>
+                            <p className="text-[11px] text-[#6B7280]">{r.namaAkun}</p>
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <p className="font-bold text-[#1F2937]">{r.namaBarang}</p>
+                            {r.programKerjaNama && (
+                              <p className="text-[10px] text-[#093275]">Proker: {r.programKerjaNama}</p>
+                            )}
+                            {r.keterangan && <p className="text-[11px] text-[#6B7280]">{r.keterangan}</p>}
+                            {r.catatanAdmin && (
+                              <p className="text-[11px] text-amber-800 bg-amber-50 px-2 py-0.5 rounded mt-1">
+                                Catatan Admin: {r.catatanAdmin}
+                              </p>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 font-mono-tabular whitespace-nowrap">
+                            {r.volume} {r.satuan}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono-tabular whitespace-nowrap">
+                            {formatRupiah(r.biayaSatuan)}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono-tabular font-bold text-[#093275] whitespace-nowrap">
+                            {formatRupiah(r.totalBiaya)}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(r.status)}`}>
+                              {r.status}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1">
+                              {canEdit && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setRabModal({
+                                      isNew: false,
+                                      id: r.id,
+                                      periodId: r.periodId,
+                                      periodeLabel: r.periodeLabel,
+                                      accountId: r.accountId,
+                                      namaBarang: r.namaBarang,
+                                      volume: r.volume,
+                                      satuan: r.satuan,
+                                      biayaSatuan: r.biayaSatuan,
+                                      programKerjaId: r.programKerjaId,
+                                      keterangan: r.keterangan,
+                                      existingStatus: r.status,
+                                    })
+                                  }
+                                  className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              {!lockedApproved && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setConfirmDelete({
+                                      label: `item RAB "${r.namaBarang}"`,
+                                      onConfirm: async () => {
+                                        await deleteRabRecord(r.id);
+                                        onFeedback('ok', 'Item RAB dihapus.');
+                                        await notifyChanged();
+                                      },
+                                    })
+                                  }
+                                  className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* 8. RAPOT KINERJA */}
+      {subtab === 'rapot_kinerja' && (
+        <KinerjaRapotView
+          schoolName={school.namaSekolah}
+          currentStaffId={staff.id}
+          isAdmin={false}
+          selectableStaff={rapotSelectableStaff}
+          onFeedback={onFeedback}
+        />
+      )}
+
+      {/* Riwayat Aktivitas Kinerja (Collapsible) */}
+      <section className="print:hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+        <button
+          type="button"
+          onClick={() => setShowHistory((v) => !v)}
+          className="w-full flex items-center justify-between text-xs font-bold text-[#1F2937]"
+        >
+          <span className="inline-flex items-center gap-2">
+            <History className="w-4 h-4 text-[#093275]" />
+            Riwayat Aktivitas &amp; Perubahan Status Kinerja ({historyList.length})
+          </span>
+          <span className="text-[#093275]">{showHistory ? 'Tutup' : 'Tampilkan'}</span>
+        </button>
+        {showHistory && (
+          <div className="mt-3 space-y-2 max-h-72 overflow-y-auto text-xs">
+            {historyList.length === 0 ? (
+              <p className="text-[#6B7280]">Belum ada riwayat aktivitas kinerja.</p>
+            ) : (
+              historyList.slice(0, 40).map((h) => (
+                <div key={h.id} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap justify-between gap-2">
+                  <div>
+                    <span className="font-bold text-[#093275] uppercase text-[10px] mr-1.5">{h.entityType}</span>
+                    <span className="font-semibold text-[#1F2937]">{h.action}</span>
+                    {(h.fromStatus || h.toStatus) && (
+                      <span className="text-[#6B7280] ml-1.5">
+                        ({h.fromStatus || '-'} → {h.toStatus || '-'})
+                      </span>
+                    )}
+                    {h.note && <p className="text-[#4B5563] mt-0.5">{h.note}</p>}
+                  </div>
+                  <div className="text-right text-[10px] text-[#6B7280]">
+                    <p>{h.actorName}</p>
+                    <p>{h.createdAt ? h.createdAt.slice(0, 16).replace('T', ' ') : ''}</p>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* --- MODALS --- */}
+
+      {/* Kontrol Kerja Execution Modal */}
+      {kkModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-sm">{kkModal.template.nama}</h3>
+                <p className="text-[11px] text-blue-100">
+                  Periode {kkModal.periodKey} · Jam batas {kkModal.template.jamAkhir} WIB
+                </p>
+              </div>
+              <button type="button" onClick={() => setKkModal(null)}>
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveKontrolKerja} className="p-5 overflow-y-auto space-y-4 text-xs">
+              {kkModal.template.deskripsi && (
+                <p className="p-3 rounded-xl bg-blue-50 border border-blue-100 text-[#1F2937]">{kkModal.template.deskripsi}</p>
+              )}
+
+              <div className="space-y-2">
+                <p className="font-bold text-[#1F2937]">Daftar Checklist Tugas:</p>
+                {kkModal.template.checklist.map((item, idx) => (
+                  <label
+                    key={`${idx}_${item}`}
+                    className={`flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer ${
+                      kkModal.checkedItems[idx] ? 'bg-emerald-50 border-emerald-200' : 'bg-slate-50 border-slate-200'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={Boolean(kkModal.checkedItems[idx])}
+                      onChange={(e) => {
+                        const next = [...kkModal.checkedItems];
+                        next[idx] = e.target.checked;
+                        setKkModal({ ...kkModal, checkedItems: next });
+                      }}
+                      className="mt-0.5 rounded"
+                    />
+                    <span className={kkModal.checkedItems[idx] ? 'line-through text-emerald-900 font-medium' : 'text-[#1F2937]'}>
+                      {item}
+                    </span>
+                  </label>
+                ))}
+              </div>
+
+              <div>
+                <label className="block font-bold mb-1">
+                  Catatan Pelaksanaan {kkModal.template.wajibCatatan ? '*' : '(Opsional)'}
+                </label>
+                <textarea
+                  rows={2}
+                  value={kkModal.catatan}
+                  onChange={(e) => setKkModal({ ...kkModal, catatan: e.target.value })}
+                  placeholder="Tuliskan catatan kondisi atau kendala..."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block font-bold">
+                  Tautan / Lampiran Dokumentasi {kkModal.template.wajibDokumentasi ? '*' : '(Opsional)'}
+                </label>
+                <input
+                  type="text"
+                  value={kkModal.dokumentasiUrl}
+                  onChange={(e) => setKkModal({ ...kkModal, dokumentasiUrl: e.target.value })}
+                  placeholder="https://... atau unggah file di bawah"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 bg-slate-50 font-semibold cursor-pointer hover:bg-slate-100">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>{uploadingDoc ? 'Mengunggah...' : 'Unggah Foto / PDF (Otomatis diperkecil · PDF maks 500KB)'}</span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,application/pdf"
+                    className="hidden"
+                    disabled={uploadingDoc}
+                    onChange={(e) =>
+                      void handleFileUpload(e.target.files?.[0] || null, (url) =>
+                        setKkModal((prev) => (prev ? { ...prev, dokumentasiUrl: url } : null))
+                      )
+                    }
+                  />
+                </label>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setKkModal(null)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold">
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving || uploadingDoc}
+                  className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold hover:bg-[#062152]"
+                >
+                  {saving ? 'Menyimpan...' : 'Simpan Checklist'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* KPI Realisasi Input Modal */}
+      {kpiInputModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
+              <h3 className="font-bold text-sm">Isi Realisasi KPI</h3>
+              <button type="button" onClick={() => setKpiInputModal(null)}>
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveKpiRealisasi} className="p-5 overflow-y-auto space-y-3 text-xs">
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                <p className="font-bold text-sm text-[#093275]">{kpiInputModal.kpi.namaKpi}</p>
+                <p><strong>Sasaran:</strong> {kpiInputModal.kpi.sasaran}</p>
+                <p><strong>Indikator:</strong> {kpiInputModal.kpi.indikator}</p>
+                <p>
+                  <strong>Target:</strong> {kpiInputModal.kpi.targetNilai} {kpiInputModal.kpi.satuanTarget} ·{' '}
+                  <strong>Bobot:</strong> {kpiInputModal.kpi.bobot}%
+                </p>
+                {kpiInputModal.kpi.petunjukPengisian && (
+                  <p className="text-[#093275]"><strong>Petunjuk:</strong> {kpiInputModal.kpi.petunjukPengisian}</p>
+                )}
+              </div>
+
+              {kpiInputModal.kpi.catatanPenilai && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900">
+                  <strong>Catatan Penilai:</strong> {kpiInputModal.kpi.catatanPenilai}
+                </div>
+              )}
+
+              <div>
+                <label className="block font-bold mb-1">Realisasi Pencapaian *</label>
+                <input
+                  type="text"
+                  required
+                  value={kpiInputModal.realisasi}
+                  onChange={(e) => setKpiInputModal({ ...kpiInputModal, realisasi: e.target.value })}
+                  placeholder={`Contoh: 95 ${kpiInputModal.kpi.satuanTarget}`}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold mb-1">Catatan Pegawai</label>
+                <textarea
+                  rows={2}
+                  value={kpiInputModal.catatanPegawai}
+                  onChange={(e) => setKpiInputModal({ ...kpiInputModal, catatanPegawai: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block font-bold">Tautan Dokumentasi / Bukti Dukung</label>
+                <input
+                  type="text"
+                  value={kpiInputModal.dokumentasiUrl}
+                  onChange={(e) => setKpiInputModal({ ...kpiInputModal, dokumentasiUrl: e.target.value })}
+                  placeholder="https://... atau unggah file"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 bg-slate-50 font-semibold cursor-pointer">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>{uploadingDoc ? 'Mengunggah...' : 'Unggah File Bukti (PDF/Gambar)'}</span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,application/pdf"
+                    className="hidden"
+                    disabled={uploadingDoc}
+                    onChange={(e) =>
+                      void handleFileUpload(e.target.files?.[0] || null, (url) =>
+                        setKpiInputModal((prev) => (prev ? { ...prev, dokumentasiUrl: url } : null))
+                      )
+                    }
+                  />
+                </label>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setKpiInputModal(null)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold">
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving || uploadingDoc}
+                  className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold hover:bg-[#062152]"
+                >
+                  {saving ? 'Menyimpan...' : 'Kirim Realisasi KPI'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Penilai KPI Evaluate Modal */}
+      {kpiEvalModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
+              <h3 className="font-bold text-sm">Nilai KPI Pegawai</h3>
+              <button type="button" onClick={() => setKpiEvalModal(null)}>
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveKpiEvaluation} className="p-5 overflow-y-auto space-y-3 text-xs">
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                <p className="font-bold text-[#093275]">{kpiEvalModal.kpi.staffNama} — {kpiEvalModal.kpi.namaKpi}</p>
+                <p><strong>Target:</strong> {kpiEvalModal.kpi.targetNilai} {kpiEvalModal.kpi.satuanTarget} (Bobot {kpiEvalModal.kpi.bobot}%)</p>
+                <p><strong>Realisasi:</strong> {kpiEvalModal.kpi.realisasi || 'Belum diisi'}</p>
+                {kpiEvalModal.kpi.catatanPegawai && <p><strong>Catatan Pegawai:</strong> {kpiEvalModal.kpi.catatanPegawai}</p>}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold mb-1">Status Penilaian *</label>
+                  <select
+                    value={kpiEvalModal.statusPenilaian}
+                    onChange={(e) => setKpiEvalModal({ ...kpiEvalModal, statusPenilaian: e.target.value as KpiStatusPenilaian })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                  >
+                    {(['Belum dinilai', 'Tercapai', 'Sebagian tercapai', 'Belum tercapai', 'Perlu revisi'] as KpiStatusPenilaian[]).map((st) => (
+                      <option key={st} value={st}>{st}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Skor (0 – 100)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step="0.1"
+                    value={kpiEvalModal.skor}
+                    onChange={(e) => setKpiEvalModal({ ...kpiEvalModal, skor: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                  />
+                </div>
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-blue-50 text-[#093275] font-semibold">
+                Estimasi Nilai Tertimbang:{' '}
+                <strong className="font-mono-tabular">
+                  {kpiEvalModal.skor.trim() !== ''
+                    ? ((Number(kpiEvalModal.skor) * kpiEvalModal.kpi.bobot) / 100).toFixed(2)
+                    : '0'}
+                </strong>
+              </div>
+
+              <div>
+                <label className="block font-bold mb-1">
+                  Catatan Evaluasi {kpiEvalModal.statusPenilaian === 'Perlu revisi' ? '*' : ''}
+                </label>
+                <textarea
+                  rows={3}
+                  value={kpiEvalModal.catatanPenilai}
+                  onChange={(e) => setKpiEvalModal({ ...kpiEvalModal, catatanPenilai: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setKpiEvalModal(null)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold">
+                  Batal
+                </button>
+                <button type="submit" disabled={saving} className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold">
+                  {saving ? 'Menyimpan...' : 'Simpan Penilaian'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Program Kerja Modal */}
+      {prokerModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
+              <h3 className="font-bold text-sm">{prokerModal.isNew ? 'Buat Program Kerja' : 'Edit Program Kerja'}</h3>
+              <button type="button" onClick={() => setProkerModal(null)}>
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 overflow-y-auto space-y-3 text-xs">
+              <div>
+                <label className="block font-bold mb-1">Nama Program Kerja *</label>
+                <input
+                  type="text"
+                  value={prokerModal.namaProgram}
+                  onChange={(e) => setProkerModal({ ...prokerModal, namaProgram: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold mb-1">Keterkaitan KPI (Opsional)</label>
+                  <select
+                    value={prokerModal.kpiId}
+                    onChange={(e) => setProkerModal({ ...prokerModal, kpiId: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                  >
+                    <option value="">-- Tidak Terkait KPI --</option>
+                    {myKpis.map((k) => (
+                      <option key={k.id} value={k.id}>{k.namaKpi}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Waktu Pelaksanaan *</label>
+                  <input
+                    type="text"
+                    value={prokerModal.waktuPelaksanaan}
+                    onChange={(e) => setProkerModal({ ...prokerModal, waktuPelaksanaan: e.target.value })}
+                    placeholder="Contoh: Juli - Desember 2026"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Tujuan Program *</label>
+                <textarea
+                  rows={2}
+                  value={prokerModal.tujuanProgram}
+                  onChange={(e) => setProkerModal({ ...prokerModal, tujuanProgram: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Target Program *</label>
+                <input
+                  type="text"
+                  value={prokerModal.targetProgram}
+                  onChange={(e) => setProkerModal({ ...prokerModal, targetProgram: e.target.value })}
+                  placeholder="Contoh: 100% santri mengikuti pembinaan"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Sasaran Program</label>
+                <input
+                  type="text"
+                  value={prokerModal.sasaranProgram}
+                  onChange={(e) => setProkerModal({ ...prokerModal, sasaranProgram: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Keterangan Tambahan</label>
+                <textarea
+                  rows={2}
+                  value={prokerModal.keteranganTambahan}
+                  onChange={(e) => setProkerModal({ ...prokerModal, keteranganTambahan: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div className="flex flex-wrap justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setProkerModal(null)} className="px-3.5 py-2 rounded-xl border border-slate-200 font-semibold">
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleSaveProker('Draft')}
+                  className="px-3.5 py-2 rounded-xl border border-[#093275] text-[#093275] font-bold hover:bg-blue-50"
+                >
+                  Simpan Draft
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleSaveProker('Diajukan')}
+                  className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold hover:bg-[#062152]"
+                >
+                  Ajukan ke Admin
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* LPJ Modal (2 Modes: Referensi Program Kerja vs LPJ Mandiri) */}
+      {lpjModal && (() => {
+        const selectedPk = lpjModal.jenisLpj === 'PROGRAM_KERJA'
+          ? myPrograms.find((p) => p.id === lpjModal.programKerjaId) || null
+          : null;
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 overflow-y-auto">
+            <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden">
+              <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
+                <h3 className="font-bold text-sm">{lpjModal.isNew ? 'Buat Laporan Pertanggungjawaban (LPJ)' : 'Edit LPJ'}</h3>
+                <button type="button" onClick={() => setLpjModal(null)}>
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <div className="p-5 overflow-y-auto space-y-3 text-xs">
+                {/* Choice A vs Choice B */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={myPrograms.length === 0}
+                    onClick={() => {
+                      const pk = myPrograms[0];
+                      setLpjModal({
+                        ...lpjModal,
+                        jenisLpj: 'PROGRAM_KERJA',
+                        programKerjaId: pk?.id || '',
+                        targetDirencanakan: pk?.targetProgram || '',
+                        namaKegiatan: pk?.namaProgram || lpjModal.namaKegiatan,
+                      });
+                    }}
+                    className={`p-3 rounded-xl border text-left transition-colors disabled:opacity-40 ${
+                      lpjModal.jenisLpj === 'PROGRAM_KERJA'
+                        ? 'border-[#093275] bg-blue-50 text-[#093275]'
+                        : 'border-slate-200 bg-white'
+                    }`}
+                  >
+                    <p className="font-bold">A. Referensi Program Kerja Saya</p>
+                    <p className="text-[11px] opacity-80">Target otomatis dikunci dari Program Kerja</p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLpjModal({
+                        ...lpjModal,
+                        jenisLpj: 'MANDIRI',
+                        programKerjaId: '',
+                      })
+                    }
+                    className={`p-3 rounded-xl border text-left transition-colors ${
+                      lpjModal.jenisLpj === 'MANDIRI'
+                        ? 'border-[#093275] bg-blue-50 text-[#093275]'
+                        : 'border-slate-200 bg-white'
+                    }`}
+                  >
+                    <p className="font-bold">B. Buat LPJ Baru (Mandiri)</p>
+                    <p className="text-[11px] opacity-80">Untuk kegiatan tambahan di luar program kerja</p>
+                  </button>
+                </div>
+
+                {lpjModal.jenisLpj === 'PROGRAM_KERJA' && (
+                  <div className="space-y-2">
+                    <div>
+                      <label className="block font-bold mb-1">Pilih Program Kerja Saya *</label>
+                      <select
+                        value={lpjModal.programKerjaId}
+                        onChange={(e) => {
+                          const pk = myPrograms.find((p) => p.id === e.target.value);
+                          setLpjModal({
+                            ...lpjModal,
+                            programKerjaId: e.target.value,
+                            targetDirencanakan: pk?.targetProgram || '',
+                            namaKegiatan: pk?.namaProgram || lpjModal.namaKegiatan,
+                          });
+                        }}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                      >
+                        {myPrograms.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.namaProgram} ({p.status})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    {selectedPk && (
+                      <div className="p-3 rounded-xl bg-blue-50/80 border border-blue-200 space-y-1">
+                        <p className="text-[11px] font-bold text-[#093275]">Data Referensi Program Kerja (Terkunci Otomatis):</p>
+                        <p><strong>Nama Program:</strong> {selectedPk.namaProgram}</p>
+                        <p><strong>Tujuan:</strong> {selectedPk.tujuanProgram}</p>
+                        <p><strong>Waktu Program:</strong> {selectedPk.waktuPelaksanaan}</p>
+                        <p><strong>Target dari Program Kerja:</strong> {selectedPk.targetProgram}</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div>
+                  <label className="block font-bold mb-1">Nama Kegiatan / LPJ *</label>
+                  <input
+                    type="text"
+                    value={lpjModal.namaKegiatan}
+                    onChange={(e) => setLpjModal({ ...lpjModal, namaKegiatan: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                  />
+                </div>
+
+                {lpjModal.jenisLpj === 'MANDIRI' && (
+                  <div>
+                    <label className="block font-bold mb-1">Target Direncanakan (Opsional)</label>
+                    <input
+                      type="text"
+                      value={lpjModal.targetDirencanakan}
+                      onChange={(e) => setLpjModal({ ...lpjModal, targetDirencanakan: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="block font-bold mb-1">
+                    {lpjModal.jenisLpj === 'PROGRAM_KERJA' && selectedPk
+                      ? `Realisasi Target: [${selectedPk.targetProgram}] *`
+                      : 'Realisasi Target *'}
+                  </label>
+                  <input
+                    type="text"
+                    value={lpjModal.realisasiTarget}
+                    onChange={(e) => setLpjModal({ ...lpjModal, realisasiTarget: e.target.value })}
+                    placeholder="Tuliskan hasil nyata pencapaian target..."
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold mb-1">Waktu Pelaksanaan Aktual *</label>
+                  <input
+                    type="text"
+                    value={lpjModal.waktuPelaksanaan}
+                    onChange={(e) => setLpjModal({ ...lpjModal, waktuPelaksanaan: e.target.value })}
+                    placeholder="Contoh: 12 November 2026"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold mb-1">Ringkasan Pelaksanaan *</label>
+                  <textarea
+                    rows={3}
+                    value={lpjModal.ringkasanPelaksanaan}
+                    onChange={(e) => setLpjModal({ ...lpjModal, ringkasanPelaksanaan: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold mb-1">Kendala</label>
+                    <textarea
+                      rows={2}
+                      value={lpjModal.kendala}
+                      onChange={(e) => setLpjModal({ ...lpjModal, kendala: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold mb-1">Solusi</label>
+                    <textarea
+                      rows={2}
+                      value={lpjModal.solusi}
+                      onChange={(e) => setLpjModal({ ...lpjModal, solusi: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block font-bold">Dokumentasi / Lampiran</label>
+                  <input
+                    type="text"
+                    value={lpjModal.dokumentasiUrl}
+                    onChange={(e) => setLpjModal({ ...lpjModal, dokumentasiUrl: e.target.value })}
+                    placeholder="https://... atau unggah berkas PDF/Gambar"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                  />
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 bg-slate-50 font-semibold cursor-pointer">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{uploadingDoc ? 'Mengunggah...' : 'Unggah Dokumentasi'}</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,application/pdf"
+                      className="hidden"
+                      disabled={uploadingDoc}
+                      onChange={(e) =>
+                        void handleFileUpload(e.target.files?.[0] || null, (url) =>
+                          setLpjModal((prev) => (prev ? { ...prev, dokumentasiUrl: url } : null))
+                        )
+                      }
+                    />
+                  </label>
+                </div>
+
+                <div className="flex flex-wrap justify-end gap-2 pt-2">
+                  <button type="button" onClick={() => setLpjModal(null)} className="px-3.5 py-2 rounded-xl border border-slate-200 font-semibold">
+                    Batal
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving || uploadingDoc}
+                    onClick={() => void handleSaveLpj('Draft')}
+                    className="px-3.5 py-2 rounded-xl border border-[#093275] text-[#093275] font-bold hover:bg-blue-50"
+                  >
+                    Simpan Draft
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving || uploadingDoc}
+                    onClick={() => void handleSaveLpj('Diajukan')}
+                    className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold hover:bg-[#062152]"
+                  >
+                    Ajukan ke Admin
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* RAB Modal */}
+      {rabModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
+              <h3 className="font-bold text-sm">{rabModal.isNew ? 'Tambah Item RAB' : 'Edit Item RAB'}</h3>
+              <button type="button" onClick={() => setRabModal(null)}>
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 overflow-y-auto space-y-3 text-xs">
+              <div>
+                <label className="block font-bold mb-1">Akun Biaya (Master Akun) *</label>
+                <select
+                  value={rabModal.accountId}
+                  onChange={(e) => setRabModal({ ...rabModal, accountId: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                >
+                  {rabAccounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.nomorAkun} — {a.namaAkun}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Nama Barang / Kebutuhan *</label>
+                <input
+                  type="text"
+                  value={rabModal.namaBarang}
+                  onChange={(e) => setRabModal({ ...rabModal, namaBarang: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block font-bold mb-1">Volume *</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={rabModal.volume}
+                    onChange={(e) => setRabModal({ ...rabModal, volume: Number(e.target.value) })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Satuan *</label>
+                  <input
+                    type="text"
+                    value={rabModal.satuan}
+                    onChange={(e) => setRabModal({ ...rabModal, satuan: e.target.value })}
+                    placeholder="Rim / Unit / Paket"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Biaya Satuan (Rp) *</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={rabModal.biayaSatuan}
+                    onChange={(e) => setRabModal({ ...rabModal, biayaSatuan: Number(e.target.value) })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                  />
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-between">
+                <span className="font-bold text-[#093275]">Total Biaya Otomatis (Volume × Satuan):</span>
+                <strong className="text-base font-extrabold text-[#093275] font-mono-tabular">
+                  {formatRupiah(Math.round((Number(rabModal.volume) || 0) * (Number(rabModal.biayaSatuan) || 0)))}
+                </strong>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Tautkan Program Kerja (Opsional)</label>
+                <select
+                  value={rabModal.programKerjaId}
+                  onChange={(e) => setRabModal({ ...rabModal, programKerjaId: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                >
+                  <option value="">-- Umum / Tidak Tertaut --</option>
+                  {myPrograms.map((p) => (
+                    <option key={p.id} value={p.id}>{p.namaProgram}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Keterangan</label>
+                <textarea
+                  rows={2}
+                  value={rabModal.keterangan}
+                  onChange={(e) => setRabModal({ ...rabModal, keterangan: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div className="flex flex-wrap justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setRabModal(null)} className="px-3.5 py-2 rounded-xl border border-slate-200 font-semibold">
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleSaveRab('Draft')}
+                  className="px-3.5 py-2 rounded-xl border border-[#093275] text-[#093275] font-bold hover:bg-blue-50"
+                >
+                  Simpan Draft
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleSaveRab('Diajukan')}
+                  className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold hover:bg-[#062152]"
+                >
+                  Ajukan ke Admin
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {confirmDelete && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-4">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm p-5 space-y-4 text-xs">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+              <div>
+                <h4 className="font-bold text-sm text-[#1F2937]">Konfirmasi Penghapusan</h4>
+                <p className="text-[#6B7280] mt-1">
+                  Apakah Anda yakin ingin menghapus <strong>{confirmDelete.label}</strong>?
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 font-semibold"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={async () => {
+                  setSaving(true);
+                  try {
+                    await confirmDelete.onConfirm();
+                    setConfirmDelete(null);
+                  } finally {
+                    setSaving(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-red-600 text-white font-bold hover:bg-red-700"
+              >
+                {saving ? 'Menghapus...' : 'Hapus'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

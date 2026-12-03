@@ -11,6 +11,7 @@ import {
 } from './auth';
 import type { DbAdapter } from './db';
 import { ensureSchema } from './schema';
+import { handleKinerjaApiRequest } from './kinerjaRouter';
 import type {
   Activity,
   ActivityAction,
@@ -41,6 +42,7 @@ import {
   isKepalaUnitJabatan,
   NAMA_BULAN,
   sanitizeId,
+  sanitizeSafeUrl,
 } from '../lib/utils';
 
 export interface AppEnv {
@@ -194,6 +196,7 @@ function mapStaffRow(row: Record<string, unknown>): StaffProfile {
     dokumenSpkUrl: String(row.dokumenSpkUrl || ''),
     dokumenPedomanUrl: String(row.dokumenPedomanUrl || ''),
     dokumenPendukungUrl: String(row.dokumenPendukungUrl || ''),
+    fotoProfilUrl: String(row.fotoProfilUrl || ''),
     jadwalKerja: safeJsonParse<WeeklySchedule>(row.jadwalKerjaJson, createDefaultSchedule()),
     noRekening: String(row.noRekening || ''),
     namaBank: String(row.namaBank || ''),
@@ -665,9 +668,8 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     return jsonResponse({ ok: true });
   }
 
-  // --- File Upload (Logos & Staff Documents stored securely in D1/SQLite) ---
+  // --- File Upload (Logos & Documentation stored securely in D1/SQLite) ---
   if (method === 'POST' && path === '/api/files') {
-    if (!isAdmin) return errorResponse('Hanya Administrator yang dapat mengunggah berkas.', 403);
     const body = await readJson<{ fileName?: string; mimeType?: string; dataBase64?: string }>(request);
     const mimeType = String(body.mimeType || '');
     const dataBase64 = String(body.dataBase64 || '');
@@ -675,8 +677,8 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     if (!isAllowedUploadMime(mimeType)) {
       return errorResponse('Format file harus PNG, JPG, WEBP, atau PDF.');
     }
-    if (!dataBase64 || dataBase64.length > 2_200_000) {
-      return errorResponse('Ukuran file maksimal ~1.5 MB.');
+    if (!dataBase64 || dataBase64.length > 780_000) {
+      return errorResponse('Ukuran file maksimal ~550 KB agar penyimpanan tetap hemat.');
     }
     const id = generateId('fil');
     await db
@@ -692,7 +694,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       .prepare(
         `SELECT id, uid, username, namaLengkap, email, noWa, niy, tempatLahir, tanggalLahir, alamatRumah,
                 pendidikanTerakhir, jabatan, jenisPegawai, statusPegawai, statusAkun, isKepalaUnit,
-                tanggalMulaiBekerja, tanggalAkhirKontrak, statusKontrak, jadwalKerjaJson
+                tanggalMulaiBekerja, tanggalAkhirKontrak, statusKontrak, fotoProfilUrl, jadwalKerjaJson
          FROM staff ORDER BY namaLengkap ASC`
       )
       .all<Record<string, unknown>>();
@@ -716,6 +718,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       tanggalMulaiBekerja: String(r.tanggalMulaiBekerja || ''),
       tanggalAkhirKontrak: String(r.tanggalAkhirKontrak || ''),
       statusKontrak: String(r.statusKontrak || ''),
+      fotoProfilUrl: String(r.fotoProfilUrl || ''),
       jadwalKerja: safeJsonParse<WeeklySchedule>(r.jadwalKerjaJson, createDefaultSchedule()),
     }));
     return jsonResponse(list);
@@ -767,11 +770,11 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
             id, uid, username, passwordHash, namaLengkap, email, noWa, niy, tempatLahir, tanggalLahir,
             alamatRumah, pendidikanTerakhir, jabatan, jenisPegawai, statusPegawai, statusAkun, role,
             isKepalaUnit, mustChangePassword, tanggalMulaiBekerja, tanggalAkhirKontrak, statusKontrak,
-            dokumenSpkUrl, dokumenPedomanUrl, dokumenPendukungUrl, jadwalKerjaJson, noRekening, namaBank,
+            dokumenSpkUrl, dokumenPedomanUrl, dokumenPendukungUrl, fotoProfilUrl, jadwalKerjaJson, noRekening, namaBank,
             catatanProfil, cutiJatahTahunan, gajiPokokDefault, tunjanganPendidikanDefault, tunjanganJabatanDefault,
             tarifKehadiranDefault, tarifFreelanceDefault, tarifLemburDefault, fasilitasNonTunaiDefault,
             allowedGeofenceIdsJson, createdAt, updatedAt, createdBy, updatedBy
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .bind(
           id,
@@ -799,6 +802,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
           String(payload.dokumenSpkUrl || ''),
           String(payload.dokumenPedomanUrl || ''),
           String(payload.dokumenPendukungUrl || ''),
+          sanitizeSafeUrl(payload.fotoProfilUrl),
           JSON.stringify(payload.jadwalKerja || createDefaultSchedule()),
           String(payload.noRekening || '').trim().slice(0, 50),
           String(payload.namaBank || '').trim().slice(0, 80),
@@ -819,12 +823,14 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         )
         .run();
     } else {
-      const existing = await db.prepare('SELECT id FROM staff WHERE id = ? LIMIT 1').bind(id).first();
+      const existing = await db.prepare('SELECT id, fotoProfilUrl FROM staff WHERE id = ? LIMIT 1').bind(id).first<{ id: string; fotoProfilUrl?: string }>();
       if (!existing) return errorResponse('Data pegawai tidak ditemukan.', 404);
 
       if (newPwd && newPwd.length < 2) {
         return errorResponse('Password reset baru minimal 2 karakter.');
       }
+
+      const nextFotoUrl = payload.fotoProfilUrl !== undefined ? sanitizeSafeUrl(payload.fotoProfilUrl) : String(existing.fotoProfilUrl || '');
 
       await db
         .prepare(
@@ -833,7 +839,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
             alamatRumah = ?, pendidikanTerakhir = ?, jabatan = ?, jenisPegawai = ?, statusPegawai = ?,
             statusAkun = ?, role = ?, isKepalaUnit = ?, mustChangePassword = ?, tanggalMulaiBekerja = ?,
             tanggalAkhirKontrak = ?, statusKontrak = ?, dokumenSpkUrl = ?, dokumenPedomanUrl = ?,
-            dokumenPendukungUrl = ?, jadwalKerjaJson = ?, noRekening = ?, namaBank = ?, catatanProfil = ?,
+            dokumenPendukungUrl = ?, fotoProfilUrl = ?, jadwalKerjaJson = ?, noRekening = ?, namaBank = ?, catatanProfil = ?,
             cutiJatahTahunan = ?, gajiPokokDefault = ?, tunjanganPendidikanDefault = ?, tunjanganJabatanDefault = ?,
             tarifKehadiranDefault = ?, tarifFreelanceDefault = ?, tarifLemburDefault = ?, fasilitasNonTunaiDefault = ?,
             allowedGeofenceIdsJson = ?, updatedAt = ?, updatedBy = ?
@@ -864,6 +870,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
             String(payload.dokumenSpkUrl || ''),
             String(payload.dokumenPedomanUrl || ''),
             String(payload.dokumenPendukungUrl || ''),
+            nextFotoUrl,
             JSON.stringify(payload.jadwalKerja || createDefaultSchedule()),
             String(payload.noRekening || '').trim().slice(0, 50),
             String(payload.namaBank || '').trim().slice(0, 80),
@@ -941,19 +948,32 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
   }
 
   if (method === 'PATCH' && path === '/api/staff/profile') {
-    const body = await readJson<{ noWa?: string; alamatRumah?: string; pendidikanTerakhir?: string }>(request);
+    const body = await readJson<{
+      noWa?: string;
+      alamatRumah?: string;
+      pendidikanTerakhir?: string;
+      fotoProfilUrl?: string;
+    }>(request);
+    const hasFotoField = body.fotoProfilUrl !== undefined;
+    const nextFoto = hasFotoField ? sanitizeSafeUrl(body.fotoProfilUrl) : currentStaff.fotoProfilUrl || '';
+    if (hasFotoField && body.fotoProfilUrl && !nextFoto) {
+      return errorResponse('URL foto profil tidak valid.');
+    }
     await db
-      .prepare('UPDATE staff SET noWa = ?, alamatRumah = ?, pendidikanTerakhir = ?, updatedAt = ?, updatedBy = ? WHERE id = ?')
+      .prepare(
+        'UPDATE staff SET noWa = ?, alamatRumah = ?, pendidikanTerakhir = ?, fotoProfilUrl = ?, updatedAt = ?, updatedBy = ? WHERE id = ?'
+      )
       .bind(
-        String(body.noWa || '').trim().slice(0, 30),
-        String(body.alamatRumah || '').trim().slice(0, 300),
-        String(body.pendidikanTerakhir || '').trim().slice(0, 40),
+        String(body.noWa ?? currentStaff.noWa).trim().slice(0, 30),
+        String(body.alamatRumah ?? currentStaff.alamatRumah).trim().slice(0, 300),
+        String(body.pendidikanTerakhir ?? currentStaff.pendidikanTerakhir).trim().slice(0, 40),
+        nextFoto,
         new Date().toISOString(),
         currentStaff.id,
         currentStaff.id
       )
       .run();
-    return jsonResponse({ ok: true });
+    return jsonResponse({ ok: true, fotoProfilUrl: nextFoto });
   }
 
   // --- Geofences ---
@@ -2270,6 +2290,11 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
     const res = await db.prepare('SELECT * FROM auditLogs ORDER BY createdAt DESC LIMIT 100').all<Record<string, unknown>>();
     return jsonResponse(res.results as unknown as AuditLog[]);
+  }
+
+  if (path.startsWith('/api/kinerja/')) {
+    const kinerjaRes = await handleKinerjaApiRequest(request, db, currentStaff, isAdmin, path, method, url);
+    if (kinerjaRes) return kinerjaRes;
   }
 
   return errorResponse(`Endpoint tidak ditemukan: ${method} ${path}`, 404);

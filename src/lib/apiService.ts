@@ -17,6 +17,24 @@ import type {
   StaffProfile,
   TeachingJournal,
   WhatsAppSettings,
+  KinerjaAccessEntry,
+  KinerjaHistoryItem,
+  KinerjaModuleConfig,
+  KinerjaNotificationItem,
+  KinerjaPeriod,
+  KontrolKerjaLog,
+  KontrolKerjaTemplate,
+  KpiRecord,
+  KpiStatusPenilaian,
+  LpjRecord,
+  PengumumanItem,
+  ProgramKerjaRecord,
+  RabAccount,
+  RabRecord,
+  RapotBundle,
+  RapotEvaluation,
+  RapotJenisPeriode,
+  TanggalPentingItem,
 } from '../types/app';
 
 // Keep session token exclusively in JS memory (never localStorage/sessionStorage)
@@ -216,35 +234,102 @@ export async function deleteStaffRecord(staffId: string): Promise<void> {
 
 export async function updateOwnProfile(
   _staffId: string,
-  updates: { noWa: string; alamatRumah: string; pendidikanTerakhir: string }
+  updates: { noWa?: string; alamatRumah?: string; pendidikanTerakhir?: string; fotoProfilUrl?: string }
 ) {
   await apiPatch('/api/staff/profile', updates);
 }
 
-// --- File Upload (Logos & Staff Documents) ---
-export async function uploadStaffDocument(file: File, _folder: string): Promise<string> {
+async function compressImageForUpload(
+  file: File,
+  maxDim: number,
+  targetMaxBytes: number
+): Promise<{ dataBase64: string; mimeType: string; fileName: string }> {
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Gagal membaca gambar.'));
+    reader.readAsDataURL(file);
+  });
+
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('Gambar tidak valid atau rusak.'));
+    el.src = dataUrl;
+  });
+
+  const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+  const targetW = Math.max(1, Math.round((img.width || 1) * scale));
+  const targetH = Math.max(1, Math.round((img.height || 1) * scale));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Peramban tidak mendukung pemrosesan gambar.');
+  }
+  ctx.drawImage(img, 0, 0, targetW, targetH);
+
+  // Use WebP (small & supports alpha for school logos), fallback to JPEG if WebP encoding unavailable
+  const qualities = [0.76, 0.58, 0.42, 0.3];
+  for (const q of qualities) {
+    const webp = canvas.toDataURL('image/webp', q);
+    const mime = webp.startsWith('data:image/webp') ? 'image/webp' : 'image/jpeg';
+    const encoded = mime === 'image/webp' ? webp : canvas.toDataURL('image/jpeg', q);
+    const commaIdx = encoded.indexOf(',');
+    const base64 = commaIdx >= 0 ? encoded.slice(commaIdx + 1) : encoded;
+    const approxBytes = Math.ceil((base64.length * 3) / 4);
+    if (approxBytes <= targetMaxBytes || q === qualities[qualities.length - 1]) {
+      const ext = mime === 'image/webp' ? 'webp' : 'jpg';
+      const baseName = file.name.replace(/\.[^.]+$/, '') || 'image';
+      return { dataBase64: base64, mimeType: mime, fileName: `${baseName}.${ext}` };
+    }
+  }
+
+  throw new Error('Gagal memperkecil ukuran gambar.');
+}
+
+// --- File Upload (Logos, Profile Photos & Staff Documents — compressed to save storage) ---
+export async function uploadStaffDocument(file: File, folder: string): Promise<string> {
   const allowed = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
   if (!allowed.includes(file.type)) {
     throw new Error('Format file harus PNG, JPG, WEBP, atau PDF.');
   }
-  if (file.size > 1_500_000) {
-    throw new Error('Ukuran file maksimal 1,5 MB.');
-  }
-  const dataBase64 = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const str = String(reader.result || '');
-      const idx = str.indexOf(',');
-      resolve(idx >= 0 ? str.slice(idx + 1) : str);
+
+  let uploadPayload: { fileName: string; mimeType: string; dataBase64: string };
+
+  if (file.type.startsWith('image/')) {
+    if (file.size > 10_000_000) {
+      throw new Error('Ukuran gambar sumber maksimal 10 MB.');
+    }
+    const isSmallAvatarOrLogo = folder === 'profile_photo' || folder === 'school_branding';
+    const maxDim = isSmallAvatarOrLogo ? 360 : 960;
+    const targetBytes = isSmallAvatarOrLogo ? 65_000 : 140_000;
+    uploadPayload = await compressImageForUpload(file, maxDim, targetBytes);
+  } else {
+    // PDF file
+    if (file.size > 520_000) {
+      throw new Error('Ukuran berkas PDF maksimal 500 KB agar penyimpanan tetap hemat.');
+    }
+    const dataBase64 = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const str = String(reader.result || '');
+        const idx = str.indexOf(',');
+        resolve(idx >= 0 ? str.slice(idx + 1) : str);
+      };
+      reader.onerror = () => reject(new Error('Gagal membaca file.'));
+      reader.readAsDataURL(file);
+    });
+    uploadPayload = {
+      fileName: file.name,
+      mimeType: file.type,
+      dataBase64,
     };
-    reader.onerror = () => reject(new Error('Gagal membaca file.'));
-    reader.readAsDataURL(file);
-  });
-  const res = await apiPost<{ url: string }>('/api/files', {
-    fileName: file.name,
-    mimeType: file.type,
-    dataBase64,
-  });
+  }
+
+  const res = await apiPost<{ url: string }>('/api/files', uploadPayload);
   return res.url;
 }
 
@@ -448,3 +533,277 @@ export async function saveResumeCorrection(corr: Omit<ResumeCorrection, 'created
 export async function deleteResumeCorrection(corrId: string) {
   await apiDelete(`/api/resume-corrections/${encodeURIComponent(corrId)}`);
 }
+
+// ============================================================
+// MODUL KINERJA & DASHBOARD CLIENT API
+// ============================================================
+
+export interface DashboardSummaryResponse {
+  todayIso: string;
+  tanggalPenting: TanggalPentingItem[];
+  pengumuman: PengumumanItem[];
+  periods: KinerjaPeriod[];
+  notifications: KinerjaNotificationItem[];
+  mySummary: {
+    kontrolTotalToday: number;
+    kontrolPendingToday: number;
+    kpiTotal: number;
+    kpiFilled: number;
+    programCount: number;
+    lpjCount: number;
+    rabCount: number;
+  };
+  adminStats?: {
+    activeStaffCount: number;
+    unfilledKpiStaffCount: number;
+    pendingProgramCount: number;
+    pendingLpjCount: number;
+    pendingRabCount: number;
+    kontrolTotalAssignedToday: number;
+    kontrolCompletedToday: number;
+  };
+}
+
+export async function getDashboardSummary(): Promise<DashboardSummaryResponse> {
+  return apiGet('/api/kinerja/dashboard-summary');
+}
+
+export async function getMyKinerjaAccess(): Promise<{
+  access: KinerjaAccessEntry;
+  modules: KinerjaModuleConfig[];
+  isPenilai: boolean;
+}> {
+  return apiGet('/api/kinerja/access/me');
+}
+
+export async function getAllKinerjaAccess(): Promise<{
+  modules: KinerjaModuleConfig[];
+  entries: KinerjaAccessEntry[];
+}> {
+  return apiGet('/api/kinerja/access');
+}
+
+export async function saveKinerjaAccessEntries(entries: KinerjaAccessEntry[]): Promise<void> {
+  await apiPost('/api/kinerja/access', { entries });
+}
+
+export async function saveKinerjaModuleConfigs(configs: KinerjaModuleConfig[]): Promise<void> {
+  await apiPost('/api/kinerja/module-config', { configs });
+}
+
+export async function listKinerjaPeriods(all = false): Promise<KinerjaPeriod[]> {
+  return apiGet(`/api/kinerja/periods${all ? '?scope=all' : ''}`);
+}
+
+export async function saveKinerjaPeriod(period: Partial<KinerjaPeriod>, isNew: boolean): Promise<{ id: string }> {
+  return apiPost('/api/kinerja/periods', { period, isNew });
+}
+
+export async function reopenKinerjaPeriodForStaff(periodId: string, staffId: string, reopen = true): Promise<void> {
+  await apiPost(`/api/kinerja/periods/${encodeURIComponent(periodId)}/reopen`, { staffId, reopen });
+}
+
+export async function deleteKinerjaPeriod(periodId: string): Promise<void> {
+  await apiDelete(`/api/kinerja/periods/${encodeURIComponent(periodId)}`);
+}
+
+// Kontrol Kerja
+export async function listKontrolTemplates(all = false): Promise<KontrolKerjaTemplate[]> {
+  return apiGet(`/api/kinerja/kontrol-kerja/templates${all ? '?scope=all' : ''}`);
+}
+
+export async function saveKontrolTemplate(template: Partial<KontrolKerjaTemplate>, isNew: boolean): Promise<{ id: string }> {
+  return apiPost('/api/kinerja/kontrol-kerja/templates', { template, isNew });
+}
+
+export async function deleteKontrolTemplate(id: string): Promise<void> {
+  await apiDelete(`/api/kinerja/kontrol-kerja/templates/${encodeURIComponent(id)}`);
+}
+
+export async function listKontrolLogs(all = false): Promise<KontrolKerjaLog[]> {
+  return apiGet(`/api/kinerja/kontrol-kerja/logs${all ? '?scope=all' : ''}`);
+}
+
+export async function submitKontrolLog(params: {
+  templateId: string;
+  periodKey: string;
+  checkedItems: boolean[];
+  catatan: string;
+  dokumentasiUrl: string;
+}): Promise<{ id: string; persentase: number; status: string; isTerlambat: boolean }> {
+  return apiPost('/api/kinerja/kontrol-kerja/logs', params);
+}
+
+// KPI
+export async function listKpis(scope: 'mine' | 'penilai' | 'all' = 'mine'): Promise<KpiRecord[]> {
+  const qs = scope === 'mine' ? '' : `?scope=${scope}`;
+  return apiGet(`/api/kinerja/kpis${qs}`);
+}
+
+export async function saveKpiRecord(kpi: Partial<KpiRecord>, isNew: boolean): Promise<{ id: string }> {
+  return apiPost('/api/kinerja/kpis', { kpi, isNew });
+}
+
+export async function deleteKpiRecord(id: string): Promise<void> {
+  await apiDelete(`/api/kinerja/kpis/${encodeURIComponent(id)}`);
+}
+
+export async function submitKpiRealisasi(
+  id: string,
+  params: { realisasi: string; catatanPegawai: string; dokumentasiUrl: string }
+): Promise<void> {
+  await apiPost(`/api/kinerja/kpis/${encodeURIComponent(id)}/submit`, params);
+}
+
+export async function evaluateKpiRecord(
+  id: string,
+  params: { statusPenilaian: KpiStatusPenilaian; skor: number | null; catatanPenilai: string }
+): Promise<{ nilaiTertimbang: number }> {
+  return apiPost(`/api/kinerja/kpis/${encodeURIComponent(id)}/evaluate`, params);
+}
+
+// Program Kerja
+export async function listProgramKerja(all = false): Promise<ProgramKerjaRecord[]> {
+  return apiGet(`/api/kinerja/program-kerja${all ? '?scope=all' : ''}`);
+}
+
+export async function saveProgramKerja(program: Partial<ProgramKerjaRecord>, isNew: boolean): Promise<{ id: string }> {
+  return apiPost('/api/kinerja/program-kerja', { program, isNew });
+}
+
+export async function reviewProgramKerja(
+  id: string,
+  decision: 'Disetujui' | 'Perlu Revisi' | 'Ditolak',
+  catatanAdmin: string
+): Promise<void> {
+  await apiPost(`/api/kinerja/program-kerja/${encodeURIComponent(id)}/review`, { decision, catatanAdmin });
+}
+
+export async function deleteProgramKerja(id: string): Promise<void> {
+  await apiDelete(`/api/kinerja/program-kerja/${encodeURIComponent(id)}`);
+}
+
+// LPJ
+export async function listLpjRecords(all = false): Promise<LpjRecord[]> {
+  return apiGet(`/api/kinerja/lpj${all ? '?scope=all' : ''}`);
+}
+
+export async function saveLpjRecord(lpj: Partial<LpjRecord>, isNew: boolean): Promise<{ id: string }> {
+  return apiPost('/api/kinerja/lpj', { lpj, isNew });
+}
+
+export async function reviewLpjRecord(
+  id: string,
+  decision: 'Disetujui' | 'Perlu Revisi' | 'Ditolak',
+  catatanAdmin: string
+): Promise<void> {
+  await apiPost(`/api/kinerja/lpj/${encodeURIComponent(id)}/review`, { decision, catatanAdmin });
+}
+
+export async function deleteLpjRecord(id: string): Promise<void> {
+  await apiDelete(`/api/kinerja/lpj/${encodeURIComponent(id)}`);
+}
+
+// RAB & Master Akun
+export async function listRabAccounts(all = false): Promise<RabAccount[]> {
+  return apiGet(`/api/kinerja/rab/accounts${all ? '?scope=all' : ''}`);
+}
+
+export async function saveRabAccount(account: Partial<RabAccount>, isNew: boolean): Promise<{ id: string }> {
+  return apiPost('/api/kinerja/rab/accounts', { account, isNew });
+}
+
+export async function listRabRecords(all = false): Promise<RabRecord[]> {
+  return apiGet(`/api/kinerja/rab${all ? '?scope=all' : ''}`);
+}
+
+export async function saveRabRecord(rab: Partial<RabRecord>, isNew: boolean): Promise<{ id: string; totalBiaya: number }> {
+  return apiPost('/api/kinerja/rab', { rab, isNew });
+}
+
+export async function submitAllDraftRab(): Promise<{ count: number }> {
+  return apiPost('/api/kinerja/rab/submit-drafts', {});
+}
+
+export async function reviewRabRecord(
+  id: string,
+  decision: 'Disetujui' | 'Perlu Revisi' | 'Ditolak',
+  catatanAdmin: string
+): Promise<void> {
+  await apiPost(`/api/kinerja/rab/${encodeURIComponent(id)}/review`, { decision, catatanAdmin });
+}
+
+export async function deleteRabRecord(id: string): Promise<void> {
+  await apiDelete(`/api/kinerja/rab/${encodeURIComponent(id)}`);
+}
+
+// Rapot Kinerja
+export async function getRapotBundle(params: {
+  staffId: string;
+  jenisPeriode: RapotJenisPeriode;
+  periodeKey: string;
+  periodeLabel: string;
+  startDate: string;
+  endDate: string;
+}): Promise<RapotBundle> {
+  const qs = new URLSearchParams(params).toString();
+  return apiGet(`/api/kinerja/rapot?${qs}`);
+}
+
+export async function listRapotEvaluations(): Promise<RapotEvaluation[]> {
+  return apiGet('/api/kinerja/rapot/list');
+}
+
+export async function saveRapotEvaluation(evaluation: Partial<RapotEvaluation>): Promise<void> {
+  await apiPost('/api/kinerja/rapot/evaluate', evaluation);
+}
+
+export async function finalizeRapotEvaluation(params: {
+  staffId: string;
+  jenisPeriode: RapotJenisPeriode;
+  periodeKey: string;
+  periodeLabel: string;
+  startDate: string;
+  endDate: string;
+  finalize: boolean;
+}): Promise<void> {
+  await apiPost('/api/kinerja/rapot/finalize', params);
+}
+
+// Tanggal Penting, Pengumuman, History, Notifications
+export async function listTanggalPenting(all = false): Promise<TanggalPentingItem[]> {
+  return apiGet(`/api/kinerja/tanggal-penting${all ? '?scope=all' : ''}`);
+}
+
+export async function saveTanggalPenting(item: Partial<TanggalPentingItem>, isNew: boolean): Promise<{ id: string }> {
+  return apiPost('/api/kinerja/tanggal-penting', { item, isNew });
+}
+
+export async function deleteTanggalPenting(id: string): Promise<void> {
+  await apiDelete(`/api/kinerja/tanggal-penting/${encodeURIComponent(id)}`);
+}
+
+export async function listPengumuman(all = false): Promise<PengumumanItem[]> {
+  return apiGet(`/api/kinerja/pengumuman${all ? '?scope=all' : ''}`);
+}
+
+export async function savePengumuman(item: Partial<PengumumanItem>, isNew: boolean): Promise<{ id: string }> {
+  return apiPost('/api/kinerja/pengumuman', { item, isNew });
+}
+
+export async function deletePengumuman(id: string): Promise<void> {
+  await apiDelete(`/api/kinerja/pengumuman/${encodeURIComponent(id)}`);
+}
+
+export async function listKinerjaHistory(all = false): Promise<KinerjaHistoryItem[]> {
+  return apiGet(`/api/kinerja/history${all ? '?scope=all' : ''}`);
+}
+
+export async function listKinerjaNotifications(): Promise<KinerjaNotificationItem[]> {
+  return apiGet('/api/kinerja/notifications');
+}
+
+export async function markKinerjaNotificationRead(id?: string): Promise<void> {
+  await apiPost('/api/kinerja/notifications/read', id ? { id } : {});
+}
+

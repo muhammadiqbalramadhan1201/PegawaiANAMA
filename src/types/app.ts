@@ -43,6 +43,7 @@ export interface StaffProfile {
   dokumenSpkUrl?: string;
   dokumenPedomanUrl?: string;
   dokumenPendukungUrl?: string;
+  fotoProfilUrl?: string;
   jadwalKerja: WeeklySchedule;
   noRekening: string;
   namaBank: string;
@@ -82,6 +83,7 @@ export interface StaffDirectoryEntry {
   tanggalMulaiBekerja?: string;
   tanggalAkhirKontrak?: string;
   statusKontrak?: string;
+  fotoProfilUrl?: string;
   jadwalKerja?: WeeklySchedule;
 }
 
@@ -393,3 +395,372 @@ export interface AuditLog {
   summary: string;
   createdAt?: unknown;
 }
+
+// ============================================================
+// MODUL KINERJA & DASHBOARD
+// ============================================================
+
+export type KinerjaSubmenuKey =
+  | 'jurnal_mengajar'
+  | 'kontrol_kerja'
+  | 'kpi'
+  | 'program_kerja'
+  | 'lpj'
+  | 'rab'
+  | 'rapot_kinerja';
+
+export type KinerjaPeriodModule = 'kpi' | 'program_kerja' | 'lpj' | 'rab';
+
+export type KinerjaPeriodComputedStatus = 'Belum Dibuka' | 'Sedang Dibuka' | 'Hampir Ditutup' | 'Ditutup';
+
+export interface KinerjaAccessEntry {
+  staffId: string;
+  jurnalMengajar: boolean;
+  kontrolKerja: boolean;
+  kpi: boolean;
+  programKerja: boolean;
+  lpj: boolean;
+  rab: boolean;
+  rapotKinerja: boolean;
+  verifikatorId: string;
+  statusAktif: boolean;
+  catatanAdmin: string;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export interface KinerjaModuleConfig {
+  modul: KinerjaSubmenuKey;
+  label: string;
+  isActive: boolean;
+  periodeDefault: string;
+  batasWaktuDefault: string;
+  verifikatorDefaultId: string;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export interface KinerjaPeriod {
+  id: string;
+  namaPeriode: string;
+  modul: KinerjaPeriodModule[];
+  targetStaffIds: string[];
+  tanggalMulai: string;
+  tanggalAkhir: string;
+  batasWaktuJam: string;
+  statusOverride: 'AUTO' | 'DIBUKA' | 'DITUTUP';
+  reopenedStaffIds: string[];
+  keterangan: string;
+  computedStatus?: KinerjaPeriodComputedStatus;
+  sisaHari?: number;
+  createdAt?: string;
+  updatedAt?: string;
+  createdBy?: string;
+}
+
+export type KontrolKerjaFrekuensi =
+  | 'Harian'
+  | 'Pekanan'
+  | 'Beberapa Kali Sepekan'
+  | 'Bulanan'
+  | 'Periode Khusus';
+
+export interface KontrolKerjaTemplate {
+  id: string;
+  nama: string;
+  deskripsi: string;
+  checklist: string[];
+  assignedStaffIds: string[];
+  frekuensi: KontrolKerjaFrekuensi;
+  hariPelaksanaan: string[];
+  tanggalKhususMulai: string;
+  tanggalKhususAkhir: string;
+  jamMulai: string;
+  jamAkhir: string;
+  wajibCatatan: boolean;
+  wajibDokumentasi: boolean;
+  kpiId: string;
+  programKerjaId: string;
+  statusAktif: 'Aktif' | 'Tidak Aktif';
+  createdAt?: string;
+  updatedAt?: string;
+  createdBy?: string;
+}
+
+export interface KontrolKerjaLog {
+  id: string;
+  templateId: string;
+  staffId: string;
+  staffNama: string;
+  tanggal: string;
+  periodKey: string;
+  checkedItems: boolean[];
+  totalItems: number;
+  completedItems: number;
+  persentase: number;
+  catatan: string;
+  dokumentasiUrl: string;
+  status: 'Belum Selesai' | 'Selesai';
+  isTerlambat: boolean;
+  submittedAt: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export type KpiStatusPenilaian =
+  | 'Belum dinilai'
+  | 'Tercapai'
+  | 'Sebagian tercapai'
+  | 'Belum tercapai'
+  | 'Perlu revisi';
+
+export interface KpiRecord {
+  id: string;
+  namaKpi: string;
+  sasaran: string;
+  indikator: string;
+  targetNilai: string;
+  satuanTarget: string;
+  bobot: number;
+  periodePenilaian: string;
+  periodId: string;
+  staffId: string;
+  staffNama: string;
+  penilaiId: string;
+  penilaiNama: string;
+  petunjukPengisian: string;
+  statusAktif: 'Aktif' | 'Tidak Aktif';
+  realisasi: string;
+  catatanPegawai: string;
+  dokumentasiUrl: string;
+  submittedAt: string;
+  statusPenilaian: KpiStatusPenilaian;
+  skor: number | null;
+  nilaiTertimbang: number;
+  catatanPenilai: string;
+  evaluatedAt: string;
+  evaluatedById: string;
+  evaluatedByName: string;
+  createdAt?: string;
+  updatedAt?: string;
+  createdBy?: string;
+}
+
+export type WorkflowStatus = 'Draft' | 'Diajukan' | 'Perlu Revisi' | 'Disetujui' | 'Ditolak';
+
+export interface ProgramKerjaRecord {
+  id: string;
+  staffId: string;
+  staffNama: string;
+  staffJabatan: string;
+  periodId: string;
+  periodeLabel: string;
+  namaProgram: string;
+  kpiId: string;
+  kpiNama: string;
+  tujuanProgram: string;
+  waktuPelaksanaan: string;
+  targetProgram: string;
+  sasaranProgram: string;
+  keteranganTambahan: string;
+  status: WorkflowStatus;
+  catatanAdmin: string;
+  submittedAt: string;
+  reviewedBy: string;
+  reviewedAt: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface LpjRecord {
+  id: string;
+  staffId: string;
+  staffNama: string;
+  staffJabatan: string;
+  periodId: string;
+  periodeLabel: string;
+  jenisLpj: 'PROGRAM_KERJA' | 'MANDIRI';
+  programKerjaId: string;
+  programKerjaNama: string;
+  programKerjaTujuan: string;
+  programKerjaWaktu: string;
+  targetDirencanakan: string;
+  namaKegiatan: string;
+  ringkasanPelaksanaan: string;
+  realisasiTarget: string;
+  waktuPelaksanaan: string;
+  kendala: string;
+  solusi: string;
+  dokumentasiUrl: string;
+  status: WorkflowStatus;
+  catatanAdmin: string;
+  submittedAt: string;
+  reviewedBy: string;
+  reviewedAt: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface RabAccount {
+  id: string;
+  nomorAkun: string;
+  namaAkun: string;
+  keterangan: string;
+  statusAktif: 'Aktif' | 'Tidak Aktif';
+  createdAt?: string;
+  updatedAt?: string;
+  createdBy?: string;
+}
+
+export interface RabRecord {
+  id: string;
+  staffId: string;
+  staffNama: string;
+  staffJabatan: string;
+  periodId: string;
+  periodeLabel: string;
+  accountId: string;
+  nomorAkun: string;
+  namaAkun: string;
+  namaBarang: string;
+  volume: number;
+  satuan: string;
+  biayaSatuan: number;
+  totalBiaya: number;
+  programKerjaId: string;
+  programKerjaNama: string;
+  keterangan: string;
+  status: WorkflowStatus;
+  catatanAdmin: string;
+  submittedAt: string;
+  reviewedBy: string;
+  reviewedAt: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export type RapotJenisPeriode = 'Bulanan' | 'Triwulan' | 'Semester' | 'Tahunan';
+
+export interface RapotEvaluation {
+  id: string;
+  staffId: string;
+  staffNama: string;
+  staffJabatan: string;
+  staffUnitKerja: string;
+  jenisPeriode: RapotJenisPeriode;
+  periodeKey: string;
+  periodeLabel: string;
+  startDate: string;
+  endDate: string;
+  kelebihan: string;
+  perluDitingkatkan: string;
+  catatanEvaluator: string;
+  rekomendasi: string;
+  statusEvaluasi: 'Draft' | 'Selesai' | 'Perlu Revisi';
+  isFinalized: boolean;
+  finalizedAt: string;
+  finalizedBy: string;
+  evaluatorId: string;
+  evaluatorName: string;
+  updatedAt?: string;
+  createdAt?: string;
+}
+
+export interface RapotBundle {
+  evaluation: RapotEvaluation;
+  staff: {
+    id: string;
+    namaLengkap: string;
+    jabatan: string;
+    jenisPegawai: string;
+    niy: string;
+  };
+  kpis: KpiRecord[];
+  kpiTotalBobot: number;
+  kpiNilaiAkhir: number;
+  kontrolKerja: {
+    totalTugas: number;
+    selesai: number;
+    belumSelesai: number;
+    terlambat: number;
+    persentase: number;
+    catatanList: string[];
+  };
+  programKerja: {
+    total: number;
+    disetujui: number;
+    belumTerlaksana: number;
+    items: ProgramKerjaRecord[];
+  };
+  lpj: {
+    total: number;
+    disetujui: number;
+    items: LpjRecord[];
+  };
+  rab: {
+    totalPengajuan: number;
+    totalBiayaDiajukan: number;
+    totalBiayaDisetujui: number;
+    items: RabRecord[];
+  };
+  kehadiran: {
+    hariKerja: number;
+    hadir: number;
+    tepatWaktu: number;
+    terlambat: number;
+    izin: number;
+    sakit: number;
+    cuti: number;
+    tanpaKeterangan: number;
+  };
+}
+
+export interface TanggalPentingItem {
+  id: string;
+  namaKegiatan: string;
+  tanggalMulai: string;
+  tanggalSelesai: string;
+  keterangan: string;
+  targetStaffIds: string[];
+  statusAktif: 'Aktif' | 'Tidak Aktif';
+  createdAt?: string;
+  updatedAt?: string;
+  createdBy?: string;
+}
+
+export interface PengumumanItem {
+  id: string;
+  judul: string;
+  isi: string;
+  targetStaffIds: string[];
+  statusAktif: 'Aktif' | 'Tidak Aktif';
+  createdAt?: string;
+  updatedAt?: string;
+  createdBy?: string;
+}
+
+export interface KinerjaHistoryItem {
+  id: string;
+  entityType: string;
+  entityId: string;
+  staffId: string;
+  actorId: string;
+  actorName: string;
+  action: string;
+  fromStatus: string;
+  toStatus: string;
+  note: string;
+  createdAt: string;
+}
+
+export interface KinerjaNotificationItem {
+  id: string;
+  staffId: string;
+  title: string;
+  message: string;
+  type: string;
+  targetMenu: string;
+  isRead: boolean;
+  createdAt: string;
+}
+

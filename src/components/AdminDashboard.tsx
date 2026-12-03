@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity as ActivityIcon,
+  Award,
   BarChart3,
-  BookOpen,
   Building2,
+  Calendar,
   CalendarDays,
   CheckCircle2,
   ClipboardCheck,
@@ -15,6 +16,8 @@ import {
   UserCheck,
 } from 'lucide-react';
 import {
+  getDashboardSummary,
+  getWhatsAppSettings,
   listAllActivities,
   listAllActivityActions,
   listAllAttendance,
@@ -27,9 +30,9 @@ import {
   listAppReleases,
   listAuditLogs,
   listGeofences,
-  getWhatsAppSettings,
+  type DashboardSummaryResponse,
 } from '../lib/apiService';
-import { getJakartaDateParts } from '../lib/utils';
+import { formatTanggalRentangID, getJakartaDateParts } from '../lib/utils';
 import type {
   Activity,
   ActivityAction,
@@ -46,7 +49,6 @@ import type {
   TeachingJournal,
   WhatsAppSettings,
 } from '../types/app';
-import { AdminJurnal } from './admin/AdminJurnal';
 import { AdminKegiatan } from './admin/AdminKegiatan';
 import { AdminMasterData } from './admin/AdminMasterData';
 import { AdminPenggajian } from './admin/AdminPenggajian';
@@ -54,6 +56,7 @@ import { AdminRekapAbsensi } from './admin/AdminRekapAbsensi';
 import { AdminResumeAbsensi } from './admin/AdminResumeAbsensi';
 import { AdminStatusHarian } from './admin/AdminStatusHarian';
 import { AdminTtdGaji } from './admin/AdminTtdGaji';
+import { KinerjaAdminView, type KinerjaAdminSubtab } from './kinerja/KinerjaAdminView';
 
 export type AdminMenu =
   | 'status_harian'
@@ -62,7 +65,7 @@ export type AdminMenu =
   | 'penggajian'
   | 'ttd_gaji'
   | 'kegiatan'
-  | 'jurnal'
+  | 'kinerja'
   | 'master_data';
 
 interface AdminDashboardProps {
@@ -81,6 +84,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onLogout,
 }) => {
   const [menu, setMenu] = useState<AdminMenu>('status_harian');
+  const [kinerjaInitialSubtab, setKinerjaInitialSubtab] = useState<KinerjaAdminSubtab>('akses_periode');
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -96,6 +100,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [journals, setJournals] = useState<TeachingJournal[]>([]);
   const [releases, setReleases] = useState<AppRelease[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [dashboardSummary, setDashboardSummary] = useState<DashboardSummaryResponse | null>(null);
   const [waSettings, setWaSettings] = useState<WhatsAppSettings>({
     id: 'whatsapp',
     waEnabled: false,
@@ -131,6 +136,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         relRes,
         logRes,
         waRes,
+        dashRes,
       ] = await Promise.all([
         listAllStaff(),
         listGeofences(),
@@ -145,6 +151,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         listAppReleases(),
         listAuditLogs(),
         getWhatsAppSettings(),
+        getDashboardSummary().catch(() => null),
       ]);
 
       setStaffList(staffRes);
@@ -160,6 +167,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setReleases(relRes);
       setAuditLogs(logRes);
       setWaSettings(waRes);
+      setDashboardSummary(dashRes);
       await onRefreshSchool();
     } catch (err) {
       handleFeedback('err', err instanceof Error ? err.message : 'Gagal memuat data admin.');
@@ -176,11 +184,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     const pendingIzin = izinList.filter((i) => i.status === 'MENUNGGU').length;
     const pendingCuti = cutiList.filter((c) => c.statusAdmin === 'MENUNGGU').length;
     const pendingAkun = staffList.filter((s) => s.statusAkun === 'Pending').length;
+    const pendingKinerja = dashboardSummary?.adminStats
+      ? dashboardSummary.adminStats.pendingProgramCount +
+        dashboardSummary.adminStats.pendingLpjCount +
+        dashboardSummary.adminStats.pendingRabCount
+      : 0;
     return {
       izinCuti: pendingIzin + pendingCuti,
       akun: pendingAkun,
+      kinerja: pendingKinerja,
     };
-  }, [izinList, cutiList, staffList]);
+  }, [izinList, cutiList, staffList, dashboardSummary]);
 
   const handleLogout = async () => {
     await onLogout();
@@ -193,14 +207,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     { key: 'penggajian', label: 'Penggajian', icon: DollarSign },
     { key: 'ttd_gaji', label: 'TTD Gaji', icon: PenTool },
     { key: 'kegiatan', label: 'Kegiatan', icon: ActivityIcon },
-    { key: 'jurnal', label: 'Jurnal', icon: BookOpen },
+    { key: 'kinerja', label: 'Kinerja', icon: Award, badge: pendingCounts.kinerja },
     { key: 'master_data', label: 'Master Data', icon: Database, badge: pendingCounts.akun },
   ];
 
   return (
-    <div className="min-h-screen bg-app-pattern flex flex-col pb-24 md:pb-8">
+    <div className="min-h-screen bg-app-pattern flex flex-col pb-24 md:pb-8 print:bg-white print:pb-0">
       {/* Top Corporate Brand Header matching theme */}
-      <header className="bg-gradient-to-br from-[#0B3B82] via-[#093275] to-[#062152] text-white shadow-[0_8px_24px_rgba(6,33,82,0.3)] sticky top-0 z-30 rounded-b-[20px] md:rounded-none">
+      <header className="print:hidden bg-gradient-to-br from-[#0B3B82] via-[#093275] to-[#062152] text-white shadow-[0_8px_24px_rgba(6,33,82,0.3)] sticky top-0 z-30 rounded-b-[20px] md:rounded-none">
         <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center overflow-hidden shrink-0">
@@ -281,10 +295,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       </header>
 
       {/* Main Content */}
-      <main className="max-w-7xl w-full mx-auto px-4 py-4 space-y-4 flex-1">
+      <main className="max-w-7xl w-full mx-auto px-4 py-4 space-y-4 flex-1 print:max-w-none print:p-0">
         {feedback && (
           <div
-            className={`p-3.5 rounded-xl border text-xs font-medium flex items-center gap-2 ${
+            className={`print:hidden p-3.5 rounded-xl border text-xs font-medium flex items-center gap-2 ${
               feedback.type === 'ok'
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                 : 'bg-red-50 border-red-200 text-red-700'
@@ -300,17 +314,129 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         )}
 
         {menu === 'status_harian' && (
-          <AdminStatusHarian
-            staffList={staffList}
-            attendanceList={attendanceList}
-            izinList={izinList}
-            cutiList={cutiList}
-            payrollList={payrollList}
-            waSettings={waSettings}
-            loading={loading}
-            onRefresh={loadAllData}
-            onFeedback={handleFeedback}
-          />
+          <div className="space-y-4">
+            {dashboardSummary?.adminStats && (
+              <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-bold text-[#1F2937]">Ringkasan Kinerja &amp; Tanggal Penting</h2>
+                    <p className="text-[11px] text-[#6B7280]">
+                      Pemantauan KPI, Kontrol Kerja, pengajuan Program Kerja/LPJ/RAB, dan agenda terdekat
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setKinerjaInitialSubtab('agenda_riwayat');
+                      setMenu('kinerja');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-[#093275] hover:bg-blue-50"
+                  >
+                    <Calendar className="w-3.5 h-3.5" />
+                    Kelola Tanggal Penting
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <span className="text-[11px] text-[#6B7280] block">Pegawai Aktif</span>
+                    <strong className="text-lg font-extrabold text-[#1F2937] font-mono-tabular">
+                      {dashboardSummary.adminStats.activeStaffCount}
+                    </strong>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setKinerjaInitialSubtab('kpi');
+                      setMenu('kinerja');
+                    }}
+                    className="p-3 rounded-xl bg-amber-50/70 border border-amber-200 text-left hover:border-amber-400"
+                  >
+                    <span className="text-[11px] text-amber-800 block">Belum Isi KPI</span>
+                    <strong className="text-lg font-extrabold text-amber-900 font-mono-tabular">
+                      {dashboardSummary.adminStats.unfilledKpiStaffCount}
+                    </strong>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setKinerjaInitialSubtab('kontrol_kerja');
+                      setMenu('kinerja');
+                    }}
+                    className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 text-left hover:border-emerald-400"
+                  >
+                    <span className="text-[11px] text-emerald-800 block">Kontrol Kerja Hari Ini</span>
+                    <strong className="text-lg font-extrabold text-emerald-900 font-mono-tabular">
+                      {dashboardSummary.adminStats.kontrolCompletedToday}/
+                      {dashboardSummary.adminStats.kontrolTotalAssignedToday}
+                    </strong>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setKinerjaInitialSubtab('program_kerja');
+                      setMenu('kinerja');
+                    }}
+                    className="p-3 rounded-xl bg-blue-50/70 border border-blue-200 text-left hover:border-[#093275]"
+                  >
+                    <span className="text-[11px] text-[#093275] block">Proker Menunggu</span>
+                    <strong className="text-lg font-extrabold text-[#093275] font-mono-tabular">
+                      {dashboardSummary.adminStats.pendingProgramCount}
+                    </strong>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setKinerjaInitialSubtab('lpj');
+                      setMenu('kinerja');
+                    }}
+                    className="p-3 rounded-xl bg-blue-50/70 border border-blue-200 text-left hover:border-[#093275]"
+                  >
+                    <span className="text-[11px] text-[#093275] block">LPJ Menunggu</span>
+                    <strong className="text-lg font-extrabold text-[#093275] font-mono-tabular">
+                      {dashboardSummary.adminStats.pendingLpjCount}
+                    </strong>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setKinerjaInitialSubtab('rab');
+                      setMenu('kinerja');
+                    }}
+                    className="p-3 rounded-xl bg-blue-50/70 border border-blue-200 text-left hover:border-[#093275]"
+                  >
+                    <span className="text-[11px] text-[#093275] block">RAB Menunggu</span>
+                    <strong className="text-lg font-extrabold text-[#093275] font-mono-tabular">
+                      {dashboardSummary.adminStats.pendingRabCount}
+                    </strong>
+                  </button>
+                </div>
+
+                {dashboardSummary.tanggalPenting.length > 0 && (
+                  <div className="pt-1 flex flex-wrap items-center gap-2 text-[11px]">
+                    <span className="font-bold text-[#093275]">Tanggal Penting Terdekat:</span>
+                    {dashboardSummary.tanggalPenting.slice(0, 3).map((tp) => (
+                      <span key={tp.id} className="px-2.5 py-1 rounded-lg bg-slate-100 text-[#1F2937]">
+                        <strong>{tp.namaKegiatan}</strong> ({formatTanggalRentangID(tp.tanggalMulai, tp.tanggalSelesai)})
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+
+            <AdminStatusHarian
+              staffList={staffList}
+              attendanceList={attendanceList}
+              izinList={izinList}
+              cutiList={cutiList}
+              payrollList={payrollList}
+              waSettings={waSettings}
+              loading={loading}
+              onRefresh={loadAllData}
+              onFeedback={handleFeedback}
+            />
+          </div>
         )}
 
         {menu === 'rekap_absensi' && (
@@ -366,7 +492,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           />
         )}
 
-        {menu === 'jurnal' && <AdminJurnal staffList={staffList} journals={journals} />}
+        {menu === 'kinerja' && (
+          <KinerjaAdminView
+            adminStaff={adminStaff}
+            schoolName={school.namaSekolah}
+            staffList={staffList}
+            journals={journals}
+            initialSubtab={kinerjaInitialSubtab}
+            onFeedback={handleFeedback}
+          />
+        )}
 
         {menu === 'master_data' && (
           <AdminMasterData
@@ -384,7 +519,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       </main>
 
       {/* Solid Deep Navy Mobile Sticky Bottom Navigation */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 bg-[#093275] text-white border-t border-[#062152] shadow-[0_-4px_20px_rgba(0,0,0,0.22)] z-30 flex items-center overflow-x-auto no-scrollbar px-1.5 py-1.5 gap-1 h-[68px]">
+      <nav className="print:hidden md:hidden fixed bottom-0 inset-x-0 bg-[#093275] text-white border-t border-[#062152] shadow-[0_-4px_20px_rgba(0,0,0,0.22)] z-30 flex items-center overflow-x-auto no-scrollbar px-1.5 py-1.5 gap-1 h-[68px]">
         {navItems.map((item) => {
           const Icon = item.icon;
           const active = menu === item.key;
