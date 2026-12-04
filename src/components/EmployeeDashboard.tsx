@@ -1906,7 +1906,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
                         {c.statusAkhir === 'DISETUJUI' && (
                           <button
                             type="button"
-                            onClick={() => downloadSuratCutiPdf(school.namaSekolah, c)}
+                            onClick={() => downloadSuratCutiPdf(school.namaSekolah, c, directory, staff)}
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#093275] text-white font-semibold"
                           >
                             <Download className="w-3 h-3" />
@@ -1939,7 +1939,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
                         {i.status === 'DISETUJUI' && (
                           <button
                             type="button"
-                            onClick={() => downloadSuratIzinPdf(school.namaSekolah, i)}
+                            onClick={() => downloadSuratIzinPdf(school.namaSekolah, i, directory, staff)}
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#093275] text-white font-semibold"
                           >
                             <Download className="w-3 h-3" />
