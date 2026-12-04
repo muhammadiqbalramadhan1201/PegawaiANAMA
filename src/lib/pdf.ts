@@ -491,13 +491,14 @@ export function downloadPayrollRecapPdf(schoolName: string, bulan: number, tahun
   autoTable(doc, {
     startY: 30,
     head: [[
-      'No', 'Nama', 'Jabatan', 'H', 'TW', 'Gaji Pokok',
+      'No', 'Nama', 'Pendidikan', 'Jabatan', 'H', 'TW', 'Gaji Pokok',
       'T. Hadir', 'T. Pend', 'T. Jabatan', 'Freelance',
       'Kasbon', 'Lembur', 'Non Tunai', 'Total Mukafaah', 'Status'
     ]],
     body: rows.map((r, i) => [
       String(i + 1),
       r.nama,
+      r.pendidikan || '-',
       r.jabatan || '-',
       String(r.jumlahHadir ?? 0),
       String(r.jumlahTepatWaktu ?? 0),
@@ -512,7 +513,7 @@ export function downloadPayrollRecapPdf(schoolName: string, bulan: number, tahun
       formatRupiah(r.totalMukafaah),
       r.statusPayroll,
     ]),
-    styles: { fontSize: 7, cellPadding: 1.5 },
+    styles: { fontSize: 6.8, cellPadding: 1.4 },
     headStyles: { fillColor: [10, 58, 130], textColor: 255 },
     margin: { left: 8, right: 8 },
   });
@@ -564,6 +565,7 @@ export function downloadPayrollPembayaranPdf(schoolName: string, bulan: number, 
 export interface SlipGajiPdfOptions {
   schoolLogoUrl?: string;
   employeeEmail?: string;
+  employeePendidikan?: string;
 }
 
 async function fetchImageAsDataUrl(url: string): Promise<{ dataUrl: string; format: 'PNG' | 'JPEG' } | null> {
@@ -658,15 +660,18 @@ export async function downloadSlipGajiPdf(
 
   // Box 1: Identitas & Kehadiran
   let y = 34;
-  const box1H = 27;
+  const box1H = 33;
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(203, 213, 225);
   doc.setLineWidth(0.35);
   doc.roundedRect(marginX, y, contentW, box1H, 2.5, 2.5, 'FD');
 
+  const resolvedPendidikan = payroll.pendidikan || options?.employeePendidikan || '-';
+  const resolvedJabatan = payroll.jabatan || '-';
   const idRows: [string, string][] = [
     ['Nama', payroll.nama],
-    ['Jabatan', payroll.jabatan || '-'],
+    ['Pendidikan', resolvedPendidikan],
+    ['Jabatan', resolvedJabatan],
     ['Hadir Kerja', `${payroll.jumlahHadir ?? 0} Hari`],
     ['Tepat Waktu', `${payroll.jumlahTepatWaktu ?? 0} Hari`],
   ];
@@ -765,9 +770,14 @@ export async function downloadSlipGajiPdf(
     divider: true,
   });
   ry += 7.5;
-  drawCleanRow(ry, 'Pendidikan', payroll.tunjanganPendidikan, { divider: true });
+  drawCleanRow(ry, 'Pendidikan', payroll.tunjanganPendidikan, {
+    formula: resolvedPendidikan !== '-' ? resolvedPendidikan.slice(0, 42) : undefined,
+    divider: true,
+  });
   ry += 7.5;
-  drawCleanRow(ry, 'Jabatan', payroll.tunjanganJabatan);
+  drawCleanRow(ry, 'Jabatan', payroll.tunjanganJabatan, {
+    formula: resolvedJabatan !== '-' ? resolvedJabatan.slice(0, 42) : undefined,
+  });
 
   // Section: Lain - lain
   ry += 4;

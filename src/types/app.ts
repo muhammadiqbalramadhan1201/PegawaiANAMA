@@ -210,6 +210,7 @@ export interface PayrollRecord {
   staffUid: string;
   nama: string;
   email?: string;
+  pendidikan?: string;
   jabatan?: string;
   bulan: number;
   tahun: number;

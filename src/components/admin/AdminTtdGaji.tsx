@@ -186,6 +186,13 @@ export const AdminTtdGaji: React.FC<AdminTtdGajiProps> = ({
               ''
             : ''
         }
+        employeePendidikan={
+          inspectSlip
+            ? inspectSlip.payroll.pendidikan ||
+              staffList.find((s) => s.id === inspectSlip.payroll.staffId)?.pendidikanTerakhir ||
+              ''
+            : ''
+        }
         onClose={() => setInspectSlip(null)}
       />
     </div>

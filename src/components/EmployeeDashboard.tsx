@@ -1062,7 +1062,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                     </button>
                   ) : !todayAttendance.jamCheckOut ? (
                     (() => {
-                      const isBeforeScheduleOut = clock.hhmm < (todaySchedule?.jamPulang || '15:30');
+                      const isBeforeScheduleOut = clock.hhmm < (todaySchedule?.jamPulang || '15:00');
                       return (
                         <button
                           type="button"
@@ -1312,6 +1312,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                             void downloadSlipGajiPdf(school.namaSekolah, p, sig, {
                               schoolLogoUrl: sanitizeSafeUrl(school.logoHeaderUrl) || sanitizeSafeUrl(school.logoLoginUrl) || undefined,
                               employeeEmail: staff.email,
+                              employeePendidikan: staff.pendidikanTerakhir,
                             })
                           }
                           className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-[#1F2937] hover:bg-slate-50"
@@ -2851,6 +2852,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         school={school}
         signature={selectedPayrollSlip ? payrollSigMap.get(selectedPayrollSlip.id) || null : null}
         employeeEmail={staff.email}
+        employeePendidikan={staff.pendidikanTerakhir}
         onClose={() => setSelectedPayrollSlip(null)}
       />
 
@@ -2998,7 +3000,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
             <div className="p-5 space-y-3 text-xs text-[#1F2937]">
               <p className="leading-relaxed">
                 Waktu saat ini (<strong>{clock.hhmm} WIB</strong>) masih lebih awal dari jadwal pulang Anda (
-                <strong>{todaySchedule?.jamPulang || '15:30'} WIB</strong>). Status pulang akan tercatat sebagai{' '}
+                <strong>{todaySchedule?.jamPulang || '15:00'} WIB</strong>). Status pulang akan tercatat sebagai{' '}
                 <strong>Pulang Cepat</strong>.
               </p>
               <div className="flex justify-end gap-2 pt-2">

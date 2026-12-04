@@ -91,7 +91,8 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
           ...existing,
           staffUid: s.uid || existing.staffUid || '',
           email: s.email || existing.email || '',
-          jabatan: s.jabatan || existing.jabatan || '',
+          pendidikan: existing.pendidikan || prev?.pendidikan || s.pendidikanTerakhir || '',
+          jabatan: existing.jabatan || s.jabatan || '',
           noRekening: s.noRekening || existing.noRekening || '',
           namaBank: s.namaBank || existing.namaBank || '',
         };
@@ -103,7 +104,8 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
         staffUid: s.uid || '',
         nama: s.namaLengkap,
         email: s.email,
-        jabatan: s.jabatan,
+        pendidikan: prev?.pendidikan ?? s.pendidikanTerakhir ?? '',
+        jabatan: prev?.jabatan ?? s.jabatan ?? '',
         bulan,
         tahun,
         tahunAjaran,
@@ -168,6 +170,12 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
         });
         return { ...updated, ...calc };
       })
+    );
+  };
+
+  const updateRowTextField = (staffId: string, field: 'pendidikan' | 'jabatan', value: string) => {
+    setDrafts((prev) =>
+      prev.map((row) => (row.staffId === staffId ? { ...row, [field]: value } : row))
     );
   };
 
@@ -349,6 +357,7 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
                       {idx + 1}. {r.nama}
                     </div>
                     <div className="text-[11px] text-[#6B7280]">
+                      {r.pendidikan ? `${r.pendidikan} · ` : ''}
                       {r.jabatan} · H: {r.jumlahHadir} · TW: {r.jumlahTepatWaktu}
                     </div>
                   </div>
@@ -358,6 +367,26 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
                 </div>
 
                 <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#6B7280] mb-1">Pendidikan</label>
+                    <input
+                      type="text"
+                      value={r.pendidikan || ''}
+                      placeholder="S1 / S2 / ..."
+                      onChange={(e) => updateRowTextField(r.staffId, 'pendidikan', e.target.value)}
+                      className="w-full px-2.5 py-2 border border-slate-300 rounded-xl text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#6B7280] mb-1">Jabatan</label>
+                    <input
+                      type="text"
+                      value={r.jabatan || ''}
+                      placeholder="Jabatan..."
+                      onChange={(e) => updateRowTextField(r.staffId, 'jabatan', e.target.value)}
+                      className="w-full px-2.5 py-2 border border-slate-300 rounded-xl text-xs"
+                    />
+                  </div>
                   <div>
                     <label className="block text-[11px] font-semibold text-[#6B7280] mb-1">Gaji Pokok</label>
                     <NumInput
@@ -470,6 +499,7 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
                   <th className="py-2.5 px-2">Waktu</th>
                   <th className="py-2.5 px-2 text-right">H</th>
                   <th className="py-2.5 px-2 text-right">TW</th>
+                  <th className="py-2.5 px-2">Pendidikan</th>
                   <th className="py-2.5 px-2">Jabatan</th>
                   <th className="py-2.5 px-2">Gaji Pokok</th>
                   <th className="py-2.5 px-2">Tarif Kehadiran × TW = Tunj. Kehadiran</th>
@@ -502,7 +532,24 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
                         className="w-14 px-1.5 py-1 border border-slate-300 rounded text-right font-mono-tabular"
                       />
                     </td>
-                    <td className="py-2 px-2">{r.jabatan}</td>
+                    <td className="py-2 px-2">
+                      <input
+                        type="text"
+                        value={r.pendidikan || ''}
+                        placeholder="S1 / S2 / ..."
+                        onChange={(e) => updateRowTextField(r.staffId, 'pendidikan', e.target.value)}
+                        className="w-24 px-2 py-1 border border-slate-300 rounded text-[11px]"
+                      />
+                    </td>
+                    <td className="py-2 px-2">
+                      <input
+                        type="text"
+                        value={r.jabatan || ''}
+                        placeholder="Jabatan..."
+                        onChange={(e) => updateRowTextField(r.staffId, 'jabatan', e.target.value)}
+                        className="w-36 px-2 py-1 border border-slate-300 rounded text-[11px]"
+                      />
+                    </td>
                     <td className="py-2 px-2">
                       <NumInput
                         value={r.gajiPokok}

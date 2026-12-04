@@ -163,6 +163,7 @@ export const SCHEMA_STATEMENTS: string[] = [
     staffUid TEXT NOT NULL,
     nama TEXT NOT NULL,
     email TEXT NOT NULL DEFAULT '',
+    pendidikan TEXT NOT NULL DEFAULT '',
     jabatan TEXT NOT NULL DEFAULT '',
     bulan INTEGER NOT NULL,
     tahun INTEGER NOT NULL,
@@ -621,6 +622,11 @@ export async function ensureSchema(db: DbAdapter): Promise<void> {
     const hasFoto = cols.results.some((c) => c.name === 'fotoProfilUrl');
     if (!hasFoto) {
       await db.prepare("ALTER TABLE staff ADD COLUMN fotoProfilUrl TEXT NOT NULL DEFAULT ''").run();
+    }
+    const payrollCols = await db.prepare('PRAGMA table_info(payroll)').all<{ name: string }>();
+    const hasPendidikan = payrollCols.results.some((c) => c.name === 'pendidikan');
+    if (!hasPendidikan) {
+      await db.prepare("ALTER TABLE payroll ADD COLUMN pendidikan TEXT NOT NULL DEFAULT ''").run();
     }
   } catch {
     // Ignore if already exists

@@ -10,6 +10,7 @@ interface SlipGajiModalProps {
   school: SchoolSettings;
   signature?: PayrollSignature | null;
   employeeEmail?: string;
+  employeePendidikan?: string;
   onClose: () => void;
 }
 
@@ -46,6 +47,7 @@ export const SlipGajiModal: React.FC<SlipGajiModalProps> = ({
   school,
   signature,
   employeeEmail,
+  employeePendidikan,
   onClose,
 }) => {
   const [downloading, setDownloading] = useState(false);
@@ -55,6 +57,8 @@ export const SlipGajiModal: React.FC<SlipGajiModalProps> = ({
 
   const logoUrl = sanitizeSafeUrl(school.logoHeaderUrl) || sanitizeSafeUrl(school.logoLoginUrl);
   const resolvedEmail = payroll.email || employeeEmail || '-';
+  const resolvedPendidikan = payroll.pendidikan || employeePendidikan || '-';
+  const resolvedJabatan = payroll.jabatan || '-';
   const resolvedRekening = payroll.namaBank
     ? `${payroll.namaBank} ${payroll.noRekening || ''}`.trim()
     : payroll.noRekening || '-';
@@ -80,6 +84,7 @@ export const SlipGajiModal: React.FC<SlipGajiModalProps> = ({
       await downloadSlipGajiPdf(school.namaSekolah, payroll, signature, {
         schoolLogoUrl: logoUrl || undefined,
         employeeEmail: resolvedEmail,
+        employeePendidikan: resolvedPendidikan !== '-' ? resolvedPendidikan : undefined,
       });
     } finally {
       setDownloading(false);
@@ -159,9 +164,13 @@ export const SlipGajiModal: React.FC<SlipGajiModalProps> = ({
                 <span className="font-semibold text-[#6B7280]">:</span>
                 <span className="font-bold text-[#1F2937]">{payroll.nama}</span>
 
+                <span className="font-semibold text-[#6B7280]">Pendidikan</span>
+                <span className="font-semibold text-[#6B7280]">:</span>
+                <span className="font-semibold text-[#1F2937]">{resolvedPendidikan}</span>
+
                 <span className="font-semibold text-[#6B7280]">Jabatan</span>
                 <span className="font-semibold text-[#6B7280]">:</span>
-                <span className="font-semibold text-[#1F2937]">{payroll.jabatan || '-'}</span>
+                <span className="font-semibold text-[#1F2937]">{resolvedJabatan}</span>
 
                 <span className="font-semibold text-[#6B7280]">Hadir Kerja</span>
                 <span className="font-semibold text-[#6B7280]">:</span>
@@ -201,8 +210,16 @@ export const SlipGajiModal: React.FC<SlipGajiModalProps> = ({
                   formula={kehadiranFormula}
                   amount={payroll.tunjanganKehadiran}
                 />
-                <DetailRow label="Pendidikan" amount={payroll.tunjanganPendidikan} />
-                <DetailRow label="Jabatan" amount={payroll.tunjanganJabatan} />
+                <DetailRow
+                  label="Pendidikan"
+                  formula={resolvedPendidikan !== '-' ? resolvedPendidikan : undefined}
+                  amount={payroll.tunjanganPendidikan}
+                />
+                <DetailRow
+                  label="Jabatan"
+                  formula={resolvedJabatan !== '-' ? resolvedJabatan : undefined}
+                  amount={payroll.tunjanganJabatan}
+                />
               </div>
 
               {/* Section: Lain - lain */}

@@ -34,11 +34,11 @@ export function isKepalaUnitJabatan(jabatan: string): boolean {
 
 export function createDefaultSchedule(): WeeklySchedule {
   return {
-    senin: { jamMasuk: '07:15', jamPulang: '15:30' },
-    selasa: { jamMasuk: '07:15', jamPulang: '15:30' },
-    rabu: { jamMasuk: '07:15', jamPulang: '15:30' },
-    kamis: { jamMasuk: '07:15', jamPulang: '15:30' },
-    jumat: { jamMasuk: '07:15', jamPulang: '15:30' },
+    senin: { jamMasuk: '07:00', jamPulang: '15:00' },
+    selasa: { jamMasuk: '07:00', jamPulang: '15:00' },
+    rabu: { jamMasuk: '07:00', jamPulang: '15:00' },
+    kamis: { jamMasuk: '07:00', jamPulang: '15:00' },
+    jumat: { jamMasuk: '07:00', jamPulang: '15:00' },
     sabtu: { jamMasuk: '', jamPulang: '' },
     minggu: { jamMasuk: '', jamPulang: '' },
   };

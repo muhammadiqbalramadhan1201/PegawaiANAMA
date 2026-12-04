@@ -281,6 +281,7 @@ function mapPayrollRow(row: Record<string, unknown>): PayrollRecord {
     staffUid: String(row.staffUid),
     nama: String(row.nama),
     email: String(row.email || ''),
+    pendidikan: String(row.pendidikan || ''),
     jabatan: String(row.jabatan || ''),
     bulan: Number(row.bulan),
     tahun: Number(row.tahun),
@@ -1425,7 +1426,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     }
 
     const daySchedule = currentStaff.jadwalKerja?.[now.dayKey];
-    const jadwalPulang = existing.jadwalPulang || daySchedule?.jamPulang || '15:30';
+    const jadwalPulang = existing.jadwalPulang || daySchedule?.jamPulang || '15:00';
     const statusPulang = now.hhmm >= jadwalPulang ? 'Tepat Waktu' : 'Pulang Cepat';
 
     const nowIso = new Date().toISOString();
@@ -2172,13 +2173,13 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         await db
           .prepare(
             `INSERT INTO payroll (
-              id, staffId, staffUid, nama, email, jabatan, bulan, tahun, tahunAjaran, periodeLabel,
+              id, staffId, staffUid, nama, email, pendidikan, jabatan, bulan, tahun, tahunAjaran, periodeLabel,
               waktuKerja, jumlahHadir, jumlahTepatWaktu, gajiPokok, tarifKehadiran, tunjanganKehadiran,
               tunjanganPendidikan, tunjanganJabatan, tarifFreelance, jumlahFreelance, pengajarFreelance,
               kasbon, fasilitasNonTunai, tarifLembur, jumlahLembur, lembur, totalMukafaah,
               noRekening, namaBank, statusPayroll, publishedAt, isSigned, signedAt, signatureId,
               createdAt, updatedAt, createdBy, updatedBy
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           )
           .bind(
             id,
@@ -2186,6 +2187,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
             sanitizeId(r.staffUid || r.staffId),
             String(r.nama || 'Pegawai').slice(0, 120),
             String(r.email || '').slice(0, 150),
+            String(r.pendidikan || '').slice(0, 80),
             String(r.jabatan || '').slice(0, 80),
             Number(r.bulan),
             Number(r.tahun),
@@ -2225,7 +2227,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         await db
           .prepare(
             `UPDATE payroll SET
-              staffUid = ?, nama = ?, email = ?, jabatan = ?, bulan = ?, tahun = ?, tahunAjaran = ?, periodeLabel = ?,
+              staffUid = ?, nama = ?, email = ?, pendidikan = ?, jabatan = ?, bulan = ?, tahun = ?, tahunAjaran = ?, periodeLabel = ?,
               waktuKerja = ?, jumlahHadir = ?, jumlahTepatWaktu = ?, gajiPokok = ?, tarifKehadiran = ?, tunjanganKehadiran = ?,
               tunjanganPendidikan = ?, tunjanganJabatan = ?, tarifFreelance = ?, jumlahFreelance = ?, pengajarFreelance = ?,
               kasbon = ?, fasilitasNonTunai = ?, tarifLembur = ?, jumlahLembur = ?, lembur = ?, totalMukafaah = ?,
@@ -2236,6 +2238,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
             sanitizeId(r.staffUid || r.staffId),
             String(r.nama || 'Pegawai').slice(0, 120),
             String(r.email || '').slice(0, 150),
+            String(r.pendidikan || '').slice(0, 80),
             String(r.jabatan || '').slice(0, 80),
             Number(r.bulan),
             Number(r.tahun),

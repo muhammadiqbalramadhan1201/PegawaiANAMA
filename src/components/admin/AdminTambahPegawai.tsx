@@ -857,7 +857,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                 onClick={applyStandardSchedule}
                 className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-[11px] font-semibold hover:bg-slate-50"
               >
-                Isi Standar Sen–Jum (07:15–15:30)
+                Isi Standar Sen–Jum (07.00 - 15.00)
               </button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
