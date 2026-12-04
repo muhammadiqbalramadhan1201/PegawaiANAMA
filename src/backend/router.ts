@@ -37,6 +37,7 @@ import type {
 import {
   computePayrollTotal,
   createDefaultSchedule,
+  formatTanggalID,
   generateId,
   haversineDistanceMeters,
   isKepalaUnitJabatan,
@@ -44,6 +45,8 @@ import {
   sanitizeId,
   sanitizeSafeUrl,
 } from '../lib/utils';
+
+const APP_PUBLIC_URL = 'https://pegawaianama.muhammadiqbalramadhan1201.workers.dev/';
 
 export interface AppEnv {
   SESSION_SECRET?: string;
@@ -62,7 +65,7 @@ const DEFAULT_SCHOOL: SchoolSettings = {
 
 const DEFAULT_WA: WhatsAppSettings = {
   id: 'whatsapp',
-  waEnabled: false,
+  waEnabled: true,
   waAdminPhone: '',
   waNotifyCuti: true,
   waNotifyIzin: true,
@@ -367,16 +370,71 @@ async function writeAudit(
     .run();
 }
 
-async function sendFonnteWhatsApp(env: AppEnv, target: string, message: string): Promise<{ sent: boolean; configured: boolean; message: string }> {
-  const token = (env.FONNTE_TOKEN || '').trim();
+function normalizeWaPhone(raw: string): string {
+  const digits = String(raw || '').replace(/[^0-9]/g, '');
+  if (!digits) return '';
+  return digits.startsWith('0') ? `62${digits.slice(1)}` : digits;
+}
+
+async function resolveAdminPhones(db: DbAdapter, wa: WhatsAppSettings): Promise<string[]> {
+  const phones = new Set<string>();
+  for (const part of String(wa.waAdminPhone || '').split(',')) {
+    const normalized = normalizeWaPhone(part);
+    if (normalized) phones.add(normalized);
+  }
+  if (phones.size === 0) {
+    const res = await db
+      .prepare("SELECT noWa FROM staff WHERE role = 'Admin' AND statusPegawai = 'Aktif' AND statusAkun = 'Aktif' AND noWa != ''")
+      .all<{ noWa: string }>();
+    for (const row of res.results) {
+      const normalized = normalizeWaPhone(row.noWa);
+      if (normalized) phones.add(normalized);
+    }
+  }
+  return Array.from(phones);
+}
+
+async function resolveStaffPhone(db: DbAdapter, staffId: string, fallbackNoWa?: unknown): Promise<string> {
+  const fallback = normalizeWaPhone(String(fallbackNoWa || ''));
+  if (fallback) return fallback;
+  const row = await db.prepare('SELECT noWa FROM staff WHERE id = ? LIMIT 1').bind(staffId).first<{ noWa: string }>();
+  return normalizeWaPhone(String(row?.noWa || ''));
+}
+
+async function resolveFonnteToken(
+  env: AppEnv,
+  db: DbAdapter
+): Promise<{ token: string; source: 'db' | 'env' | 'none' }> {
+  const secretDoc = await getSettingDoc<{ token?: string }>(db, 'whatsapp_secret', {});
+  const dbToken = String(secretDoc?.token || '').trim();
+  if (dbToken) return { token: dbToken, source: 'db' };
+  const envToken = String(env.FONNTE_TOKEN || '').trim();
+  if (envToken) return { token: envToken, source: 'env' };
+  return { token: '', source: 'none' };
+}
+
+function maskSecretToken(token: string): string {
+  const clean = token.trim();
+  if (!clean) return '';
+  if (clean.length <= 4) return '••••';
+  return `${'•'.repeat(Math.min(12, clean.length - 4))}${clean.slice(-4)}`;
+}
+
+async function sendFonnteWhatsApp(
+  env: AppEnv,
+  db: DbAdapter,
+  target: string,
+  message: string
+): Promise<{ sent: boolean; configured: boolean; message: string }> {
+  const { token } = await resolveFonnteToken(env, db);
   if (!token) {
     return {
       sent: false,
       configured: false,
-      message: 'FONNTE_TOKEN belum dikonfigurasi pada environment server. Notifikasi WhatsApp dilewati.',
+      message: 'Token Fonnte belum dikonfigurasi. Tambahkan token di Master Data → Sekolah & WA.',
     };
   }
-  const cleanPhone = String(target || '').replace(/[^0-9]/g, '');
+  const cleanPhone = normalizeWaPhone(target);
   if (!cleanPhone) {
     return { sent: false, configured: true, message: 'Nomor WhatsApp tujuan tidak valid.' };
   }
@@ -434,12 +492,13 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
   // --- Public Endpoints ---
   if (method === 'GET' && path === '/api/health') {
     const serverTime = getJakartaNow();
+    const { token } = await resolveFonnteToken(env, db);
     return jsonResponse({
       ok: true,
       timezone: 'Asia/Jakarta',
       serverTime,
       runtime: 'cloudflare-d1-ready',
-      fonnteConfigured: Boolean(env.FONNTE_TOKEN),
+      fonnteConfigured: Boolean(token),
     });
   }
 
@@ -1477,12 +1536,22 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
 
     // Notify Admin WA if configured
     const wa = await getSettingDoc<WhatsAppSettings>(db, 'whatsapp', DEFAULT_WA);
-    if (wa.waEnabled && wa.waNotifyIzin && wa.waAdminPhone) {
-      await sendFonnteWhatsApp(
-        env,
-        wa.waAdminPhone,
-        `[APP PEGAWAI] Pengajuan Izin Baru\nNama: ${currentStaff.namaLengkap}\nTanggal: ${body.tanggal}\nJenis: ${body.jenisIzin}\nAlasan: ${body.alasan}`
-      );
+    if (wa.waEnabled && wa.waNotifyIzin) {
+      const adminPhones = await resolveAdminPhones(db, wa);
+      const izinMsg = [
+        '[PegawaiMAN] Pengajuan Izin Baru',
+        `Nama: ${currentStaff.namaLengkap}`,
+        `Tanggal: ${formatTanggalID(String(body.tanggal))}`,
+        `Jenis: ${body.jenisIzin}`,
+        `Alasan: ${body.alasan}`,
+        `Pengganti: ${body.penggantiNama || '-'}`,
+        '',
+        'Silakan proses di aplikasi:',
+        APP_PUBLIC_URL,
+      ].join('\n');
+      for (const phone of adminPhones) {
+        await sendFonnteWhatsApp(env, db, phone, izinMsg);
+      }
     }
 
     return jsonResponse({ ok: true, id }, 201);
@@ -1500,18 +1569,28 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
 
     const now = getJakartaNow();
     const nowIso = new Date().toISOString();
+    const catatanClean = String(body.catatanAdmin || '').slice(0, 300);
     await db
       .prepare('UPDATE izinRequests SET status = ?, catatanAdmin = ?, reviewedBy = ?, reviewedAt = ?, updatedAt = ? WHERE id = ?')
-      .bind(body.decision, String(body.catatanAdmin || '').slice(0, 300), currentStaff.username, `${now.formattedDate} ${now.hhmm}`, nowIso, id)
+      .bind(body.decision, catatanClean, currentStaff.username, `${now.formattedDate} ${now.hhmm}`, nowIso, id)
       .run();
 
     const wa = await getSettingDoc<WhatsAppSettings>(db, 'whatsapp', DEFAULT_WA);
-    if (wa.waEnabled && wa.waNotifyApproval && existing.noWa) {
-      await sendFonnteWhatsApp(
-        env,
-        String(existing.noWa),
-        `[APP PEGAWAI] Status Pengajuan Izin Anda (${existing.tanggal}): ${body.decision}.`
-      );
+    if (wa.waEnabled && wa.waNotifyApproval) {
+      const empPhone = await resolveStaffPhone(db, String(existing.staffId), existing.noWa);
+      if (empPhone) {
+        const lines = [
+          `[PegawaiMAN] Pengajuan Izin Anda ${body.decision}`,
+          `Tanggal: ${formatTanggalID(String(existing.tanggal || ''))}`,
+          `Jenis: ${existing.jenisIzin || '-'}`,
+          `Catatan Admin: ${catatanClean.trim() || '-'}`,
+        ];
+        if (body.decision === 'DISETUJUI') {
+          lines.push('', 'DOWNLOAD dan bagikan form izin ini di grup.');
+        }
+        lines.push('', 'Buka aplikasi:', APP_PUBLIC_URL);
+        await sendFonnteWhatsApp(env, db, empPhone, lines.join('\n'));
+      }
     }
     await writeAudit(db, currentStaff, `REVIEW_IZIN_${body.decision}`, 'izinRequests', id, `Izin ${existing.nama}: ${body.decision}`);
     return jsonResponse({ ok: true });
@@ -1591,57 +1670,96 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       .run();
 
     const wa = await getSettingDoc<WhatsAppSettings>(db, 'whatsapp', DEFAULT_WA);
-    if (wa.waEnabled && wa.waNotifyCuti && wa.waAdminPhone) {
-      await sendFonnteWhatsApp(
-        env,
-        wa.waAdminPhone,
-        `[APP PEGAWAI] Pengajuan Cuti Baru\nNama: ${currentStaff.namaLengkap}\nTanggal: ${body.tanggalMulai} s/d ${body.tanggalBerakhir} (${body.jumlahHari} hari)\nJenis: ${body.jenisCuti}`
-      );
+    if (wa.waEnabled && wa.waNotifyCuti) {
+      const recipients = new Set<string>(await resolveAdminPhones(db, wa));
+      const kuPhone = await resolveStaffPhone(db, String(body.kepalaUnitId));
+      if (kuPhone) recipients.add(kuPhone);
+
+      const cutiMsg = [
+        '[PegawaiMAN] Pengajuan Cuti Baru',
+        `Nama: ${currentStaff.namaLengkap}`,
+        `Tanggal: ${formatTanggalID(String(body.tanggalMulai))} s/d ${formatTanggalID(String(body.tanggalBerakhir))} (${body.jumlahHari} hari)`,
+        `Jenis: ${body.jenisCuti}`,
+        `Alasan: ${body.alasan}`,
+        `Kepala Unit (Tahap 1): ${body.kepalaUnitNama || '-'}`,
+        '',
+        'Silakan buka aplikasi:',
+        APP_PUBLIC_URL,
+      ].join('\n');
+
+      for (const phone of recipients) {
+        await sendFonnteWhatsApp(env, db, phone, cutiMsg);
+      }
     }
 
     return jsonResponse({ ok: true, id }, 201);
   }
 
+  // Stage 2 Cuti Approval: Admin (after Kepala Unit Stage 1 approval)
   if (method === 'POST' && path.startsWith('/api/cuti/') && path.endsWith('/review-admin')) {
     if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
     const id = sanitizeId(path.slice('/api/cuti/'.length, -'/review-admin'.length));
+    const existing = await db.prepare('SELECT * FROM cutiRequests WHERE id = ? LIMIT 1').bind(id).first<Record<string, unknown>>();
+    if (!existing) return errorResponse('Pengajuan cuti tidak ditemukan.', 404);
+    if (existing.statusKepalaUnit !== 'DISETUJUI') {
+      return errorResponse('Pengajuan cuti harus disetujui Kepala Unit terlebih dahulu (Tahap 1).', 400);
+    }
+
     const body = await readJson<{ decision?: 'DISETUJUI' | 'DITOLAK'; catatanAdmin?: string }>(request);
     if (body.decision !== 'DISETUJUI' && body.decision !== 'DITOLAK') {
       return errorResponse('Keputusan harus DISETUJUI atau DITOLAK.');
     }
-    const existing = await db.prepare('SELECT * FROM cutiRequests WHERE id = ? LIMIT 1').bind(id).first<Record<string, unknown>>();
-    if (!existing) return errorResponse('Pengajuan cuti tidak ditemukan.', 404);
 
     const now = getJakartaNow();
     const nowIso = new Date().toISOString();
-    const nextStatusAkhir = body.decision === 'DITOLAK' ? 'DITOLAK' : 'MENUNGGU';
+    const catatanClean = String(body.catatanAdmin || '').slice(0, 300);
     await db
       .prepare(
         'UPDATE cutiRequests SET statusAdmin = ?, catatanAdmin = ?, adminReviewedBy = ?, adminReviewedAt = ?, statusAkhir = ?, updatedAt = ? WHERE id = ?'
       )
       .bind(
         body.decision,
-        String(body.catatanAdmin || '').slice(0, 300),
+        catatanClean,
         currentStaff.username,
         `${now.formattedDate} ${now.hhmm}`,
-        nextStatusAkhir,
+        body.decision,
         nowIso,
         id
       )
       .run();
-    await writeAudit(db, currentStaff, `CUTI_STAGE1_${body.decision}`, 'cutiRequests', id, `Tahap 1 cuti ${existing.nama}: ${body.decision}`);
+
+    const wa = await getSettingDoc<WhatsAppSettings>(db, 'whatsapp', DEFAULT_WA);
+    if (wa.waEnabled && wa.waNotifyApproval) {
+      const empPhone = await resolveStaffPhone(db, String(existing.staffId));
+      if (empPhone) {
+        const lines = [
+          `[PegawaiMAN] Pengajuan Cuti Anda ${body.decision}`,
+          `Tanggal: ${formatTanggalID(String(existing.tanggalMulai || ''))} s/d ${formatTanggalID(String(existing.tanggalBerakhir || ''))} (${existing.jumlahHari} hari)`,
+          `Jenis: ${existing.jenisCuti || '-'}`,
+          `Catatan Admin: ${catatanClean.trim() || '-'}`,
+        ];
+        if (body.decision === 'DISETUJUI') {
+          lines.push('', 'DOWNLOAD dan bagikan form izin ini di grup.');
+        }
+        lines.push('', 'Buka aplikasi:', APP_PUBLIC_URL);
+        await sendFonnteWhatsApp(env, db, empPhone, lines.join('\n'));
+      }
+    }
+
+    await writeAudit(db, currentStaff, `CUTI_STAGE2_${body.decision}`, 'cutiRequests', id, `Tahap 2 (Admin) cuti ${existing.nama}: ${body.decision}`);
     return jsonResponse({ ok: true });
   }
 
+  // Stage 1 Cuti Approval: Kepala Unit (first step)
   if (method === 'POST' && path.startsWith('/api/cuti/') && path.endsWith('/review-kepala-unit')) {
     const id = sanitizeId(path.slice('/api/cuti/'.length, -'/review-kepala-unit'.length));
     const existing = await db.prepare('SELECT * FROM cutiRequests WHERE id = ? LIMIT 1').bind(id).first<Record<string, unknown>>();
     if (!existing) return errorResponse('Pengajuan cuti tidak ditemukan.', 404);
     if (String(existing.kepalaUnitId) !== currentStaff.id && !isAdmin) {
-      return errorResponse('Hanya Kepala Unit yang ditunjuk yang dapat memproses tahap 2.', 403);
+      return errorResponse('Hanya Kepala Unit yang ditunjuk yang dapat memproses Tahap 1.', 403);
     }
-    if (existing.statusAdmin !== 'DISETUJUI') {
-      return errorResponse('Pengajuan cuti harus disetujui Administrator terlebih dahulu (Tahap 1).', 400);
+    if (existing.statusKepalaUnit !== 'MENUNGGU') {
+      return errorResponse('Pengajuan cuti Tahap 1 (Kepala Unit) sudah diproses sebelumnya.', 400);
     }
 
     const body = await readJson<{ decision?: 'DISETUJUI' | 'DITOLAK'; catatanKepalaUnit?: string }>(request);
@@ -1651,21 +1769,60 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
 
     const now = getJakartaNow();
     const nowIso = new Date().toISOString();
+    const catatanClean = String(body.catatanKepalaUnit || '').slice(0, 300);
+    const nextStatusAkhir = body.decision === 'DITOLAK' ? 'DITOLAK' : 'MENUNGGU';
     await db
       .prepare(
         'UPDATE cutiRequests SET statusKepalaUnit = ?, catatanKepalaUnit = ?, kepalaUnitReviewedBy = ?, kepalaUnitReviewedAt = ?, statusAkhir = ?, updatedAt = ? WHERE id = ?'
       )
       .bind(
         body.decision,
-        String(body.catatanKepalaUnit || '').slice(0, 300),
+        catatanClean,
         currentStaff.username,
         `${now.formattedDate} ${now.hhmm}`,
-        body.decision,
+        nextStatusAkhir,
         nowIso,
         id
       )
       .run();
-    await writeAudit(db, currentStaff, `CUTI_STAGE2_${body.decision}`, 'cutiRequests', id, `Tahap 2 cuti ${existing.nama}: ${body.decision}`);
+
+    const wa = await getSettingDoc<WhatsAppSettings>(db, 'whatsapp', DEFAULT_WA);
+    if (wa.waEnabled && wa.waNotifyApproval) {
+      if (body.decision === 'DISETUJUI') {
+        const adminPhones = await resolveAdminPhones(db, wa);
+        const msgAdmin = [
+          '[PegawaiMAN] Cuti Disetujui Kepala Unit (Tahap 1)',
+          `Nama: ${existing.nama}`,
+          `Tanggal: ${formatTanggalID(String(existing.tanggalMulai || ''))} s/d ${formatTanggalID(String(existing.tanggalBerakhir || ''))} (${existing.jumlahHari} hari)`,
+          `Jenis: ${existing.jenisCuti || '-'}`,
+          `Kepala Unit: ${currentStaff.namaLengkap}`,
+          '',
+          'Mohon lanjutkan persetujuan Admin (Tahap 2) di aplikasi:',
+          APP_PUBLIC_URL,
+        ].join('\n');
+        for (const phone of adminPhones) {
+          await sendFonnteWhatsApp(env, db, phone, msgAdmin);
+        }
+      } else {
+        // Ditolak Kepala Unit: infokan hanya ke pegawai yang mengajukan, tanpa ke admin
+        const empPhone = await resolveStaffPhone(db, String(existing.staffId));
+        if (empPhone) {
+          const msgEmp = [
+            '[PegawaiMAN] Pengajuan Cuti Anda DITOLAK Kepala Unit',
+            `Tanggal: ${formatTanggalID(String(existing.tanggalMulai || ''))} s/d ${formatTanggalID(String(existing.tanggalBerakhir || ''))} (${existing.jumlahHari} hari)`,
+            `Jenis: ${existing.jenisCuti || '-'}`,
+            `Kepala Unit: ${currentStaff.namaLengkap}`,
+            `Catatan: ${catatanClean.trim() || '-'}`,
+            '',
+            'Buka aplikasi:',
+            APP_PUBLIC_URL,
+          ].join('\n');
+          await sendFonnteWhatsApp(env, db, empPhone, msgEmp);
+        }
+      }
+    }
+
+    await writeAudit(db, currentStaff, `CUTI_STAGE1_${body.decision}`, 'cutiRequests', id, `Tahap 1 (Kepala Unit) cuti ${existing.nama}: ${body.decision}`);
     return jsonResponse({ ok: true });
   }
 
@@ -2231,35 +2388,54 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
 
   if (method === 'POST' && path === '/api/settings/whatsapp') {
     if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
-    const body = await readJson<Partial<WhatsAppSettings>>(request);
+    const body = await readJson<
+      Partial<WhatsAppSettings> & { fonnteToken?: string; clearFonnteToken?: boolean }
+    >(request);
     const next: WhatsAppSettings = {
       id: 'whatsapp',
       waEnabled: Boolean(body.waEnabled),
-      waAdminPhone: String(body.waAdminPhone || '').slice(0, 30),
+      waAdminPhone: String(body.waAdminPhone || '').slice(0, 80),
       waNotifyCuti: body.waNotifyCuti !== false,
       waNotifyIzin: body.waNotifyIzin !== false,
       waNotifyApproval: body.waNotifyApproval !== false,
     };
+    const nowIso = new Date().toISOString();
     await db
       .prepare('INSERT OR REPLACE INTO settings (id, dataJson, updatedAt, updatedBy) VALUES (?, ?, ?, ?)')
-      .bind('whatsapp', JSON.stringify(next), new Date().toISOString(), currentStaff.id)
+      .bind('whatsapp', JSON.stringify(next), nowIso, currentStaff.id)
       .run();
+
+    if (body.clearFonnteToken === true) {
+      await db.prepare('DELETE FROM settings WHERE id = ?').bind('whatsapp_secret').run();
+    } else if (typeof body.fonnteToken === 'string' && body.fonnteToken.trim()) {
+      const cleanToken = body.fonnteToken.trim().slice(0, 300);
+      await db
+        .prepare('INSERT OR REPLACE INTO settings (id, dataJson, updatedAt, updatedBy) VALUES (?, ?, ?, ?)')
+        .bind('whatsapp_secret', JSON.stringify({ token: cleanToken }), nowIso, currentStaff.id)
+        .run();
+    }
     return jsonResponse({ ok: true });
   }
 
   if (method === 'GET' && path === '/api/whatsapp/status') {
+    const { token, source } = await resolveFonnteToken(env, db);
     return jsonResponse({
-      configured: Boolean(env.FONNTE_TOKEN),
-      message: env.FONNTE_TOKEN
-        ? 'Server Fonnte siap mengirim notifikasi WhatsApp.'
-        : 'FONNTE_TOKEN belum diisi di environment server. Anda tetap dapat mengaktifkan pengaturan saat token siap.',
+      configured: Boolean(token),
+      source,
+      hasDbToken: source === 'db',
+      maskedToken: token ? maskSecretToken(token) : '',
+      message: token
+        ? source === 'db'
+          ? 'Token Fonnte tersimpan aman di server dan siap mengirim notifikasi WhatsApp.'
+          : 'Server Fonnte siap mengirim notifikasi WhatsApp (dari environment server).'
+        : 'Token Fonnte belum diisi. Masukkan token Fonnte di bawah lalu simpan pengaturan.',
     });
   }
 
   if (method === 'POST' && path === '/api/notifications/whatsapp/send') {
     if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
     const body = await readJson<{ target?: string; message?: string }>(request);
-    const res = await sendFonnteWhatsApp(env, String(body.target || ''), String(body.message || ''));
+    const res = await sendFonnteWhatsApp(env, db, String(body.target || ''), String(body.message || ''));
     return jsonResponse(res);
   }
 

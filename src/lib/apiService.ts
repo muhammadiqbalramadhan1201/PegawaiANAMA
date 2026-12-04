@@ -199,7 +199,12 @@ export async function getWhatsAppSettings(): Promise<WhatsAppSettings> {
   return apiGet('/api/settings/whatsapp');
 }
 
-export async function saveWhatsAppSettings(settings: Omit<WhatsAppSettings, 'id' | 'updatedAt' | 'updatedBy'>) {
+export async function saveWhatsAppSettings(
+  settings: Omit<WhatsAppSettings, 'id' | 'updatedAt' | 'updatedBy'> & {
+    fonnteToken?: string;
+    clearFonnteToken?: boolean;
+  }
+) {
   await apiPost('/api/settings/whatsapp', settings);
 }
 

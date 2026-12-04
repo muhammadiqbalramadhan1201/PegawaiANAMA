@@ -410,7 +410,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
     return myActivities.filter((act) => !actedIds.has(act.id)).length;
   }, [myActivities, myActivityActions]);
   const kepalaUnitPendingCount = useMemo(
-    () => kepalaUnitQueue.filter((c) => c.statusAdmin === 'DISETUJUI' && c.statusKepalaUnit === 'MENUNGGU').length,
+    () => kepalaUnitQueue.filter((c) => c.statusKepalaUnit === 'MENUNGGU' && c.statusAkhir === 'MENUNGGU').length,
     [kepalaUnitQueue]
   );
   const kinerjaBadgeCount = useMemo(() => {
@@ -606,7 +606,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
       setCutiSetuju(false);
       setFeedback({
         type: 'ok',
-        text: 'Pengajuan cuti berhasil dikirim. Tahap 1 menunggu Administrator, Tahap 2 dilanjutkan ke Kepala Unit.',
+        text: 'Pengajuan cuti berhasil dikirim. Tahap 1 menunggu Kepala Unit, Tahap 2 dilanjutkan ke Administrator.',
       });
       await loadAll();
     } catch (err) {
@@ -1396,9 +1396,9 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
         {tab === 'kepala_unit' && staff.isKepalaUnit && (
           <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
             <div>
-              <h2 className="text-base font-bold text-[#1F2937]">Menu Kepala Unit — Persetujuan Cuti (Tahap 2)</h2>
+              <h2 className="text-base font-bold text-[#1F2937]">Menu Kepala Unit — Persetujuan Cuti (Tahap 1)</h2>
               <p className="text-xs text-[#6B7280]">
-                Pengajuan cuti yang telah disetujui Administrator (Tahap 1) dan menunggu keputusan Anda ({staff.jabatan}).
+                Pengajuan cuti pegawai yang menunggu persetujuan Anda ({staff.jabatan}) di Tahap 1 sebelum diteruskan ke Administrator (Tahap 2).
               </p>
             </div>
 
@@ -1409,7 +1409,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
             ) : (
               <div className="space-y-3">
                 {kepalaUnitQueue.map((c) => {
-                  const isReadyStage2 = c.statusAdmin === 'DISETUJUI' && c.statusKepalaUnit === 'MENUNGGU';
+                  const isReadyStage1 = c.statusKepalaUnit === 'MENUNGGU' && c.statusAkhir === 'MENUNGGU';
                   return (
                     <div key={c.id} className="rounded-xl border border-slate-200 p-4 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1438,12 +1438,12 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
                           {c.tugasDilimpahkan}
                         </p>
                         <p>
-                          <strong>Tahap 1 (Admin):</strong> {c.statusAdmin}
+                          <strong>Tahap 2 (Admin):</strong> {c.statusAdmin}
                           {c.catatanAdmin ? ` (${c.catatanAdmin})` : ''}
                         </p>
                       </div>
 
-                      {isReadyStage2 ? (
+                      {isReadyStage1 ? (
                         <div className="space-y-2">
                           <input
                             type="text"
@@ -1477,7 +1477,10 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
                                 setSubmitting(true);
                                 try {
                                   await reviewCutiStage2KepalaUnit(c.id, 'DISETUJUI', kuNoteMap[c.id] || '');
-                                  setFeedback({ type: 'ok', text: 'Pengajuan cuti disetujui.' });
+                                  setFeedback({
+                                    type: 'ok',
+                                    text: 'Tahap 1 disetujui dan diteruskan ke Administrator (Tahap 2).',
+                                  });
                                   await loadAll();
                                 } finally {
                                   setSubmitting(false);
@@ -1491,9 +1494,8 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
                         </div>
                       ) : (
                         <p className="text-[11px] text-[#6B7280]">
-                          {c.statusAdmin === 'MENUNGGU'
-                            ? 'Menunggu persetujuan Tahap 1 dari Administrator terlebih dahulu.'
-                            : `Keputusan final: ${c.statusAkhir} (${c.kepalaUnitReviewedAt || '-'})`}
+                          Keputusan Kepala Unit: <strong>{c.statusKepalaUnit}</strong> ({c.kepalaUnitReviewedAt || '-'}) · Status
+                          Akhir: <strong>{c.statusAkhir}</strong>
                         </p>
                       )}
                     </div>
@@ -1745,7 +1747,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
                 />
               </div>
               <div>
-                <label className="block font-bold mb-1">Kepala Unit (Persetujuan Tahap 2) *</label>
+                <label className="block font-bold mb-1">Kepala Unit (Persetujuan Tahap 1) *</label>
                 <select
                   value={cutiKepalaId}
                   onChange={(e) => setCutiKepalaId(e.target.value)}
@@ -1900,8 +1902,8 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
                           {c.penggantiNama}
                         </p>
                         <p className="text-[11px] text-[#6B7280]">
-                          Tahap 1 (Admin): <strong>{c.statusAdmin}</strong> · Tahap 2 ({c.kepalaUnitNama}):{' '}
-                          <strong>{c.statusKepalaUnit}</strong>
+                          Tahap 1 ({c.kepalaUnitNama}): <strong>{c.statusKepalaUnit}</strong> · Tahap 2 (Admin):{' '}
+                          <strong>{c.statusAdmin}</strong>
                         </p>
                         {c.statusAkhir === 'DISETUJUI' && (
                           <button

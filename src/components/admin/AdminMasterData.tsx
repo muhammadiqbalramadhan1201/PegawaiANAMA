@@ -5,14 +5,18 @@ import {
   CheckCircle2,
   Database,
   Download,
+  Eye,
+  EyeOff,
   FileSpreadsheet,
   FileUp,
   History,
+  KeyRound,
   MapPin,
   MessageSquare,
   Plus,
   Send,
   ShieldAlert,
+  Trash2,
   UserPlus,
 } from 'lucide-react';
 import {
@@ -175,7 +179,15 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
   const [waNotifyCuti, setWaNotifyCuti] = useState(waSettings.waNotifyCuti);
   const [waNotifyIzin, setWaNotifyIzin] = useState(waSettings.waNotifyIzin);
   const [waNotifyApproval, setWaNotifyApproval] = useState(waSettings.waNotifyApproval);
-  const [fonnteStatus, setFonnteStatus] = useState<{ configured: boolean; message: string } | null>(null);
+  const [fonnteTokenInput, setFonnteTokenInput] = useState('');
+  const [showFonnteToken, setShowFonnteToken] = useState(false);
+  const [fonnteStatus, setFonnteStatus] = useState<{
+    configured: boolean;
+    source?: 'db' | 'env' | 'none';
+    hasDbToken?: boolean;
+    maskedToken?: string;
+    message: string;
+  } | null>(null);
   const [testWaPhone, setTestWaPhone] = useState('');
   const [savingSettings, setSavingSettings] = useState(false);
 
@@ -205,11 +217,21 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
     setWaNotifyApproval(waSettings.waNotifyApproval);
   }, [waSettings]);
 
+  const refreshFonnteStatus = () => {
+    void apiGet<{
+      configured: boolean;
+      source?: 'db' | 'env' | 'none';
+      hasDbToken?: boolean;
+      maskedToken?: string;
+      message: string;
+    }>('/api/whatsapp/status')
+      .then(setFonnteStatus)
+      .catch(() => setFonnteStatus({ configured: false, message: 'Gagal memeriksa status Fonnte.' }));
+  };
+
   useEffect(() => {
     if (subTab === 'sekolah_wa') {
-      void apiGet<{ configured: boolean; message: string }>('/api/whatsapp/status')
-        .then(setFonnteStatus)
-        .catch(() => setFonnteStatus({ configured: false, message: 'Gagal memeriksa status Fonnte.' }));
+      refreshFonnteStatus();
     }
   }, [subTab]);
 
@@ -245,11 +267,36 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
         waNotifyCuti,
         waNotifyIzin,
         waNotifyApproval,
+        ...(fonnteTokenInput.trim() ? { fonnteToken: fonnteTokenInput.trim() } : {}),
       });
+      setFonnteTokenInput('');
+      setShowFonnteToken(false);
       await onRefresh();
+      refreshFonnteStatus();
       onFeedback('ok', 'Pengaturan identitas sekolah dan notifikasi WhatsApp berhasil disimpan.');
     } catch (err) {
       onFeedback('err', err instanceof Error ? err.message : 'Gagal menyimpan pengaturan.');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const handleClearFonnteToken = async () => {
+    setSavingSettings(true);
+    try {
+      await saveWhatsAppSettings({
+        waEnabled,
+        waAdminPhone: waAdminPhone.trim(),
+        waNotifyCuti,
+        waNotifyIzin,
+        waNotifyApproval,
+        clearFonnteToken: true,
+      });
+      setFonnteTokenInput('');
+      refreshFonnteStatus();
+      onFeedback('ok', 'Token Fonnte tersimpan di server telah dihapus.');
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal menghapus token Fonnte.');
     } finally {
       setSavingSettings(false);
     }
@@ -700,8 +747,56 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
               <h4 className="text-sm font-bold text-[#1F2937] flex items-center gap-2">
                 <MessageSquare className="w-4 h-4 text-[#0A3A82]" /> Notifikasi WhatsApp (Server Fonnte)
               </h4>
-              <div className={`p-3 rounded-xl border text-xs ${fonnteStatus?.configured ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-amber-50 border-amber-200 text-amber-800'}`}>
-                {fonnteStatus ? fonnteStatus.message : 'Memeriksa status konfigurasi server...'}
+              <div className={`p-3 rounded-xl border text-xs space-y-1 ${fonnteStatus?.configured ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-amber-50 border-amber-200 text-amber-800'}`}>
+                <div>{fonnteStatus ? fonnteStatus.message : 'Memeriksa status konfigurasi server...'}</div>
+                {fonnteStatus?.configured && fonnteStatus.maskedToken && (
+                  <div className="font-mono-tabular text-[11px] opacity-90">
+                    Token aktif: <strong>{fonnteStatus.maskedToken}</strong>
+                  </div>
+                )}
+              </div>
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="text-xs font-semibold flex items-center gap-1.5 text-[#1F2937]">
+                    <KeyRound className="w-3.5 h-3.5 text-[#0A3A82]" />
+                    Token API Fonnte
+                  </label>
+                  {fonnteStatus?.hasDbToken && (
+                    <button
+                      type="button"
+                      disabled={savingSettings}
+                      onClick={() => void handleClearFonnteToken()}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-600 hover:underline disabled:opacity-50"
+                    >
+                      <Trash2 className="w-3 h-3" /> Hapus Token Tersimpan
+                    </button>
+                  )}
+                </div>
+                <div className="relative">
+                  <input
+                    type={showFonnteToken ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    value={fonnteTokenInput}
+                    onChange={(e) => setFonnteTokenInput(e.target.value)}
+                    placeholder={
+                      fonnteStatus?.configured
+                        ? 'Token sudah tersimpan — isi hanya jika ingin mengganti'
+                        : 'Masukkan token Fonnte dari dashboard fonnte.com'
+                    }
+                    className="w-full pl-3 pr-9 py-2 rounded-xl border border-slate-300 text-xs font-mono-tabular"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowFonnteToken((v) => !v)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                    title={showFonnteToken ? 'Sembunyikan token' : 'Tampilkan token'}
+                  >
+                    {showFonnteToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                <p className="text-[11px] text-[#6B7280] mt-1">
+                  Token disimpan aman di sisi server dan tidak pernah dikirim kembali ke browser setelah disimpan.
+                </p>
               </div>
               <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
                 <input type="checkbox" checked={waEnabled} onChange={(e) => setWaEnabled(e.target.checked)} />
@@ -713,7 +808,7 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
                   type="text"
                   value={waAdminPhone}
                   onChange={(e) => setWaAdminPhone(e.target.value)}
-                  placeholder="6281234567890"
+                  placeholder="6281234567890 (pisahkan koma jika lebih dari satu)"
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono-tabular"
                 />
               </div>
@@ -746,7 +841,7 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
             <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
               <h4 className="text-sm font-bold text-[#1F2937]">Uji Coba Kirim Pesan WhatsApp</h4>
               <p className="text-xs text-[#6B7280]">
-                Token Fonnte disimpan aman di environment server (<code className="font-mono-tabular">FONNTE_TOKEN</code>) dan tidak pernah dikirim ke browser.
+                Token Fonnte disimpan aman di server (baik melalui form pengaturan ini maupun environment <code className="font-mono-tabular">FONNTE_TOKEN</code>) dan tidak pernah dikirim kembali ke browser.
               </p>
               <div className="flex gap-2">
                 <input

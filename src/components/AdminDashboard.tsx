@@ -103,7 +103,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [dashboardSummary, setDashboardSummary] = useState<DashboardSummaryResponse | null>(null);
   const [waSettings, setWaSettings] = useState<WhatsAppSettings>({
     id: 'whatsapp',
-    waEnabled: false,
+    waEnabled: true,
     waAdminPhone: '',
     waNotifyCuti: true,
     waNotifyIzin: true,
@@ -182,7 +182,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const pendingCounts = useMemo(() => {
     const pendingIzin = izinList.filter((i) => i.status === 'MENUNGGU').length;
-    const pendingCuti = cutiList.filter((c) => c.statusAdmin === 'MENUNGGU').length;
+    const pendingCuti = cutiList.filter(
+      (c) => c.statusKepalaUnit === 'DISETUJUI' && c.statusAdmin === 'MENUNGGU'
+    ).length;
     const pendingAkun = staffList.filter((s) => s.statusAkun === 'Pending').length;
     const pendingKinerja = dashboardSummary?.adminStats
       ? dashboardSummary.adminStats.pendingProgramCount +

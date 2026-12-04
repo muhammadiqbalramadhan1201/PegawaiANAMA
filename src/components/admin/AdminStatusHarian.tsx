@@ -15,7 +15,6 @@ import {
 import {
   reviewCutiStage1Admin,
   reviewIzinRequest,
-  triggerWhatsAppNotification,
 } from '../../lib/apiService';
 import {
   computeDurationLabel,
@@ -151,7 +150,9 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
             const jadwalLabel = sched?.jamMasuk && sched?.jamPulang ? `${sched.jamMasuk} - ${sched.jamPulang}` : 'Libur';
             const dur = computeDurationLabel(s.tanggalMulaiBekerja, s.tanggalAkhirKontrak);
             const pendingIzin = izinList.filter((i) => i.staffId === s.id && i.status === 'MENUNGGU').length;
-            const pendingCuti = cutiList.filter((c) => c.staffId === s.id && c.statusAdmin === 'MENUNGGU').length;
+            const pendingCuti = cutiList.filter(
+              (c) => c.staffId === s.id && c.statusKepalaUnit === 'DISETUJUI' && c.statusAdmin === 'MENUNGGU'
+            ).length;
             const pendingCount = pendingIzin + pendingCuti;
 
             return (
@@ -340,12 +341,6 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
                                 setBusy(true);
                                 try {
                                   await reviewIzinRequest(iz.id, 'DITOLAK', noteMap[iz.id] || '');
-                                  if (waSettings.waEnabled && waSettings.waNotifyApproval && selectedStaff.noWa) {
-                                    await triggerWhatsAppNotification(
-                                      selectedStaff.noWa,
-                                      `Pengajuan Izin (${formatTanggalID(iz.tanggal)}) DITOLAK. Catatan: ${noteMap[iz.id] || '-'}`
-                                    );
-                                  }
                                   onFeedback('ok', 'Pengajuan izin ditolak.');
                                   await onRefresh();
                                 } finally {
@@ -363,12 +358,6 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
                                 setBusy(true);
                                 try {
                                   await reviewIzinRequest(iz.id, 'DISETUJUI', noteMap[iz.id] || '');
-                                  if (waSettings.waEnabled && waSettings.waNotifyApproval && selectedStaff.noWa) {
-                                    await triggerWhatsAppNotification(
-                                      selectedStaff.noWa,
-                                      `Pengajuan Izin (${formatTanggalID(iz.tanggal)}) DISETUJUI oleh Administrator.`
-                                    );
-                                  }
                                   onFeedback('ok', 'Pengajuan izin disetujui.');
                                   await onRefresh();
                                 } finally {
@@ -384,12 +373,21 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
                       ))
                   )}
 
-                  <h4 className="font-bold text-[#1F2937] pt-2">Pengajuan Cuti Menunggu Tahap 1 (Admin)</h4>
-                  {cutiList.filter((c) => c.staffId === selectedStaff.id && c.statusAdmin === 'MENUNGGU').length === 0 ? (
-                    <p className="text-[#6B7280]">Tidak ada pengajuan cuti menunggu persetujuan Admin.</p>
+                  <h4 className="font-bold text-[#1F2937] pt-2">Pengajuan Cuti Menunggu Tahap 2 (Admin)</h4>
+                  {cutiList.filter(
+                    (c) => c.staffId === selectedStaff.id && c.statusKepalaUnit === 'DISETUJUI' && c.statusAdmin === 'MENUNGGU'
+                  ).length === 0 ? (
+                    <p className="text-[#6B7280]">
+                      Tidak ada pengajuan cuti yang siap diproses Admin (menunggu persetujuan Kepala Unit di Tahap 1).
+                    </p>
                   ) : (
                     cutiList
-                      .filter((c) => c.staffId === selectedStaff.id && c.statusAdmin === 'MENUNGGU')
+                      .filter(
+                        (c) =>
+                          c.staffId === selectedStaff.id &&
+                          c.statusKepalaUnit === 'DISETUJUI' &&
+                          c.statusAdmin === 'MENUNGGU'
+                      )
                       .map((ct) => (
                         <div key={ct.id} className="p-3 rounded-xl border border-slate-200 space-y-2">
                           <div className="flex justify-between">
@@ -402,7 +400,7 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
                           </div>
                           <p>{ct.alasan}</p>
                           <p className="text-[#6B7280]">
-                            Kepala Unit: {ct.kepalaUnitNama} · Pengganti: {ct.penggantiNama}
+                            Kepala Unit (Tahap 1): {ct.kepalaUnitNama} ({ct.statusKepalaUnit}) · Pengganti: {ct.penggantiNama}
                           </p>
                           <input
                             type="text"
@@ -419,7 +417,7 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
                                 setBusy(true);
                                 try {
                                   await reviewCutiStage1Admin(ct.id, 'DITOLAK', noteMap[ct.id] || '');
-                                  onFeedback('ok', 'Pengajuan cuti ditolak di Tahap 1.');
+                                  onFeedback('ok', 'Pengajuan cuti ditolak di Tahap 2 (Admin).');
                                   await onRefresh();
                                 } finally {
                                   setBusy(false);
@@ -436,7 +434,7 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
                                 setBusy(true);
                                 try {
                                   await reviewCutiStage1Admin(ct.id, 'DISETUJUI', noteMap[ct.id] || '');
-                                  onFeedback('ok', 'Tahap 1 disetujui dan diteruskan ke Kepala Unit.');
+                                  onFeedback('ok', 'Pengajuan cuti disetujui (Tahap 2 selesai).');
                                   await onRefresh();
                                 } finally {
                                   setBusy(false);
@@ -444,7 +442,7 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
                               }}
                               className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold"
                             >
-                              Setujui Tahap 1
+                              Setujui Tahap 2
                             </button>
                           </div>
                         </div>
@@ -553,8 +551,8 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
                             <span>{c.statusAkhir}</span>
                           </div>
                           <p className="text-[#6B7280]">
-                            {formatTanggalID(c.tanggalMulai)} - {formatTanggalID(c.tanggalBerakhir)} · Admin: {c.statusAdmin} ·
-                            Kepala Unit: {c.statusKepalaUnit}
+                            {formatTanggalID(c.tanggalMulai)} - {formatTanggalID(c.tanggalBerakhir)} · Kepala Unit: {c.statusKepalaUnit} ·
+                            Admin: {c.statusAdmin}
                           </p>
                         </div>
                       ))}
