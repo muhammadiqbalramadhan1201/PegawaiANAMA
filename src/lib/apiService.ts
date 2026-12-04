@@ -115,6 +115,20 @@ export async function apiPatch<T>(url: string, body: unknown): Promise<T> {
   return payload;
 }
 
+export async function apiPut<T>(url: string, body: unknown): Promise<T> {
+  const resp = await fetch(url, {
+    method: 'PUT',
+    credentials: 'same-origin',
+    headers: buildHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(body),
+  });
+  const payload = (await resp.json().catch(() => ({}))) as T & { error?: string };
+  if (!resp.ok) {
+    throw new Error(payload?.error || `Request failed (${resp.status})`);
+  }
+  return payload;
+}
+
 export async function apiDelete<T>(url: string): Promise<T> {
   const resp = await fetch(url, {
     method: 'DELETE',
@@ -385,6 +399,14 @@ export async function listAttendancePublicByDate(tanggal: string): Promise<Atten
 
 export async function importAttendanceBatch(rows: Array<Partial<AttendanceRecord>>) {
   return apiPost<{ imported: number; skipped: number }>('/api/attendance/import', { rows });
+}
+
+export async function updateAttendanceRecord(id: string, payload: Partial<AttendanceRecord>): Promise<void> {
+  await apiPut(`/api/attendance/${encodeURIComponent(id)}`, payload);
+}
+
+export async function deleteAttendanceRecord(id: string): Promise<void> {
+  await apiDelete(`/api/attendance/${encodeURIComponent(id)}`);
 }
 
 // --- Izin Requests ---

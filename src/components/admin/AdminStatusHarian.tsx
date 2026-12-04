@@ -1,23 +1,23 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  BookOpen,
+  CalendarCheck,
   CheckCircle2,
   ClipboardCheck,
-  DollarSign,
-  Eye,
+  Clock,
+  FileCheck2,
   FileText,
-  History,
-  MessageCircle,
+  LogIn,
+  LogOut,
+  PenTool,
   RefreshCw,
+  Search,
   User,
-  X,
+  XCircle,
 } from 'lucide-react';
+import { reviewCutiStage1Admin, reviewIzinRequest } from '../../lib/apiService';
 import {
-  reviewCutiStage1Admin,
-  reviewIzinRequest,
-} from '../../lib/apiService';
-import {
-  computeDurationLabel,
   formatRupiah,
   formatTanggalID,
   getJakartaDateParts,
@@ -25,12 +25,15 @@ import {
   sanitizeSafeUrl,
 } from '../../lib/utils';
 import type {
+  Activity,
+  ActivityAction,
   AttendanceRecord,
   CutiRequest,
   IzinRequest,
   PayrollRecord,
+  PayrollSignature,
   StaffProfile,
-  WhatsAppSettings,
+  TeachingJournal,
 } from '../../types/app';
 
 interface AdminStatusHarianProps {
@@ -39,13 +42,89 @@ interface AdminStatusHarianProps {
   izinList: IzinRequest[];
   cutiList: CutiRequest[];
   payrollList: PayrollRecord[];
-  waSettings: WhatsAppSettings;
+  activities: Activity[];
+  activityActions: ActivityAction[];
+  signatures: PayrollSignature[];
+  journals: TeachingJournal[];
   loading: boolean;
   onRefresh: () => Promise<void>;
   onFeedback: (type: 'ok' | 'err', text: string) => void;
 }
 
-type ModalKind = 'persetujuan' | 'profil' | 'gaji' | 'izin' | 'hadir' | null;
+type FeedCategory = 'ALL' | 'absensi' | 'perizinan' | 'ttd' | 'jurnal' | 'pending';
+type FeedRange = 'today' | '7days' | 'all';
+
+interface ActivityFeedItem {
+  id: string;
+  staffId: string;
+  staffNama: string;
+  staffJabatan: string;
+  fotoProfilUrl?: string;
+  category: 'absensi' | 'perizinan' | 'ttd' | 'jurnal';
+  actionTitle: string;
+  detailText: string;
+  extraWarning?: string;
+  badgeLabel: string;
+  badgeStyle?: string;
+  isoDate: string;
+  timeLabel: string;
+  sortKey: number;
+  iconKind: 'checkin' | 'checkout' | 'izin' | 'cuti' | 'ttd_kegiatan' | 'ttd_mukafaah' | 'jurnal';
+  pendingIzin?: IzinRequest;
+  pendingCuti?: CutiRequest;
+}
+
+function parseTimestampToJakarta(
+  raw: unknown,
+  fallbackIsoDate?: string,
+  fallbackTime = '00:00'
+): { isoDate: string; timeLabel: string; sortKey: number } {
+  const safeDate =
+    fallbackIsoDate && /^\d{4}-\d{2}-\d{2}$/.test(fallbackIsoDate)
+      ? fallbackIsoDate
+      : getJakartaDateParts().isoDate;
+
+  if (typeof raw === 'string' && raw.trim()) {
+    const trimmed = raw.trim();
+    // Format DD/MM/YYYY HH:mm or DD/MM/YYYY
+    const dmyMatch = trimmed.match(/^(\d{2})\/(\d{2})\/(\d{4})(?:[,\s]+(\d{2}:\d{2}))?/);
+    if (dmyMatch) {
+      const iso = `${dmyMatch[3]}-${dmyMatch[2]}-${dmyMatch[1]}`;
+      const hhmm = dmyMatch[4] || fallbackTime;
+      const ms = Date.parse(`${iso}T${hhmm}:00+07:00`);
+      return {
+        isoDate: iso,
+        timeLabel: hhmm,
+        sortKey: Number.isFinite(ms) ? ms : 0,
+      };
+    }
+
+    // ISO timestamp
+    const parsedMs = Date.parse(trimmed);
+    if (Number.isFinite(parsedMs)) {
+      const jp = getJakartaDateParts(new Date(parsedMs));
+      return {
+        isoDate: jp.isoDate,
+        timeLabel: jp.hhmm,
+        sortKey: parsedMs,
+      };
+    }
+  }
+
+  const cleanTime = /^\d{2}:\d{2}/.test(fallbackTime) ? fallbackTime.slice(0, 5) : '00:00';
+  const fallbackMs = Date.parse(`${safeDate}T${cleanTime}:00+07:00`);
+  return {
+    isoDate: safeDate,
+    timeLabel: cleanTime,
+    sortKey: Number.isFinite(fallbackMs) ? fallbackMs : 0,
+  };
+}
+
+function addDaysIso(isoDate: string, deltaDays: number): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+}
 
 export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
   staffList,
@@ -53,78 +132,481 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
   izinList,
   cutiList,
   payrollList,
-  waSettings,
+  activities,
+  activityActions,
+  signatures,
+  journals,
   loading,
   onRefresh,
   onFeedback,
 }) => {
-  const [selectedStaff, setSelectedStaff] = useState<StaffProfile | null>(null);
-  const [modalKind, setModalKind] = useState<ModalKind>(null);
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState<FeedCategory>('ALL');
+  const [range, setRange] = useState<FeedRange>('today');
   const [noteMap, setNoteMap] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   const now = getJakartaDateParts();
   const todayIso = now.isoDate;
+  const sevenDaysAgoIso = useMemo(() => addDaysIso(todayIso, -6), [todayIso]);
 
-  const activeStaff = useMemo(
-    () => staffList.filter((s) => s.statusPegawai === 'Aktif'),
-    [staffList]
-  );
+  const staffById = useMemo(() => {
+    const map = new Map<string, StaffProfile>();
+    for (const s of staffList) map.set(s.id, s);
+    return map;
+  }, [staffList]);
 
-  const openModal = (s: StaffProfile, kind: ModalKind) => {
-    setSelectedStaff(s);
-    setModalKind(kind);
+  const activityById = useMemo(() => {
+    const map = new Map<string, Activity>();
+    for (const a of activities) map.set(a.id, a);
+    return map;
+  }, [activities]);
+
+  const allEvents = useMemo<ActivityFeedItem[]>(() => {
+    const list: ActivityFeedItem[] = [];
+
+    // 1. Attendance Check In & Check Out
+    for (const att of attendanceList) {
+      const st = staffById.get(att.staffId);
+      const nama = st?.namaLengkap || att.staffNama;
+      const jabatan = st?.jabatan || 'Pegawai';
+      const foto = st?.fotoProfilUrl;
+
+      if (att.jamCheckIn) {
+        const ts = parseTimestampToJakarta(undefined, att.tanggal, att.jamCheckIn);
+        list.push({
+          id: `att_in_${att.id}`,
+          staffId: att.staffId,
+          staffNama: nama,
+          staffJabatan: jabatan,
+          fotoProfilUrl: foto,
+          category: 'absensi',
+          actionTitle: 'cek in',
+          detailText: `${att.lokasiMasukNama || 'Lokasi absensi'}${
+            att.jarakMasukMeter ? ` (${att.jarakMasukMeter}m)` : ''
+          }${att.materiPengajaran ? ` · Materi: ${att.materiPengajaran}` : ''}`,
+          extraWarning: att.suspiciousFlag ? att.suspiciousReason : undefined,
+          badgeLabel: att.statusMasuk || 'Check In',
+          badgeStyle: getStatusBadgeClass(att.statusMasuk || 'Tepat Waktu'),
+          isoDate: att.tanggal,
+          timeLabel: att.jamCheckIn,
+          sortKey: ts.sortKey,
+          iconKind: 'checkin',
+        });
+      }
+
+      if (att.jamCheckOut) {
+        const ts = parseTimestampToJakarta(undefined, att.tanggal, att.jamCheckOut);
+        list.push({
+          id: `att_out_${att.id}`,
+          staffId: att.staffId,
+          staffNama: nama,
+          staffJabatan: jabatan,
+          fotoProfilUrl: foto,
+          category: 'absensi',
+          actionTitle: 'cek out',
+          detailText: `${att.lokasiPulangNama || att.lokasiMasukNama || 'Lokasi absensi'}${
+            att.jarakPulangMeter ? ` (${att.jarakPulangMeter}m)` : ''
+          }`,
+          badgeLabel: att.statusPulang || 'Sudah Check Out',
+          badgeStyle: getStatusBadgeClass(att.statusPulang || 'Sudah Check Out'),
+          isoDate: att.tanggal,
+          timeLabel: att.jamCheckOut,
+          sortKey: ts.sortKey,
+          iconKind: 'checkout',
+        });
+      }
+    }
+
+    // 2. Pengajuan Izin Tidak Masuk
+    for (const iz of izinList) {
+      const st = staffById.get(iz.staffId);
+      const nama = st?.namaLengkap || iz.nama;
+      const jabatan = st?.jabatan || 'Pegawai';
+      const foto = st?.fotoProfilUrl;
+      const isPending = iz.status === 'MENUNGGU';
+      const ts = parseTimestampToJakarta(iz.createdAt, iz.tanggal, '07:00');
+
+      list.push({
+        id: `izin_req_${iz.id}`,
+        staffId: iz.staffId,
+        staffNama: nama,
+        staffJabatan: jabatan,
+        fotoProfilUrl: foto,
+        category: 'perizinan',
+        actionTitle: 'pengajuan izin',
+        detailText: `${iz.jenisIzin} tanggal ${formatTanggalID(iz.tanggal)} · "${iz.alasan}" · Pengganti: ${
+          iz.penggantiNama || '-'
+        }`,
+        badgeLabel: isPending ? 'MENUNGGU ACC ADMIN' : `IZIN ${iz.status}`,
+        badgeStyle: getStatusBadgeClass(iz.status),
+        isoDate: ts.isoDate,
+        timeLabel: ts.timeLabel,
+        sortKey: ts.sortKey,
+        iconKind: 'izin',
+        pendingIzin: isPending ? iz : undefined,
+      });
+
+      if (!isPending && iz.reviewedAt) {
+        const revTs = parseTimestampToJakarta(iz.reviewedAt, iz.tanggal, '08:00');
+        list.push({
+          id: `izin_rev_${iz.id}`,
+          staffId: iz.staffId,
+          staffNama: nama,
+          staffJabatan: jabatan,
+          fotoProfilUrl: foto,
+          category: 'perizinan',
+          actionTitle: iz.status === 'DISETUJUI' ? 'izin disetujui admin' : 'izin ditolak admin',
+          detailText: `${iz.jenisIzin} (${formatTanggalID(iz.tanggal)})${
+            iz.catatanAdmin ? ` · Catatan: ${iz.catatanAdmin}` : ''
+          }`,
+          badgeLabel: iz.status,
+          badgeStyle: getStatusBadgeClass(iz.status),
+          isoDate: revTs.isoDate,
+          timeLabel: revTs.timeLabel,
+          sortKey: revTs.sortKey,
+          iconKind: 'izin',
+        });
+      }
+    }
+
+    // 3. Pengajuan Cuti (Tahap 1 Kepala Unit -> Tahap 2 Admin)
+    for (const ct of cutiList) {
+      const st = staffById.get(ct.staffId);
+      const nama = st?.namaLengkap || ct.nama;
+      const jabatan = st?.jabatan || 'Pegawai';
+      const foto = st?.fotoProfilUrl;
+      const waitingAdmin = ct.statusKepalaUnit === 'DISETUJUI' && ct.statusAdmin === 'MENUNGGU';
+      const ts = parseTimestampToJakarta(ct.createdAt, ct.tanggalMulai, '07:00');
+
+      list.push({
+        id: `cuti_req_${ct.id}`,
+        staffId: ct.staffId,
+        staffNama: nama,
+        staffJabatan: jabatan,
+        fotoProfilUrl: foto,
+        category: 'perizinan',
+        actionTitle: 'pengajuan cuti',
+        detailText: `${ct.jenisCuti} (${ct.jumlahHari} hari: ${formatTanggalID(ct.tanggalMulai)} s/d ${formatTanggalID(
+          ct.tanggalBerakhir
+        )}) · Kepala Unit: ${ct.statusKepalaUnit} · Admin: ${ct.statusAdmin}`,
+        badgeLabel: waitingAdmin
+          ? 'MENUNGGU ACC ADMIN'
+          : ct.statusAkhir === 'MENUNGGU'
+            ? 'MENUNGGU KEPALA UNIT'
+            : `CUTI ${ct.statusAkhir}`,
+        badgeStyle: getStatusBadgeClass(waitingAdmin ? 'MENUNGGU' : ct.statusAkhir),
+        isoDate: ts.isoDate,
+        timeLabel: ts.timeLabel,
+        sortKey: ts.sortKey,
+        iconKind: 'cuti',
+        pendingCuti: waitingAdmin && !ct.kepalaUnitReviewedAt ? ct : undefined,
+      });
+
+      if (ct.kepalaUnitReviewedAt && ct.statusKepalaUnit !== 'MENUNGGU') {
+        const kuTs = parseTimestampToJakarta(ct.kepalaUnitReviewedAt, ct.tanggalMulai, '08:00');
+        list.push({
+          id: `cuti_ku_${ct.id}`,
+          staffId: ct.staffId,
+          staffNama: nama,
+          staffJabatan: jabatan,
+          fotoProfilUrl: foto,
+          category: 'perizinan',
+          actionTitle:
+            ct.statusKepalaUnit === 'DISETUJUI'
+              ? 'cuti disetujui kepala unit'
+              : 'cuti ditolak kepala unit',
+          detailText: `${ct.jenisCuti} (${formatTanggalID(ct.tanggalMulai)} s/d ${formatTanggalID(
+            ct.tanggalBerakhir
+          )}) · oleh ${ct.kepalaUnitNama}`,
+          badgeLabel: waitingAdmin ? 'MENUNGGU ACC ADMIN' : `TAHAP 1: ${ct.statusKepalaUnit}`,
+          badgeStyle: getStatusBadgeClass(waitingAdmin ? 'MENUNGGU' : ct.statusKepalaUnit),
+          isoDate: kuTs.isoDate,
+          timeLabel: kuTs.timeLabel,
+          sortKey: kuTs.sortKey,
+          iconKind: 'cuti',
+          pendingCuti: waitingAdmin ? ct : undefined,
+        });
+      }
+
+      if (ct.adminReviewedAt && ct.statusAdmin !== 'MENUNGGU') {
+        const admTs = parseTimestampToJakarta(ct.adminReviewedAt, ct.tanggalMulai, '09:00');
+        list.push({
+          id: `cuti_adm_${ct.id}`,
+          staffId: ct.staffId,
+          staffNama: nama,
+          staffJabatan: jabatan,
+          fotoProfilUrl: foto,
+          category: 'perizinan',
+          actionTitle:
+            ct.statusAdmin === 'DISETUJUI' ? 'cuti disetujui admin' : 'cuti ditolak admin',
+          detailText: `${ct.jenisCuti} (${formatTanggalID(ct.tanggalMulai)} s/d ${formatTanggalID(
+            ct.tanggalBerakhir
+          )})${ct.catatanAdmin ? ` · Catatan: ${ct.catatanAdmin}` : ''}`,
+          badgeLabel: ct.statusAkhir,
+          badgeStyle: getStatusBadgeClass(ct.statusAkhir),
+          isoDate: admTs.isoDate,
+          timeLabel: admTs.timeLabel,
+          sortKey: admTs.sortKey,
+          iconKind: 'cuti',
+        });
+      }
+    }
+
+    // 4. TTD / Izin Kegiatan
+    for (const actAction of activityActions) {
+      const st = staffById.get(actAction.staffId);
+      const nama = st?.namaLengkap || actAction.nama;
+      const jabatan = st?.jabatan || 'Pegawai';
+      const foto = st?.fotoProfilUrl;
+      const act = activityById.get(actAction.activityId);
+      const actName = act?.namaKegiatan || 'Kegiatan Sekolah';
+      const ts = parseTimestampToJakarta(actAction.actedAt || actAction.createdAt, act?.tanggal, '08:00');
+
+      list.push({
+        id: `act_action_${actAction.id}`,
+        staffId: actAction.staffId,
+        staffNama: nama,
+        staffJabatan: jabatan,
+        fotoProfilUrl: foto,
+        category: 'ttd',
+        actionTitle: actAction.tipeAksi === 'TTD' ? 'sudah ttd kegiatan' : 'izin tidak ikut kegiatan',
+        detailText: `${actName}${act?.lokasi ? ` · ${act.lokasi}` : ''}${
+          actAction.alasanIzin ? ` · Alasan: ${actAction.alasanIzin}` : ''
+        }`,
+        badgeLabel: actAction.tipeAksi === 'TTD' ? 'TTD KEGIATAN' : 'IZIN KEGIATAN',
+        badgeStyle:
+          actAction.tipeAksi === 'TTD'
+            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+            : 'bg-blue-50 text-blue-700 border border-blue-200',
+        isoDate: ts.isoDate,
+        timeLabel: ts.timeLabel,
+        sortKey: ts.sortKey,
+        iconKind: 'ttd_kegiatan',
+      });
+    }
+
+    // 5. TTD Mukafaah / Slip Gaji
+    const seenPayrollIds = new Set<string>();
+    for (const sig of signatures) {
+      seenPayrollIds.add(sig.payrollId);
+      const st = staffById.get(sig.staffId);
+      const nama = st?.namaLengkap || sig.nama;
+      const jabatan = st?.jabatan || 'Pegawai';
+      const foto = st?.fotoProfilUrl;
+      const ts = parseTimestampToJakarta(sig.signedAt || sig.createdAt, todayIso, '09:00');
+
+      list.push({
+        id: `sig_pay_${sig.id}`,
+        staffId: sig.staffId,
+        staffNama: nama,
+        staffJabatan: jabatan,
+        fotoProfilUrl: foto,
+        category: 'ttd',
+        actionTitle: 'sudah ttd mukafaah',
+        detailText: `${sig.periodeLabel} · Nominal ${formatRupiah(sig.totalMukafaah)}`,
+        badgeLabel: 'TTD MUKAFAAH',
+        badgeStyle: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+        isoDate: ts.isoDate,
+        timeLabel: ts.timeLabel,
+        sortKey: ts.sortKey,
+        iconKind: 'ttd_mukafaah',
+      });
+    }
+
+    for (const p of payrollList) {
+      if (!p.isSigned || seenPayrollIds.has(p.id)) continue;
+      const st = staffById.get(p.staffId);
+      const nama = st?.namaLengkap || p.nama;
+      const jabatan = st?.jabatan || p.jabatan || 'Pegawai';
+      const foto = st?.fotoProfilUrl;
+      const ts = parseTimestampToJakarta(p.signedAt || p.updatedAt, todayIso, '09:00');
+
+      list.push({
+        id: `pay_signed_${p.id}`,
+        staffId: p.staffId,
+        staffNama: nama,
+        staffJabatan: jabatan,
+        fotoProfilUrl: foto,
+        category: 'ttd',
+        actionTitle: 'sudah ttd mukafaah',
+        detailText: `${p.periodeLabel} · Nominal ${formatRupiah(p.totalMukafaah)}`,
+        badgeLabel: 'TTD MUKAFAAH',
+        badgeStyle: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+        isoDate: ts.isoDate,
+        timeLabel: ts.timeLabel,
+        sortKey: ts.sortKey,
+        iconKind: 'ttd_mukafaah',
+      });
+    }
+
+    // 6. Jurnal Mengajar
+    for (const jrn of journals) {
+      const st = staffById.get(jrn.staffId);
+      const nama = st?.namaLengkap || jrn.namaPengajar;
+      const jabatan = st?.jabatan || 'Pengajar';
+      const foto = st?.fotoProfilUrl;
+      const ts = parseTimestampToJakarta(jrn.createdAt, jrn.tanggalMengajar, '10:00');
+
+      list.push({
+        id: `jrn_${jrn.id}`,
+        staffId: jrn.staffId,
+        staffNama: nama,
+        staffJabatan: jabatan,
+        fotoProfilUrl: foto,
+        category: 'jurnal',
+        actionTitle: 'mengisi jurnal mengajar',
+        detailText: `${jrn.mataPelajaran} (Jam ke-${jrn.jamMulai} s/d ${jrn.jamSelesai}) · ${jrn.materiPelajaran}`,
+        badgeLabel: 'JURNAL MENGAJAR',
+        badgeStyle: 'bg-indigo-50 text-indigo-700 border border-indigo-200',
+        isoDate: jrn.tanggalMengajar || ts.isoDate,
+        timeLabel: ts.timeLabel,
+        sortKey: ts.sortKey,
+        iconKind: 'jurnal',
+      });
+    }
+
+    return list.sort((a, b) => b.sortKey - a.sortKey);
+  }, [
+    attendanceList,
+    izinList,
+    cutiList,
+    activityActions,
+    activities,
+    signatures,
+    payrollList,
+    journals,
+    staffById,
+    activityById,
+    todayIso,
+  ]);
+
+  const todayStats = useMemo(() => {
+    const checkInToday = allEvents.filter((e) => e.isoDate === todayIso && e.iconKind === 'checkin').length;
+    const checkOutToday = allEvents.filter((e) => e.isoDate === todayIso && e.iconKind === 'checkout').length;
+    const pendingAdminCount = allEvents.filter((e) => Boolean(e.pendingIzin || e.pendingCuti)).length;
+    const ttdAndJurnalToday = allEvents.filter(
+      (e) => e.isoDate === todayIso && (e.category === 'ttd' || e.category === 'jurnal')
+    ).length;
+    return { checkInToday, checkOutToday, pendingAdminCount, ttdAndJurnalToday };
+  }, [allEvents, todayIso]);
+
+  const filteredEvents = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return allEvents.filter((ev) => {
+      if (category === 'pending') {
+        if (!ev.pendingIzin && !ev.pendingCuti) return false;
+      } else {
+        if (range === 'today' && ev.isoDate !== todayIso) return false;
+        if (range === '7days' && ev.isoDate < sevenDaysAgoIso) return false;
+        if (category !== 'ALL' && ev.category !== category) return false;
+      }
+      if (q) {
+        const hay = `${ev.staffNama} ${ev.staffJabatan} ${ev.actionTitle} ${ev.detailText} ${ev.badgeLabel}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [allEvents, category, range, search, todayIso, sevenDaysAgoIso]);
+
+  const groupedByDate = useMemo(() => {
+    const groups: Array<{ isoDate: string; items: ActivityFeedItem[] }> = [];
+    for (const item of filteredEvents) {
+      const last = groups[groups.length - 1];
+      if (!last || last.isoDate !== item.isoDate) {
+        groups.push({ isoDate: item.isoDate, items: [item] });
+      } else {
+        last.items.push(item);
+      }
+    }
+    return groups;
+  }, [filteredEvents]);
+
+  const renderEventIcon = (kind: ActivityFeedItem['iconKind']) => {
+    switch (kind) {
+      case 'checkin':
+        return (
+          <span className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+            <LogIn className="w-3.5 h-3.5" />
+          </span>
+        );
+      case 'checkout':
+        return (
+          <span className="w-7 h-7 rounded-lg bg-slate-200 text-slate-700 flex items-center justify-center shrink-0">
+            <LogOut className="w-3.5 h-3.5" />
+          </span>
+        );
+      case 'izin':
+        return (
+          <span className="w-7 h-7 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+            <FileText className="w-3.5 h-3.5" />
+          </span>
+        );
+      case 'cuti':
+        return (
+          <span className="w-7 h-7 rounded-lg bg-blue-100 text-[#093275] flex items-center justify-center shrink-0">
+            <CalendarCheck className="w-3.5 h-3.5" />
+          </span>
+        );
+      case 'ttd_kegiatan':
+        return (
+          <span className="w-7 h-7 rounded-lg bg-teal-100 text-teal-700 flex items-center justify-center shrink-0">
+            <FileCheck2 className="w-3.5 h-3.5" />
+          </span>
+        );
+      case 'ttd_mukafaah':
+        return (
+          <span className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+            <PenTool className="w-3.5 h-3.5" />
+          </span>
+        );
+      case 'jurnal':
+        return (
+          <span className="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
+            <BookOpen className="w-3.5 h-3.5" />
+          </span>
+        );
+    }
   };
 
-  const getDailyStatus = (s: StaffProfile) => {
-    const att = attendanceList.find((a) => a.staffId === s.id && a.tanggal === todayIso);
-    if (att) {
-      return {
-        status: att.statusHari,
-        jamMasuk: att.jamCheckIn,
-        jamPulang: att.jamCheckOut || '-',
-        att,
-      };
+  const handleReviewIzin = async (iz: IzinRequest, decision: 'DISETUJUI' | 'DITOLAK') => {
+    setBusyId(iz.id);
+    try {
+      await reviewIzinRequest(iz.id, decision, noteMap[iz.id] || '');
+      onFeedback('ok', `Pengajuan izin ${iz.nama} ${decision === 'DISETUJUI' ? 'disetujui' : 'ditolak'}.`);
+      await onRefresh();
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal memproses pengajuan izin.');
+    } finally {
+      setBusyId(null);
     }
-    const approvedCuti = cutiList.find(
-      (c) =>
-        c.staffId === s.id &&
-        c.statusAkhir === 'DISETUJUI' &&
-        c.tanggalMulai <= todayIso &&
-        c.tanggalBerakhir >= todayIso
-    );
-    if (approvedCuti) return { status: 'Cuti', jamMasuk: '-', jamPulang: '-', att: null };
-
-    const approvedIzin = izinList.find(
-      (i) => i.staffId === s.id && i.status === 'DISETUJUI' && i.tanggal === todayIso
-    );
-    if (approvedIzin) return { status: 'Izin', jamMasuk: '-', jamPulang: '-', att: null };
-
-    const sched = s.jadwalKerja?.[now.dayKey];
-    if (!sched || !sched.jamMasuk || !sched.jamPulang) {
-      return { status: 'Libur', jamMasuk: '-', jamPulang: '-', att: null };
-    }
-    return { status: 'Belum Check In', jamMasuk: '-', jamPulang: '-', att: null };
   };
 
-  const openWhatsApp = (s: StaffProfile) => {
-    const clean = (s.noWa || '').replace(/[^0-9]/g, '');
-    if (!clean) {
-      onFeedback('err', `Nomor WhatsApp untuk ${s.namaLengkap} belum diisi.`);
-      return;
+  const handleReviewCuti = async (ct: CutiRequest, decision: 'DISETUJUI' | 'DITOLAK') => {
+    setBusyId(ct.id);
+    try {
+      await reviewCutiStage1Admin(ct.id, decision, noteMap[ct.id] || '');
+      onFeedback(
+        'ok',
+        `Pengajuan cuti ${ct.nama} ${decision === 'DISETUJUI' ? 'disetujui (Tahap 2 selesai)' : 'ditolak'}.`
+      );
+      await onRefresh();
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal memproses pengajuan cuti.');
+    } finally {
+      setBusyId(null);
     }
-    const waNum = clean.startsWith('0') ? `62${clean.slice(1)}` : clean;
-    const text = encodeURIComponent(`Assalamu'alaikum ${s.namaLengkap}, informasi kepegawaian hari ini (${now.formattedDate}).`);
-    window.open(`https://wa.me/${waNum}?text=${text}`, '_blank', 'noopener,noreferrer');
   };
 
   return (
     <div className="space-y-4">
+      {/* Header */}
       <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-bold text-[#1F2937]">Status Harian Pegawai</h2>
+          <h2 className="text-base font-bold text-[#1F2937]">Status Harian — Log Aktivitas Pegawai</h2>
           <p className="text-xs text-[#6B7280]">
-            Tanggal {now.formattedDate} · {activeStaff.length} Pegawai Aktif
+            Linimasa real-time check in, check out, pengajuan izin/cuti, TTD kegiatan, TTD mukafaah, dan jurnal mengajar ·{' '}
+            {now.formattedDate}
           </p>
         </div>
         <button
@@ -134,490 +616,259 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0A3A82] text-white text-xs font-semibold hover:bg-[#062454] self-start sm:self-auto"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Refresh Data
+          Refresh Log
         </button>
       </div>
 
-      {activeStaff.length === 0 ? (
+      {/* Quick Summary Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <button
+          type="button"
+          onClick={() => {
+            setRange('today');
+            setCategory('absensi');
+          }}
+          className="bg-white rounded-2xl border border-slate-200 p-3.5 text-left hover:border-emerald-400 transition-colors shadow-sm"
+        >
+          <span className="text-[11px] text-[#6B7280] block">Check In Hari Ini</span>
+          <strong className="text-xl font-extrabold text-emerald-700 font-mono-tabular">
+            {todayStats.checkInToday}
+          </strong>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setRange('today');
+            setCategory('absensi');
+          }}
+          className="bg-white rounded-2xl border border-slate-200 p-3.5 text-left hover:border-[#0A3A82] transition-colors shadow-sm"
+        >
+          <span className="text-[11px] text-[#6B7280] block">Sudah Check Out Hari Ini</span>
+          <strong className="text-xl font-extrabold text-[#0A3A82] font-mono-tabular">
+            {todayStats.checkOutToday}
+          </strong>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setCategory('pending')}
+          className={`rounded-2xl border p-3.5 text-left transition-colors shadow-sm ${
+            todayStats.pendingAdminCount > 0
+              ? 'bg-amber-50 border-amber-300 hover:border-amber-500'
+              : 'bg-white border-slate-200 hover:border-slate-300'
+          }`}
+        >
+          <span className="text-[11px] text-amber-800 block font-semibold">Perlu Persetujuan Admin</span>
+          <strong className="text-xl font-extrabold text-amber-900 font-mono-tabular">
+            {todayStats.pendingAdminCount}
+          </strong>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setRange('today');
+            setCategory('ttd');
+          }}
+          className="bg-white rounded-2xl border border-slate-200 p-3.5 text-left hover:border-[#0A3A82] transition-colors shadow-sm"
+        >
+          <span className="text-[11px] text-[#6B7280] block">TTD &amp; Jurnal Hari Ini</span>
+          <strong className="text-xl font-extrabold text-[#1F2937] font-mono-tabular">
+            {todayStats.ttdAndJurnalToday}
+          </strong>
+        </button>
+      </div>
+
+      {/* Filters */}
+      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-2.5 text-xs">
+        <div className="relative flex-1 min-w-0">
+          <Search className="w-3.5 h-3.5 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Cari nama pegawai, aktivitas (cek in, izin, ttd mukafaah)..."
+            className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-300 text-xs"
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={range}
+            onChange={(e) => setRange(e.target.value as FeedRange)}
+            disabled={category === 'pending'}
+            className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white disabled:opacity-60"
+          >
+            <option value="today">Hari Ini ({now.formattedDate})</option>
+            <option value="7days">7 Hari Terakhir</option>
+            <option value="all">Semua Riwayat Log</option>
+          </select>
+
+          <select
+            value={category}
+            onChange={(e) => setCategory(e.target.value as FeedCategory)}
+            className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white"
+          >
+            <option value="ALL">Semua Aktivitas</option>
+            <option value="absensi">Absensi (Cek In / Cek Out)</option>
+            <option value="perizinan">Pengajuan Izin &amp; Cuti</option>
+            <option value="ttd">TTD Kegiatan &amp; Mukafaah</option>
+            <option value="jurnal">Jurnal Mengajar</option>
+            <option value="pending">Perlu ACC Admin ({todayStats.pendingAdminCount})</option>
+          </select>
+        </div>
+      </div>
+
+      {/* Activity Feed List */}
+      {groupedByDate.length === 0 ? (
         <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-8 text-center text-xs text-[#6B7280]">
-          Belum ada pegawai aktif. Tambahkan pegawai melalui menu Master Data → Tambah Pegawai.
+          Belum ada log aktivitas pegawai yang sesuai dengan filter yang dipilih.
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-          {activeStaff.map((s) => {
-            const daily = getDailyStatus(s);
-            const sched = s.jadwalKerja?.[now.dayKey];
-            const jadwalLabel = sched?.jamMasuk && sched?.jamPulang ? `${sched.jamMasuk} - ${sched.jamPulang}` : 'Libur';
-            const dur = computeDurationLabel(s.tanggalMulaiBekerja, s.tanggalAkhirKontrak);
-            const pendingIzin = izinList.filter((i) => i.staffId === s.id && i.status === 'MENUNGGU').length;
-            const pendingCuti = cutiList.filter(
-              (c) => c.staffId === s.id && c.statusKepalaUnit === 'DISETUJUI' && c.statusAdmin === 'MENUNGGU'
-            ).length;
-            const pendingCount = pendingIzin + pendingCuti;
-
-            return (
-              <div
-                key={s.id}
-                className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3 flex flex-col justify-between"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-11 h-11 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
-                      {sanitizeSafeUrl(s.fotoProfilUrl) ? (
-                        <img
-                          src={sanitizeSafeUrl(s.fotoProfilUrl)!}
-                          alt={s.namaLengkap}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <User className="w-5 h-5 text-slate-400" />
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <h3 className="font-bold text-sm text-[#1F2937] truncate">{s.namaLengkap}</h3>
-                      <p className="text-xs text-[#6B7280] truncate">
-                        {s.jabatan} · {s.jenisPegawai}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex flex-col items-end gap-1 shrink-0">
-                    <span className={`px-2.5 py-0.5 rounded-lg text-[11px] font-bold ${getStatusBadgeClass(daily.status)}`}>
-                      {daily.status}
-                    </span>
-                    {pendingCount > 0 && (
-                      <span className="px-2 py-0.5 rounded-lg bg-amber-100 text-amber-800 text-[10px] font-bold">
-                        {pendingCount} Menunggu Persetujuan
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs bg-slate-50 rounded-xl p-2.5 border border-slate-100">
-                  <div>
-                    <span className="text-[11px] text-[#6B7280] block">Jam Masuk</span>
-                    <strong className="font-mono-tabular">{daily.jamMasuk}</strong>
-                  </div>
-                  <div>
-                    <span className="text-[11px] text-[#6B7280] block">Jam Pulang</span>
-                    <strong className="font-mono-tabular">{daily.jamPulang}</strong>
-                  </div>
-                  <div>
-                    <span className="text-[11px] text-[#6B7280] block">Jadwal Hari Ini</span>
-                    <strong className="font-mono-tabular">{jadwalLabel}</strong>
-                  </div>
-                  <div>
-                    <span className="text-[11px] text-[#6B7280] block">Kontrak Aktif</span>
-                    <strong className="truncate block">{s.statusKontrak || dur.durasiKontrak}</strong>
-                  </div>
-                </div>
-
-                {daily.att?.suspiciousFlag && (
-                  <div className="flex items-center gap-1.5 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
-                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                    <span>Catatan GPS: {daily.att.suspiciousReason}</span>
-                  </div>
-                )}
-
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => openWhatsApp(s)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 text-[11px] font-semibold hover:bg-emerald-100"
-                  >
-                    <MessageCircle className="w-3.5 h-3.5" />
-                    WhatsApp
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openModal(s, 'persetujuan')}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 text-[11px] font-semibold hover:bg-amber-100"
-                  >
-                    <ClipboardCheck className="w-3.5 h-3.5" />
-                    Persetujuan {pendingCount > 0 ? `(${pendingCount})` : ''}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openModal(s, 'profil')}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-700 text-[11px] font-semibold hover:bg-slate-50"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    Profil
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openModal(s, 'gaji')}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-700 text-[11px] font-semibold hover:bg-slate-50"
-                  >
-                    <DollarSign className="w-3.5 h-3.5" />
-                    Riwayat Gaji
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openModal(s, 'izin')}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-700 text-[11px] font-semibold hover:bg-slate-50"
-                  >
-                    <FileText className="w-3.5 h-3.5" />
-                    Riwayat Izin
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openModal(s, 'hadir')}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-700 text-[11px] font-semibold hover:bg-slate-50"
-                  >
-                    <History className="w-3.5 h-3.5" />
-                    Riwayat Hadir
-                  </button>
-                </div>
+        <div className="space-y-4">
+          {groupedByDate.map((group) => (
+            <div key={group.isoDate} className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+              <div className="bg-slate-50 border-b border-slate-200 px-4 py-2.5 flex items-center justify-between text-xs">
+                <span className="font-bold text-[#093275] flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5" />
+                  {group.isoDate === todayIso ? `Hari Ini · ${formatTanggalID(group.isoDate)}` : formatTanggalID(group.isoDate)}
+                </span>
+                <span className="text-[11px] font-semibold text-[#6B7280]">{group.items.length} aktivitas</span>
               </div>
-            );
-          })}
-        </div>
-      )}
 
-      {/* Detail Action Modal */}
-      {selectedStaff && modalKind && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden">
-            <div className="bg-gradient-to-r from-[#0A3A82] to-[#062454] text-white px-5 py-4 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-11 h-11 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center overflow-hidden shrink-0">
-                  {sanitizeSafeUrl(selectedStaff.fotoProfilUrl) ? (
-                    <img
-                      src={sanitizeSafeUrl(selectedStaff.fotoProfilUrl)!}
-                      alt={selectedStaff.namaLengkap}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <User className="w-5 h-5 text-white" />
-                  )}
-                </div>
-                <div className="min-w-0">
-                  <h3 className="font-bold text-base truncate">
-                    {modalKind === 'persetujuan' && `Persetujuan Izin & Cuti — ${selectedStaff.namaLengkap}`}
-                    {modalKind === 'profil' && `Profil Pegawai — ${selectedStaff.namaLengkap}`}
-                    {modalKind === 'gaji' && `Riwayat Gaji — ${selectedStaff.namaLengkap}`}
-                    {modalKind === 'izin' && `Riwayat Izin & Cuti — ${selectedStaff.namaLengkap}`}
-                    {modalKind === 'hadir' && `Riwayat Kehadiran — ${selectedStaff.namaLengkap}`}
-                  </h3>
-                  <p className="text-xs text-blue-100 truncate">{selectedStaff.jabatan}</p>
-                </div>
-              </div>
-              <button type="button" onClick={() => setModalKind(null)} className="shrink-0">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-5 overflow-y-auto space-y-4 text-xs">
-              {modalKind === 'persetujuan' && (
-                <>
-                  <h4 className="font-bold text-[#1F2937]">Pengajuan Izin Menunggu</h4>
-                  {izinList.filter((i) => i.staffId === selectedStaff.id && i.status === 'MENUNGGU').length === 0 ? (
-                    <p className="text-[#6B7280]">Tidak ada pengajuan izin menunggu.</p>
-                  ) : (
-                    izinList
-                      .filter((i) => i.staffId === selectedStaff.id && i.status === 'MENUNGGU')
-                      .map((iz) => (
-                        <div key={iz.id} className="p-3 rounded-xl border border-slate-200 space-y-2">
-                          <div className="flex justify-between">
-                            <strong>
-                              {iz.jenisIzin} · {formatTanggalID(iz.tanggal)}
-                            </strong>
-                            <span>Pengganti: {iz.penggantiNama}</span>
-                          </div>
-                          <p className="text-[#6B7280]">{iz.alasan}</p>
-                          <p className="text-[#6B7280]">Pelimpahan: {iz.tugasDilimpahkan}</p>
-                          <input
-                            type="text"
-                            placeholder="Catatan admin (opsional)"
-                            value={noteMap[iz.id] || ''}
-                            onChange={(e) => setNoteMap((p) => ({ ...p, [iz.id]: e.target.value }))}
-                            className="w-full px-3 py-1.5 rounded-lg border border-slate-300"
-                          />
-                          <div className="flex justify-end gap-2">
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={async () => {
-                                setBusy(true);
-                                try {
-                                  await reviewIzinRequest(iz.id, 'DITOLAK', noteMap[iz.id] || '');
-                                  onFeedback('ok', 'Pengajuan izin ditolak.');
-                                  await onRefresh();
-                                } finally {
-                                  setBusy(false);
-                                }
-                              }}
-                              className="px-3 py-1.5 rounded-lg bg-red-600 text-white font-semibold"
-                            >
-                              Tolak
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={async () => {
-                                setBusy(true);
-                                try {
-                                  await reviewIzinRequest(iz.id, 'DISETUJUI', noteMap[iz.id] || '');
-                                  onFeedback('ok', 'Pengajuan izin disetujui.');
-                                  await onRefresh();
-                                } finally {
-                                  setBusy(false);
-                                }
-                              }}
-                              className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold"
-                            >
-                              Setujui
-                            </button>
+              <div className="divide-y divide-slate-100">
+                {group.items.map((ev) => (
+                  <div key={ev.id} className="p-3.5 sm:px-4 hover:bg-slate-50/70 transition-colors space-y-2.5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-start gap-3 min-w-0">
+                        <div className="relative shrink-0">
+                          <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden">
+                            {sanitizeSafeUrl(ev.fotoProfilUrl) ? (
+                              <img
+                                src={sanitizeSafeUrl(ev.fotoProfilUrl)!}
+                                alt={ev.staffNama}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <User className="w-4 h-4 text-slate-400" />
+                            )}
                           </div>
                         </div>
-                      ))
-                  )}
 
-                  <h4 className="font-bold text-[#1F2937] pt-2">Pengajuan Cuti Menunggu Tahap 2 (Admin)</h4>
-                  {cutiList.filter(
-                    (c) => c.staffId === selectedStaff.id && c.statusKepalaUnit === 'DISETUJUI' && c.statusAdmin === 'MENUNGGU'
-                  ).length === 0 ? (
-                    <p className="text-[#6B7280]">
-                      Tidak ada pengajuan cuti yang siap diproses Admin (menunggu persetujuan Kepala Unit di Tahap 1).
-                    </p>
-                  ) : (
-                    cutiList
-                      .filter(
-                        (c) =>
-                          c.staffId === selectedStaff.id &&
-                          c.statusKepalaUnit === 'DISETUJUI' &&
-                          c.statusAdmin === 'MENUNGGU'
-                      )
-                      .map((ct) => (
-                        <div key={ct.id} className="p-3 rounded-xl border border-slate-200 space-y-2">
-                          <div className="flex justify-between">
-                            <strong>
-                              {ct.jenisCuti} ({ct.jumlahHari} hari)
-                            </strong>
-                            <span>
-                              {formatTanggalID(ct.tanggalMulai)} s/d {formatTanggalID(ct.tanggalBerakhir)}
-                            </span>
-                          </div>
-                          <p>{ct.alasan}</p>
-                          <p className="text-[#6B7280]">
-                            Kepala Unit (Tahap 1): {ct.kepalaUnitNama} ({ct.statusKepalaUnit}) · Pengganti: {ct.penggantiNama}
-                          </p>
-                          <input
-                            type="text"
-                            placeholder="Catatan admin (opsional)"
-                            value={noteMap[ct.id] || ''}
-                            onChange={(e) => setNoteMap((p) => ({ ...p, [ct.id]: e.target.value }))}
-                            className="w-full px-3 py-1.5 rounded-lg border border-slate-300"
-                          />
-                          <div className="flex justify-end gap-2">
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={async () => {
-                                setBusy(true);
-                                try {
-                                  await reviewCutiStage1Admin(ct.id, 'DITOLAK', noteMap[ct.id] || '');
-                                  onFeedback('ok', 'Pengajuan cuti ditolak di Tahap 2 (Admin).');
-                                  await onRefresh();
-                                } finally {
-                                  setBusy(false);
-                                }
-                              }}
-                              className="px-3 py-1.5 rounded-lg bg-red-600 text-white font-semibold"
-                            >
-                              Tolak
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={async () => {
-                                setBusy(true);
-                                try {
-                                  await reviewCutiStage1Admin(ct.id, 'DISETUJUI', noteMap[ct.id] || '');
-                                  onFeedback('ok', 'Pengajuan cuti disetujui (Tahap 2 selesai).');
-                                  await onRefresh();
-                                } finally {
-                                  setBusy(false);
-                                }
-                              }}
-                              className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold"
-                            >
-                              Setujui Tahap 2
-                            </button>
-                          </div>
-                        </div>
-                      ))
-                  )}
-                </>
-              )}
-
-              {modalKind === 'profil' && (
-                <div className="space-y-3">
-                  <div className="flex items-center gap-3.5 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                    <div className="w-16 h-16 rounded-2xl bg-white border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
-                      {sanitizeSafeUrl(selectedStaff.fotoProfilUrl) ? (
-                        <img
-                          src={sanitizeSafeUrl(selectedStaff.fotoProfilUrl)!}
-                          alt={selectedStaff.namaLengkap}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <User className="w-7 h-7 text-slate-400" />
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-sm font-bold text-[#1F2937]">{selectedStaff.namaLengkap}</div>
-                      <div className="text-[11px] font-mono-tabular text-[#0A3A82]">@{selectedStaff.username || '-'}</div>
-                      <div className="text-xs text-[#6B7280] mt-0.5">
-                        {selectedStaff.jabatan} · {selectedStaff.jenisPegawai}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
-                    <div>
-                      <span className="text-[#6B7280] block">Email</span>
-                      <strong>{selectedStaff.email || '-'}</strong>
-                    </div>
-                    <div>
-                      <span className="text-[#6B7280] block">No. WhatsApp</span>
-                      <strong>{selectedStaff.noWa || '-'}</strong>
-                    </div>
-                    <div>
-                      <span className="text-[#6B7280] block">NIY / Pendidikan</span>
-                      <strong>
-                        {selectedStaff.niy || '-'} · {selectedStaff.pendidikanTerakhir || '-'}
-                      </strong>
-                    </div>
-                    <div>
-                      <span className="text-[#6B7280] block">Mulai Bekerja</span>
-                      <strong>{formatTanggalID(selectedStaff.tanggalMulaiBekerja)}</strong>
-                    </div>
-                    <div>
-                      <span className="text-[#6B7280] block">Akhir Kontrak / Status</span>
-                      <strong>
-                        {formatTanggalID(selectedStaff.tanggalAkhirKontrak)} ({selectedStaff.statusKontrak || '-'})
-                      </strong>
-                    </div>
-                    <div>
-                      <span className="text-[#6B7280] block">Rekening</span>
-                      <strong>
-                        {selectedStaff.namaBank || '-'} {selectedStaff.noRekening || ''}
-                      </strong>
-                    </div>
-                    <div className="col-span-2">
-                      <span className="text-[#6B7280] block">Alamat</span>
-                      <strong>{selectedStaff.alamatRumah || '-'}</strong>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {modalKind === 'gaji' && (
-                <div className="space-y-2">
-                  {payrollList.filter((p) => p.staffId === selectedStaff.id).length === 0 ? (
-                    <p className="text-[#6B7280]">Belum ada riwayat penggajian.</p>
-                  ) : (
-                    payrollList
-                      .filter((p) => p.staffId === selectedStaff.id)
-                      .map((p) => (
-                        <div key={p.id} className="p-3 rounded-xl border border-slate-200 flex justify-between items-center">
-                          <div>
-                            <p className="font-bold">{p.periodeLabel}</p>
-                            <p className="text-[#6B7280]">
-                              Status: {p.statusPayroll} · {p.isSigned ? `Sudah TTD (${p.signedAt})` : 'Belum TTD'}
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {renderEventIcon(ev.iconKind)}
+                            <p className="text-xs sm:text-[13px] text-[#1F2937] leading-snug">
+                              <strong className="font-bold text-[#093275]">{ev.staffNama}</strong>{' '}
+                              <span className="font-semibold text-[#111827]">{ev.actionTitle}</span>
                             </p>
                           </div>
-                          <strong className="font-mono-tabular text-sm text-[#0A3A82]">
-                            {formatRupiah(p.totalMukafaah)}
-                          </strong>
+                          <p className="text-[11px] text-[#6B7280] leading-relaxed pl-9">{ev.detailText}</p>
+                          {ev.extraWarning && (
+                            <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 mt-1 ml-9 inline-flex items-center gap-1">
+                              <AlertTriangle className="w-3 h-3 shrink-0" />
+                              {ev.extraWarning}
+                            </p>
+                          )}
                         </div>
-                      ))
-                  )}
-                </div>
-              )}
+                      </div>
 
-              {modalKind === 'izin' && (
-                <div className="space-y-3">
-                  <div>
-                    <h4 className="font-bold mb-1.5">Riwayat Cuti</h4>
-                    {cutiList
-                      .filter((c) => c.staffId === selectedStaff.id)
-                      .map((c) => (
-                        <div key={c.id} className="p-2.5 rounded-xl border border-slate-200 mb-1.5">
-                          <div className="flex justify-between font-bold">
-                            <span>
-                              {c.jenisCuti} ({c.jumlahHari} hr)
-                            </span>
-                            <span>{c.statusAkhir}</span>
-                          </div>
-                          <p className="text-[#6B7280]">
-                            {formatTanggalID(c.tanggalMulai)} - {formatTanggalID(c.tanggalBerakhir)} · Kepala Unit: {c.statusKepalaUnit} ·
-                            Admin: {c.statusAdmin}
-                          </p>
-                        </div>
-                      ))}
-                  </div>
-                  <div>
-                    <h4 className="font-bold mb-1.5">Riwayat Izin</h4>
-                    {izinList
-                      .filter((i) => i.staffId === selectedStaff.id)
-                      .map((i) => (
-                        <div key={i.id} className="p-2.5 rounded-xl border border-slate-200 mb-1.5">
-                          <div className="flex justify-between font-bold">
-                            <span>
-                              {i.jenisIzin} ({formatTanggalID(i.tanggal)})
-                            </span>
-                            <span>{i.status}</span>
-                          </div>
-                          <p className="text-[#6B7280]">{i.alasan}</p>
-                        </div>
-                      ))}
-                  </div>
-                </div>
-              )}
+                      <div className="flex flex-col items-end gap-1 shrink-0 text-right">
+                        <span className="text-[11px] font-bold font-mono-tabular text-[#1F2937]">
+                          {ev.timeLabel} WIB
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${
+                            ev.badgeStyle || getStatusBadgeClass(ev.badgeLabel)
+                          }`}
+                        >
+                          {ev.badgeLabel}
+                        </span>
+                      </div>
+                    </div>
 
-              {modalKind === 'hadir' && (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left">
-                    <thead className="bg-slate-50 border-b">
-                      <tr>
-                        <th className="py-2 px-2">Tanggal</th>
-                        <th className="py-2 px-2">Masuk</th>
-                        <th className="py-2 px-2">Pulang</th>
-                        <th className="py-2 px-2">Lokasi & Jarak</th>
-                        <th className="py-2 px-2">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {attendanceList
-                        .filter((a) => a.staffId === selectedStaff.id)
-                        .slice(0, 31)
-                        .map((a) => (
-                          <tr key={a.id}>
-                            <td className="py-2 px-2 font-mono-tabular">{formatTanggalID(a.tanggal)}</td>
-                            <td className="py-2 px-2 font-mono-tabular">{a.jamCheckIn}</td>
-                            <td className="py-2 px-2 font-mono-tabular">{a.jamCheckOut || '-'}</td>
-                            <td className="py-2 px-2">
-                              {a.lokasiMasukNama} ({a.jarakMasukMeter}m)
-                              {a.suspiciousFlag && (
-                                <span className="block text-[10px] text-amber-700 font-semibold">
-                                  Audit: {a.suspiciousReason}
-                                </span>
-                              )}
-                            </td>
-                            <td className="py-2 px-2">
-                              <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(a.statusHari)}`}>
-                                {a.statusHari}
-                              </span>
-                            </td>
-                          </tr>
-                        ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+                    {/* Inline Admin Approval for Pending Izin */}
+                    {ev.pendingIzin && (
+                      <div className="ml-0 sm:ml-13 p-2.5 rounded-xl bg-amber-50/70 border border-amber-200 flex flex-col sm:flex-row sm:items-center gap-2">
+                        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-900 shrink-0">
+                          <ClipboardCheck className="w-3.5 h-3.5" />
+                          ACC Admin:
+                        </div>
+                        <input
+                          type="text"
+                          placeholder="Catatan admin (opsional)"
+                          value={noteMap[ev.pendingIzin.id] || ''}
+                          onChange={(e) =>
+                            setNoteMap((p) => ({ ...p, [ev.pendingIzin!.id]: e.target.value }))
+                          }
+                          className="flex-1 px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white text-xs"
+                        />
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={busyId === ev.pendingIzin.id}
+                            onClick={() => void handleReviewIzin(ev.pendingIzin!, 'DITOLAK')}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-semibold disabled:opacity-50"
+                          >
+                            <XCircle className="w-3.5 h-3.5" />
+                            Tolak
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyId === ev.pendingIzin.id}
+                            onClick={() => void handleReviewIzin(ev.pendingIzin!, 'DISETUJUI')}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold disabled:opacity-50"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            Setujui
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Inline Admin Approval for Stage 2 Cuti */}
+                    {ev.pendingCuti && (
+                      <div className="ml-0 sm:ml-13 p-2.5 rounded-xl bg-blue-50/80 border border-blue-200 flex flex-col sm:flex-row sm:items-center gap-2">
+                        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#093275] shrink-0">
+                          <ClipboardCheck className="w-3.5 h-3.5" />
+                          ACC Tahap 2 (Admin):
+                        </div>
+                        <input
+                          type="text"
+                          placeholder="Catatan admin (opsional)"
+                          value={noteMap[ev.pendingCuti.id] || ''}
+                          onChange={(e) =>
+                            setNoteMap((p) => ({ ...p, [ev.pendingCuti!.id]: e.target.value }))
+                          }
+                          className="flex-1 px-2.5 py-1.5 rounded-lg border border-blue-300 bg-white text-xs"
+                        />
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={busyId === ev.pendingCuti.id}
+                            onClick={() => void handleReviewCuti(ev.pendingCuti!, 'DITOLAK')}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-semibold disabled:opacity-50"
+                          >
+                            <XCircle className="w-3.5 h-3.5" />
+                            Tolak
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyId === ev.pendingCuti.id}
+                            onClick={() => void handleReviewCuti(ev.pendingCuti!, 'DISETUJUI')}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold disabled:opacity-50"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            Setujui Tahap 2
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
+          ))}
         </div>
       )}
     </div>

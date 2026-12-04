@@ -13,6 +13,7 @@ import {
   PenTool,
   ShieldAlert,
   UserCheck,
+  Users,
 } from 'lucide-react';
 import {
   getDashboardSummary,
@@ -54,12 +55,14 @@ import { AdminPenggajian } from './admin/AdminPenggajian';
 import { AdminRekapAbsensi } from './admin/AdminRekapAbsensi';
 import { AdminResumeAbsensi } from './admin/AdminResumeAbsensi';
 import { AdminStatusHarian } from './admin/AdminStatusHarian';
+import { AdminTambahPegawai } from './admin/AdminTambahPegawai';
 import { AdminTtdGaji } from './admin/AdminTtdGaji';
 import { KinerjaAdminView, type KinerjaAdminSubtab } from './kinerja/KinerjaAdminView';
 import { PWAInstallButton } from './PWAInstallButton';
 
 export type AdminMenu =
   | 'status_harian'
+  | 'pegawai'
   | 'rekap_absensi'
   | 'resume_absensi'
   | 'penggajian'
@@ -204,13 +207,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const navItems: { key: AdminMenu; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }[] = [
     { key: 'status_harian', label: 'Status Harian', icon: ClipboardCheck, badge: pendingCounts.izinCuti },
+    { key: 'pegawai', label: 'Pegawai', icon: Users, badge: pendingCounts.akun },
     { key: 'rekap_absensi', label: 'Rekap Absensi', icon: CalendarDays },
     { key: 'resume_absensi', label: 'Resume Absensi', icon: BarChart3 },
     { key: 'penggajian', label: 'Penggajian', icon: DollarSign },
     { key: 'ttd_gaji', label: 'TTD Gaji', icon: PenTool },
     { key: 'kegiatan', label: 'Kegiatan', icon: ActivityIcon },
     { key: 'kinerja', label: 'Kinerja', icon: Award, badge: pendingCounts.kinerja },
-    { key: 'master_data', label: 'Master Data', icon: Database, badge: pendingCounts.akun },
+    { key: 'master_data', label: 'Master Data', icon: Database },
   ];
 
   return (
@@ -438,12 +442,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               izinList={izinList}
               cutiList={cutiList}
               payrollList={payrollList}
-              waSettings={waSettings}
+              activities={activities}
+              activityActions={activityActions}
+              signatures={signatures}
+              journals={journals}
               loading={loading}
               onRefresh={loadAllData}
               onFeedback={handleFeedback}
             />
           </div>
+        )}
+
+        {menu === 'pegawai' && (
+          <AdminTambahPegawai
+            staffList={staffList}
+            geofences={geofences}
+            attendanceList={attendanceList}
+            payrollList={payrollList}
+            onOpenEmployeeView={onSwitchToEmployeeView}
+            onRefresh={loadAllData}
+            onFeedback={handleFeedback}
+          />
         )}
 
         {menu === 'rekap_absensi' && (
@@ -520,7 +539,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             attendanceList={attendanceList}
             releases={releases}
             auditLogs={auditLogs}
-            onOpenEmployeeView={onSwitchToEmployeeView}
             onRefresh={loadAllData}
             onFeedback={handleFeedback}
           />

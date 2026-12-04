@@ -1,12 +1,16 @@
 import React, { useMemo, useState } from 'react';
 import {
+  CalendarClock,
   Camera,
   CheckCircle2,
+  DollarSign,
   Edit3,
   Eye,
   FileUp,
+  History,
   KeyRound,
   LogIn,
+  MessageCircle,
   Plus,
   Search,
   ShieldCheck,
@@ -17,7 +21,13 @@ import {
   UserX,
   X,
 } from 'lucide-react';
-import { deleteStaffRecord, saveStaffRecord, uploadStaffDocument } from '../../lib/apiService';
+import {
+  deleteAttendanceRecord,
+  deleteStaffRecord,
+  saveStaffRecord,
+  updateAttendanceRecord,
+  uploadStaffDocument,
+} from '../../lib/apiService';
 import {
   computeDurationLabel,
   createDefaultSchedule,
@@ -28,12 +38,15 @@ import {
   getStatusBadgeClass,
   HARI_LIST,
   isKepalaUnitJabatan,
+  NAMA_BULAN,
   sanitizeSafeUrl,
 } from '../../lib/utils';
 import type {
+  AttendanceRecord,
   DayKey,
   GeofenceLocation,
   JenisPegawai,
+  PayrollRecord,
   StaffProfile,
   StaffRole,
   StatusAkun,
@@ -44,6 +57,8 @@ import type {
 interface AdminTambahPegawaiProps {
   staffList: StaffProfile[];
   geofences: GeofenceLocation[];
+  attendanceList?: AttendanceRecord[];
+  payrollList?: PayrollRecord[];
   onOpenEmployeeView?: (staff: StaffProfile) => void;
   onRefresh: () => Promise<void>;
   onFeedback: (type: 'ok' | 'err', text: string) => void;
@@ -100,6 +115,8 @@ const INITIAL_FORM = () => ({
 export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
   staffList,
   geofences,
+  attendanceList = [],
+  payrollList = [],
   onOpenEmployeeView,
   onRefresh,
   onFeedback,
@@ -115,6 +132,24 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
   const [saving, setSaving] = useState(false);
   const [uploadingField, setUploadingField] = useState<string | null>(null);
   const [viewProfile, setViewProfile] = useState<StaffProfile | null>(null);
+  const [viewSalaryStaff, setViewSalaryStaff] = useState<StaffProfile | null>(null);
+  const [viewAttendanceStaff, setViewAttendanceStaff] = useState<StaffProfile | null>(null);
+  const [attFilterMonth, setAttFilterMonth] = useState<string>('ALL');
+  const [attFilterYear, setAttFilterYear] = useState<string>('ALL');
+  const [editingAtt, setEditingAtt] = useState<AttendanceRecord | null>(null);
+  const [editAttForm, setEditAttForm] = useState({
+    tanggal: '',
+    jamCheckIn: '',
+    jamCheckOut: '',
+    statusMasuk: 'Tepat Waktu',
+    statusPulang: '',
+    statusHari: 'Sudah Check Out',
+    lokasiMasukNama: '',
+    materiPengajaran: '',
+  });
+  const [savingAtt, setSavingAtt] = useState(false);
+  const [confirmDeleteAtt, setConfirmDeleteAtt] = useState<AttendanceRecord | null>(null);
+  const [deletingAtt, setDeletingAtt] = useState(false);
   const [confirmDeleteStaff, setConfirmDeleteStaff] = useState<StaffProfile | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -612,7 +647,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                 />
                 {isKepalaUnitJabatan(form.jabatan) && (
                   <p className="text-[10px] text-emerald-700 font-semibold mt-1">
-                    Otomatis aktif sebagai Kepala Unit (Persetujuan Cuti Tahap 2).
+                    Otomatis aktif sebagai Kepala Unit (Persetujuan Cuti Tahap 1).
                   </p>
                 )}
               </div>
@@ -1101,12 +1136,55 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                           <LogIn className="w-3 h-3" /> Masuk
                         </button>
                       )}
+                      {(() => {
+                        const cleanWa = (s.noWa || '').replace(/[^0-9]/g, '');
+                        const waNum = cleanWa.startsWith('0') ? `62${cleanWa.slice(1)}` : cleanWa;
+                        const waText = encodeURIComponent(`Assalamu'alaikum ${s.namaLengkap}, informasi kepegawaian.`);
+                        return waNum ? (
+                          <a
+                            href={`https://wa.me/${waNum}?text=${waText}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-2 py-1 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-[11px] font-semibold inline-flex items-center gap-1"
+                            title={`Hubungi ${s.namaLengkap} via WhatsApp`}
+                          >
+                            <MessageCircle className="w-3 h-3" /> WhatsApp
+                          </a>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onFeedback('err', `Nomor WhatsApp untuk ${s.namaLengkap} belum diisi.`)}
+                            className="px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100 text-[11px] font-semibold inline-flex items-center gap-1"
+                            title="Nomor WhatsApp belum diisi"
+                          >
+                            <MessageCircle className="w-3 h-3" /> WhatsApp
+                          </button>
+                        );
+                      })()}
                       <button
                         type="button"
                         onClick={() => setViewProfile(s)}
                         className="px-2 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 text-[11px] font-semibold inline-flex items-center gap-1"
                       >
                         <Eye className="w-3 h-3" /> Profil
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setViewSalaryStaff(s)}
+                        className="px-2 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 text-[11px] font-semibold inline-flex items-center gap-1"
+                      >
+                        <DollarSign className="w-3 h-3" /> Riwayat Gaji
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAttFilterMonth('ALL');
+                          setAttFilterYear('ALL');
+                          setViewAttendanceStaff(s);
+                        }}
+                        className="px-2 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 text-[11px] font-semibold inline-flex items-center gap-1"
+                      >
+                        <History className="w-3 h-3" /> Riwayat Absensi
                       </button>
                       <button
                         type="button"
@@ -1301,6 +1379,410 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   {deleting ? 'Menghapus...' : 'Ya, Hapus Permanen'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Riwayat Gaji Modal */}
+      {viewSalaryStaff && (() => {
+        const staffPayrolls = payrollList
+          .filter((p) => p.staffId === viewSalaryStaff.id)
+          .sort((a, b) => (b.tahun * 100 + b.bulan) - (a.tahun * 100 + a.bulan));
+        return (
+          <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+            <div className="w-full max-w-2xl bg-white rounded-2xl shadow-xl overflow-hidden max-h-[88vh] flex flex-col">
+              <div className="bg-[#0A3A82] text-white px-5 py-4 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <DollarSign className="w-5 h-5 shrink-0" />
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-bold truncate">Riwayat Gaji — {viewSalaryStaff.namaLengkap}</h3>
+                    <p className="text-xs text-blue-100 truncate">{viewSalaryStaff.jabatan}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setViewSalaryStaff(null)}
+                  className="p-1.5 rounded-lg hover:bg-white/15 shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="p-5 overflow-y-auto space-y-2.5 text-xs">
+                {staffPayrolls.length === 0 ? (
+                  <p className="text-center text-[#6B7280] py-8">Belum ada riwayat penggajian untuk pegawai ini.</p>
+                ) : (
+                  staffPayrolls.map((p) => (
+                    <div
+                      key={p.id}
+                      className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                    >
+                      <div className="space-y-0.5">
+                        <div className="font-bold text-[#1F2937] text-sm">{p.periodeLabel}</div>
+                        <div className="text-[11px] text-[#6B7280]">
+                          Hadir: {p.jumlahHadir || 0} · Tepat Waktu: {p.jumlahTepatWaktu || 0} · Tahun Ajaran:{' '}
+                          {p.tahunAjaran}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                          <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${getStatusBadgeClass(p.statusPayroll)}`}>
+                            {p.statusPayroll}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                              p.isSigned
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                : 'bg-amber-50 text-amber-800 border border-amber-200'
+                            }`}
+                          >
+                            {p.isSigned ? `Sudah TTD (${p.signedAt || '-'})` : 'Belum TTD'}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="text-left sm:text-right">
+                        <div className="text-[11px] text-[#6B7280]">Total Mukafaah</div>
+                        <div className="text-base font-extrabold font-mono-tabular text-[#0A3A82]">
+                          {formatRupiah(p.totalMukafaah)}
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Riwayat Absensi Modal (with Edit & Delete) */}
+      {viewAttendanceStaff && (() => {
+        const staffAttAll = attendanceList
+          .filter((a) => a.staffId === viewAttendanceStaff.id)
+          .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
+        const yearChoices = Array.from(
+          new Set(staffAttAll.map((a) => a.tanggal.slice(0, 4)).filter((y) => /^\d{4}$/.test(y)))
+        ).sort((a, b) => b.localeCompare(a));
+        const filteredAtt = staffAttAll.filter((a) => {
+          if (attFilterYear !== 'ALL' && !a.tanggal.startsWith(attFilterYear)) return false;
+          if (attFilterMonth !== 'ALL' && a.tanggal.slice(5, 7) !== attFilterMonth) return false;
+          return true;
+        });
+
+        return (
+          <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+            <div className="w-full max-w-4xl bg-white rounded-2xl shadow-xl overflow-hidden max-h-[90vh] flex flex-col">
+              <div className="bg-[#0A3A82] text-white px-5 py-4 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <CalendarClock className="w-5 h-5 shrink-0" />
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-bold truncate">Riwayat Absensi — {viewAttendanceStaff.namaLengkap}</h3>
+                    <p className="text-xs text-blue-100 truncate">
+                      {viewAttendanceStaff.jabatan} · Total {filteredAtt.length} catatan ditampilkan
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setViewAttendanceStaff(null)}
+                  className="p-1.5 rounded-lg hover:bg-white/15 shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="px-5 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={attFilterMonth}
+                    onChange={(e) => setAttFilterMonth(e.target.value)}
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold"
+                  >
+                    <option value="ALL">Semua Bulan</option>
+                    {NAMA_BULAN.map((m, idx) => (
+                      <option key={m} value={String(idx + 1).padStart(2, '0')}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={attFilterYear}
+                    onChange={(e) => setAttFilterYear(e.target.value)}
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold"
+                  >
+                    <option value="ALL">Semua Tahun</option>
+                    {yearChoices.map((y) => (
+                      <option key={y} value={y}>
+                        {y}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="text-[11px] text-[#6B7280]">
+                  Gunakan tombol <strong>Edit</strong> atau <strong>Hapus</strong> untuk koreksi data absensi pegawai.
+                </div>
+              </div>
+
+              <div className="p-4 overflow-y-auto flex-1 text-xs">
+                {filteredAtt.length === 0 ? (
+                  <p className="text-center text-[#6B7280] py-8">Belum ada catatan absensi yang cocok dengan filter.</p>
+                ) : (
+                  <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                    <table className="w-full text-left border-collapse">
+                      <thead className="bg-slate-100 text-[#1F2937] border-b border-slate-200">
+                        <tr>
+                          <th className="p-2.5">Tanggal</th>
+                          <th className="p-2.5">Masuk</th>
+                          <th className="p-2.5">Pulang</th>
+                          <th className="p-2.5">Lokasi</th>
+                          <th className="p-2.5">Status</th>
+                          <th className="p-2.5">Aksi</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {filteredAtt.map((a) => (
+                          <tr key={a.id} className="hover:bg-slate-50">
+                            <td className="p-2.5 font-mono-tabular font-semibold">{formatTanggalID(a.tanggal)}</td>
+                            <td className="p-2.5 font-mono-tabular">
+                              <div>{a.jamCheckIn || '-'}</div>
+                              <div className="text-[10px] text-[#6B7280]">{a.statusMasuk || '-'}</div>
+                            </td>
+                            <td className="p-2.5 font-mono-tabular">
+                              <div>{a.jamCheckOut || '-'}</div>
+                              {a.statusPulang && (
+                                <div className="text-[10px] text-[#6B7280]">{a.statusPulang}</div>
+                              )}
+                            </td>
+                            <td className="p-2.5">
+                              <div>{a.lokasiMasukNama || '-'}</div>
+                              {a.jarakMasukMeter > 0 && (
+                                <div className="text-[10px] text-[#6B7280]">{a.jarakMasukMeter}m</div>
+                              )}
+                            </td>
+                            <td className="p-2.5">
+                              <span
+                                className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
+                                  a.statusHari
+                                )}`}
+                              >
+                                {a.statusHari}
+                              </span>
+                            </td>
+                            <td className="p-2.5">
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingAtt(a);
+                                    setEditAttForm({
+                                      tanggal: a.tanggal,
+                                      jamCheckIn: a.jamCheckIn || '',
+                                      jamCheckOut: a.jamCheckOut || '',
+                                      statusMasuk: a.statusMasuk || 'Tepat Waktu',
+                                      statusPulang: a.statusPulang || '',
+                                      statusHari: a.statusHari || 'Sudah Check Out',
+                                      lokasiMasukNama: a.lokasiMasukNama || '',
+                                      materiPengajaran: a.materiPengajaran || '',
+                                    });
+                                  }}
+                                  className="px-2 py-1 rounded-lg bg-blue-50 text-[#0A3A82] hover:bg-blue-100 text-[11px] font-semibold inline-flex items-center gap-1"
+                                >
+                                  <Edit3 className="w-3 h-3" /> Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteAtt(a)}
+                                  className="px-2 py-1 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 text-[11px] font-semibold inline-flex items-center gap-1"
+                                >
+                                  <Trash2 className="w-3 h-3" /> Hapus
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Edit Attendance Modal */}
+      {editingAtt && (
+        <div className="fixed inset-0 z-[60] bg-black/50 flex items-center justify-center p-4">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setSavingAtt(true);
+              try {
+                await updateAttendanceRecord(editingAtt.id, editAttForm);
+                setEditingAtt(null);
+                await onRefresh();
+                onFeedback('ok', `Data absensi tanggal ${formatTanggalID(editAttForm.tanggal)} berhasil diperbarui.`);
+              } catch (err) {
+                onFeedback('err', err instanceof Error ? err.message : 'Gagal memperbarui data absensi.');
+              } finally {
+                setSavingAtt(false);
+              }
+            }}
+            className="w-full max-w-md bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-200"
+          >
+            <div className="bg-[#0A3A82] text-white px-5 py-3.5 flex items-center justify-between">
+              <h3 className="text-sm font-bold">Edit Absensi — {editingAtt.staffNama}</h3>
+              <button type="button" onClick={() => setEditingAtt(null)}>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold mb-1">Tanggal *</label>
+                <input
+                  type="date"
+                  required
+                  value={editAttForm.tanggal}
+                  onChange={(e) => setEditAttForm((p) => ({ ...p, tanggal: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold mb-1">Jam Check In *</label>
+                  <input
+                    type="time"
+                    required
+                    value={editAttForm.jamCheckIn}
+                    onChange={(e) => setEditAttForm((p) => ({ ...p, jamCheckIn: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono-tabular"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">Jam Check Out</label>
+                  <input
+                    type="time"
+                    value={editAttForm.jamCheckOut}
+                    onChange={(e) => setEditAttForm((p) => ({ ...p, jamCheckOut: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono-tabular"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold mb-1">Status Masuk</label>
+                  <select
+                    value={editAttForm.statusMasuk}
+                    onChange={(e) => setEditAttForm((p) => ({ ...p, statusMasuk: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                  >
+                    <option value="Tepat Waktu">Tepat Waktu</option>
+                    <option value="Terlambat">Terlambat</option>
+                    <option value="Izin">Izin</option>
+                    <option value="Cuti">Cuti</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">Status Hari</label>
+                  <select
+                    value={editAttForm.statusHari}
+                    onChange={(e) => setEditAttForm((p) => ({ ...p, statusHari: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                  >
+                    <option value="Sudah Check Out">Sudah Check Out</option>
+                    <option value="Sudah Check In">Sudah Check In</option>
+                    <option value="Izin">Izin</option>
+                    <option value="Cuti">Cuti</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">Lokasi Absensi</label>
+                <input
+                  type="text"
+                  value={editAttForm.lokasiMasukNama}
+                  onChange={(e) => setEditAttForm((p) => ({ ...p, lokasiMasukNama: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">Materi / Catatan (Opsional)</label>
+                <input
+                  type="text"
+                  value={editAttForm.materiPengajaran}
+                  onChange={(e) => setEditAttForm((p) => ({ ...p, materiPengajaran: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  disabled={savingAtt}
+                  onClick={() => setEditingAtt(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-300 font-semibold"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingAtt}
+                  className="px-4 py-2 rounded-xl bg-[#0A3A82] hover:bg-[#062454] text-white font-semibold disabled:opacity-50"
+                >
+                  {savingAtt ? 'Menyimpan...' : 'Simpan Perubahan'}
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Confirm Delete Attendance Modal */}
+      {confirmDeleteAtt && (
+        <div className="fixed inset-0 z-[60] bg-black/50 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-200">
+            <div className="bg-red-600 text-white px-5 py-3.5 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Trash2 className="w-4 h-4" />
+                <h3 className="text-sm font-bold">Hapus Catatan Absensi</h3>
+              </div>
+              <button type="button" disabled={deletingAtt} onClick={() => setConfirmDeleteAtt(null)}>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 space-y-3 text-xs text-[#1F2937]">
+              <p>
+                Hapus catatan absensi <strong>{confirmDeleteAtt.staffNama}</strong> pada tanggal{' '}
+                <strong className="font-mono-tabular">{formatTanggalID(confirmDeleteAtt.tanggal)}</strong> (Masuk{' '}
+                {confirmDeleteAtt.jamCheckIn})?
+              </p>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={deletingAtt}
+                  onClick={() => setConfirmDeleteAtt(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-300 font-semibold"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  disabled={deletingAtt}
+                  onClick={async () => {
+                    setDeletingAtt(true);
+                    try {
+                      await deleteAttendanceRecord(confirmDeleteAtt.id);
+                      setConfirmDeleteAtt(null);
+                      await onRefresh();
+                      onFeedback('ok', 'Data absensi berhasil dihapus.');
+                    } catch (err) {
+                      onFeedback('err', err instanceof Error ? err.message : 'Gagal menghapus data absensi.');
+                    } finally {
+                      setDeletingAtt(false);
+                    }
+                  }}
+                  className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold disabled:opacity-50"
+                >
+                  {deletingAtt ? 'Menghapus...' : 'Ya, Hapus'}
                 </button>
               </div>
             </div>

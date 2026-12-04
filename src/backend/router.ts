@@ -1499,6 +1499,93 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     return jsonResponse({ imported, skipped });
   }
 
+  if (method === 'PUT' && path.startsWith('/api/attendance/')) {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const id = sanitizeId(path.slice('/api/attendance/'.length));
+    const existingRow = await db
+      .prepare('SELECT * FROM attendance WHERE id = ? LIMIT 1')
+      .bind(id)
+      .first<Record<string, unknown>>();
+    if (!existingRow) {
+      return errorResponse('Data absensi tidak ditemukan.', 404);
+    }
+    const existing = mapAttendanceRow(existingRow);
+    const body = await readJson<Partial<AttendanceRecord>>(request);
+    const tanggal = String(body.tanggal || existing.tanggal).trim().slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal)) {
+      return errorResponse('Format tanggal tidak valid (gunakan YYYY-MM-DD).');
+    }
+    const jamCheckIn = String(body.jamCheckIn ?? existing.jamCheckIn).trim().slice(0, 10);
+    const jamCheckOut = String(body.jamCheckOut ?? existing.jamCheckOut ?? '').trim().slice(0, 10);
+    const statusMasuk = String(body.statusMasuk ?? existing.statusMasuk).trim().slice(0, 40) || 'Tepat Waktu';
+    const statusPulang = String(body.statusPulang ?? existing.statusPulang ?? '').trim().slice(0, 40);
+    const statusHari =
+      String(body.statusHari ?? existing.statusHari).trim().slice(0, 60) ||
+      (jamCheckOut ? 'Sudah Check Out' : 'Sudah Check In');
+    const lokasiMasukNama = String(body.lokasiMasukNama ?? existing.lokasiMasukNama).trim().slice(0, 120);
+    const lokasiPulangNama = String(body.lokasiPulangNama ?? existing.lokasiPulangNama ?? '').trim().slice(0, 120);
+    const materiPengajaran = String(body.materiPengajaran ?? existing.materiPengajaran ?? '').trim().slice(0, 400);
+    const nowIso = new Date().toISOString();
+
+    await db
+      .prepare(
+        `UPDATE attendance SET
+          tanggal = ?, jamCheckIn = ?, jamCheckOut = ?, statusMasuk = ?, statusPulang = ?,
+          statusHari = ?, lokasiMasukNama = ?, lokasiPulangNama = ?, materiPengajaran = ?, updatedAt = ?
+         WHERE id = ?`
+      )
+      .bind(
+        tanggal,
+        jamCheckIn,
+        jamCheckOut,
+        statusMasuk,
+        statusPulang,
+        statusHari,
+        lokasiMasukNama,
+        lokasiPulangNama,
+        materiPengajaran,
+        nowIso,
+        id
+      )
+      .run();
+
+    await writeAudit(
+      db,
+      currentStaff,
+      'UPDATE_ATTENDANCE',
+      'attendance',
+      id,
+      `Ubah absensi ${existing.staffNama} (${tanggal} ${jamCheckIn}-${jamCheckOut || '-'})`
+    );
+
+    return jsonResponse({ ok: true });
+  }
+
+  if (method === 'DELETE' && path.startsWith('/api/attendance/')) {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const id = sanitizeId(path.slice('/api/attendance/'.length));
+    const existingRow = await db
+      .prepare('SELECT id, staffNama, tanggal FROM attendance WHERE id = ? LIMIT 1')
+      .bind(id)
+      .first<{ id: string; staffNama: string; tanggal: string }>();
+    if (!existingRow) {
+      return errorResponse('Data absensi tidak ditemukan.', 404);
+    }
+
+    await db.prepare('DELETE FROM freelanceStudentAttendance WHERE attendanceId = ?').bind(id).run();
+    await db.prepare('DELETE FROM attendance WHERE id = ?').bind(id).run();
+    await writeAudit(
+      db,
+      currentStaff,
+      'DELETE_ATTENDANCE',
+      'attendance',
+      id,
+      `Hapus absensi ${existingRow.staffNama} tanggal ${existingRow.tanggal}`
+    );
+
+    return jsonResponse({ ok: true });
+  }
+
   // --- Izin Requests ---
   if (method === 'GET' && path === '/api/izin') {
     const scope = url.searchParams.get('scope');

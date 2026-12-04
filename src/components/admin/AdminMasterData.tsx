@@ -17,7 +17,6 @@ import {
   Send,
   ShieldAlert,
   Trash2,
-  UserPlus,
 } from 'lucide-react';
 import {
   apiGet,
@@ -53,9 +52,8 @@ import type {
   WhatsAppSettings,
 } from '../../types/app';
 import { AdminLokasiAbsensi } from './AdminLokasiAbsensi';
-import { AdminTambahPegawai } from './AdminTambahPegawai';
 
-type MasterTab = 'pegawai' | 'lokasi' | 'sekolah_wa' | 'csv' | 'rilis_audit';
+type MasterTab = 'lokasi' | 'sekolah_wa' | 'csv' | 'rilis_audit';
 
 type CsvDataset = 'pegawai' | 'lokasi' | 'absensi' | 'payroll' | 'kegiatan';
 
@@ -67,7 +65,6 @@ interface AdminMasterDataProps {
   attendanceList: AttendanceRecord[];
   releases: AppRelease[];
   auditLogs: AuditLog[];
-  onOpenEmployeeView?: (staff: StaffProfile) => void;
   onRefresh: () => Promise<void>;
   onFeedback: (type: 'ok' | 'err', text: string) => void;
 }
@@ -163,11 +160,10 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
   attendanceList,
   releases,
   auditLogs,
-  onOpenEmployeeView,
   onRefresh,
   onFeedback,
 }) => {
-  const [subTab, setSubTab] = useState<MasterTab>('pegawai');
+  const [subTab, setSubTab] = useState<MasterTab>('lokasi');
 
   // School & WA state
   const [namaSekolah, setNamaSekolah] = useState(school.namaSekolah);
@@ -633,10 +629,8 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Prominent Quick Access Sub-Navigation (highlights Tambah Pegawai & Lokasi Valid Absensi) */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         {[
-          { key: 'pegawai' as const, label: 'Tambah Pegawai', sub: `${staffList.length} Pegawai`, icon: UserPlus },
           { key: 'lokasi' as const, label: 'Lokasi Valid Absensi', sub: `${geofences.length} Titik GPS`, icon: MapPin },
           { key: 'sekolah_wa' as const, label: 'Sekolah & WA', sub: 'Logo & Fonnte', icon: Building2 },
           { key: 'csv' as const, label: 'Migrasi CSV', sub: 'Impor Aman', icon: FileSpreadsheet },
@@ -668,16 +662,6 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
           );
         })}
       </div>
-
-      {subTab === 'pegawai' && (
-        <AdminTambahPegawai
-          staffList={staffList}
-          geofences={geofences}
-          onOpenEmployeeView={onOpenEmployeeView}
-          onRefresh={onRefresh}
-          onFeedback={onFeedback}
-        />
-      )}
 
       {subTab === 'lokasi' && (
         <AdminLokasiAbsensi
