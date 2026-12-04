@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Download, X } from 'lucide-react';
+import { ArrowLeft, Download, X } from 'lucide-react';
+import { useAppBackNavigation } from '../hooks/useDashboardBackNavigation';
 import { downloadSlipGajiPdf } from '../lib/pdf';
 import { formatRibuan, sanitizeSafeUrl } from '../lib/utils';
 import type { PayrollRecord, PayrollSignature, SchoolSettings } from '../types/app';
@@ -48,6 +49,7 @@ export const SlipGajiModal: React.FC<SlipGajiModalProps> = ({
   onClose,
 }) => {
   const [downloading, setDownloading] = useState(false);
+  const { goToDashboard } = useAppBackNavigation();
 
   if (!payroll) return null;
 
@@ -89,9 +91,19 @@ export const SlipGajiModal: React.FC<SlipGajiModalProps> = ({
       <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden">
         {/* App-native Navy Gradient Modal Header */}
         <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-3.5 flex items-center justify-between gap-3 shrink-0">
-          <div className="min-w-0">
-            <h3 className="font-bold text-base leading-tight">Slip Gaji</h3>
-            <p className="text-[11px] text-blue-100/90 truncate">Bulan {payroll.periodeLabel}</p>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={goToDashboard}
+              title="Kembali ke Dashboard"
+              className="p-1.5 rounded-lg hover:bg-white/15 transition-colors shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <div className="min-w-0">
+              <h3 className="font-bold text-base leading-tight">Slip Gaji</h3>
+              <p className="text-[11px] text-blue-100/90 truncate">Bulan {payroll.periodeLabel}</p>
+            </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <button

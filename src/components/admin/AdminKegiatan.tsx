@@ -11,6 +11,7 @@ import {
   getStatusBadgeClass,
 } from '../../lib/utils';
 import type { Activity, ActivityAction, JenisPegawai, StaffProfile } from '../../types/app';
+import { useRegisterBackOverlay } from '../../hooks/useDashboardBackNavigation';
 
 interface AdminKegiatanProps {
   schoolName: string;
@@ -43,6 +44,10 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
   const [inspectActivity, setInspectActivity] = useState<Activity | null>(null);
   const [inspectSigUrl, setInspectSigUrl] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  useRegisterBackOverlay(showForm, () => setShowForm(false));
+  useRegisterBackOverlay(Boolean(inspectActivity), () => setInspectActivity(null));
+  useRegisterBackOverlay(Boolean(inspectSigUrl), () => setInspectSigUrl(null));
 
   const [namaKegiatan, setNamaKegiatan] = useState('');
   const [lokasi, setLokasi] = useState('');

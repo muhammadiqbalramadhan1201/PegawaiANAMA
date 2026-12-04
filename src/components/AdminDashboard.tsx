@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity as ActivityIcon,
+  ArrowLeft,
   Award,
   BarChart3,
   Calendar,
@@ -59,6 +60,11 @@ import { AdminTambahPegawai } from './admin/AdminTambahPegawai';
 import { AdminTtdGaji } from './admin/AdminTtdGaji';
 import { KinerjaAdminView, type KinerjaAdminSubtab } from './kinerja/KinerjaAdminView';
 import { PWAInstallButton } from './PWAInstallButton';
+import {
+  BackNavigationProvider,
+  useBackNavigationContext,
+  useDashboardBackNavigation,
+} from '../hooks/useDashboardBackNavigation';
 
 export type AdminMenu =
   | 'status_harian'
@@ -79,7 +85,7 @@ interface AdminDashboardProps {
   onLogout: () => Promise<void>;
 }
 
-export const AdminDashboard: React.FC<AdminDashboardProps> = ({
+const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
   adminStaff,
   school,
   onRefreshSchool,
@@ -88,6 +94,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 }) => {
   const [menu, setMenu] = useState<AdminMenu>('status_harian');
   const [kinerjaInitialSubtab, setKinerjaInitialSubtab] = useState<KinerjaAdminSubtab>('akses_periode');
+  const { overlayCount, closeAllOverlays, setDashboardHandler } = useBackNavigationContext();
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -121,6 +128,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setFeedback((cur) => (cur?.text === text ? null : cur));
     }, 6000);
   }, []);
+
+  const isAtDashboard = menu === 'status_harian' && overlayCount === 0;
+  const goToDashboard = useCallback(() => {
+    closeAllOverlays();
+    setMenu('status_harian');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [closeAllOverlays]);
+
+  useEffect(() => {
+    setDashboardHandler(goToDashboard);
+  }, [setDashboardHandler, goToDashboard]);
+
+  useDashboardBackNavigation({
+    isAtDashboard,
+    onReturnToDashboard: goToDashboard,
+  });
 
   const loadAllData = useCallback(async () => {
     setLoading(true);
@@ -324,6 +347,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         )}
 
+        {menu !== 'status_harian' && (
+          <div className="print:hidden flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={goToDashboard}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-blue-50 text-[#093275] border border-slate-200 shadow-sm text-xs font-bold transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Kembali ke Dashboard</span>
+            </button>
+            <span className="text-[11px] font-semibold text-white bg-[#062152]/75 px-3 py-1 rounded-xl">
+              {navItems.find((n) => n.key === menu)?.label || ''}
+            </span>
+          </div>
+        )}
+
         {menu === 'status_harian' && (
           <div className="space-y-4">
             {dashboardSummary?.adminStats && (
@@ -455,10 +494,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
         {menu === 'pegawai' && (
           <AdminTambahPegawai
+            schoolName={school.namaSekolah}
             staffList={staffList}
             geofences={geofences}
             attendanceList={attendanceList}
             payrollList={payrollList}
+            izinList={izinList}
+            cutiList={cutiList}
             onOpenEmployeeView={onSwitchToEmployeeView}
             onRefresh={loadAllData}
             onFeedback={handleFeedback}
@@ -581,3 +623,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     </div>
   );
 };
+
+export const AdminDashboard: React.FC<AdminDashboardProps> = (props) => (
+  <BackNavigationProvider>
+    <AdminDashboardContent {...props} />
+  </BackNavigationProvider>
+);

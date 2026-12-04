@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
   Award,
   Bell,
   BookOpen,
@@ -79,6 +80,7 @@ import type {
 } from '../../types/app';
 import { getActivePeriodForModule, getKontrolPeriodKey, isPeriodWritable } from './KinerjaPeriodUtils';
 import { KinerjaRapotView } from './KinerjaRapotView';
+import { useAppBackNavigation, useRegisterBackOverlay } from '../../hooks/useDashboardBackNavigation';
 
 export type KinerjaEmployeeSubtab =
   | 'informasi'
@@ -284,6 +286,15 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
     keterangan: string;
     existingStatus?: WorkflowStatus;
   } | null>(null);
+
+  const { goToDashboard } = useAppBackNavigation();
+  useRegisterBackOverlay(Boolean(kkModal), () => setKkModal(null));
+  useRegisterBackOverlay(Boolean(kpiInputModal), () => setKpiInputModal(null));
+  useRegisterBackOverlay(Boolean(kpiEvalModal), () => setKpiEvalModal(null));
+  useRegisterBackOverlay(Boolean(prokerModal), () => setProkerModal(null));
+  useRegisterBackOverlay(Boolean(lpjModal), () => setLpjModal(null));
+  useRegisterBackOverlay(Boolean(rabModal), () => setRabModal(null));
+  useRegisterBackOverlay(Boolean(confirmDelete), () => setConfirmDelete(null));
 
   const loadAllKinerja = useCallback(async () => {
     setLoading(true);
@@ -1975,11 +1986,21 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
             <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
-              <div>
-                <h3 className="font-bold text-sm">{kkModal.template.nama}</h3>
-                <p className="text-[11px] text-blue-100">
-                  Periode {kkModal.periodKey} · Jam batas {kkModal.template.jamAkhir} WIB
-                </p>
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={goToDashboard}
+                  title="Kembali ke Dashboard"
+                  className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+                <div>
+                  <h3 className="font-bold text-sm">{kkModal.template.nama}</h3>
+                  <p className="text-[11px] text-blue-100">
+                    Periode {kkModal.periodKey} · Jam batas {kkModal.template.jamAkhir} WIB
+                  </p>
+                </div>
               </div>
               <button type="button" onClick={() => setKkModal(null)}>
                 <X className="w-5 h-5" />
@@ -2079,7 +2100,17 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
             <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
-              <h3 className="font-bold text-sm">Isi Realisasi KPI</h3>
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={goToDashboard}
+                  title="Kembali ke Dashboard"
+                  className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+                <h3 className="font-bold text-sm">Isi Realisasi KPI</h3>
+              </div>
               <button type="button" onClick={() => setKpiInputModal(null)}>
                 <X className="w-5 h-5" />
               </button>
@@ -2174,7 +2205,17 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
             <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
-              <h3 className="font-bold text-sm">Nilai KPI Pegawai</h3>
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={goToDashboard}
+                  title="Kembali ke Dashboard"
+                  className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+                <h3 className="font-bold text-sm">Nilai KPI Pegawai</h3>
+              </div>
               <button type="button" onClick={() => setKpiEvalModal(null)}>
                 <X className="w-5 h-5" />
               </button>
@@ -2253,7 +2294,17 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
             <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
-              <h3 className="font-bold text-sm">{prokerModal.isNew ? 'Buat Program Kerja' : 'Edit Program Kerja'}</h3>
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={goToDashboard}
+                  title="Kembali ke Dashboard"
+                  className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+                <h3 className="font-bold text-sm">{prokerModal.isNew ? 'Buat Program Kerja' : 'Edit Program Kerja'}</h3>
+              </div>
               <button type="button" onClick={() => setProkerModal(null)}>
                 <X className="w-5 h-5" />
               </button>
@@ -2365,7 +2416,17 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 overflow-y-auto">
             <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden">
               <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
-                <h3 className="font-bold text-sm">{lpjModal.isNew ? 'Buat Laporan Pertanggungjawaban (LPJ)' : 'Edit LPJ'}</h3>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={goToDashboard}
+                    title="Kembali ke Dashboard"
+                    className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                  </button>
+                  <h3 className="font-bold text-sm">{lpjModal.isNew ? 'Buat Laporan Pertanggungjawaban (LPJ)' : 'Edit LPJ'}</h3>
+                </div>
                 <button type="button" onClick={() => setLpjModal(null)}>
                   <X className="w-5 h-5" />
                 </button>
@@ -2588,7 +2649,17 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
             <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
-              <h3 className="font-bold text-sm">{rabModal.isNew ? 'Tambah Item RAB' : 'Edit Item RAB'}</h3>
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={goToDashboard}
+                  title="Kembali ke Dashboard"
+                  className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+                <h3 className="font-bold text-sm">{rabModal.isNew ? 'Tambah Item RAB' : 'Edit Item RAB'}</h3>
+              </div>
               <button type="button" onClick={() => setRabModal(null)}>
                 <X className="w-5 h-5" />
               </button>

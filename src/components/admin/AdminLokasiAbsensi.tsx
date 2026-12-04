@@ -4,6 +4,7 @@ import { deleteGeofence, saveGeofence } from '../../lib/apiService';
 import { generateId, getStatusBadgeClass } from '../../lib/utils';
 import type { GeofenceLocation, StaffProfile } from '../../types/app';
 import { GeofenceMap } from '../GeofenceMap';
+import { useRegisterBackOverlay } from '../../hooks/useDashboardBackNavigation';
 
 interface AdminLokasiAbsensiProps {
   geofences: GeofenceLocation[];
@@ -19,6 +20,7 @@ export const AdminLokasiAbsensi: React.FC<AdminLokasiAbsensiProps> = ({
   onFeedback,
 }) => {
   const [showForm, setShowForm] = useState(false);
+  useRegisterBackOverlay(showForm, () => setShowForm(false));
   const [isNew, setIsNew] = useState(true);
   const [id, setId] = useState('');
   const [namaLokasi, setNamaLokasi] = useState('');

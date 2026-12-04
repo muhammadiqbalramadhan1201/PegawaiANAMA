@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Download, Share, Smartphone, X } from 'lucide-react';
+import { useRegisterBackOverlay } from '../hooks/useDashboardBackNavigation';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
 interface PWAInstallButtonProps {
@@ -9,6 +10,7 @@ interface PWAInstallButtonProps {
 export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'header' }) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
+  useRegisterBackOverlay(showIOSGuide, () => setShowIOSGuide(false));
 
   if (isInstalled) {
     return null;

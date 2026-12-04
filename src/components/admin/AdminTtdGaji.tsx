@@ -4,6 +4,7 @@ import { downloadTtdGajiRecapPdf } from '../../lib/pdf';
 import { formatRupiah, getAcademicYearOptions, getCurrentAcademicYear, getStatusBadgeClass } from '../../lib/utils';
 import type { PayrollRecord, PayrollSignature, SchoolSettings, StaffProfile } from '../../types/app';
 import { SlipGajiModal } from '../SlipGajiModal';
+import { useRegisterBackOverlay } from '../../hooks/useDashboardBackNavigation';
 
 interface AdminTtdGajiProps {
   school: SchoolSettings;
@@ -22,6 +23,8 @@ export const AdminTtdGaji: React.FC<AdminTtdGajiProps> = ({
   const [tahunAjaran, setTahunAjaran] = useState(getCurrentAcademicYear());
   const [inspectSig, setInspectSig] = useState<{ payroll: PayrollRecord; sig?: PayrollSignature } | null>(null);
   const [inspectSlip, setInspectSlip] = useState<{ payroll: PayrollRecord; sig?: PayrollSignature } | null>(null);
+  useRegisterBackOverlay(Boolean(inspectSig), () => setInspectSig(null));
+  useRegisterBackOverlay(Boolean(inspectSlip), () => setInspectSlip(null));
 
   const sigMap = useMemo(() => new Map(signatures.map((s) => [s.payrollId, s])), [signatures]);
 

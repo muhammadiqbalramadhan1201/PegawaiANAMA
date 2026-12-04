@@ -432,6 +432,14 @@ export async function reviewIzinRequest(
   await apiPost(`/api/izin/${encodeURIComponent(izinId)}/review`, { decision, catatanAdmin });
 }
 
+export async function updateIzinRecord(id: string, payload: Partial<IzinRequest>): Promise<void> {
+  await apiPut(`/api/izin/${encodeURIComponent(id)}`, payload);
+}
+
+export async function deleteIzinRecord(id: string): Promise<void> {
+  await apiDelete(`/api/izin/${encodeURIComponent(id)}`);
+}
+
 // --- Cuti Requests ---
 export async function listMyCuti(_uid: string): Promise<CutiRequest[]> {
   return apiGet('/api/cuti');
@@ -465,6 +473,14 @@ export async function reviewCutiStage2KepalaUnit(
   catatanKepalaUnit: string
 ) {
   await apiPost(`/api/cuti/${encodeURIComponent(cutiId)}/review-kepala-unit`, { decision, catatanKepalaUnit });
+}
+
+export async function updateCutiRecord(id: string, payload: Partial<CutiRequest>): Promise<void> {
+  await apiPut(`/api/cuti/${encodeURIComponent(id)}`, payload);
+}
+
+export async function deleteCutiRecord(id: string): Promise<void> {
+  await apiDelete(`/api/cuti/${encodeURIComponent(id)}`);
 }
 
 // --- Payroll & Signatures ---

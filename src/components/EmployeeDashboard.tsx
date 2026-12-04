@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   Award,
   Bell,
   Calendar,
@@ -84,6 +85,12 @@ import { SignaturePadModal } from './SignaturePadModal';
 import { SlipGajiModal } from './SlipGajiModal';
 import { KinerjaEmployeeView } from './kinerja/KinerjaEmployeeView';
 import { PWAInstallButton } from './PWAInstallButton';
+import {
+  BackNavigationProvider,
+  useBackNavigationContext,
+  useDashboardBackNavigation,
+  useRegisterBackOverlay,
+} from '../hooks/useDashboardBackNavigation';
 
 type EmpTab = 'awal' | 'ttd' | 'kegiatan' | 'kinerja' | 'kepala_unit';
 
@@ -95,7 +102,7 @@ interface EmployeeDashboardProps {
   onLogout: () => Promise<void>;
 }
 
-export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
+const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   staff,
   school,
   isAdminPreview = false,
@@ -103,6 +110,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
   onLogout,
 }) => {
   const [tab, setTab] = useState<EmpTab>('awal');
+  const { overlayCount, closeAllOverlays, setDashboardHandler } = useBackNavigationContext();
   const [clock, setClock] = useState(() => getJakartaDateParts());
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -201,6 +209,41 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
     const id = setInterval(() => setClock(getJakartaDateParts()), 1000);
     return () => clearInterval(id);
   }, []);
+
+  // Register all modal/form/detail overlays for single-step Back to Dashboard
+  useRegisterBackOverlay(showIzinModal, () => setShowIzinModal(false));
+  useRegisterBackOverlay(showCutiModal, () => setShowCutiModal(false));
+  useRegisterBackOverlay(showRiwayatModal, () => setShowRiwayatModal(false));
+  useRegisterBackOverlay(showColleaguesModal, () => setShowColleaguesModal(false));
+  useRegisterBackOverlay(Boolean(selectedColleagueProfile), () => setSelectedColleagueProfile(null));
+  useRegisterBackOverlay(showProfileModal, () => setShowProfileModal(false));
+  useRegisterBackOverlay(showJournalModal, () => {
+    setShowJournalModal(false);
+    setEditingJournal(null);
+  });
+  useRegisterBackOverlay(Boolean(selectedPayrollSlip), () => setSelectedPayrollSlip(null));
+  useRegisterBackOverlay(Boolean(signingPayroll), () => setSigningPayroll(null));
+  useRegisterBackOverlay(Boolean(signingActivity), () => setSigningActivity(null));
+  useRegisterBackOverlay(Boolean(izinActivityTarget), () => setIzinActivityTarget(null));
+  useRegisterBackOverlay(showTanggalPentingModal, () => setShowTanggalPentingModal(false));
+  useRegisterBackOverlay(showForceCheckOutConfirm, () => setShowForceCheckOutConfirm(false));
+  useRegisterBackOverlay(showChangePwd && !Boolean(staff.mustChangePassword), () => setShowChangePwd(false));
+
+  const isAtDashboard = tab === 'awal' && overlayCount === 0;
+  const goToDashboard = useCallback(() => {
+    closeAllOverlays();
+    setTab('awal');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [closeAllOverlays]);
+
+  useEffect(() => {
+    setDashboardHandler(goToDashboard);
+  }, [setDashboardHandler, goToDashboard]);
+
+  useDashboardBackNavigation({
+    isAtDashboard,
+    onReturnToDashboard: goToDashboard,
+  });
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -899,6 +942,29 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
           </div>
         )}
 
+        {/* In-App Back to Dashboard Bar for all non-Dashboard menus */}
+        {tab !== 'awal' && (
+          <div className="print:hidden flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={goToDashboard}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-blue-50 text-[#093275] border border-slate-200 shadow-sm text-xs font-bold transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Kembali ke Dashboard</span>
+            </button>
+            <span className="text-[11px] font-semibold text-white bg-[#062152]/75 px-3 py-1 rounded-xl">
+              {tab === 'ttd'
+                ? 'Tanda Tangan Gaji'
+                : tab === 'kegiatan'
+                ? 'Daftar Kegiatan'
+                : tab === 'kinerja'
+                ? 'Menu Kinerja'
+                : 'Kepala Unit'}
+            </span>
+          </div>
+        )}
+
         {/* TAB: AWAL */}
         {tab === 'awal' && (
           <div className="space-y-4">
@@ -1553,7 +1619,17 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
             <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
-              <h3 className="font-bold text-base">Formulir Izin Tidak Masuk</h3>
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={goToDashboard}
+                  title="Kembali ke Dashboard"
+                  className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+                <h3 className="font-bold text-base">Formulir Izin Tidak Masuk</h3>
+              </div>
               <button type="button" onClick={() => setShowIzinModal(false)}>
                 <X className="w-5 h-5" />
               </button>
@@ -1669,7 +1745,17 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
             <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
-              <h3 className="font-bold text-base">Formulir Pengajuan Cuti</h3>
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={goToDashboard}
+                  title="Kembali ke Dashboard"
+                  className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+                <h3 className="font-bold text-base">Formulir Pengajuan Cuti</h3>
+              </div>
               <button type="button" onClick={() => setShowCutiModal(false)}>
                 <X className="w-5 h-5" />
               </button>
@@ -1846,9 +1932,19 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
             <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden">
               <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
-                <div>
-                  <h3 className="font-bold text-base">Riwayat Kehadiran &amp; Perizinan</h3>
-                  <p className="text-[11px] text-blue-100">Catatan absensi, cuti, dan izin tidak masuk Anda</p>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={goToDashboard}
+                    title="Kembali ke Dashboard"
+                    className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                  </button>
+                  <div>
+                    <h3 className="font-bold text-base">Riwayat Kehadiran &amp; Perizinan</h3>
+                    <p className="text-[11px] text-blue-100">Catatan absensi, cuti, dan izin tidak masuk Anda</p>
+                  </div>
                 </div>
                 <button type="button" onClick={() => setShowRiwayatModal(false)}>
                   <X className="w-5 h-5" />
@@ -2072,9 +2168,19 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-xl max-h-[88vh] flex flex-col overflow-hidden">
             <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
-              <div>
-                <h3 className="font-bold text-base">Info Kehadiran Pegawai ({clock.formattedDate})</h3>
-                <p className="text-[11px] text-blue-100">Ketuk logo profil untuk melihat identitas &amp; jadwal lengkap pegawai</p>
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={goToDashboard}
+                  title="Kembali ke Dashboard"
+                  className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+                <div>
+                  <h3 className="font-bold text-base">Info Kehadiran Pegawai ({clock.formattedDate})</h3>
+                  <p className="text-[11px] text-blue-100">Ketuk logo profil untuk melihat identitas &amp; jadwal lengkap pegawai</p>
+                </div>
               </div>
               <button type="button" onClick={() => setShowColleaguesModal(false)}>
                 <X className="w-5 h-5" />
@@ -2191,6 +2297,14 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
             <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
               <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
                 <div className="flex items-center gap-3 min-w-0">
+                  <button
+                    type="button"
+                    onClick={goToDashboard}
+                    title="Kembali ke Dashboard"
+                    className="p-1.5 rounded-lg hover:bg-white/15 transition-colors shrink-0"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                  </button>
                   <div className="w-11 h-11 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center overflow-hidden shrink-0">
                     {safeProfilePhoto ? (
                       <img src={safeProfilePhoto} alt={p.namaLengkap} className="w-full h-full object-cover" />
@@ -2302,6 +2416,14 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
             <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={goToDashboard}
+                  title="Kembali ke Dashboard"
+                  className="p-1.5 rounded-lg hover:bg-white/15 transition-colors shrink-0"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
                 <div className="w-11 h-11 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center overflow-hidden shrink-0">
                   {safeOwnPhotoUrl ? (
                     <img src={safeOwnPhotoUrl} alt={staff.namaLengkap} className="w-full h-full object-cover" />
@@ -2604,7 +2726,17 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
             <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
-              <h3 className="font-bold text-base">{editingJournal ? 'Edit Jurnal Mengajar' : 'Absen Mengajar Baru'}</h3>
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={goToDashboard}
+                  title="Kembali ke Dashboard"
+                  className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+                <h3 className="font-bold text-base">{editingJournal ? 'Edit Jurnal Mengajar' : 'Absen Mengajar Baru'}</h3>
+              </div>
               <button type="button" onClick={() => setShowJournalModal(false)}>
                 <X className="w-5 h-5" />
               </button>
@@ -2795,6 +2927,14 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[88vh] flex flex-col overflow-hidden">
             <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={goToDashboard}
+                  title="Kembali ke Dashboard"
+                  className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
                 <Calendar className="w-5 h-5" />
                 <div>
                   <h3 className="font-bold text-base">Tanggal Penting</h3>
@@ -2902,3 +3042,9 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
     </div>
   );
 };
+
+export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = (props) => (
+  <BackNavigationProvider>
+    <EmployeeDashboardContent {...props} />
+  </BackNavigationProvider>
+);

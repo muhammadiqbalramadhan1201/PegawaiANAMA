@@ -14,6 +14,7 @@ import {
   sanitizeId,
 } from '../../lib/utils';
 import type { AttendanceRecord, CutiRequest, IzinRequest, ResumeCorrection, StaffProfile } from '../../types/app';
+import { useRegisterBackOverlay } from '../../hooks/useDashboardBackNavigation';
 
 interface AdminResumeAbsensiProps {
   schoolName: string;
@@ -37,6 +38,7 @@ export const AdminResumeAbsensi: React.FC<AdminResumeAbsensiProps> = ({
   const [tahun, setTahun] = useState(now.year);
   const [corrections, setCorrections] = useState<ResumeCorrection[]>([]);
   const [editingRow, setEditingRow] = useState<{ staff: StaffProfile; corr?: ResumeCorrection } | null>(null);
+  useRegisterBackOverlay(Boolean(editingRow), () => setEditingRow(null));
   const [hDelta, setHDelta] = useState(0);
   const [tDelta, setTDelta] = useState(0);
   const [iDelta, setIDelta] = useState(0);

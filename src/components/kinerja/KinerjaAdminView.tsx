@@ -74,6 +74,7 @@ import type {
 } from '../../types/app';
 import { AdminJurnal } from '../admin/AdminJurnal';
 import { KinerjaRapotView } from './KinerjaRapotView';
+import { useRegisterBackOverlay } from '../../hooks/useDashboardBackNavigation';
 
 export type KinerjaAdminSubtab =
   | 'akses_periode'
@@ -178,6 +179,16 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
 
   const [accModal, setAccModal] = useState<Partial<RabAccount> & { isNew: boolean } | null>(null);
   const [tgpModal, setTgpModal] = useState<Partial<TanggalPentingItem> & { isNew: boolean } | null>(null);
+
+  useRegisterBackOverlay(Boolean(confirmDelete), () => setConfirmDelete(null));
+  useRegisterBackOverlay(Boolean(periodModal), () => setPeriodModal(null));
+  useRegisterBackOverlay(Boolean(reopenPeriodTarget), () => setReopenPeriodTarget(null));
+  useRegisterBackOverlay(Boolean(tplModal), () => setTplModal(null));
+  useRegisterBackOverlay(Boolean(kpiModal), () => setKpiModal(null));
+  useRegisterBackOverlay(Boolean(kpiEvalModal), () => setKpiEvalModal(null));
+  useRegisterBackOverlay(Boolean(reviewModal), () => setReviewModal(null));
+  useRegisterBackOverlay(Boolean(accModal), () => setAccModal(null));
+  useRegisterBackOverlay(Boolean(tgpModal), () => setTgpModal(null));
 
   useEffect(() => {
     setSubtab(initialSubtab);

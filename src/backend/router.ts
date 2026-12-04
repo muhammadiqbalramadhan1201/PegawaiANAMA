@@ -1728,6 +1728,51 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     return jsonResponse({ ok: true });
   }
 
+  if (method === 'PUT' && path.startsWith('/api/izin/')) {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const id = sanitizeId(path.slice('/api/izin/'.length));
+    const existing = await db.prepare('SELECT * FROM izinRequests WHERE id = ? LIMIT 1').bind(id).first<Record<string, unknown>>();
+    if (!existing) return errorResponse('Pengajuan izin tidak ditemukan.', 404);
+    const body = await readJson<Partial<IzinRequest>>(request);
+    const tanggal = String(body.tanggal || existing.tanggal).trim().slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal)) {
+      return errorResponse('Format tanggal izin tidak valid (gunakan YYYY-MM-DD).');
+    }
+    const jenisIzin = String(body.jenisIzin ?? existing.jenisIzin).trim().slice(0, 80);
+    const alasan = String(body.alasan ?? existing.alasan).trim().slice(0, 500);
+    const tugasDilimpahkan = String(body.tugasDilimpahkan ?? existing.tugasDilimpahkan).trim().slice(0, 500);
+    const statusRaw = String(body.status ?? existing.status).trim();
+    const status = (['MENUNGGU', 'DISETUJUI', 'DITOLAK'].includes(statusRaw) ? statusRaw : String(existing.status)) as IzinRequest['status'];
+    const catatanAdmin = String(body.catatanAdmin ?? existing.catatanAdmin ?? '').trim().slice(0, 300);
+    const nowIso = new Date().toISOString();
+
+    await db
+      .prepare(
+        `UPDATE izinRequests SET
+          tanggal = ?, jenisIzin = ?, alasan = ?, tugasDilimpahkan = ?, status = ?, catatanAdmin = ?, updatedAt = ?
+         WHERE id = ?`
+      )
+      .bind(tanggal, jenisIzin, alasan, tugasDilimpahkan, status, catatanAdmin, nowIso, id)
+      .run();
+
+    await writeAudit(db, currentStaff, 'UPDATE_IZIN', 'izinRequests', id, `Ubah izin ${existing.nama} (${tanggal})`);
+    return jsonResponse({ ok: true });
+  }
+
+  if (method === 'DELETE' && path.startsWith('/api/izin/')) {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const id = sanitizeId(path.slice('/api/izin/'.length));
+    const existing = await db
+      .prepare('SELECT id, nama, tanggal FROM izinRequests WHERE id = ? LIMIT 1')
+      .bind(id)
+      .first<{ id: string; nama: string; tanggal: string }>();
+    if (!existing) return errorResponse('Pengajuan izin tidak ditemukan.', 404);
+
+    await db.prepare('DELETE FROM izinRequests WHERE id = ?').bind(id).run();
+    await writeAudit(db, currentStaff, 'DELETE_IZIN', 'izinRequests', id, `Hapus izin ${existing.nama} (${existing.tanggal})`);
+    return jsonResponse({ ok: true });
+  }
+
   // --- Cuti Requests (2-stage approval) ---
   if (method === 'GET' && path === '/api/cuti') {
     const scope = url.searchParams.get('scope');
@@ -2000,6 +2045,78 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     }
 
     await writeAudit(db, currentStaff, `CUTI_STAGE1_${body.decision}`, 'cutiRequests', id, `Tahap 1 (Kepala Unit) cuti ${existing.nama}: ${body.decision}`);
+    return jsonResponse({ ok: true });
+  }
+
+  if (method === 'PUT' && path.startsWith('/api/cuti/')) {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const id = sanitizeId(path.slice('/api/cuti/'.length));
+    const existing = await db.prepare('SELECT * FROM cutiRequests WHERE id = ? LIMIT 1').bind(id).first<Record<string, unknown>>();
+    if (!existing) return errorResponse('Pengajuan cuti tidak ditemukan.', 404);
+    const body = await readJson<Partial<CutiRequest>>(request);
+    const tanggalMulai = String(body.tanggalMulai || existing.tanggalMulai).trim().slice(0, 10);
+    const tanggalBerakhir = String(body.tanggalBerakhir || existing.tanggalBerakhir).trim().slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggalMulai) || !/^\d{4}-\d{2}-\d{2}$/.test(tanggalBerakhir)) {
+      return errorResponse('Format tanggal cuti tidak valid (gunakan YYYY-MM-DD).');
+    }
+    const jumlahHari = Math.max(1, Number(body.jumlahHari ?? existing.jumlahHari ?? 1));
+    const jenisCuti = String(body.jenisCuti ?? existing.jenisCuti).trim().slice(0, 80);
+    const alasan = String(body.alasan ?? existing.alasan).trim().slice(0, 500);
+    const tugasDilimpahkan = String(body.tugasDilimpahkan ?? existing.tugasDilimpahkan).trim().slice(0, 500);
+    const validStatuses = ['MENUNGGU', 'DISETUJUI', 'DITOLAK'];
+    const statusKepalaUnit = validStatuses.includes(String(body.statusKepalaUnit))
+      ? String(body.statusKepalaUnit)
+      : String(existing.statusKepalaUnit);
+    const statusAdmin = validStatuses.includes(String(body.statusAdmin))
+      ? String(body.statusAdmin)
+      : String(existing.statusAdmin);
+    const statusAkhir =
+      statusKepalaUnit === 'DITOLAK' || statusAdmin === 'DITOLAK'
+        ? 'DITOLAK'
+        : statusKepalaUnit === 'DISETUJUI' && statusAdmin === 'DISETUJUI'
+          ? 'DISETUJUI'
+          : 'MENUNGGU';
+    const catatanAdmin = String(body.catatanAdmin ?? existing.catatanAdmin ?? '').trim().slice(0, 300);
+    const nowIso = new Date().toISOString();
+
+    await db
+      .prepare(
+        `UPDATE cutiRequests SET
+          tanggalMulai = ?, tanggalBerakhir = ?, jumlahHari = ?, jenisCuti = ?, alasan = ?, tugasDilimpahkan = ?,
+          statusKepalaUnit = ?, statusAdmin = ?, statusAkhir = ?, catatanAdmin = ?, updatedAt = ?
+         WHERE id = ?`
+      )
+      .bind(
+        tanggalMulai,
+        tanggalBerakhir,
+        jumlahHari,
+        jenisCuti,
+        alasan,
+        tugasDilimpahkan,
+        statusKepalaUnit,
+        statusAdmin,
+        statusAkhir,
+        catatanAdmin,
+        nowIso,
+        id
+      )
+      .run();
+
+    await writeAudit(db, currentStaff, 'UPDATE_CUTI', 'cutiRequests', id, `Ubah cuti ${existing.nama} (${tanggalMulai} s/d ${tanggalBerakhir})`);
+    return jsonResponse({ ok: true });
+  }
+
+  if (method === 'DELETE' && path.startsWith('/api/cuti/')) {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const id = sanitizeId(path.slice('/api/cuti/'.length));
+    const existing = await db
+      .prepare('SELECT id, nama, tanggalMulai FROM cutiRequests WHERE id = ? LIMIT 1')
+      .bind(id)
+      .first<{ id: string; nama: string; tanggalMulai: string }>();
+    if (!existing) return errorResponse('Pengajuan cuti tidak ditemukan.', 404);
+
+    await db.prepare('DELETE FROM cutiRequests WHERE id = ?').bind(id).run();
+    await writeAudit(db, currentStaff, 'DELETE_CUTI', 'cutiRequests', id, `Hapus cuti ${existing.nama} (${existing.tanggalMulai})`);
     return jsonResponse({ ok: true });
   }
 
