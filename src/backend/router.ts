@@ -394,11 +394,26 @@ async function resolveAdminPhones(db: DbAdapter, wa: WhatsAppSettings): Promise<
   return Array.from(phones);
 }
 
-async function resolveStaffPhone(db: DbAdapter, staffId: string, fallbackNoWa?: unknown): Promise<string> {
-  const fallback = normalizeWaPhone(String(fallbackNoWa || ''));
-  if (fallback) return fallback;
-  const row = await db.prepare('SELECT noWa FROM staff WHERE id = ? LIMIT 1').bind(staffId).first<{ noWa: string }>();
-  return normalizeWaPhone(String(row?.noWa || ''));
+async function resolveStaffInfo(
+  db: DbAdapter,
+  staffId: string,
+  fallbackNoWa?: unknown
+): Promise<{ noWa: string; jabatan: string; namaLengkap: string }> {
+  const row = await db
+    .prepare('SELECT noWa, jabatan, namaLengkap FROM staff WHERE id = ? LIMIT 1')
+    .bind(staffId)
+    .first<{ noWa: string; jabatan: string; namaLengkap: string }>();
+  return {
+    noWa: normalizeWaPhone(String(row?.noWa || fallbackNoWa || '')),
+    jabatan: String(row?.jabatan || '-'),
+    namaLengkap: String(row?.namaLengkap || ''),
+  };
+}
+
+function formatCutiTanggalLabel(start: string, end: string): string {
+  if (!start) return '-';
+  if (!end || end === start) return formatTanggalID(start);
+  return `${formatTanggalID(start)} s/d ${formatTanggalID(end)}`;
 }
 
 async function resolveFonnteToken(
@@ -1537,16 +1552,20 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     // Notify Admin WA if configured
     const wa = await getSettingDoc<WhatsAppSettings>(db, 'whatsapp', DEFAULT_WA);
     if (wa.waEnabled && wa.waNotifyIzin) {
+      const nowSubmit = getJakartaNow();
       const adminPhones = await resolveAdminPhones(db, wa);
       const izinMsg = [
-        '[PegawaiMAN] Pengajuan Izin Baru',
-        `Nama: ${currentStaff.namaLengkap}`,
-        `Tanggal: ${formatTanggalID(String(body.tanggal))}`,
-        `Jenis: ${body.jenisIzin}`,
-        `Alasan: ${body.alasan}`,
-        `Pengganti: ${body.penggantiNama || '-'}`,
+        '📥 PENGAJUAN PERIZINAN Tidak masuk',
         '',
-        'Silakan proses di aplikasi:',
+        `Nama : ${currentStaff.namaLengkap}`,
+        `Jabatan : ${currentStaff.jabatan || '-'}`,
+        `Tgl pengajuan : ${nowSubmit.formattedDate} ${nowSubmit.hhmm}`,
+        `Tanggal izin : ${formatTanggalID(String(body.tanggal))}`,
+        `Jenis izin : ${body.jenisIzin}`,
+        `alasan : ${body.alasan}`,
+        '',
+        'Mohon untuk segera konfirmasi di APP Pegawai - Pesan dari Kepegawaian',
+        '',
         APP_PUBLIC_URL,
       ].join('\n');
       for (const phone of adminPhones) {
@@ -1577,19 +1596,45 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
 
     const wa = await getSettingDoc<WhatsAppSettings>(db, 'whatsapp', DEFAULT_WA);
     if (wa.waEnabled && wa.waNotifyApproval) {
-      const empPhone = await resolveStaffPhone(db, String(existing.staffId), existing.noWa);
-      if (empPhone) {
+      const applicantInfo = await resolveStaffInfo(db, String(existing.staffId), existing.noWa);
+      if (applicantInfo.noWa) {
         const lines = [
-          `[PegawaiMAN] Pengajuan Izin Anda ${body.decision}`,
-          `Tanggal: ${formatTanggalID(String(existing.tanggal || ''))}`,
-          `Jenis: ${existing.jenisIzin || '-'}`,
-          `Catatan Admin: ${catatanClean.trim() || '-'}`,
+          '🔔 HASIL PERSETUJUAN IZIN TIDAK MASUK',
+          '',
+          `Admin telah ${body.decision === 'DISETUJUI' ? 'MENYETUJUI' : 'MENOLAK'} pengajuan izin berikut.`,
+          '',
+          `Nama Pegawai : ${existing.nama}`,
+          `Jabatan : ${applicantInfo.jabatan}`,
+          `Jenis Izin : ${existing.jenisIzin || '-'}`,
+          `Tanggal : ${formatTanggalID(String(existing.tanggal || ''))}`,
+          `Catatan Admin : ${catatanClean.trim() || '-'}`,
         ];
         if (body.decision === 'DISETUJUI') {
           lines.push('', 'DOWNLOAD dan bagikan form izin ini di grup.');
         }
-        lines.push('', 'Buka aplikasi:', APP_PUBLIC_URL);
-        await sendFonnteWhatsApp(env, db, empPhone, lines.join('\n'));
+        lines.push('', APP_PUBLIC_URL);
+        await sendFonnteWhatsApp(env, db, applicantInfo.noWa, lines.join('\n'));
+      }
+
+      if (body.decision === 'DISETUJUI' && existing.penggantiId) {
+        const penggantiInfo = await resolveStaffInfo(db, String(existing.penggantiId));
+        if (penggantiInfo.noWa) {
+          const taskMsg = [
+            '📌 INFORMASI TUGAS 📌',
+            '',
+            `Tugas dari Pegawai : ${existing.nama}`,
+            `Jenis Perizinan : Izin - ${existing.jenisIzin || '-'}`,
+            `Catatan : ${existing.alasan || '-'}`,
+            `Tanggal : ${formatTanggalID(String(existing.tanggal || ''))}`,
+            `Penerima Pelimpahan : ${existing.penggantiNama || penggantiInfo.namaLengkap || '-'}`,
+            `Tugas Pelimpahan : ${existing.tugasDilimpahkan || '-'}`,
+            '',
+            'Mohon menindaklanjuti tugas yang dilimpahkan sesuai keterangan di atas - Pesan dari Kepegawaian',
+            '',
+            APP_PUBLIC_URL,
+          ].join('\n');
+          await sendFonnteWhatsApp(env, db, penggantiInfo.noWa, taskMsg);
+        }
       }
     }
     await writeAudit(db, currentStaff, `REVIEW_IZIN_${body.decision}`, 'izinRequests', id, `Izin ${existing.nama}: ${body.decision}`);
@@ -1671,19 +1716,23 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
 
     const wa = await getSettingDoc<WhatsAppSettings>(db, 'whatsapp', DEFAULT_WA);
     if (wa.waEnabled && wa.waNotifyCuti) {
+      const nowSubmit = getJakartaNow();
       const recipients = new Set<string>(await resolveAdminPhones(db, wa));
-      const kuPhone = await resolveStaffPhone(db, String(body.kepalaUnitId));
-      if (kuPhone) recipients.add(kuPhone);
+      const kuInfo = await resolveStaffInfo(db, String(body.kepalaUnitId));
+      if (kuInfo.noWa) recipients.add(kuInfo.noWa);
 
       const cutiMsg = [
-        '[PegawaiMAN] Pengajuan Cuti Baru',
-        `Nama: ${currentStaff.namaLengkap}`,
-        `Tanggal: ${formatTanggalID(String(body.tanggalMulai))} s/d ${formatTanggalID(String(body.tanggalBerakhir))} (${body.jumlahHari} hari)`,
-        `Jenis: ${body.jenisCuti}`,
-        `Alasan: ${body.alasan}`,
-        `Kepala Unit (Tahap 1): ${body.kepalaUnitNama || '-'}`,
+        '📥 PENGAJUAN PERIZINAN CUTI',
         '',
-        'Silakan buka aplikasi:',
+        `Nama : ${currentStaff.namaLengkap}`,
+        `Jabatan : ${currentStaff.jabatan || '-'}`,
+        `Tgl pengajuan : ${nowSubmit.formattedDate} ${nowSubmit.hhmm}`,
+        `Jenis cuti : ${body.jenisCuti}`,
+        `Tanggal : ${formatCutiTanggalLabel(String(body.tanggalMulai), String(body.tanggalBerakhir))} (${body.jumlahHari} hari)`,
+        `Alasan : ${body.alasan}`,
+        '',
+        'Mohon untuk segera konfirmasi di APP Pegawai - Pesan dari Kepegawaian',
+        '',
         APP_PUBLIC_URL,
       ].join('\n');
 
@@ -1730,19 +1779,50 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
 
     const wa = await getSettingDoc<WhatsAppSettings>(db, 'whatsapp', DEFAULT_WA);
     if (wa.waEnabled && wa.waNotifyApproval) {
-      const empPhone = await resolveStaffPhone(db, String(existing.staffId));
-      if (empPhone) {
+      const applicantInfo = await resolveStaffInfo(db, String(existing.staffId));
+      const tanggalLabel = formatCutiTanggalLabel(
+        String(existing.tanggalMulai || ''),
+        String(existing.tanggalBerakhir || '')
+      );
+      if (applicantInfo.noWa) {
         const lines = [
-          `[PegawaiMAN] Pengajuan Cuti Anda ${body.decision}`,
-          `Tanggal: ${formatTanggalID(String(existing.tanggalMulai || ''))} s/d ${formatTanggalID(String(existing.tanggalBerakhir || ''))} (${existing.jumlahHari} hari)`,
-          `Jenis: ${existing.jenisCuti || '-'}`,
-          `Catatan Admin: ${catatanClean.trim() || '-'}`,
+          '🔔 HASIL PERSETUJUAN CUTI ADMIN',
+          '',
+          `Admin telah ${body.decision === 'DISETUJUI' ? 'MENYETUJUI' : 'MENOLAK'} pengajuan cuti berikut.`,
+          '',
+          `Nama Pegawai : ${existing.nama}`,
+          `Jabatan : ${applicantInfo.jabatan}`,
+          `Jenis Cuti : ${existing.jenisCuti || '-'}`,
+          `Tanggal : ${tanggalLabel} (${existing.jumlahHari} hari)`,
+          `Catatan Admin : ${catatanClean.trim() || '-'}`,
         ];
         if (body.decision === 'DISETUJUI') {
           lines.push('', 'DOWNLOAD dan bagikan form izin ini di grup.');
         }
-        lines.push('', 'Buka aplikasi:', APP_PUBLIC_URL);
-        await sendFonnteWhatsApp(env, db, empPhone, lines.join('\n'));
+        lines.push('', APP_PUBLIC_URL);
+        await sendFonnteWhatsApp(env, db, applicantInfo.noWa, lines.join('\n'));
+      }
+
+      if (body.decision === 'DISETUJUI' && existing.penggantiId) {
+        const penggantiInfo = await resolveStaffInfo(db, String(existing.penggantiId));
+        if (penggantiInfo.noWa) {
+          const taskMsg = [
+            '📌 INFORMASI TUGAS 📌',
+            '',
+            `Tugas dari Pegawai : ${existing.nama}`,
+            `Jenis Perizinan : Cuti - ${existing.jenisCuti || '-'}`,
+            `Catatan : ${existing.alasan || '-'}`,
+            `Tanggal : ${tanggalLabel}`,
+            `Lama Cuti : ${existing.jumlahHari} hari`,
+            `Penerima Pelimpahan : ${existing.penggantiNama || penggantiInfo.namaLengkap || '-'}`,
+            `Tugas Pelimpahan : ${existing.tugasDilimpahkan || '-'}`,
+            '',
+            'Mohon menindaklanjuti tugas yang dilimpahkan sesuai keterangan di atas - Pesan dari Kepegawaian',
+            '',
+            APP_PUBLIC_URL,
+          ].join('\n');
+          await sendFonnteWhatsApp(env, db, penggantiInfo.noWa, taskMsg);
+        }
       }
     }
 
@@ -1788,37 +1868,47 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
 
     const wa = await getSettingDoc<WhatsAppSettings>(db, 'whatsapp', DEFAULT_WA);
     if (wa.waEnabled && wa.waNotifyApproval) {
+      const applicantInfo = await resolveStaffInfo(db, String(existing.staffId));
+      const tanggalLabel = formatCutiTanggalLabel(
+        String(existing.tanggalMulai || ''),
+        String(existing.tanggalBerakhir || '')
+      );
       if (body.decision === 'DISETUJUI') {
         const adminPhones = await resolveAdminPhones(db, wa);
         const msgAdmin = [
-          '[PegawaiMAN] Cuti Disetujui Kepala Unit (Tahap 1)',
-          `Nama: ${existing.nama}`,
-          `Tanggal: ${formatTanggalID(String(existing.tanggalMulai || ''))} s/d ${formatTanggalID(String(existing.tanggalBerakhir || ''))} (${existing.jumlahHari} hari)`,
-          `Jenis: ${existing.jenisCuti || '-'}`,
-          `Kepala Unit: ${currentStaff.namaLengkap}`,
+          '🔔 HASIL PERSETUJUAN CUTI KEPALA UNIT',
           '',
-          'Mohon lanjutkan persetujuan Admin (Tahap 2) di aplikasi:',
+          'Kepala Unit telah MENYETUJUI pengajuan cuti berikut.',
+          '',
+          `Nama Pegawai : ${existing.nama}`,
+          `Jabatan : ${applicantInfo.jabatan}`,
+          `Jenis Cuti : ${existing.jenisCuti || '-'}`,
+          `Tanggal : ${tanggalLabel} (${existing.jumlahHari} hari)`,
+          `Kepala Unit : ${currentStaff.namaLengkap}`,
+          '',
+          'Mohon untuk segera konfirmasi di APP Pegawai - Pesan dari Kepegawaian',
+          '',
           APP_PUBLIC_URL,
         ].join('\n');
         for (const phone of adminPhones) {
           await sendFonnteWhatsApp(env, db, phone, msgAdmin);
         }
-      } else {
+      } else if (applicantInfo.noWa) {
         // Ditolak Kepala Unit: infokan hanya ke pegawai yang mengajukan, tanpa ke admin
-        const empPhone = await resolveStaffPhone(db, String(existing.staffId));
-        if (empPhone) {
-          const msgEmp = [
-            '[PegawaiMAN] Pengajuan Cuti Anda DITOLAK Kepala Unit',
-            `Tanggal: ${formatTanggalID(String(existing.tanggalMulai || ''))} s/d ${formatTanggalID(String(existing.tanggalBerakhir || ''))} (${existing.jumlahHari} hari)`,
-            `Jenis: ${existing.jenisCuti || '-'}`,
-            `Kepala Unit: ${currentStaff.namaLengkap}`,
-            `Catatan: ${catatanClean.trim() || '-'}`,
-            '',
-            'Buka aplikasi:',
-            APP_PUBLIC_URL,
-          ].join('\n');
-          await sendFonnteWhatsApp(env, db, empPhone, msgEmp);
-        }
+        const msgEmp = [
+          '🔔 HASIL PERSETUJUAN CUTI KEPALA UNIT',
+          '',
+          'Kepala Unit telah MENOLAK pengajuan cuti berikut.',
+          '',
+          `Nama Pegawai : ${existing.nama}`,
+          `Jabatan : ${applicantInfo.jabatan}`,
+          `Jenis Cuti : ${existing.jenisCuti || '-'}`,
+          `Tanggal : ${tanggalLabel} (${existing.jumlahHari} hari)`,
+          `Catatan Kepala Unit : ${catatanClean.trim() || '-'}`,
+          '',
+          APP_PUBLIC_URL,
+        ].join('\n');
+        await sendFonnteWhatsApp(env, db, applicantInfo.noWa, msgEmp);
       }
     }
 
