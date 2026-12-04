@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Download, Save, Send, Users } from 'lucide-react';
+import { CreditCard, Download, Save, Send, Users } from 'lucide-react';
 import { savePayrollBatch } from '../../lib/apiService';
-import { downloadPayrollRecapPdf } from '../../lib/pdf';
+import { downloadPayrollPembayaranPdf, downloadPayrollRecapPdf } from '../../lib/pdf';
 import {
   computePayrollTotal,
   formatRupiah,
@@ -65,6 +65,7 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
   const [includeAdmin, setIncludeAdmin] = useState(true);
   const [drafts, setDrafts] = useState<PayrollRecord[]>([]);
   const [saving, setSaving] = useState(false);
+  const [pembayaranMode, setPembayaranMode] = useState(false);
 
   const periodDates = useMemo(() => new Set(getAttendancePeriodDates(bulan, tahun)), [bulan, tahun]);
 
@@ -269,7 +270,24 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
           <button
             type="button"
             disabled={drafts.length === 0}
-            onClick={() => downloadPayrollRecapPdf(schoolName, bulan, tahun, drafts)}
+            onClick={() => setPembayaranMode((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-colors disabled:opacity-50 ${
+              pembayaranMode
+                ? 'bg-amber-500 text-white hover:bg-amber-600 shadow-sm'
+                : 'border border-amber-500 text-amber-700 bg-amber-50 hover:bg-amber-100'
+            }`}
+          >
+            <CreditCard className="w-3.5 h-3.5" />
+            Pembayaran
+          </button>
+          <button
+            type="button"
+            disabled={drafts.length === 0}
+            onClick={() =>
+              pembayaranMode
+                ? downloadPayrollPembayaranPdf(schoolName, bulan, tahun, drafts)
+                : downloadPayrollRecapPdf(schoolName, bulan, tahun, drafts)
+            }
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 disabled:opacity-50"
           >
             <Download className="w-3.5 h-3.5" />
@@ -281,6 +299,43 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
       {drafts.length === 0 ? (
         <div className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-8 text-center text-xs text-[#6B7280]">
           Belum ada pegawai aktif yang terdaftar. Tambahkan pegawai di menu Master Data → Tambah Pegawai atau centang "Sertakan Admin".
+        </div>
+      ) : pembayaranMode ? (
+        <div className="bg-white rounded-[24px] shadow-sm border border-slate-200 overflow-x-auto">
+          <table className="w-full text-xs text-left whitespace-nowrap">
+            <thead className="bg-[#093275] text-white">
+              <tr>
+                <th className="py-3 px-3">Periode</th>
+                <th className="py-3 px-3">Nama</th>
+                <th className="py-3 px-3">Email</th>
+                <th className="py-3 px-3 text-right">H</th>
+                <th className="py-3 px-3 text-right">TW</th>
+                <th className="py-3 px-3 text-right">Total gaji</th>
+                <th className="py-3 px-3">Rekening</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {drafts.map((r) => {
+                const periodeText = r.periodeLabel.toLowerCase().startsWith('mukafaah')
+                  ? r.periodeLabel
+                  : `Mukafaah ${r.periodeLabel}`;
+                const rekeningText = `${r.namaBank || ''} ${r.noRekening || ''}`.trim() || '-';
+                return (
+                  <tr key={r.staffId} className="hover:bg-slate-50">
+                    <td className="py-2.5 px-3 font-medium text-[#1F2937]">{periodeText}</td>
+                    <td className="py-2.5 px-3 font-bold text-[#1F2937]">{r.nama}</td>
+                    <td className="py-2.5 px-3 text-[#6B7280]">{r.email || '-'}</td>
+                    <td className="py-2.5 px-3 text-right font-mono-tabular">{r.jumlahHadir ?? 0}</td>
+                    <td className="py-2.5 px-3 text-right font-mono-tabular">{r.jumlahTepatWaktu ?? 0}</td>
+                    <td className="py-2.5 px-3 text-right font-bold font-mono-tabular text-[#093275]">
+                      {formatRupiah(r.totalMukafaah)}
+                    </td>
+                    <td className="py-2.5 px-3 font-mono-tabular text-[#374151]">{rekeningText}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       ) : (
         <>

@@ -638,8 +638,8 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
   if (authContext.viaCookie && !verifyCookieMutationCsrf(request)) {
     return errorResponse('Permintaan lintas asal ditolak.', 403);
   }
-  const currentStaff = authContext.staff;
-  const isAdmin = currentStaff.role === 'Admin';
+  let currentStaff = authContext.staff;
+  let isAdmin = currentStaff.role === 'Admin';
 
   if (method === 'GET' && path === '/api/auth/me') {
     const school = await getSettingDoc<SchoolSettings>(db, 'school', DEFAULT_SCHOOL);
@@ -666,6 +666,19 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       .bind(nextHash, new Date().toISOString(), currentStaff.id, currentStaff.id)
       .run();
     return jsonResponse({ ok: true });
+  }
+
+  // Allow authenticated Admin to preview/operate in Employee View as any selected staff member
+  const viewAsStaffId = request.headers.get('X-Admin-View-As')?.trim() || '';
+  if (isAdmin && viewAsStaffId && viewAsStaffId !== currentStaff.id) {
+    const targetRow = await db
+      .prepare('SELECT * FROM staff WHERE id = ? LIMIT 1')
+      .bind(viewAsStaffId)
+      .first<Record<string, unknown>>();
+    if (targetRow) {
+      currentStaff = mapStaffRow(targetRow);
+      isAdmin = currentStaff.role === 'Admin';
+    }
   }
 
   // --- File Upload (Logos & Documentation stored securely in D1/SQLite) ---

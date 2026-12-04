@@ -89,6 +89,7 @@ type EmpTab = 'awal' | 'ttd' | 'kegiatan' | 'kinerja' | 'kepala_unit';
 interface EmployeeDashboardProps {
   staff: StaffProfile;
   school: SchoolSettings;
+  isAdminPreview?: boolean;
   onRefreshProfile: () => Promise<void>;
   onLogout: () => Promise<void>;
 }
@@ -96,6 +97,7 @@ interface EmployeeDashboardProps {
 export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
   staff,
   school,
+  isAdminPreview = false,
   onRefreshProfile,
   onLogout,
 }) => {
@@ -119,7 +121,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
   const [dashboardSummary, setDashboardSummary] = useState<DashboardSummaryResponse | null>(null);
 
   // Modals & Interactive states
-  const [showChangePwd, setShowChangePwd] = useState(Boolean(staff.mustChangePassword));
+  const [showChangePwd, setShowChangePwd] = useState(Boolean(staff.mustChangePassword) && !isAdminPreview);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [selectedColleagueProfile, setSelectedColleagueProfile] = useState<StaffDirectoryEntry | null>(null);
   const [showIzinModal, setShowIzinModal] = useState(false);

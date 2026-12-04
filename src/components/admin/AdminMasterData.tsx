@@ -63,6 +63,7 @@ interface AdminMasterDataProps {
   attendanceList: AttendanceRecord[];
   releases: AppRelease[];
   auditLogs: AuditLog[];
+  onOpenEmployeeView?: (staff: StaffProfile) => void;
   onRefresh: () => Promise<void>;
   onFeedback: (type: 'ok' | 'err', text: string) => void;
 }
@@ -158,6 +159,7 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
   attendanceList,
   releases,
   auditLogs,
+  onOpenEmployeeView,
   onRefresh,
   onFeedback,
 }) => {
@@ -624,6 +626,7 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
         <AdminTambahPegawai
           staffList={staffList}
           geofences={geofences}
+          onOpenEmployeeView={onOpenEmployeeView}
           onRefresh={onRefresh}
           onFeedback={onFeedback}
         />

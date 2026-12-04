@@ -231,6 +231,47 @@ export function downloadPayrollRecapPdf(schoolName: string, bulan: number, tahun
   doc.save(`Laporan_Penggajian_${bulanNama}_${tahun}.pdf`);
 }
 
+export function downloadPayrollPembayaranPdf(schoolName: string, bulan: number, tahun: number, rows: PayrollRecord[]) {
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  const bulanNama = NAMA_BULAN[bulan - 1] || '';
+  addHeader(
+    doc,
+    schoolName,
+    `DAFTAR PEMBAYARAN MUKAFAAH — ${bulanNama.toUpperCase()} ${tahun}`,
+    `Total ${rows.length} Pegawai`
+  );
+
+  autoTable(doc, {
+    startY: 30,
+    head: [['Periode', 'Nama', 'Email', 'H', 'TW', 'Total gaji', 'Rekening']],
+    body: rows.map((r) => {
+      const periodeStr = r.periodeLabel.toLowerCase().startsWith('mukafaah')
+        ? r.periodeLabel
+        : `Mukafaah ${r.periodeLabel}`;
+      const rekeningStr = `${r.namaBank || ''} ${r.noRekening || ''}`.trim() || '-';
+      return [
+        periodeStr,
+        r.nama,
+        r.email || '-',
+        String(r.jumlahHadir ?? 0),
+        String(r.jumlahTepatWaktu ?? 0),
+        formatRupiah(r.totalMukafaah),
+        rekeningStr,
+      ];
+    }),
+    styles: { fontSize: 8.5, cellPadding: 2 },
+    headStyles: { fillColor: [10, 58, 130], textColor: 255 },
+    columnStyles: {
+      3: { halign: 'right' },
+      4: { halign: 'right' },
+      5: { halign: 'right', fontStyle: 'bold' },
+    },
+    margin: { left: 10, right: 10 },
+  });
+
+  doc.save(`Pembayaran_Mukafaah_${bulanNama}_${tahun}.pdf`);
+}
+
 export interface SlipGajiPdfOptions {
   schoolLogoUrl?: string;
   employeeEmail?: string;

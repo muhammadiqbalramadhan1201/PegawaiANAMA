@@ -8,6 +8,7 @@ import {
   getCurrentSession,
   getPublicSettings,
   logoutSession,
+  setAdminViewAsStaffId,
   type AuthSessionResponse,
 } from './lib/apiService';
 import type { SchoolSettings, StaffProfile } from './types/app';
@@ -27,6 +28,7 @@ function AppContent() {
   const [staff, setStaff] = useState<StaffProfile | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [viewMode, setViewMode] = useState<'admin' | 'employee'>('admin');
+  const [impersonatedStaff, setImpersonatedStaff] = useState<StaffProfile | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
 
   const refreshSchool = useCallback(async () => {
@@ -68,6 +70,8 @@ function AppContent() {
   }, [syncSession]);
 
   const handleAuthSuccess = (session: AuthSessionResponse) => {
+    setAdminViewAsStaffId(null);
+    setImpersonatedStaff(null);
     setAuthError(null);
     setNeedsBootstrap(false);
     setStaff(session.staff);
@@ -77,11 +81,30 @@ function AppContent() {
   };
 
   const handleLogout = async () => {
+    setAdminViewAsStaffId(null);
+    setImpersonatedStaff(null);
     await logoutSession();
     setStaff(null);
     setIsAdmin(false);
     setAuthError(null);
     await refreshSchool();
+  };
+
+  const handleOpenEmployeeView = (targetStaff?: StaffProfile) => {
+    if (targetStaff && staff && targetStaff.id !== staff.id) {
+      setAdminViewAsStaffId(targetStaff.id);
+      setImpersonatedStaff(targetStaff);
+    } else {
+      setAdminViewAsStaffId(null);
+      setImpersonatedStaff(null);
+    }
+    setViewMode('employee');
+  };
+
+  const handleBackToAdmin = () => {
+    setAdminViewAsStaffId(null);
+    setImpersonatedStaff(null);
+    setViewMode('admin');
   };
 
   if (authLoading) {
@@ -110,29 +133,37 @@ function AppContent() {
         adminStaff={staff}
         school={school}
         onRefreshSchool={refreshSchool}
-        onSwitchToEmployeeView={() => setViewMode('employee')}
+        onSwitchToEmployeeView={(target) => handleOpenEmployeeView(target)}
         onLogout={handleLogout}
       />
     );
   }
 
+  const activeEmployeeStaff = impersonatedStaff || staff;
+
   return (
     <div>
       {isAdmin && (
-        <div className="bg-[#062152] text-white px-4 py-1.5 text-xs flex items-center justify-between">
-          <span>Sedang meninjau Mode Pegawai (Akun Administrator)</span>
+        <div className="bg-[#062152] text-white px-4 py-1.5 text-xs flex items-center justify-between gap-2">
+          <span className="truncate">
+            {impersonatedStaff
+              ? `Meninjau Tampilan Pegawai: ${impersonatedStaff.namaLengkap} (${impersonatedStaff.jabatan})`
+              : 'Sedang meninjau Mode Pegawai (Akun Administrator)'}
+          </span>
           <button
             type="button"
-            onClick={() => setViewMode('admin')}
-            className="px-2.5 py-1 rounded-lg bg-white text-[#093275] font-bold text-[11px]"
+            onClick={handleBackToAdmin}
+            className="px-2.5 py-1 rounded-lg bg-white text-[#093275] font-bold text-[11px] whitespace-nowrap shrink-0"
           >
             Kembali ke Panel Admin
           </button>
         </div>
       )}
       <EmployeeDashboard
-        staff={staff}
+        key={activeEmployeeStaff.id}
+        staff={activeEmployeeStaff}
         school={school}
+        isAdminPreview={isAdmin}
         onRefreshProfile={syncSession}
         onLogout={handleLogout}
       />

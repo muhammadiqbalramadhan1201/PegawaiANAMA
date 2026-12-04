@@ -39,13 +39,25 @@ import type {
 
 // Keep session token exclusively in JS memory (never localStorage/sessionStorage)
 let memoryAuthToken: string | null = null;
+let adminViewAsStaffId: string | null = null;
 
 export function setAuthToken(token: string | null) {
   memoryAuthToken = token;
+  if (!token) {
+    adminViewAsStaffId = null;
+  }
 }
 
 export function getAuthToken(): string | null {
   return memoryAuthToken;
+}
+
+export function setAdminViewAsStaffId(staffId: string | null) {
+  adminViewAsStaffId = staffId ? staffId.trim() : null;
+}
+
+export function getAdminViewAsStaffId(): string | null {
+  return adminViewAsStaffId;
 }
 
 function buildHeaders(extra?: Record<string, string>): Record<string, string> {
@@ -55,6 +67,9 @@ function buildHeaders(extra?: Record<string, string>): Record<string, string> {
   };
   if (memoryAuthToken) {
     headers.Authorization = `Bearer ${memoryAuthToken}`;
+  }
+  if (adminViewAsStaffId) {
+    headers['X-Admin-View-As'] = adminViewAsStaffId;
   }
   return headers;
 }
@@ -166,6 +181,7 @@ export async function getCurrentSession(): Promise<{
 }
 
 export async function logoutSession(): Promise<void> {
+  setAdminViewAsStaffId(null);
   await apiPost('/api/auth/logout', {}).catch(() => undefined);
   setAuthToken(null);
 }

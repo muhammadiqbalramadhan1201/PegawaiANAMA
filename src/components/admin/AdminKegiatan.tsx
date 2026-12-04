@@ -159,98 +159,123 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
         </button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-        {activities.length === 0 ? (
-          <div className="lg:col-span-2 bg-white rounded-2xl p-8 text-center text-xs text-[#6B7280] border border-slate-200">
-            Belum ada kegiatan terdaftar.
-          </div>
-        ) : (
-          activities.map((act) => {
-            const actsForThis = activityActions.filter((a) => a.activityId === act.id);
-            const ttdCount = actsForThis.filter((a) => a.tipeAksi === 'TTD').length;
-            const izinCount = actsForThis.filter((a) => a.tipeAksi === 'IZIN').length;
-            const belumCount = Math.max(0, (act.targetStaffIds?.length || 0) - actsForThis.length);
-            const targetStaffObjs = staffList.filter((s) => act.targetStaffIds.includes(s.id));
+      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs text-left whitespace-nowrap">
+            <thead className="bg-[#0A3A82] text-white">
+              <tr>
+                <th className="py-3 px-3">No</th>
+                <th className="py-3 px-3">Nama Kegiatan</th>
+                <th className="py-3 px-3">Tanggal &amp; Jam</th>
+                <th className="py-3 px-3">Lokasi</th>
+                <th className="py-3 px-3 text-right">Peserta</th>
+                <th className="py-3 px-3 text-right">TTD</th>
+                <th className="py-3 px-3 text-right">Izin</th>
+                <th className="py-3 px-3 text-right">Belum</th>
+                <th className="py-3 px-3 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {activities.length === 0 ? (
+                <tr>
+                  <td colSpan={9} className="p-8 text-center text-[#6B7280]">
+                    Belum ada kegiatan terdaftar.
+                  </td>
+                </tr>
+              ) : (
+                activities.map((act, idx) => {
+                  const actsForThis = activityActions.filter((a) => a.activityId === act.id);
+                  const ttdCount = actsForThis.filter((a) => a.tipeAksi === 'TTD').length;
+                  const izinCount = actsForThis.filter((a) => a.tipeAksi === 'IZIN').length;
+                  const targetCount = act.targetStaffIds?.length || 0;
+                  const belumCount = Math.max(0, targetCount - actsForThis.length);
+                  const targetStaffObjs = staffList.filter((s) => act.targetStaffIds.includes(s.id));
 
-            return (
-              <div key={act.id} className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h3 className="font-bold text-sm text-[#1F2937]">{act.namaKegiatan}</h3>
-                    <p className="text-xs text-[#6B7280]">
-                      {formatTanggalID(act.tanggal)} · {act.jamMulai}-{act.jamSelesai} WIB · {act.lokasi}
-                    </p>
-                  </div>
-                  <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-[10px] font-bold">
-                    TA {act.tahunAjaran}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-3 gap-2 text-center text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-                  <div>
-                    <span className="text-[#6B7280] block text-[10px]">Sudah TTD</span>
-                    <strong className="font-mono-tabular text-emerald-700">{ttdCount}</strong>
-                  </div>
-                  <div>
-                    <span className="text-[#6B7280] block text-[10px]">Izin</span>
-                    <strong className="font-mono-tabular text-blue-700">{izinCount}</strong>
-                  </div>
-                  <div>
-                    <span className="text-[#6B7280] block text-[10px]">Belum Aksi</span>
-                    <strong className="font-mono-tabular text-red-600">{belumCount}</strong>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setInspectActivity(act)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold hover:bg-slate-50"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    Peserta & TTD
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => shareWhatsApp(act)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs font-semibold"
-                  >
-                    <MessageCircle className="w-3.5 h-3.5" />
-                    Bagikan WA
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => downloadActivityReportPdf(schoolName, act, targetStaffObjs, actsForThis)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0A3A82] text-white text-xs font-semibold"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    PDF
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openEdit(act)}
-                    className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50"
-                    title="Edit"
-                  >
-                    <Edit3 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await deleteActivity(act.id);
-                      await onRefresh();
-                      onFeedback('ok', 'Kegiatan dihapus.');
-                    }}
-                    className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50"
-                    title="Hapus"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            );
-          })
-        )}
+                  return (
+                    <tr key={act.id} className="hover:bg-slate-50">
+                      <td className="py-2.5 px-3 font-mono-tabular text-[#6B7280]">{idx + 1}</td>
+                      <td className="py-2.5 px-3 whitespace-normal min-w-[200px]">
+                        <div className="font-bold text-[#1F2937]">{act.namaKegiatan}</div>
+                        <div className="text-[11px] text-[#6B7280]">TA {act.tahunAjaran}</div>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <div className="font-semibold text-[#1F2937]">{formatTanggalID(act.tanggal)}</div>
+                        <div className="text-[11px] text-[#6B7280]">
+                          {act.jamMulai}-{act.jamSelesai} WIB
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3 text-[#374151] whitespace-normal min-w-[140px]">
+                        {act.lokasi}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono-tabular font-semibold text-[#1F2937]">
+                        {targetCount}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono-tabular font-bold text-emerald-700">
+                        {ttdCount}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono-tabular font-bold text-blue-700">
+                        {izinCount}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono-tabular font-bold text-red-600">
+                        {belumCount}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setInspectActivity(act)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold hover:bg-slate-50"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            Peserta &amp; TTD
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => shareWhatsApp(act)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs font-semibold hover:bg-emerald-100"
+                            title="Bagikan ke WhatsApp"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            WA
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => downloadActivityReportPdf(schoolName, act, targetStaffObjs, actsForThis)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0A3A82] text-white text-xs font-semibold hover:bg-[#062454]"
+                            title="Unduh Laporan PDF"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            PDF
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEdit(act)}
+                            className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50"
+                            title="Edit"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await deleteActivity(act.id);
+                              await onRefresh();
+                              onFeedback('ok', 'Kegiatan dihapus.');
+                            }}
+                            className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50"
+                            title="Hapus"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {/* Create / Edit Modal */}

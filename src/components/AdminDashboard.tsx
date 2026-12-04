@@ -72,7 +72,7 @@ interface AdminDashboardProps {
   adminStaff: StaffProfile;
   school: SchoolSettings;
   onRefreshSchool: () => Promise<void>;
-  onSwitchToEmployeeView?: () => void;
+  onSwitchToEmployeeView?: (targetStaff?: StaffProfile) => void;
   onLogout: () => Promise<void>;
 }
 
@@ -248,7 +248,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             {onSwitchToEmployeeView && (
               <button
                 type="button"
-                onClick={onSwitchToEmployeeView}
+                onClick={() => onSwitchToEmployeeView()}
                 className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold flex items-center gap-1.5"
               >
                 <UserCheck className="w-3.5 h-3.5" />
@@ -518,6 +518,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             attendanceList={attendanceList}
             releases={releases}
             auditLogs={auditLogs}
+            onOpenEmployeeView={onSwitchToEmployeeView}
             onRefresh={loadAllData}
             onFeedback={handleFeedback}
           />

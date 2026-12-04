@@ -6,6 +6,7 @@ import {
   Eye,
   FileUp,
   KeyRound,
+  LogIn,
   Plus,
   Search,
   ShieldCheck,
@@ -43,6 +44,7 @@ import type {
 interface AdminTambahPegawaiProps {
   staffList: StaffProfile[];
   geofences: GeofenceLocation[];
+  onOpenEmployeeView?: (staff: StaffProfile) => void;
   onRefresh: () => Promise<void>;
   onFeedback: (type: 'ok' | 'err', text: string) => void;
 }
@@ -98,6 +100,7 @@ const INITIAL_FORM = () => ({
 export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
   staffList,
   geofences,
+  onOpenEmployeeView,
   onRefresh,
   onFeedback,
 }) => {
@@ -1088,6 +1091,16 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                   </td>
                   <td className="p-2.5">
                     <div className="flex flex-wrap gap-1.5">
+                      {onOpenEmployeeView && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenEmployeeView(s)}
+                          className="px-2 py-1 rounded-lg bg-[#0A3A82] text-white hover:bg-[#062454] text-[11px] font-semibold inline-flex items-center gap-1"
+                          title={`Masuk ke tampilan pegawai ${s.namaLengkap}`}
+                        >
+                          <LogIn className="w-3 h-3" /> Masuk
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => setViewProfile(s)}
