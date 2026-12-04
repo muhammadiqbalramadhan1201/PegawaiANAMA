@@ -11,8 +11,6 @@ import {
   LogIn,
   LogOut,
   PenTool,
-  RefreshCw,
-  Search,
   User,
   XCircle,
 } from 'lucide-react';
@@ -50,9 +48,6 @@ interface AdminStatusHarianProps {
   onRefresh: () => Promise<void>;
   onFeedback: (type: 'ok' | 'err', text: string) => void;
 }
-
-type FeedCategory = 'ALL' | 'absensi' | 'perizinan' | 'ttd' | 'jurnal' | 'pending';
-type FeedRange = 'today' | '7days' | 'all';
 
 interface ActivityFeedItem {
   id: string;
@@ -120,12 +115,6 @@ function parseTimestampToJakarta(
   };
 }
 
-function addDaysIso(isoDate: string, deltaDays: number): string {
-  const [y, m, d] = isoDate.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
-  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
-}
-
 export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
   staffList,
   attendanceList,
@@ -140,15 +129,12 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
   onRefresh,
   onFeedback,
 }) => {
-  const [search, setSearch] = useState('');
-  const [category, setCategory] = useState<FeedCategory>('ALL');
-  const [range, setRange] = useState<FeedRange>('today');
   const [noteMap, setNoteMap] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [displayLimit, setDisplayLimit] = useState(120);
 
   const now = getJakartaDateParts();
   const todayIso = now.isoDate;
-  const sevenDaysAgoIso = useMemo(() => addDaysIso(todayIso, -6), [todayIso]);
 
   const staffById = useMemo(() => {
     const map = new Map<string, StaffProfile>();
@@ -481,37 +467,14 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
     todayIso,
   ]);
 
-  const todayStats = useMemo(() => {
-    const checkInToday = allEvents.filter((e) => e.isoDate === todayIso && e.iconKind === 'checkin').length;
-    const checkOutToday = allEvents.filter((e) => e.isoDate === todayIso && e.iconKind === 'checkout').length;
-    const pendingAdminCount = allEvents.filter((e) => Boolean(e.pendingIzin || e.pendingCuti)).length;
-    const ttdAndJurnalToday = allEvents.filter(
-      (e) => e.isoDate === todayIso && (e.category === 'ttd' || e.category === 'jurnal')
-    ).length;
-    return { checkInToday, checkOutToday, pendingAdminCount, ttdAndJurnalToday };
-  }, [allEvents, todayIso]);
-
-  const filteredEvents = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return allEvents.filter((ev) => {
-      if (category === 'pending') {
-        if (!ev.pendingIzin && !ev.pendingCuti) return false;
-      } else {
-        if (range === 'today' && ev.isoDate !== todayIso) return false;
-        if (range === '7days' && ev.isoDate < sevenDaysAgoIso) return false;
-        if (category !== 'ALL' && ev.category !== category) return false;
-      }
-      if (q) {
-        const hay = `${ev.staffNama} ${ev.staffJabatan} ${ev.actionTitle} ${ev.detailText} ${ev.badgeLabel}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [allEvents, category, range, search, todayIso, sevenDaysAgoIso]);
+  const visibleEvents = useMemo(
+    () => allEvents.slice(0, displayLimit),
+    [allEvents, displayLimit]
+  );
 
   const groupedByDate = useMemo(() => {
     const groups: Array<{ isoDate: string; items: ActivityFeedItem[] }> = [];
-    for (const item of filteredEvents) {
+    for (const item of visibleEvents) {
       const last = groups[groups.length - 1];
       if (!last || last.isoDate !== item.isoDate) {
         groups.push({ isoDate: item.isoDate, items: [item] });
@@ -520,7 +483,7 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
       }
     }
     return groups;
-  }, [filteredEvents]);
+  }, [visibleEvents]);
 
   const renderEventIcon = (kind: ActivityFeedItem['iconKind']) => {
     switch (kind) {
@@ -600,129 +563,14 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Header */}
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-base font-bold text-[#1F2937]">Status Harian — Log Aktivitas Pegawai</h2>
-          <p className="text-xs text-[#6B7280]">
-            Linimasa real-time check in, check out, pengajuan izin/cuti, TTD kegiatan, TTD mukafaah, dan jurnal mengajar ·{' '}
-            {now.formattedDate}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onRefresh}
-          disabled={loading}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0A3A82] text-white text-xs font-semibold hover:bg-[#062454] self-start sm:self-auto"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Refresh Log
-        </button>
-      </div>
-
-      {/* Quick Summary Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-        <button
-          type="button"
-          onClick={() => {
-            setRange('today');
-            setCategory('absensi');
-          }}
-          className="bg-white rounded-2xl border border-slate-200 p-3.5 text-left hover:border-emerald-400 transition-colors shadow-sm"
-        >
-          <span className="text-[11px] text-[#6B7280] block">Check In Hari Ini</span>
-          <strong className="text-xl font-extrabold text-emerald-700 font-mono-tabular">
-            {todayStats.checkInToday}
-          </strong>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setRange('today');
-            setCategory('absensi');
-          }}
-          className="bg-white rounded-2xl border border-slate-200 p-3.5 text-left hover:border-[#0A3A82] transition-colors shadow-sm"
-        >
-          <span className="text-[11px] text-[#6B7280] block">Sudah Check Out Hari Ini</span>
-          <strong className="text-xl font-extrabold text-[#0A3A82] font-mono-tabular">
-            {todayStats.checkOutToday}
-          </strong>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setCategory('pending')}
-          className={`rounded-2xl border p-3.5 text-left transition-colors shadow-sm ${
-            todayStats.pendingAdminCount > 0
-              ? 'bg-amber-50 border-amber-300 hover:border-amber-500'
-              : 'bg-white border-slate-200 hover:border-slate-300'
-          }`}
-        >
-          <span className="text-[11px] text-amber-800 block font-semibold">Perlu Persetujuan Admin</span>
-          <strong className="text-xl font-extrabold text-amber-900 font-mono-tabular">
-            {todayStats.pendingAdminCount}
-          </strong>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setRange('today');
-            setCategory('ttd');
-          }}
-          className="bg-white rounded-2xl border border-slate-200 p-3.5 text-left hover:border-[#0A3A82] transition-colors shadow-sm"
-        >
-          <span className="text-[11px] text-[#6B7280] block">TTD &amp; Jurnal Hari Ini</span>
-          <strong className="text-xl font-extrabold text-[#1F2937] font-mono-tabular">
-            {todayStats.ttdAndJurnalToday}
-          </strong>
-        </button>
-      </div>
-
-      {/* Filters */}
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-2.5 text-xs">
-        <div className="relative flex-1 min-w-0">
-          <Search className="w-3.5 h-3.5 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari nama pegawai, aktivitas (cek in, izin, ttd mukafaah)..."
-            className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-300 text-xs"
-          />
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={range}
-            onChange={(e) => setRange(e.target.value as FeedRange)}
-            disabled={category === 'pending'}
-            className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white disabled:opacity-60"
-          >
-            <option value="today">Hari Ini ({now.formattedDate})</option>
-            <option value="7days">7 Hari Terakhir</option>
-            <option value="all">Semua Riwayat Log</option>
-          </select>
-
-          <select
-            value={category}
-            onChange={(e) => setCategory(e.target.value as FeedCategory)}
-            className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white"
-          >
-            <option value="ALL">Semua Aktivitas</option>
-            <option value="absensi">Absensi (Cek In / Cek Out)</option>
-            <option value="perizinan">Pengajuan Izin &amp; Cuti</option>
-            <option value="ttd">TTD Kegiatan &amp; Mukafaah</option>
-            <option value="jurnal">Jurnal Mengajar</option>
-            <option value="pending">Perlu ACC Admin ({todayStats.pendingAdminCount})</option>
-          </select>
-        </div>
-      </div>
-
-      {/* Activity Feed List */}
-      {groupedByDate.length === 0 ? (
+      {/* Activity Feed List (Semua aktivitas tercampur, terbaru di atas) */}
+      {loading && allEvents.length === 0 ? (
         <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-8 text-center text-xs text-[#6B7280]">
-          Belum ada log aktivitas pegawai yang sesuai dengan filter yang dipilih.
+          Memuat log aktivitas pegawai...
+        </div>
+      ) : groupedByDate.length === 0 ? (
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-8 text-center text-xs text-[#6B7280]">
+          Belum ada log aktivitas pegawai.
         </div>
       ) : (
         <div className="space-y-4">
@@ -869,6 +717,17 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
               </div>
             </div>
           ))}
+          {allEvents.length > displayLimit && (
+            <div className="flex justify-center pt-1">
+              <button
+                type="button"
+                onClick={() => setDisplayLimit((prev) => prev + 120)}
+                className="px-4 py-2 rounded-xl bg-white hover:bg-blue-50 text-[#093275] border border-slate-200 shadow-sm text-xs font-bold transition-colors"
+              >
+                Tampilkan Lebih Banyak ({allEvents.length - displayLimit} lainnya)
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
