@@ -7,6 +7,20 @@ import {
   unsubscribePushNotification,
 } from '../lib/apiService';
 
+const PUSH_STATE_EVENT = 'pegawaiman:push-state';
+
+interface PushSyncDetail {
+  staffId: string;
+  permission: NotificationPermission | 'unsupported';
+  isSubscribed: boolean;
+  deviceCount: number;
+}
+
+function broadcastPushState(detail: PushSyncDetail) {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent<PushSyncDetail>(PUSH_STATE_EVENT, { detail }));
+}
+
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
   const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
@@ -16,6 +30,29 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
     outputArray[i] = rawData.charCodeAt(i);
   }
   return outputArray;
+}
+
+function arrayBufferToBase64Url(buf: ArrayBuffer | null): string {
+  if (!buf) return '';
+  const bytes = new Uint8Array(buf);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) {
+    bin += String.fromCharCode(bytes[i]);
+  }
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function extractSubscriptionData(sub: PushSubscription): {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+} | null {
+  const json = typeof sub.toJSON === 'function' ? sub.toJSON() : {};
+  const endpoint = String(json.endpoint || sub.endpoint || '').trim();
+  const p256dh = String(json.keys?.p256dh || arrayBufferToBase64Url(sub.getKey('p256dh')) || '').trim();
+  const auth = String(json.keys?.auth || arrayBufferToBase64Url(sub.getKey('auth')) || '').trim();
+  if (!endpoint || !p256dh || !auth) return null;
+  return { endpoint, p256dh, auth };
 }
 
 function uint8ArraysEqual(a: Uint8Array, b: Uint8Array): boolean {
@@ -41,6 +78,28 @@ function withTimeout<T>(promise: Promise<T>, ms: number, timeoutMessage: string)
         reject(err);
       }
     );
+  });
+}
+
+async function requestNotificationPermissionCompat(): Promise<NotificationPermission> {
+  if (Notification.permission === 'granted') return 'granted';
+  return new Promise<NotificationPermission>((resolve, reject) => {
+    let settled = false;
+    const finish = (perm: NotificationPermission) => {
+      if (settled) return;
+      settled = true;
+      resolve(perm);
+    };
+    try {
+      const maybePromise = Notification.requestPermission((cbPerm) => {
+        finish(cbPerm);
+      });
+      if (maybePromise && typeof maybePromise.then === 'function') {
+        maybePromise.then(finish, reject);
+      }
+    } catch (err) {
+      reject(err);
+    }
   });
 }
 
@@ -74,7 +133,7 @@ async function resolvePushServiceWorkerRegistration(
           : 'Service Worker gagal didaftarkan. Muat ulang halaman lalu coba aktifkan kembali.'
       );
     }
-  } else if (forceUpdate) {
+  } else if (forceUpdate || !reg.active) {
     await reg.update().catch(() => {});
   }
 
@@ -82,7 +141,7 @@ async function resolvePushServiceWorkerRegistration(
     reg.waiting.postMessage({ type: 'SKIP_WAITING' });
   }
 
-  if (reg.active && !reg.waiting) {
+  if (reg.active && !reg.waiting && !reg.installing) {
     return reg;
   }
 
@@ -101,6 +160,8 @@ export function usePushNotifications(
   onForegroundPush?: (payload: { title?: string; body?: string }) => void
 ) {
   const isBrowser = typeof window !== 'undefined';
+  const ua = isBrowser ? window.navigator.userAgent || '' : '';
+  const isSamsungInternet = isBrowser && /samsungbrowser/i.test(ua);
   const isInIframe =
     isBrowser &&
     (() => {
@@ -110,8 +171,7 @@ export function usePushNotifications(
         return true;
       }
     })();
-  const isIOS =
-    isBrowser && /iphone|ipad|ipod/i.test(window.navigator.userAgent || '');
+  const isIOS = isBrowser && /iphone|ipad|ipod/i.test(ua);
   const isStandalone =
     isBrowser &&
     (window.matchMedia('(display-mode: standalone)').matches ||
@@ -134,6 +194,19 @@ export function usePushNotifications(
   const [error, setError] = useState('');
 
   useEffect(() => {
+    if (!isBrowser || !staffId) return;
+    const onPushState = (event: Event) => {
+      const detail = (event as CustomEvent<PushSyncDetail>).detail;
+      if (!detail || detail.staffId !== staffId) return;
+      setPermission(detail.permission);
+      setIsSubscribed(detail.isSubscribed);
+      setDeviceCount(detail.deviceCount);
+    };
+    window.addEventListener(PUSH_STATE_EVENT, onPushState);
+    return () => window.removeEventListener(PUSH_STATE_EVENT, onPushState);
+  }, [isBrowser, staffId]);
+
+  useEffect(() => {
     if (!isBrowser || !('serviceWorker' in navigator) || !onForegroundPush) return;
     const onSwMessage = (event: MessageEvent) => {
       const data = event.data as { type?: string; payload?: { title?: string; body?: string } } | undefined;
@@ -147,32 +220,44 @@ export function usePushNotifications(
 
   const syncStatus = useCallback(async () => {
     if (!supported || !staffId) return;
-    setPermission(Notification.permission);
+    const currentPerm = Notification.permission;
+    setPermission(currentPerm);
     try {
       const reg = await getCurrentSwRegistration();
-      if (reg) {
-        await reg.update().catch(() => {});
-        if (reg.waiting) {
-          reg.waiting.postMessage({ type: 'SKIP_WAITING' });
-        }
+      if (reg?.waiting) {
+        reg.waiting.postMessage({ type: 'SKIP_WAITING' });
       }
       const sub = reg ? await reg.pushManager.getSubscription().catch(() => null) : null;
-      if (sub && Notification.permission === 'granted') {
-        const json = sub.toJSON();
-        if (json.endpoint && json.keys?.p256dh && json.keys?.auth) {
-          await subscribePushNotification({
-            endpoint: json.endpoint,
-            keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
-            userAgent: navigator.userAgent,
-          }).catch(() => {});
-        }
+      const subData = sub ? extractSubscriptionData(sub) : null;
+
+      let subscribedCountFromSave: number | undefined;
+      if (subData && currentPerm === 'granted') {
+        const saved = await subscribePushNotification({
+          endpoint: subData.endpoint,
+          keys: { p256dh: subData.p256dh, auth: subData.auth },
+          userAgent: navigator.userAgent,
+        }).catch(() => null);
+        subscribedCountFromSave = saved?.subscribedCount;
       }
-      const status = await getPushSubscriptionStatus(sub?.endpoint).catch(() => null);
+
+      const status = await getPushSubscriptionStatus(subData?.endpoint).catch(() => null);
       if (status) {
-        setDeviceCount(status.subscribedCount);
-        setIsSubscribed(Boolean(sub && Notification.permission === 'granted' && status.hasCurrentEndpoint));
+        const nextCount = status.subscribedCount;
+        const nextSub = Boolean(subData && currentPerm === 'granted' && status.hasCurrentEndpoint);
+        setDeviceCount(nextCount);
+        setIsSubscribed(nextSub);
+        broadcastPushState({
+          staffId,
+          permission: currentPerm,
+          isSubscribed: nextSub,
+          deviceCount: nextCount,
+        });
       } else {
-        setIsSubscribed(Boolean(sub && Notification.permission === 'granted'));
+        const nextSub = Boolean(subData && currentPerm === 'granted');
+        setIsSubscribed(nextSub);
+        if (typeof subscribedCountFromSave === 'number') {
+          setDeviceCount(subscribedCountFromSave);
+        }
       }
     } catch {
       setIsSubscribed(false);
@@ -200,27 +285,43 @@ export function usePushNotifications(
         let perm: NotificationPermission = Notification.permission;
         if (perm !== 'granted') {
           perm = await withTimeout(
-            Notification.requestPermission(),
+            requestNotificationPermissionCompat(),
             15000,
             isInIframe
               ? 'Permintaan izin notifikasi diblokir pada pratinjau tersemat. Buka aplikasi langsung di tab browser HP Anda.'
               : 'Permintaan izin notifikasi tidak mendapat respons. Periksa pengaturan izin situs di browser Anda.'
           );
         }
-        setPermission(perm);
-        if (perm !== 'granted') {
-          setError(
-            perm === 'denied'
-              ? isInIframe
-                ? 'Izin notifikasi ditolak di jendela pratinjau tersemat. Buka URL aplikasi langsung di tab browser baru atau pasang ke Layar Utama.'
-                : 'Izin notifikasi diblokir oleh browser/HP. Aktifkan izin notifikasi pada pengaturan situs & aplikasi di HP Anda.'
-              : 'Izin notifikasi belum diberikan. Ketuk "Izinkan" saat dialog muncul.'
-          );
+
+        const effectivePerm: NotificationPermission =
+          perm === 'granted' || Notification.permission === 'granted'
+            ? 'granted'
+            : perm === 'denied' || Notification.permission === 'denied'
+            ? 'denied'
+            : 'default';
+
+        setPermission(effectivePerm);
+        if (effectivePerm !== 'granted') {
+          if (isSamsungInternet) {
+            setError(
+              effectivePerm === 'denied'
+                ? `Izin notifikasi diblokir oleh Samsung Internet${isStandalone ? ' / aplikasi terinstal' : ''}. Buka Pengaturan Samsung Internet → Situs dan unduhan → Notifikasi → Izinkan, dan aktifkan Pemberitahuan di Setelan HP → Aplikasi → Samsung Internet${isStandalone ? ' & PegawaiMAN' : ''}.`
+                : `Samsung Internet belum menyimpan izin notifikasi (status masih "default"). Ketuk ikon gembok di bilah alamat → Izin → Notifikasi → Izinkan, lalu muat ulang halaman. Jika tetap berulang di aplikasi terinstal Samsung Internet, buka lewat Google Chrome atau pasang versi APK.`
+            );
+          } else {
+            setError(
+              effectivePerm === 'denied'
+                ? isInIframe
+                  ? 'Izin notifikasi ditolak di jendela pratinjau tersemat. Buka URL aplikasi langsung di tab browser baru atau pasang ke Layar Utama.'
+                  : 'Izin notifikasi diblokir oleh browser/HP. Aktifkan izin notifikasi pada pengaturan situs & aplikasi di HP Anda.'
+                : 'Izin notifikasi belum diberikan. Ketuk "Izinkan" saat dialog muncul.'
+            );
+          }
           return false;
         }
 
         const [reg, vapidRes] = await Promise.all([
-          resolvePushServiceWorkerRegistration(isInIframe, true),
+          resolvePushServiceWorkerRegistration(isInIframe, forceFreshSubscription),
           withTimeout(
             getVapidPublicKey(),
             10000,
@@ -252,38 +353,91 @@ export function usePushNotifications(
           }
         }
 
-        if (!sub) {
-          sub = await withTimeout(
+        const createSubscription = () =>
+          withTimeout(
             reg.pushManager.subscribe({
               userVisibleOnly: true,
-              applicationServerKey: appServerKey as unknown as BufferSource,
+              applicationServerKey: appServerKey.slice().buffer,
             }),
             15000,
-            'Browser tidak merespons pendaftaran layanan push (FCM/APNs). Pastikan koneksi stabil dan izin Notifikasi aplikasi di Setelan HP aktif.'
+            isSamsungInternet
+              ? 'Samsung Internet tidak merespons pendaftaran layanan push (FCM). Matikan sementara Pelacakan Cerdas / Pemblokir Iklan untuk situs ini, pastikan Layanan Google Play & notifikasi Samsung Internet aktif, atau gunakan Google Chrome / APK.'
+              : 'Browser tidak merespons pendaftaran layanan push (FCM/APNs). Pastikan koneksi stabil dan izin Notifikasi aplikasi di Setelan HP aktif.'
           );
+
+        if (!sub) {
+          try {
+            sub = await createSubscription();
+          } catch (subErr) {
+            const name = subErr instanceof DOMException ? subErr.name : '';
+            if (name === 'InvalidStateError') {
+              const stale = await reg.pushManager.getSubscription().catch(() => null);
+              if (stale) {
+                await stale.unsubscribe().catch(() => {});
+              }
+              sub = await createSubscription();
+            } else if (isSamsungInternet) {
+              const rawMsg = subErr instanceof Error ? subErr.message : '';
+              throw new Error(
+                `Pendaftaran push di Samsung Internet gagal (${rawMsg || name || 'dibatalkan'}). Pastikan Pengaturan Samsung Internet → Situs dan unduhan → Notifikasi aktif, cek Pelacakan Cerdas / Pemblokir Iklan, dan pastikan Setelan HP → Aplikasi → Samsung Internet${isStandalone ? ' & PegawaiMAN' : ''} → Pemberitahuan aktif.`
+              );
+            } else {
+              throw subErr;
+            }
+          }
         }
 
-        const json = sub.toJSON();
-        if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) {
+        const subData = extractSubscriptionData(sub);
+        if (!subData) {
           throw new Error('Data langganan push dari browser tidak lengkap.');
         }
 
-        await withTimeout(
+        const saveRes = await withTimeout(
           subscribePushNotification({
-            endpoint: json.endpoint,
-            keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
+            endpoint: subData.endpoint,
+            keys: { p256dh: subData.p256dh, auth: subData.auth },
             userAgent: navigator.userAgent,
           }),
           10000,
           'Gagal menyimpan pendaftaran notifikasi ke server.'
         );
 
+        const confirmedCount =
+          typeof saveRes?.subscribedCount === 'number'
+            ? saveRes.subscribedCount
+            : Math.max(deviceCount, 1);
+
+        setPermission('granted');
         setIsSubscribed(true);
-        await syncStatus();
+        setDeviceCount(confirmedCount);
+        if (staffId) {
+          broadcastPushState({
+            staffId,
+            permission: 'granted',
+            isSubscribed: true,
+            deviceCount: confirmedCount,
+          });
+        }
 
         // Test THIS specific device/app endpoint directly
-        const testRes = await sendTestPushNotification(json.endpoint).catch(() => null);
+        const testRes = await sendTestPushNotification(subData.endpoint).catch(() => null);
         if (!testRes || !testRes.ok) {
+          if (testRes?.removed && testRes.removed > 0) {
+            setIsSubscribed(false);
+            if (staffId) {
+              broadcastPushState({
+                staffId,
+                permission: 'granted',
+                isSubscribed: false,
+                deviceCount: Math.max(0, confirmedCount - 1),
+              });
+            }
+            setError(
+              testRes.lastError ||
+                'Langganan notifikasi langsung ditolak layanan push perangkat. Silakan ketuk "Aktifkan Notifikasi HP" kembali.'
+            );
+            return false;
+          }
           if (testRes?.lastError) {
             setError(testRes.lastError);
           } else {
@@ -310,7 +464,7 @@ export function usePushNotifications(
         setBusy(false);
       }
     },
-    [supported, requiresIOSInstall, isInIframe, syncStatus]
+    [supported, requiresIOSInstall, isInIframe, isSamsungInternet, isStandalone, deviceCount, staffId]
   );
 
   const enablePush = useCallback(() => subscribeInternal(false), [subscribeInternal]);
@@ -331,31 +485,38 @@ export function usePushNotifications(
         }
       }
       setIsSubscribed(false);
+      if (staffId) {
+        broadcastPushState({
+          staffId,
+          permission: supported ? Notification.permission : 'unsupported',
+          isSubscribed: false,
+          deviceCount: Math.max(0, deviceCount - 1),
+        });
+      }
       await syncStatus();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menonaktifkan notifikasi.');
     } finally {
       setBusy(false);
     }
-  }, [supported, syncStatus]);
+  }, [supported, staffId, deviceCount, syncStatus]);
 
   const sendTestPush = useCallback(async () => {
     setError('');
     setBusy(true);
     try {
       const reg = await getCurrentSwRegistration();
-      if (reg) {
-        await reg.update().catch(() => {});
-        if (reg.waiting) {
-          reg.waiting.postMessage({ type: 'SKIP_WAITING' });
-        }
+      if (reg?.waiting) {
+        reg.waiting.postMessage({ type: 'SKIP_WAITING' });
       }
       const sub = reg ? await reg.pushManager.getSubscription().catch(() => null) : null;
       const res = await sendTestPushNotification(sub?.endpoint);
       if (!res.ok) {
         setError(
           res.lastError ||
-            'Perangkat ini belum menerima tes notifikasi. Ketuk "Daftar Ulang Perangkat" lalu periksa izin Notifikasi aplikasi di Setelan HP.'
+            (isSamsungInternet
+              ? 'Perangkat Samsung Internet ini belum menerima tes notifikasi. Ketuk "Daftar Ulang Perangkat", lalu pastikan izin Pemberitahuan di Setelan HP → Aplikasi → Samsung Internet & PegawaiMAN aktif dan Baterai Tidak dibatasi.'
+              : 'Perangkat ini belum menerima tes notifikasi. Ketuk "Daftar Ulang Perangkat" lalu periksa izin Notifikasi aplikasi di Setelan HP.')
         );
       }
       return res;
@@ -366,12 +527,13 @@ export function usePushNotifications(
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [isSamsungInternet]);
 
   return {
     supported,
     requiresIOSInstall,
     isStandalone,
+    isSamsungInternet,
     permission,
     isSubscribed,
     deviceCount,

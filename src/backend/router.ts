@@ -3076,7 +3076,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
   // --- Web Push Notification Subscriptions (No Fonnte required) ---
   if (method === 'GET' && path === '/api/push/vapid-public-key') {
     const publicKey = await getVapidPublicKey(db, env);
-    return jsonResponse({ publicKey });
+    return jsonResponse({ publicKey }, 200, { 'Cache-Control': 'no-store' });
   }
 
   if (method === 'GET' && path === '/api/push/status') {
@@ -3093,10 +3093,14 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         .first<{ id: string }>();
       hasCurrentEndpoint = Boolean(epRow);
     }
-    return jsonResponse({
-      subscribedCount: Number(countRow?.cnt || 0),
-      hasCurrentEndpoint,
-    });
+    return jsonResponse(
+      {
+        subscribedCount: Number(countRow?.cnt || 0),
+        hasCurrentEndpoint,
+      },
+      200,
+      { 'Cache-Control': 'no-store' }
+    );
   }
 
   if (method === 'POST' && path === '/api/push/subscribe') {
@@ -3132,7 +3136,16 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       .bind(id, currentStaff.id, endpoint, p256dh, auth, userAgent, nowIso, nowIso)
       .run();
 
-    return jsonResponse({ ok: true });
+    const countRow = await db
+      .prepare('SELECT COUNT(*) AS cnt FROM pushSubscriptions WHERE staffId = ?')
+      .bind(currentStaff.id)
+      .first<{ cnt: number }>();
+
+    return jsonResponse(
+      { ok: true, subscribedCount: Number(countRow?.cnt || 1) },
+      200,
+      { 'Cache-Control': 'no-store' }
+    );
   }
 
   if (method === 'POST' && path === '/api/push/unsubscribe') {

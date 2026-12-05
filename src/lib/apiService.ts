@@ -74,10 +74,11 @@ function buildHeaders(extra?: Record<string, string>): Record<string, string> {
   return headers;
 }
 
-export async function apiGet<T>(url: string): Promise<T> {
+export async function apiGet<T>(url: string, options?: { noStore?: boolean }): Promise<T> {
   const resp = await fetch(url, {
     method: 'GET',
     credentials: 'same-origin',
+    cache: options?.noStore ? 'no-store' : 'default',
     headers: buildHeaders(),
   });
   const payload = (await resp.json().catch(() => ({}))) as T & { error?: string };
@@ -918,22 +919,22 @@ export async function markKinerjaNotificationRead(id?: string): Promise<void> {
 // ============================================================
 
 export async function getVapidPublicKey(): Promise<{ publicKey: string }> {
-  return apiGet('/api/push/vapid-public-key');
+  return apiGet('/api/push/vapid-public-key', { noStore: true });
 }
 
 export async function getPushSubscriptionStatus(
   endpoint?: string
 ): Promise<{ subscribedCount: number; hasCurrentEndpoint: boolean }> {
   const qs = endpoint ? `?endpoint=${encodeURIComponent(endpoint)}` : '';
-  return apiGet(`/api/push/status${qs}`);
+  return apiGet(`/api/push/status${qs}`, { noStore: true });
 }
 
 export async function subscribePushNotification(payload: {
   endpoint: string;
   keys: { p256dh: string; auth: string };
   userAgent?: string;
-}): Promise<void> {
-  await apiPost('/api/push/subscribe', payload);
+}): Promise<{ ok: boolean; subscribedCount?: number }> {
+  return apiPost('/api/push/subscribe', payload);
 }
 
 export async function unsubscribePushNotification(endpoint?: string): Promise<void> {

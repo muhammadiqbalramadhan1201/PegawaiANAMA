@@ -29,6 +29,7 @@ export const PushNotificationButton: React.FC<PushNotificationButtonProps> = ({
     supported,
     requiresIOSInstall,
     isStandalone,
+    isSamsungInternet,
     permission,
     isSubscribed,
     deviceCount,
@@ -62,7 +63,7 @@ export const PushNotificationButton: React.FC<PushNotificationButtonProps> = ({
   const handleTest = async () => {
     const res = await sendTestPush();
     if (res.ok) {
-      onFeedback?.('ok', `Tes notifikasi terkirim ke perangkat ini.`);
+      onFeedback?.('ok', 'Tes notifikasi terkirim ke perangkat ini.');
     }
   };
 
@@ -118,8 +119,13 @@ export const PushNotificationButton: React.FC<PushNotificationButtonProps> = ({
           </div>
         </div>
         {error && (
-          <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 font-medium">
-            {error}
+          <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 font-medium space-y-1">
+            <p>{error}</p>
+            {isSamsungInternet && (
+              <p className="text-[11px] text-[#093275]">
+                Pengguna Samsung Internet: ketuk tombol <strong>Notif HP</strong> di pojok kanan atas untuk melihat panduan pengaturan Samsung Internet / WebAPK.
+              </p>
+            )}
           </div>
         )}
       </div>
@@ -203,7 +209,29 @@ export const PushNotificationButton: React.FC<PushNotificationButtonProps> = ({
                 </div>
               </div>
 
-              {isStandalone && !requiresIOSInstall && (
+              {isSamsungInternet && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 space-y-1.5">
+                  <p className="font-bold text-[11px] flex items-center gap-1.5">
+                    <Smartphone className="w-3.5 h-3.5" /> Khusus Pengguna Samsung Internet / WebAPK
+                  </p>
+                  <p className="text-[11px] leading-relaxed">
+                    Jika setelah mengetuk <strong>Izinkan</strong> tombol tetap kembali ke <em>Aktifkan Notifikasi HP</em> atau notifikasi tidak muncul:
+                  </p>
+                  <ul className="list-disc pl-4 space-y-0.5 text-[11px]">
+                    <li>
+                      Buka <strong>Pengaturan Samsung Internet → Situs dan unduhan → Notifikasi</strong>, pastikan situs ini diizinkan.
+                    </li>
+                    <li>
+                      Buka <strong>Setelan HP → Aplikasi → Samsung Internet</strong> (dan <strong>PegawaiMAN</strong> jika terinstal), aktifkan <strong>Pemberitahuan</strong> dan ubah <strong>Baterai</strong> menjadi <em>Tidak dibatasi</em>.
+                    </li>
+                    <li>
+                      Jika masih terblokir di Samsung Internet, gunakan <strong>Google Chrome</strong> atau instal dari <strong>Unduh APK</strong>.
+                    </li>
+                  </ul>
+                </div>
+              )}
+
+              {isStandalone && !requiresIOSInstall && !isSamsungInternet && (
                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 space-y-1">
                   <p className="font-bold text-[11px] text-[#093275] flex items-center gap-1.5">
                     <Smartphone className="w-3.5 h-3.5" /> Tips Aplikasi Terinstal di Android
