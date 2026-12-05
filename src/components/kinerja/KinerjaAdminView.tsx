@@ -10,6 +10,7 @@ import {
   DollarSign,
   Edit3,
   ExternalLink,
+  Eye,
   FileSpreadsheet,
   FolderKanban,
   History,
@@ -20,6 +21,7 @@ import {
   Target,
   Trash2,
   Unlock,
+  Users,
   X,
 } from 'lucide-react';
 import {
@@ -94,6 +96,21 @@ interface KinerjaAdminViewProps {
   journals: TeachingJournal[];
   initialSubtab?: KinerjaAdminSubtab;
   onFeedback: (type: 'ok' | 'err', text: string) => void;
+}
+
+const TIME_SELECT_OPTIONS: string[] = (() => {
+  const list: string[] = [];
+  for (let h = 0; h < 24; h++) {
+    const hh = String(h).padStart(2, '0');
+    list.push(`${hh}:00`, `${hh}:30`);
+  }
+  list.push('23:59');
+  return list;
+})();
+
+function getTimeOptionsWithValue(val?: string): string[] {
+  if (!val || TIME_SELECT_OPTIONS.includes(val)) return TIME_SELECT_OPTIONS;
+  return [...TIME_SELECT_OPTIONS, val].sort();
 }
 
 export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
@@ -179,6 +196,12 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
 
   const [accModal, setAccModal] = useState<Partial<RabAccount> & { isNew: boolean } | null>(null);
   const [tgpModal, setTgpModal] = useState<Partial<TanggalPentingItem> & { isNew: boolean } | null>(null);
+  const [pelihatTargetModal, setPelihatTargetModal] = useState<{
+    staffId: string;
+    staffName: string;
+    selectedIds: string[];
+    search: string;
+  } | null>(null);
 
   useRegisterBackOverlay(Boolean(confirmDelete), () => setConfirmDelete(null));
   useRegisterBackOverlay(Boolean(periodModal), () => setPeriodModal(null));
@@ -189,6 +212,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   useRegisterBackOverlay(Boolean(reviewModal), () => setReviewModal(null));
   useRegisterBackOverlay(Boolean(accModal), () => setAccModal(null));
   useRegisterBackOverlay(Boolean(tgpModal), () => setTgpModal(null));
+  useRegisterBackOverlay(Boolean(pelihatTargetModal), () => setPelihatTargetModal(null));
 
   useEffect(() => {
     setSubtab(initialSubtab);
@@ -253,6 +277,13 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
             rab: true,
             rapotKinerja: true,
             verifikatorId: '',
+            pelihatJurnal: false,
+            pelihatKontrol: false,
+            pelihatKpi: false,
+            pelihatProker: false,
+            pelihatLpj: false,
+            pelihatRab: false,
+            pelihatTargetStaffIds: [],
             statusAktif: true,
             catatanAdmin: '',
           };
@@ -632,6 +663,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                     modul: ['kpi', 'program_kerja', 'lpj', 'rab'],
                     targetStaffIds: [],
                     tanggalMulai: now.isoDate,
+                    jamMulai: '07:00',
                     tanggalAkhir: now.isoDate,
                     batasWaktuJam: '23:59',
                     statusOverride: 'AUTO',
@@ -655,7 +687,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                     <tr>
                       <th className="py-2.5 px-3">Nama Periode</th>
                       <th className="py-2.5 px-3">Modul Dibuka</th>
-                      <th className="py-2.5 px-3">Tanggal &amp; Batas Jam</th>
+                      <th className="py-2.5 px-3">Tgl &amp; Jam Dibuka / Ditutup</th>
                       <th className="py-2.5 px-3">Sasaran</th>
                       <th className="py-2.5 px-3">Status</th>
                       <th className="py-2.5 px-3 text-right">Aksi</th>
@@ -674,7 +706,12 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                         </td>
                         <td className="py-2.5 px-3">{p.modul.map((m) => m.replace('_', ' ').toUpperCase()).join(', ')}</td>
                         <td className="py-2.5 px-3 tabular-nums whitespace-nowrap">
-                          {formatTanggalRentangID(p.tanggalMulai, p.tanggalAkhir)} · {p.batasWaktuJam} WIB
+                          <div className="text-[11px] font-semibold text-emerald-800">
+                            Dibuka: {formatTanggalID(p.tanggalMulai)} · {p.jamMulai || '00:00'} WIB
+                          </div>
+                          <div className="text-[11px] text-[#4B5563]">
+                            Ditutup: {formatTanggalID(p.tanggalAkhir)} · {p.batasWaktuJam || '23:59'} WIB
+                          </div>
                         </td>
                         <td className="py-2.5 px-3">
                           {p.targetStaffIds.length === 0 ? 'Semua Pegawai' : `${p.targetStaffIds.length} Pegawai`}
@@ -734,7 +771,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
               <div>
                 <h3 className="text-sm font-bold text-[#1F2937]">Pengaturan Submenu Kinerja &amp; Hak Akses Pegawai</h3>
                 <p className="text-xs text-[#6B7280]">
-                  Menu yang dinonaktifkan Admin tidak akan ditampilkan di akun pegawai terkait.
+                  Menu yang dinonaktifkan tidak ditampilkan di akun pegawai. <strong>Verifikator / Penilai</strong> hanya berwenang menilai pada fitur <strong>KPI</strong>. <strong>Pelihat</strong> dapat memantau data Jurnal, Kontrol Kerja, KPI, Proker, LPJ, dan RAB (read-only).
                 </p>
               </div>
               <button
@@ -808,7 +845,8 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                     <th className="py-2.5 px-2 text-center">LPJ</th>
                     <th className="py-2.5 px-2 text-center">RAB</th>
                     <th className="py-2.5 px-2 text-center">Rapot</th>
-                    <th className="py-2.5 px-3">Verifikator / Penilai Default</th>
+                    <th className="py-2.5 px-3">Verifikator / Penilai (Khusus KPI)</th>
+                    <th className="py-2.5 px-3">Pelihat (Lihat Data · Read-Only)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -818,9 +856,18 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                     const toggleField = (field: keyof KinerjaAccessEntry, val: boolean) => {
                       setAccessMap((prev) => ({ ...prev, [s.id]: { ...prev[s.id], [field]: val } }));
                     };
+                    const pelihatFields = [
+                      { field: 'pelihatJurnal' as const, label: 'Jurnal' },
+                      { field: 'pelihatKontrol' as const, label: 'Kontrol' },
+                      { field: 'pelihatKpi' as const, label: 'KPI' },
+                      { field: 'pelihatProker' as const, label: 'Proker' },
+                      { field: 'pelihatLpj' as const, label: 'LPJ' },
+                      { field: 'pelihatRab' as const, label: 'RAB' },
+                    ];
+                    const allPelihatOn = pelihatFields.every((pf) => Boolean(entry[pf.field]));
                     return (
-                      <tr key={s.id} className="hover:bg-slate-50">
-                        <td className="py-2 px-3">
+                      <tr key={s.id} className="hover:bg-slate-50 align-top">
+                        <td className="py-2.5 px-3">
                           <div className="font-semibold text-[#1F2937]">{s.namaLengkap}</div>
                           <div className="text-[10px] text-[#6B7280]">{s.jabatan}</div>
                         </td>
@@ -836,7 +883,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                             'rapotKinerja',
                           ] as const
                         ).map((field) => (
-                          <td key={field} className="py-2 px-2 text-center">
+                          <td key={field} className="py-2.5 px-2 text-center">
                             <input
                               type="checkbox"
                               checked={Boolean(entry[field])}
@@ -844,7 +891,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                             />
                           </td>
                         ))}
-                        <td className="py-2 px-3">
+                        <td className="py-2.5 px-3">
                           <select
                             value={entry.verifikatorId || ''}
                             onChange={(e) =>
@@ -855,7 +902,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                             }
                             className="px-2 py-1 rounded-lg border border-slate-300 text-[11px] max-w-[160px]"
                           >
-                            <option value="">Administrator</option>
+                            <option value="">Administrator (KPI)</option>
                             {activeStaff
                               .filter((cand) => cand.id !== s.id)
                               .map((cand) => (
@@ -864,6 +911,82 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                                 </option>
                               ))}
                           </select>
+                        </td>
+                        <td className="py-2 px-3 min-w-[235px]">
+                          <div className="grid grid-cols-3 gap-x-2 gap-y-1 text-[10px]">
+                            {pelihatFields.map((pf) => (
+                              <label key={pf.field} className="inline-flex items-center gap-1 cursor-pointer select-none">
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(entry[pf.field])}
+                                  onChange={(e) => toggleField(pf.field, e.target.checked)}
+                                />
+                                <span className={entry[pf.field] ? 'font-bold text-[#093275]' : 'text-[#4B5563]'}>
+                                  {pf.label}
+                                </span>
+                              </label>
+                            ))}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setAccessMap((prev) => ({
+                                ...prev,
+                                [s.id]: {
+                                  ...prev[s.id],
+                                  pelihatJurnal: !allPelihatOn,
+                                  pelihatKontrol: !allPelihatOn,
+                                  pelihatKpi: !allPelihatOn,
+                                  pelihatProker: !allPelihatOn,
+                                  pelihatLpj: !allPelihatOn,
+                                  pelihatRab: !allPelihatOn,
+                                },
+                              }))
+                            }
+                            className="mt-1 text-[10px] font-semibold text-[#093275] hover:underline"
+                          >
+                            {allPelihatOn ? 'Hapus Semua Pelihat' : 'Pilih Semua Pelihat'}
+                          </button>
+                          {(() => {
+                            const targetIds = entry.pelihatTargetStaffIds || [];
+                            const anyPelihatOn = pelihatFields.some((pf) => Boolean(entry[pf.field]));
+                            const targetNames = targetIds
+                              .map((tid) => staffById.get(tid)?.namaLengkap)
+                              .filter((n): n is string => Boolean(n));
+                            return (
+                              <div className="mt-1.5 pt-1.5 border-t border-slate-100 space-y-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[10px] font-semibold text-[#4B5563]">Pegawai Dilihat:</span>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPelihatTargetModal({
+                                        staffId: s.id,
+                                        staffName: s.namaLengkap,
+                                        selectedIds: [...targetIds],
+                                        search: '',
+                                      })
+                                    }
+                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-bold transition-colors ${
+                                      targetIds.length > 0
+                                        ? 'bg-blue-50 text-[#093275] border-blue-200 hover:bg-blue-100'
+                                        : anyPelihatOn
+                                          ? 'bg-slate-50 text-[#374151] border-slate-200 hover:bg-slate-100'
+                                          : 'bg-slate-50 text-slate-400 border-slate-200 hover:bg-slate-100'
+                                    }`}
+                                  >
+                                    <Users className="w-3 h-3" />
+                                    {targetIds.length === 0 ? 'Semua Pegawai · Pilih' : `${targetIds.length} Pegawai · Ubah`}
+                                  </button>
+                                </div>
+                                {targetNames.length > 0 && (
+                                  <p className="text-[10px] text-[#093275] leading-tight line-clamp-2">
+                                    {targetNames.join(', ')}
+                                  </p>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </td>
                       </tr>
                     );
@@ -1111,7 +1234,8 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
               </select>
               <button
                 type="button"
-                onClick={() =>
+                onClick={() => {
+                  const defaultStaffId = activeStaff[0]?.id || '';
                   setKpiModal({
                     isNew: true,
                     namaKpi: '',
@@ -1122,12 +1246,12 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                     bobot: 25,
                     periodePenilaian: 'Januari 2027',
                     periodId: periods[0]?.id || '',
-                    staffId: activeStaff[0]?.id || '',
-                    penilaiId: 'ADMIN',
+                    staffId: defaultStaffId,
+                    penilaiId: (defaultStaffId && accessMap[defaultStaffId]?.verifikatorId) || 'ADMIN',
                     petunjukPengisian: '',
                     statusAktif: 'Aktif',
-                  })
-                }
+                  });
+                }}
                 className="px-3.5 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold inline-flex items-center gap-1.5"
               >
                 <Plus className="w-4 h-4" />
@@ -1725,36 +1849,72 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                   })}
                 </div>
               </div>
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="block font-bold mb-1">Tanggal Mulai *</label>
-                  <input
-                    type="date"
-                    required
-                    value={periodModal.tanggalMulai || ''}
-                    onChange={(e) => setPeriodModal({ ...periodModal, tanggalMulai: e.target.value })}
-                    className="w-full px-2.5 py-2 rounded-xl border border-slate-300"
-                  />
+              <div className="space-y-2.5">
+                <div className="p-3 rounded-xl border border-emerald-200 bg-emerald-50/50 space-y-2">
+                  <label className="block font-bold text-emerald-900">Tanggal &amp; Jam Dibuka (Mulai) *</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <span className="block text-[10px] text-[#6B7280] mb-1">Pilih Tanggal Dibuka</span>
+                      <input
+                        type="date"
+                        required
+                        value={periodModal.tanggalMulai || ''}
+                        onChange={(e) => setPeriodModal({ ...periodModal, tanggalMulai: e.target.value })}
+                        className="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white"
+                      />
+                    </div>
+                    <div>
+                      <span className="block text-[10px] text-[#6B7280] mb-1">Pilih Jam Dibuka (WIB)</span>
+                      <select
+                        value={periodModal.jamMulai || '00:00'}
+                        onChange={(e) => setPeriodModal({ ...periodModal, jamMulai: e.target.value })}
+                        className="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white font-mono-tabular"
+                      >
+                        {getTimeOptionsWithValue(periodModal.jamMulai || '00:00').map((t) => (
+                          <option key={`start_${t}`} value={t}>
+                            {t} WIB
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <label className="block font-bold mb-1">Tanggal Akhir *</label>
-                  <input
-                    type="date"
-                    required
-                    value={periodModal.tanggalAkhir || ''}
-                    onChange={(e) => setPeriodModal({ ...periodModal, tanggalAkhir: e.target.value })}
-                    className="w-full px-2.5 py-2 rounded-xl border border-slate-300"
-                  />
+
+                <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
+                  <label className="block font-bold text-[#1F2937]">Tanggal &amp; Jam Ditutup (Batas Akhir) *</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <span className="block text-[10px] text-[#6B7280] mb-1">Pilih Tanggal Ditutup</span>
+                      <input
+                        type="date"
+                        required
+                        value={periodModal.tanggalAkhir || ''}
+                        onChange={(e) => setPeriodModal({ ...periodModal, tanggalAkhir: e.target.value })}
+                        className="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white"
+                      />
+                    </div>
+                    <div>
+                      <span className="block text-[10px] text-[#6B7280] mb-1">Pilih Jam Ditutup (WIB)</span>
+                      <select
+                        value={periodModal.batasWaktuJam || '23:59'}
+                        onChange={(e) => setPeriodModal({ ...periodModal, batasWaktuJam: e.target.value })}
+                        className="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white font-mono-tabular"
+                      >
+                        {getTimeOptionsWithValue(periodModal.batasWaktuJam || '23:59').map((t) => (
+                          <option key={`end_${t}`} value={t}>
+                            {t} WIB
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <label className="block font-bold mb-1">Batas Jam (WIB)</label>
-                  <input
-                    type="time"
-                    value={periodModal.batasWaktuJam || '23:59'}
-                    onChange={(e) => setPeriodModal({ ...periodModal, batasWaktuJam: e.target.value })}
-                    className="w-full px-2.5 py-2 rounded-xl border border-slate-300"
-                  />
-                </div>
+
+                {periodModal.tanggalMulai && periodModal.tanggalAkhir && (
+                  <p className="text-[11px] font-semibold text-[#093275] bg-blue-50 border border-blue-200 px-3 py-2 rounded-xl">
+                    Jadwal: Dibuka {formatTanggalID(periodModal.tanggalMulai)} pukul {periodModal.jamMulai || '00:00'} WIB s/d {formatTanggalID(periodModal.tanggalAkhir)} pukul {periodModal.batasWaktuJam || '23:59'} WIB
+                  </p>
+                )}
               </div>
               <div>
                 <label className="block font-bold mb-1">Status Pengisian</label>
@@ -2020,7 +2180,16 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                 <select
                   required
                   value={kpiModal.staffId || ''}
-                  onChange={(e) => setKpiModal({ ...kpiModal, staffId: e.target.value })}
+                  onChange={(e) => {
+                    const nextStaffId = e.target.value;
+                    setKpiModal({
+                      ...kpiModal,
+                      staffId: nextStaffId,
+                      penilaiId: kpiModal.isNew
+                        ? accessMap[nextStaffId]?.verifikatorId || 'ADMIN'
+                        : kpiModal.penilaiId,
+                    });
+                  }}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300"
                 >
                   {activeStaff.map((s) => (
@@ -2394,6 +2563,162 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* Pelihat Target Staff Multi-Select Modal */}
+      {pelihatTargetModal && (() => {
+        const q = pelihatTargetModal.search.trim().toLowerCase();
+        const filteredCandidates = activeStaff.filter((cand) => {
+          if (!q) return true;
+          return `${cand.namaLengkap} ${cand.jabatan} ${cand.jenisPegawai}`.toLowerCase().includes(q);
+        });
+        const selectedSet = new Set(pelihatTargetModal.selectedIds);
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
+            <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[85vh] flex flex-col overflow-hidden text-xs">
+              <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between">
+                <div>
+                  <h3 className="font-bold text-sm inline-flex items-center gap-1.5">
+                    <Eye className="w-4 h-4" />
+                    Pilih Pegawai yang Dapat Dilihat
+                  </h3>
+                  <p className="text-[11px] text-blue-100">
+                    Pelihat (Read-Only): <strong>{pelihatTargetModal.staffName}</strong>
+                  </p>
+                </div>
+                <button type="button" onClick={() => setPelihatTargetModal(null)}>
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <div className="p-4 space-y-3 overflow-y-auto flex-1">
+                <p className="text-[11px] text-[#4B5563] bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                  Pilih satu atau beberapa pegawai yang datanya boleh dilihat oleh <strong>{pelihatTargetModal.staffName}</strong>.
+                  Jika tidak ada yang dicentang (kosong), akses berlaku untuk <strong>Semua Pegawai</strong>.
+                </p>
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="relative flex-1">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={pelihatTargetModal.search}
+                      onChange={(e) => setPelihatTargetModal({ ...pelihatTargetModal, search: e.target.value })}
+                      placeholder="Cari nama atau jabatan pegawai..."
+                      className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-300"
+                    />
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPelihatTargetModal({
+                          ...pelihatTargetModal,
+                          selectedIds: activeStaff.map((st) => st.id),
+                        })
+                      }
+                      className="px-2.5 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-[#093275] font-semibold hover:bg-blue-100"
+                    >
+                      Pilih Semua
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPelihatTargetModal({ ...pelihatTargetModal, selectedIds: [] })}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-[#4B5563] font-semibold hover:bg-slate-50"
+                    >
+                      Reset (Semua)
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between text-[11px] font-semibold text-[#093275]">
+                  <span>
+                    {pelihatTargetModal.selectedIds.length === 0
+                      ? 'Cakupan saat ini: Semua Pegawai'
+                      : `${pelihatTargetModal.selectedIds.length} pegawai ditunjuk`}
+                  </span>
+                </div>
+
+                <div className="max-h-64 overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100">
+                  {filteredCandidates.length === 0 ? (
+                    <p className="py-6 text-center text-[#6B7280]">Tidak ada pegawai yang cocok.</p>
+                  ) : (
+                    filteredCandidates.map((cand) => {
+                      const isChecked = selectedSet.has(cand.id);
+                      return (
+                        <label
+                          key={cand.id}
+                          className={`flex items-center justify-between gap-2 px-3 py-2 cursor-pointer transition-colors ${
+                            isChecked ? 'bg-blue-50/60' : 'hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={(e) => {
+                                const next = new Set(pelihatTargetModal.selectedIds);
+                                if (e.target.checked) next.add(cand.id);
+                                else next.delete(cand.id);
+                                setPelihatTargetModal({
+                                  ...pelihatTargetModal,
+                                  selectedIds: Array.from(next),
+                                });
+                              }}
+                            />
+                            <div className="min-w-0">
+                              <p className="font-semibold text-[#1F2937] truncate">{cand.namaLengkap}</p>
+                              <p className="text-[10px] text-[#6B7280] truncate">
+                                {cand.jabatan || '-'} · {cand.jenisPegawai}
+                              </p>
+                            </div>
+                          </div>
+                          {cand.id === pelihatTargetModal.staffId && (
+                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-semibold text-slate-600 shrink-0">
+                              Diri Sendiri
+                            </span>
+                          )}
+                        </label>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+              <div className="px-5 py-3 border-t border-slate-100 bg-slate-50 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPelihatTargetModal(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white font-semibold"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetStaffId = pelihatTargetModal.staffId;
+                    const chosen = [...pelihatTargetModal.selectedIds];
+                    setAccessMap((prev) => ({
+                      ...prev,
+                      [targetStaffId]: {
+                        ...prev[targetStaffId],
+                        pelihatTargetStaffIds: chosen,
+                      },
+                    }));
+                    setPelihatTargetModal(null);
+                    onFeedback(
+                      'ok',
+                      chosen.length === 0
+                        ? 'Target Pelihat diatur ke Semua Pegawai. Klik "Simpan Semua Pengaturan" untuk menyimpan.'
+                        : `${chosen.length} pegawai ditunjuk untuk Pelihat ini. Klik "Simpan Semua Pengaturan" untuk menyimpan.`
+                    );
+                  }}
+                  className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold"
+                >
+                  Terapkan Pilihan
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Delete Confirmation Modal */}
       {confirmDelete && (

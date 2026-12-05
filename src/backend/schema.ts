@@ -344,6 +344,13 @@ export const SCHEMA_STATEMENTS: string[] = [
     rab INTEGER NOT NULL DEFAULT 1,
     rapotKinerja INTEGER NOT NULL DEFAULT 1,
     verifikatorId TEXT NOT NULL DEFAULT '',
+    pelihatJurnal INTEGER NOT NULL DEFAULT 0,
+    pelihatKontrol INTEGER NOT NULL DEFAULT 0,
+    pelihatKpi INTEGER NOT NULL DEFAULT 0,
+    pelihatProker INTEGER NOT NULL DEFAULT 0,
+    pelihatLpj INTEGER NOT NULL DEFAULT 0,
+    pelihatRab INTEGER NOT NULL DEFAULT 0,
+    pelihatTargetStaffIdsJson TEXT NOT NULL DEFAULT '[]',
     statusAktif INTEGER NOT NULL DEFAULT 1,
     catatanAdmin TEXT NOT NULL DEFAULT '',
     updatedAt TEXT NOT NULL,
@@ -365,6 +372,7 @@ export const SCHEMA_STATEMENTS: string[] = [
     modulJson TEXT NOT NULL DEFAULT '[]',
     targetStaffIdsJson TEXT NOT NULL DEFAULT '[]',
     tanggalMulai TEXT NOT NULL,
+    jamMulai TEXT NOT NULL DEFAULT '00:00',
     tanggalAkhir TEXT NOT NULL,
     batasWaktuJam TEXT NOT NULL DEFAULT '23:59',
     statusOverride TEXT NOT NULL DEFAULT 'AUTO',
@@ -627,6 +635,20 @@ export async function ensureSchema(db: DbAdapter): Promise<void> {
     const hasPendidikan = payrollCols.results.some((c) => c.name === 'pendidikan');
     if (!hasPendidikan) {
       await db.prepare("ALTER TABLE payroll ADD COLUMN pendidikan TEXT NOT NULL DEFAULT ''").run();
+    }
+    const accessCols = await db.prepare('PRAGMA table_info(kinerjaAccess)').all<{ name: string }>();
+    const accessColSet = new Set(accessCols.results.map((c) => c.name));
+    for (const colName of ['pelihatJurnal', 'pelihatKontrol', 'pelihatKpi', 'pelihatProker', 'pelihatLpj', 'pelihatRab']) {
+      if (!accessColSet.has(colName)) {
+        await db.prepare(`ALTER TABLE kinerjaAccess ADD COLUMN ${colName} INTEGER NOT NULL DEFAULT 0`).run();
+      }
+    }
+    if (!accessColSet.has('pelihatTargetStaffIdsJson')) {
+      await db.prepare("ALTER TABLE kinerjaAccess ADD COLUMN pelihatTargetStaffIdsJson TEXT NOT NULL DEFAULT '[]'").run();
+    }
+    const periodCols = await db.prepare('PRAGMA table_info(kinerjaPeriods)').all<{ name: string }>();
+    if (!periodCols.results.some((c) => c.name === 'jamMulai')) {
+      await db.prepare("ALTER TABLE kinerjaPeriods ADD COLUMN jamMulai TEXT NOT NULL DEFAULT '00:00'").run();
     }
   } catch {
     // Ignore if already exists

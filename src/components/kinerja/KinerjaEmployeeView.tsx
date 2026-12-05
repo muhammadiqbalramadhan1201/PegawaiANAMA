@@ -11,6 +11,7 @@ import {
   DollarSign,
   Edit3,
   ExternalLink,
+  Eye,
   FileSpreadsheet,
   FolderKanban,
   History,
@@ -18,6 +19,7 @@ import {
   Lock,
   Plus,
   RefreshCw,
+  Search,
   Send,
   Target,
   Trash2,
@@ -38,6 +40,12 @@ import {
   listKontrolTemplates,
   listKpis,
   listLpjRecords,
+  listPelihatJournals,
+  listPelihatKontrolLogs,
+  listPelihatKontrolTemplates,
+  listPelihatLpjRecords,
+  listPelihatProgramKerja,
+  listPelihatRabRecords,
   listProgramKerja,
   listRabAccounts,
   listRabRecords,
@@ -91,7 +99,10 @@ export type KinerjaEmployeeSubtab =
   | 'program_kerja'
   | 'lpj'
   | 'rab'
-  | 'rapot_kinerja';
+  | 'rapot_kinerja'
+  | 'pelihat';
+
+type PelihatModuleKey = 'jurnal' | 'kontrol' | 'kpi' | 'proker' | 'lpj' | 'rab';
 
 interface KinerjaEmployeeViewProps {
   staff: StaffProfile;
@@ -145,7 +156,8 @@ const PeriodBanner: React.FC<{
           </span>
         </div>
         <p className="text-[11px] opacity-90">
-          Jadwal: {formatTanggalID(period.tanggalMulai)} s/d {formatTanggalID(period.tanggalAkhir)} (Batas pukul {period.batasWaktuJam} WIB)
+          Dibuka: {formatTanggalID(period.tanggalMulai)} ({period.jamMulai || '00:00'} WIB) s/d{' '}
+          {formatTanggalID(period.tanggalAkhir)} ({period.batasWaktuJam || '23:59'} WIB)
         </p>
       </div>
       <div className="text-[11px] font-bold shrink-0">
@@ -200,6 +212,19 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
   const [dashboardSummary, setDashboardSummary] = useState<DashboardSummaryResponse | null>(null);
   const [showHistory, setShowHistory] = useState(false);
 
+  // Pelihat read-only datasets & filters
+  const [pelihatJournals, setPelihatJournals] = useState<TeachingJournal[]>([]);
+  const [pelihatKontrolTemplates, setPelihatKontrolTemplates] = useState<KontrolKerjaTemplate[]>([]);
+  const [pelihatKontrolLogs, setPelihatKontrolLogs] = useState<KontrolKerjaLog[]>([]);
+  const [pelihatKpis, setPelihatKpis] = useState<KpiRecord[]>([]);
+  const [pelihatPrograms, setPelihatPrograms] = useState<ProgramKerjaRecord[]>([]);
+  const [pelihatLpjs, setPelihatLpjs] = useState<LpjRecord[]>([]);
+  const [pelihatRabs, setPelihatRabs] = useState<RabRecord[]>([]);
+  const [pelihatModule, setPelihatModule] = useState<PelihatModuleKey>('jurnal');
+  const [pelihatStaffFilter, setPelihatStaffFilter] = useState('ALL');
+  const [pelihatSearch, setPelihatSearch] = useState('');
+  const [pelihatYearFilter, setPelihatYearFilter] = useState(journalYearFilter);
+
   const [subtab, setSubtab] = useState<KinerjaEmployeeSubtab>(initialSubtab || 'informasi');
 
   // Confirm delete dialog
@@ -218,6 +243,8 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
     checkedItems: boolean[];
     catatan: string;
     dokumentasiUrl: string;
+    locked: boolean;
+    submittedAt?: string;
   } | null>(null);
 
   // KPI realisasi modal
@@ -325,12 +352,30 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       setHistoryList(histRes);
       setDashboardSummary(dashSumRes);
 
-      if (accRes.isPenilai) {
-        const pKpis = await listKpis('penilai');
-        setPenilaiKpis(pKpis);
-      } else {
-        setPenilaiKpis([]);
-      }
+      const [pKpis, pJrn, pTpl, pLogs, pKpiAll, pProgs, pLpjs, pRabs] = await Promise.all([
+        accRes.isPenilai ? listKpis('penilai') : Promise.resolve([] as KpiRecord[]),
+        accRes.access.pelihatJurnal ? listPelihatJournals().catch(() => [] as TeachingJournal[]) : Promise.resolve([] as TeachingJournal[]),
+        accRes.access.pelihatKontrol
+          ? listPelihatKontrolTemplates().catch(() => [] as KontrolKerjaTemplate[])
+          : Promise.resolve([] as KontrolKerjaTemplate[]),
+        accRes.access.pelihatKontrol
+          ? listPelihatKontrolLogs().catch(() => [] as KontrolKerjaLog[])
+          : Promise.resolve([] as KontrolKerjaLog[]),
+        accRes.access.pelihatKpi ? listKpis('pelihat').catch(() => [] as KpiRecord[]) : Promise.resolve([] as KpiRecord[]),
+        accRes.access.pelihatProker
+          ? listPelihatProgramKerja().catch(() => [] as ProgramKerjaRecord[])
+          : Promise.resolve([] as ProgramKerjaRecord[]),
+        accRes.access.pelihatLpj ? listPelihatLpjRecords().catch(() => [] as LpjRecord[]) : Promise.resolve([] as LpjRecord[]),
+        accRes.access.pelihatRab ? listPelihatRabRecords().catch(() => [] as RabRecord[]) : Promise.resolve([] as RabRecord[]),
+      ]);
+      setPenilaiKpis(pKpis);
+      setPelihatJournals(pJrn);
+      setPelihatKontrolTemplates(pTpl);
+      setPelihatKontrolLogs(pLogs);
+      setPelihatKpis(pKpiAll);
+      setPelihatPrograms(pProgs);
+      setPelihatLpjs(pLpjs);
+      setPelihatRabs(pRabs);
     } catch (err) {
       onFeedback('err', err instanceof Error ? err.message : 'Gagal memuat data modul Kinerja.');
     } finally {
@@ -341,6 +386,24 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
   useEffect(() => {
     void loadAllKinerja();
   }, [loadAllKinerja]);
+
+  const pelihatModules = useMemo(() => {
+    if (!access) return [] as { key: PelihatModuleKey; label: string }[];
+    const list: { key: PelihatModuleKey; label: string }[] = [];
+    if (access.pelihatJurnal) list.push({ key: 'jurnal', label: 'Jurnal Mengajar' });
+    if (access.pelihatKontrol) list.push({ key: 'kontrol', label: 'Kontrol Kerja' });
+    if (access.pelihatKpi) list.push({ key: 'kpi', label: 'KPI' });
+    if (access.pelihatProker) list.push({ key: 'proker', label: 'Program Kerja' });
+    if (access.pelihatLpj) list.push({ key: 'lpj', label: 'LPJ' });
+    if (access.pelihatRab) list.push({ key: 'rab', label: 'RAB' });
+    return list;
+  }, [access]);
+
+  useEffect(() => {
+    if (pelihatModules.length > 0 && !pelihatModules.some((m) => m.key === pelihatModule)) {
+      setPelihatModule(pelihatModules[0].key);
+    }
+  }, [pelihatModules, pelihatModule]);
 
   const visibleTabs = useMemo(() => {
     if (!access) return [] as { key: KinerjaEmployeeSubtab; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }[];
@@ -365,6 +428,8 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
     if (access.lpj) moduleTabs.push({ key: 'lpj', label: 'LPJ', icon: FileSpreadsheet });
     if (access.rab) moduleTabs.push({ key: 'rab', label: 'RAB', icon: DollarSign });
     if (access.rapotKinerja) moduleTabs.push({ key: 'rapot_kinerja', label: 'Rapot Kinerja', icon: Award });
+    if (pelihatModules.length > 0)
+      moduleTabs.push({ key: 'pelihat', label: 'Pelihat Data', icon: Eye, badge: pelihatModules.length });
 
     if (moduleTabs.length === 0) return moduleTabs;
     const unreadNotifCount = dashboardSummary?.notifications.filter((n) => !n.isRead).length || 0;
@@ -373,7 +438,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       ...moduleTabs,
     ];
     return allTabs;
-  }, [access, isPenilai, kontrolTemplates, kontrolLogs, penilaiKpis, dashboardSummary, now.isoDate]);
+  }, [access, isPenilai, kontrolTemplates, kontrolLogs, penilaiKpis, pelihatModules, dashboardSummary, now.isoDate]);
 
   useEffect(() => {
     if (visibleTabs.length === 0) return;
@@ -420,7 +485,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
     return { totalSemua, totalDisetujui, draftCount };
   }, [myRabs]);
 
-  // Rapot selectable staff: self + evaluatees if Penilai
+  // Rapot selectable staff: strictly self only (Verifikator/Penilai is KPI-only)
   const rapotSelectableStaff = useMemo(() => {
     const selfEntry: StaffDirectoryEntry = directory.find((d) => d.id === staff.id) || {
       id: staff.id,
@@ -443,11 +508,8 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       pendidikanTerakhir: staff.pendidikanTerakhir,
       jadwalKerja: staff.jadwalKerja,
     };
-    if (!isPenilai) return [selfEntry];
-    const evaluateeIds = new Set(penilaiKpis.map((k) => k.staffId));
-    const evaluatees = directory.filter((d) => evaluateeIds.has(d.id) && d.id !== staff.id);
-    return [selfEntry, ...evaluatees];
-  }, [directory, staff, isPenilai, penilaiKpis]);
+    return [selfEntry];
+  }, [directory, staff]);
 
   // Helper file upload for documentation
   const handleFileUpload = async (file: File | null, onUrl: (url: string) => void) => {
@@ -467,7 +529,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
   // --- Action Handlers ---
   const handleSaveKontrolKerja = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!kkModal) return;
+    if (!kkModal || kkModal.locked) return;
     setSaving(true);
     try {
       const res = await submitKontrolLog({
@@ -819,7 +881,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                               ({pr.modul.join(', ').replace(/_/g, ' ')})
                             </span>
                             <p className="text-[11px] text-[#6B7280] mt-0.5">
-                              {formatTanggalID(pr.tanggalMulai)} s/d {formatTanggalID(pr.tanggalAkhir)} · Batas {pr.batasWaktuJam} WIB
+                              Dibuka {formatTanggalID(pr.tanggalMulai)} ({pr.jamMulai || '00:00'} WIB) s/d {formatTanggalID(pr.tanggalAkhir)} ({pr.batasWaktuJam || '23:59'} WIB)
                               {pr.sisaHari !== undefined && pr.sisaHari >= 0 ? ` · Sisa ${pr.sisaHari} hari` : ''}
                             </p>
                           </div>
@@ -1118,11 +1180,24 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                                 : tpl.checklist.map(() => false),
                               catatan: log?.catatan || '',
                               dokumentasiUrl: log?.dokumentasiUrl || '',
+                              locked: Boolean(log),
+                              submittedAt: log?.submittedAt,
                             })
                           }
-                          className="w-full py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold"
+                          className={`w-full py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 ${
+                            log
+                              ? 'bg-slate-100 hover:bg-slate-200 text-[#1F2937] border border-slate-300'
+                              : 'bg-[#093275] hover:bg-[#062152] text-white'
+                          }`}
                         >
-                          {log ? 'Perbarui / Lihat Checklist' : 'Isi Checklist Sekarang'}
+                          {log ? (
+                            <>
+                              <Lock className="w-3.5 h-3.5 text-emerald-700" />
+                              Sudah Diisi (Lihat Detail)
+                            </>
+                          ) : (
+                            'Isi Checklist Sekarang'
+                          )}
                         </button>
                       </div>
                     );
@@ -1331,14 +1406,14 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
         </section>
       )}
 
-      {/* 4. PENILAIAN KPI (Khusus Pegawai Penilai) */}
+      {/* 4. PENILAIAN KPI (Khusus Pegawai Verifikator / Penilai KPI) */}
       {subtab === 'penilaian_kpi' && isPenilai && (
         <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h3 className="text-base font-bold text-[#1F2937]">Penilaian KPI Pegawai Binaan</h3>
               <p className="text-xs text-[#6B7280]">
-                Anda ditunjuk sebagai Penilai untuk KPI pegawai di bawah ini. Anda dapat menilai capaian atau meminta revisi.
+                Anda ditunjuk sebagai Verifikator / Penilai khusus untuk fitur KPI pegawai di bawah ini.
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -1354,15 +1429,6 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                   </option>
                 ))}
               </select>
-              {access?.rapotKinerja && (
-                <button
-                  type="button"
-                  onClick={() => setSubtab('rapot_kinerja')}
-                  className="px-3 py-2 rounded-xl border border-[#093275] text-[#093275] text-xs font-bold hover:bg-blue-50"
-                >
-                  Evaluasi Rapot
-                </button>
-              )}
             </div>
           </div>
 
@@ -1938,6 +2004,429 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
         />
       )}
 
+      {/* 9. MODE PELIHAT DATA (READ-ONLY) */}
+      {subtab === 'pelihat' && pelihatModules.length > 0 && (() => {
+        const q = pelihatSearch.trim().toLowerCase();
+        const pelihatTargetIds = access?.pelihatTargetStaffIds || [];
+        const pelihatTargetSet = pelihatTargetIds.length > 0 ? new Set(pelihatTargetIds) : null;
+        const pelihatStaffOptions = directory.filter(
+          (d) => d.statusPegawai === 'Aktif' && (!pelihatTargetSet || pelihatTargetSet.has(d.id))
+        );
+        const effectiveStaffFilter =
+          pelihatStaffFilter !== 'ALL' && (!pelihatTargetSet || pelihatTargetSet.has(pelihatStaffFilter))
+            ? pelihatStaffFilter
+            : 'ALL';
+        const matchesPelihatStaff = (sid: string, fields: string[]) => {
+          if (pelihatTargetSet && !pelihatTargetSet.has(sid)) return false;
+          if (effectiveStaffFilter !== 'ALL' && sid !== effectiveStaffFilter) return false;
+          if (q && !fields.join(' ').toLowerCase().includes(q)) return false;
+          return true;
+        };
+        const visiblePelihatJournals = pelihatJournals.filter(
+          (j) =>
+            j.tahunAjaran === pelihatYearFilter &&
+            matchesPelihatStaff(j.staffId, [j.namaPengajar, j.mataPelajaran, j.materiPelajaran, j.santriAbsen || ''])
+        );
+        const tplNameById = new Map(pelihatKontrolTemplates.map((t) => [t.id, t.nama]));
+        const visiblePelihatKontrol = pelihatKontrolLogs.filter((l) =>
+          matchesPelihatStaff(l.staffId, [l.staffNama, tplNameById.get(l.templateId) || l.templateId, l.catatan, l.periodKey])
+        );
+        const visiblePelihatKpis = pelihatKpis.filter((k) =>
+          matchesPelihatStaff(k.staffId, [k.staffNama, k.namaKpi, k.sasaran, k.indikator, k.periodePenilaian])
+        );
+        const visiblePelihatProker = pelihatPrograms.filter((p) =>
+          matchesPelihatStaff(p.staffId, [p.staffNama, p.namaProgram, p.tujuanProgram, p.kpiNama, p.periodeLabel])
+        );
+        const visiblePelihatLpj = pelihatLpjs.filter((l) =>
+          matchesPelihatStaff(l.staffId, [l.staffNama, l.namaKegiatan, l.programKerjaNama, l.ringkasanPelaksanaan])
+        );
+        const visiblePelihatRab = pelihatRabs.filter((r) =>
+          matchesPelihatStaff(r.staffId, [r.staffNama, r.namaBarang, r.nomorAkun, r.namaAkun, r.programKerjaNama])
+        );
+        const rabTotalDiajukan = visiblePelihatRab.reduce((acc, r) => acc + (Number(r.totalBiaya) || 0), 0);
+        const rabTotalDisetujui = visiblePelihatRab
+          .filter((r) => r.status === 'Disetujui')
+          .reduce((acc, r) => acc + (Number(r.totalBiaya) || 0), 0);
+
+        return (
+          <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-bold text-[#1F2937] inline-flex items-center gap-2">
+                  <Eye className="w-4 h-4 text-[#093275]" />
+                  Pelihat Data Kinerja Pegawai
+                </h3>
+                <p className="text-xs text-[#6B7280]">
+                  Anda diberi akses melihat (read-only) untuk memantau laporan pegawai pada modul yang diizinkan Admin.
+                </p>
+                {pelihatTargetIds.length > 0 && (
+                  <p className="text-[11px] font-semibold text-[#093275] mt-1">
+                    Pegawai yang ditunjuk ({pelihatStaffOptions.length}):{' '}
+                    {pelihatStaffOptions.map((d) => d.namaLengkap).join(', ') || '-'}
+                  </p>
+                )}
+              </div>
+              <span className="px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-[#093275] text-[11px] font-bold self-start sm:self-auto">
+                Mode Lihat Saja (Read-Only)
+              </span>
+            </div>
+
+            {/* Module Sub-Selector */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+              {pelihatModules.map((pm) => (
+                <button
+                  key={pm.key}
+                  type="button"
+                  onClick={() => setPelihatModule(pm.key)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap border transition-colors ${
+                    pelihatModule === pm.key
+                      ? 'bg-[#093275] text-white border-[#093275]'
+                      : 'bg-slate-50 text-[#374151] border-slate-200 hover:bg-blue-50'
+                  }`}
+                >
+                  {pm.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Filter Bar */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={pelihatSearch}
+                  onChange={(e) => setPelihatSearch(e.target.value)}
+                  placeholder="Cari nama pegawai, judul, atau kata kunci..."
+                  className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <select
+                value={effectiveStaffFilter}
+                onChange={(e) => setPelihatStaffFilter(e.target.value)}
+                className="px-3 py-2 rounded-xl border border-slate-300 font-semibold"
+              >
+                <option value="ALL">
+                  {pelihatTargetIds.length > 0 ? `Semua Pegawai Ditunjuk (${pelihatStaffOptions.length})` : 'Semua Pegawai'}
+                </option>
+                {pelihatStaffOptions.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.namaLengkap}
+                  </option>
+                ))}
+              </select>
+              {pelihatModule === 'jurnal' && (
+                <select
+                  value={pelihatYearFilter}
+                  onChange={(e) => setPelihatYearFilter(e.target.value)}
+                  className="px-3 py-2 rounded-xl border border-slate-300 font-semibold"
+                >
+                  {getAcademicYearOptions().map((ta) => (
+                    <option key={ta} value={ta}>
+                      TA {ta}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            {/* 9A. Jurnal */}
+            {pelihatModule === 'jurnal' && (
+              visiblePelihatJournals.length === 0 ? (
+                <p className="py-8 text-center text-xs text-[#6B7280]">Tidak ada data jurnal mengajar sesuai filter.</p>
+              ) : (
+                <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-[#0A3A82] text-white">
+                      <tr>
+                        <th className="py-2 px-3">Tanggal</th>
+                        <th className="py-2 px-3">Pengajar</th>
+                        <th className="py-2 px-3">Jam</th>
+                        <th className="py-2 px-3">Mata Pelajaran</th>
+                        <th className="py-2 px-3">Materi</th>
+                        <th className="py-2 px-3">Absen Santri</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {visiblePelihatJournals.map((j) => (
+                        <tr key={j.id} className="hover:bg-slate-50 align-top">
+                          <td className="py-2 px-3 font-mono-tabular whitespace-nowrap">{formatTanggalID(j.tanggalMengajar)}</td>
+                          <td className="py-2 px-3 font-semibold text-[#1F2937]">{j.namaPengajar}</td>
+                          <td className="py-2 px-3 font-mono-tabular text-[#093275] font-semibold whitespace-nowrap">
+                            {j.jamMulai}-{j.jamSelesai}
+                          </td>
+                          <td className="py-2 px-3 font-bold text-[#1F2937]">{j.mataPelajaran}</td>
+                          <td className="py-2 px-3 text-[#374151] min-w-[180px]">{j.materiPelajaran}</td>
+                          <td className="py-2 px-3 text-[#6B7280]">{j.santriAbsen || 'Nihil'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )
+            )}
+
+            {/* 9B. Kontrol Kerja */}
+            {pelihatModule === 'kontrol' && (
+              visiblePelihatKontrol.length === 0 ? (
+                <p className="py-8 text-center text-xs text-[#6B7280]">Belum ada log pengisian kontrol kerja sesuai filter.</p>
+              ) : (
+                <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-[#0A3A82] text-white">
+                      <tr>
+                        <th className="py-2 px-3">Pegawai</th>
+                        <th className="py-2 px-3">Tugas Kontrol</th>
+                        <th className="py-2 px-3">Periode</th>
+                        <th className="py-2 px-3 text-right">Progres</th>
+                        <th className="py-2 px-3">Status</th>
+                        <th className="py-2 px-3">Catatan &amp; Bukti</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {visiblePelihatKontrol.map((l) => {
+                        const safeDoc = sanitizeSafeUrl(l.dokumentasiUrl);
+                        return (
+                          <tr key={l.id} className="hover:bg-slate-50 align-top">
+                            <td className="py-2 px-3 font-semibold text-[#1F2937]">{l.staffNama}</td>
+                            <td className="py-2 px-3 font-medium">{tplNameById.get(l.templateId) || l.templateId}</td>
+                            <td className="py-2 px-3 font-mono-tabular whitespace-nowrap">{l.periodKey}</td>
+                            <td className="py-2 px-3 text-right font-mono-tabular font-bold">
+                              {l.completedItems}/{l.totalItems} ({l.persentase}%)
+                            </td>
+                            <td className="py-2 px-3 whitespace-nowrap">
+                              <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(l.status)}`}>
+                                {l.status}
+                              </span>
+                              {l.isTerlambat && (
+                                <span className="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                                  Terlambat
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2 px-3 max-w-xs">
+                              <p className="text-[#374151]">{l.catatan || '-'}</p>
+                              {safeDoc && (
+                                <a href={safeDoc} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#093275] hover:underline">
+                                  <ExternalLink className="w-3 h-3" /> Dokumentasi
+                                </a>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )
+            )}
+
+            {/* 9C. KPI */}
+            {pelihatModule === 'kpi' && (
+              visiblePelihatKpis.length === 0 ? (
+                <p className="py-8 text-center text-xs text-[#6B7280]">Tidak ada data KPI sesuai filter.</p>
+              ) : (
+                <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-[#0A3A82] text-white">
+                      <tr>
+                        <th className="py-2 px-3">Pegawai &amp; Periode</th>
+                        <th className="py-2 px-3">KPI &amp; Sasaran</th>
+                        <th className="py-2 px-3">Target</th>
+                        <th className="py-2 px-3 text-right">Bobot</th>
+                        <th className="py-2 px-3">Realisasi &amp; Bukti</th>
+                        <th className="py-2 px-3">Status &amp; Skor</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {visiblePelihatKpis.map((k) => {
+                        const safeDoc = sanitizeSafeUrl(k.dokumentasiUrl);
+                        return (
+                          <tr key={k.id} className="hover:bg-slate-50 align-top">
+                            <td className="py-2 px-3">
+                              <p className="font-bold text-[#1F2937]">{k.staffNama}</p>
+                              <p className="text-[11px] text-[#093275]">{k.periodePenilaian}</p>
+                            </td>
+                            <td className="py-2 px-3 max-w-xs">
+                              <p className="font-bold text-[#1F2937]">{k.namaKpi}</p>
+                              <p className="text-[11px] text-[#4B5563]">{k.sasaran}</p>
+                              <p className="text-[11px] text-[#6B7280]">{k.indikator}</p>
+                            </td>
+                            <td className="py-2 px-3 font-mono-tabular whitespace-nowrap">
+                              {k.targetNilai} {k.satuanTarget}
+                            </td>
+                            <td className="py-2 px-3 text-right font-mono-tabular font-bold">{k.bobot}%</td>
+                            <td className="py-2 px-3 max-w-xs">
+                              <p className="font-semibold text-[#1F2937]">{k.realisasi || '-'}</p>
+                              {k.catatanPegawai && <p className="text-[11px] text-[#6B7280]">{k.catatanPegawai}</p>}
+                              {safeDoc && (
+                                <a href={safeDoc} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] text-[#093275] font-semibold hover:underline">
+                                  <ExternalLink className="w-3 h-3" /> Bukti
+                                </a>
+                              )}
+                            </td>
+                            <td className="py-2 px-3">
+                              <span className={`inline-block px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(k.statusPenilaian)}`}>
+                                {k.statusPenilaian}
+                              </span>
+                              <p className="text-[11px] font-mono-tabular mt-1">
+                                Skor: <strong>{k.skor ?? '-'}</strong> · Tertimbang: <strong>{k.nilaiTertimbang}</strong>
+                              </p>
+                              <p className="text-[10px] text-[#6B7280]">Penilai: {k.penilaiNama || 'Administrator'}</p>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )
+            )}
+
+            {/* 9D. Program Kerja */}
+            {pelihatModule === 'proker' && (
+              visiblePelihatProker.length === 0 ? (
+                <p className="py-8 text-center text-xs text-[#6B7280]">Tidak ada data Program Kerja sesuai filter.</p>
+              ) : (
+                <div className="space-y-2.5 text-xs">
+                  {visiblePelihatProker.map((p) => (
+                    <div key={p.id} className="rounded-xl border border-slate-200 p-3.5 space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <span className="font-bold text-sm text-[#1F2937]">{p.namaProgram}</span>
+                          <span className="ml-2 text-[11px] font-semibold text-[#093275]">— {p.staffNama}</span>
+                        </div>
+                        <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(p.status)}`}>
+                          {p.status}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#6B7280]">
+                        Periode: {p.periodeLabel || '-'} · Waktu: {p.waktuPelaksanaan}
+                        {p.kpiNama ? ` · KPI: ${p.kpiNama}` : ''}
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50 p-2.5 rounded-lg">
+                        <p><strong>Tujuan:</strong> {p.tujuanProgram}</p>
+                        <p><strong>Target:</strong> {p.targetProgram}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )
+            )}
+
+            {/* 9E. LPJ */}
+            {pelihatModule === 'lpj' && (
+              visiblePelihatLpj.length === 0 ? (
+                <p className="py-8 text-center text-xs text-[#6B7280]">Tidak ada data LPJ sesuai filter.</p>
+              ) : (
+                <div className="space-y-2.5 text-xs">
+                  {visiblePelihatLpj.map((l) => {
+                    const safeDoc = sanitizeSafeUrl(l.dokumentasiUrl);
+                    return (
+                      <div key={l.id} className="rounded-xl border border-slate-200 p-3.5 space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-bold text-sm text-[#1F2937]">{l.namaKegiatan}</span>
+                            <span className="text-[11px] font-semibold text-[#093275]">— {l.staffNama}</span>
+                            <span className="px-2 py-0.5 rounded bg-slate-100 text-[10px] font-bold">
+                              {l.jenisLpj === 'PROGRAM_KERJA' ? 'Ref Proker' : 'Mandiri'}
+                            </span>
+                          </div>
+                          <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(l.status)}`}>
+                            {l.status}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#6B7280]">
+                          Pelaksanaan: {l.waktuPelaksanaan} · Periode: {l.periodeLabel || '-'}
+                        </p>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50 p-2.5 rounded-lg">
+                          {l.targetDirencanakan && <p><strong>Target:</strong> {l.targetDirencanakan}</p>}
+                          <p><strong>Realisasi:</strong> {l.realisasiTarget}</p>
+                          <p className="sm:col-span-2"><strong>Ringkasan:</strong> {l.ringkasanPelaksanaan}</p>
+                        </div>
+                        {safeDoc && (
+                          <a href={safeDoc} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#093275] hover:underline">
+                            <ExternalLink className="w-3.5 h-3.5" /> Buka Dokumentasi
+                          </a>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )
+            )}
+
+            {/* 9F. RAB */}
+            {pelihatModule === 'rab' && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <span className="text-[11px] text-[#6B7280] block">Total RAB (Sesuai Filter)</span>
+                    <strong className="text-base font-extrabold text-[#093275] font-mono-tabular">
+                      {formatRupiah(rabTotalDiajukan)}
+                    </strong>
+                  </div>
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                    <span className="text-[11px] text-emerald-800 block">Total RAB Disetujui</span>
+                    <strong className="text-base font-extrabold text-emerald-700 font-mono-tabular">
+                      {formatRupiah(rabTotalDisetujui)}
+                    </strong>
+                  </div>
+                </div>
+                {visiblePelihatRab.length === 0 ? (
+                  <p className="py-8 text-center text-xs text-[#6B7280]">Tidak ada data RAB sesuai filter.</p>
+                ) : (
+                  <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-[#0A3A82] text-white">
+                        <tr>
+                          <th className="py-2 px-3">Pegawai</th>
+                          <th className="py-2 px-3">Akun Biaya</th>
+                          <th className="py-2 px-3">Nama Barang / Kebutuhan</th>
+                          <th className="py-2 px-3">Vol</th>
+                          <th className="py-2 px-3 text-right">Biaya Satuan</th>
+                          <th className="py-2 px-3 text-right">Total Biaya</th>
+                          <th className="py-2 px-3">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {visiblePelihatRab.map((r) => (
+                          <tr key={r.id} className="hover:bg-slate-50 align-top">
+                            <td className="py-2 px-3 font-semibold text-[#1F2937]">{r.staffNama}</td>
+                            <td className="py-2 px-3">
+                              <span className="font-mono-tabular font-bold text-[#093275]">{r.nomorAkun}</span>
+                              <p className="text-[11px] text-[#6B7280]">{r.namaAkun}</p>
+                            </td>
+                            <td className="py-2 px-3">
+                              <p className="font-bold text-[#1F2937]">{r.namaBarang}</p>
+                              {r.programKerjaNama && <p className="text-[10px] text-[#093275]">Proker: {r.programKerjaNama}</p>}
+                            </td>
+                            <td className="py-2 px-3 font-mono-tabular whitespace-nowrap">
+                              {r.volume} {r.satuan}
+                            </td>
+                            <td className="py-2 px-3 text-right font-mono-tabular whitespace-nowrap">
+                              {formatRupiah(r.biayaSatuan)}
+                            </td>
+                            <td className="py-2 px-3 text-right font-mono-tabular font-bold text-[#093275] whitespace-nowrap">
+                              {formatRupiah(r.totalBiaya)}
+                            </td>
+                            <td className="py-2 px-3">
+                              <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(r.status)}`}>
+                                {r.status}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+        );
+      })()}
+
       {/* Riwayat Aktivitas Kinerja (Collapsible) */}
       <section className="print:hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
         <button
@@ -2007,6 +2496,18 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
               </button>
             </div>
             <form onSubmit={handleSaveKontrolKerja} className="p-5 overflow-y-auto space-y-4 text-xs">
+              {kkModal.locked && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 flex items-start gap-2">
+                  <Lock className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+                  <div>
+                    <p className="font-bold">Kontrol Kerja Sudah Diisi &amp; Terkunci</p>
+                    <p className="text-[11px]">
+                      Data yang sudah dikirim{kkModal.submittedAt ? ` (${kkModal.submittedAt})` : ''} tidak dapat diedit lagi.
+                    </p>
+                  </div>
+                </div>
+              )}
+
               {kkModal.template.deskripsi && (
                 <p className="p-3 rounded-xl bg-blue-50 border border-blue-100 text-[#1F2937]">{kkModal.template.deskripsi}</p>
               )}
@@ -2016,14 +2517,18 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                 {kkModal.template.checklist.map((item, idx) => (
                   <label
                     key={`${idx}_${item}`}
-                    className={`flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer ${
+                    className={`flex items-start gap-2.5 p-2.5 rounded-xl border ${
+                      kkModal.locked ? 'cursor-not-allowed opacity-90' : 'cursor-pointer'
+                    } ${
                       kkModal.checkedItems[idx] ? 'bg-emerald-50 border-emerald-200' : 'bg-slate-50 border-slate-200'
                     }`}
                   >
                     <input
                       type="checkbox"
+                      disabled={kkModal.locked}
                       checked={Boolean(kkModal.checkedItems[idx])}
                       onChange={(e) => {
+                        if (kkModal.locked) return;
                         const next = [...kkModal.checkedItems];
                         next[idx] = e.target.checked;
                         setKkModal({ ...kkModal, checkedItems: next });
@@ -2043,10 +2548,11 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                 </label>
                 <textarea
                   rows={2}
+                  disabled={kkModal.locked}
                   value={kkModal.catatan}
                   onChange={(e) => setKkModal({ ...kkModal, catatan: e.target.value })}
                   placeholder="Tuliskan catatan kondisi atau kendala..."
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 disabled:bg-slate-50 disabled:text-[#4B5563]"
                 />
               </div>
 
@@ -2054,41 +2560,67 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                 <label className="block font-bold">
                   Tautan / Lampiran Dokumentasi {kkModal.template.wajibDokumentasi ? '*' : '(Opsional)'}
                 </label>
-                <input
-                  type="text"
-                  value={kkModal.dokumentasiUrl}
-                  onChange={(e) => setKkModal({ ...kkModal, dokumentasiUrl: e.target.value })}
-                  placeholder="https://... atau unggah file di bawah"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
-                />
-                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 bg-slate-50 font-semibold cursor-pointer hover:bg-slate-100">
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>{uploadingDoc ? 'Mengunggah...' : 'Unggah Foto / PDF (Otomatis diperkecil · PDF maks 500KB)'}</span>
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp,application/pdf"
-                    className="hidden"
-                    disabled={uploadingDoc}
-                    onChange={(e) =>
-                      void handleFileUpload(e.target.files?.[0] || null, (url) =>
-                        setKkModal((prev) => (prev ? { ...prev, dokumentasiUrl: url } : null))
-                      )
-                    }
-                  />
-                </label>
+                {kkModal.locked ? (
+                  sanitizeSafeUrl(kkModal.dokumentasiUrl) ? (
+                    <a
+                      href={sanitizeSafeUrl(kkModal.dokumentasiUrl)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-blue-200 bg-blue-50 text-[#093275] font-semibold hover:underline"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      Buka Lampiran Dokumentasi
+                    </a>
+                  ) : (
+                    <p className="text-[#6B7280]">Tidak ada lampiran dokumentasi.</p>
+                  )
+                ) : (
+                  <>
+                    <input
+                      type="text"
+                      value={kkModal.dokumentasiUrl}
+                      onChange={(e) => setKkModal({ ...kkModal, dokumentasiUrl: e.target.value })}
+                      placeholder="https://... atau unggah file di bawah"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                    />
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 bg-slate-50 font-semibold cursor-pointer hover:bg-slate-100">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>{uploadingDoc ? 'Mengunggah...' : 'Unggah Foto / PDF (Otomatis diperkecil · PDF maks 500KB)'}</span>
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,application/pdf"
+                        className="hidden"
+                        disabled={uploadingDoc}
+                        onChange={(e) =>
+                          void handleFileUpload(e.target.files?.[0] || null, (url) =>
+                            setKkModal((prev) => (prev ? { ...prev, dokumentasiUrl: url } : null))
+                          )
+                        }
+                      />
+                    </label>
+                  </>
+                )}
               </div>
 
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setKkModal(null)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold">
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving || uploadingDoc}
-                  className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold hover:bg-[#062152]"
-                >
-                  {saving ? 'Menyimpan...' : 'Simpan Checklist'}
-                </button>
+                {kkModal.locked ? (
+                  <button type="button" onClick={() => setKkModal(null)} className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold hover:bg-[#062152]">
+                    Tutup
+                  </button>
+                ) : (
+                  <>
+                    <button type="button" onClick={() => setKkModal(null)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold">
+                      Batal
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={saving || uploadingDoc}
+                      className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold hover:bg-[#062152]"
+                    >
+                      {saving ? 'Menyimpan...' : 'Simpan Checklist'}
+                    </button>
+                  </>
+                )}
               </div>
             </form>
           </div>

@@ -424,6 +424,13 @@ export interface KinerjaAccessEntry {
   rab: boolean;
   rapotKinerja: boolean;
   verifikatorId: string;
+  pelihatJurnal?: boolean;
+  pelihatKontrol?: boolean;
+  pelihatKpi?: boolean;
+  pelihatProker?: boolean;
+  pelihatLpj?: boolean;
+  pelihatRab?: boolean;
+  pelihatTargetStaffIds?: string[];
   statusAktif: boolean;
   catatanAdmin: string;
   updatedAt?: string;
@@ -447,6 +454,7 @@ export interface KinerjaPeriod {
   modul: KinerjaPeriodModule[];
   targetStaffIds: string[];
   tanggalMulai: string;
+  jamMulai?: string;
   tanggalAkhir: string;
   batasWaktuJam: string;
   statusOverride: 'AUTO' | 'DIBUKA' | 'DITUTUP';

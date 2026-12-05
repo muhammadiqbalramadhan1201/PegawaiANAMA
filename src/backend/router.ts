@@ -2513,6 +2513,32 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       const res = await db.prepare('SELECT * FROM teachingJournals ORDER BY tanggalMengajar DESC').all<Record<string, unknown>>();
       return jsonResponse(res.results as unknown as TeachingJournal[]);
     }
+    if (scope === 'pelihat') {
+      const acc = await db
+        .prepare('SELECT statusAktif, pelihatJurnal, pelihatTargetStaffIdsJson FROM kinerjaAccess WHERE staffId = ? LIMIT 1')
+        .bind(currentStaff.id)
+        .first<{ statusAktif: number; pelihatJurnal: number; pelihatTargetStaffIdsJson?: string }>();
+      if (!isAdmin && !(acc && acc.statusAktif && acc.pelihatJurnal)) {
+        return errorResponse('Anda tidak memiliki hak akses Pelihat Jurnal Mengajar.', 403);
+      }
+      const res = await db.prepare('SELECT * FROM teachingJournals ORDER BY tanggalMengajar DESC').all<Record<string, unknown>>();
+      const allJournals = res.results as unknown as TeachingJournal[];
+      if (isAdmin) {
+        return jsonResponse(allJournals);
+      }
+      let targetIds: string[] = [];
+      try {
+        const parsed = JSON.parse(String(acc?.pelihatTargetStaffIdsJson || '[]'));
+        if (Array.isArray(parsed)) targetIds = parsed.map((id) => String(id).trim()).filter(Boolean);
+      } catch {
+        targetIds = [];
+      }
+      if (targetIds.length === 0) {
+        return jsonResponse(allJournals);
+      }
+      const allowedSet = new Set(targetIds);
+      return jsonResponse(allJournals.filter((j) => allowedSet.has(j.staffId)));
+    }
     const res = await db
       .prepare('SELECT * FROM teachingJournals WHERE staffId = ? ORDER BY tanggalMengajar DESC')
       .bind(currentStaff.id)

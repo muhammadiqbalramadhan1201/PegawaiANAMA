@@ -560,6 +560,10 @@ export async function listAllJournals(): Promise<TeachingJournal[]> {
   return apiGet('/api/journals?scope=all');
 }
 
+export async function listPelihatJournals(): Promise<TeachingJournal[]> {
+  return apiGet('/api/journals?scope=pelihat');
+}
+
 export async function saveTeachingJournal(
   journal: Omit<TeachingJournal, 'createdAt' | 'updatedAt'>,
   isNew: boolean
@@ -671,6 +675,10 @@ export async function listKontrolTemplates(all = false): Promise<KontrolKerjaTem
   return apiGet(`/api/kinerja/kontrol-kerja/templates${all ? '?scope=all' : ''}`);
 }
 
+export async function listPelihatKontrolTemplates(): Promise<KontrolKerjaTemplate[]> {
+  return apiGet('/api/kinerja/kontrol-kerja/templates?scope=pelihat');
+}
+
 export async function saveKontrolTemplate(template: Partial<KontrolKerjaTemplate>, isNew: boolean): Promise<{ id: string }> {
   return apiPost('/api/kinerja/kontrol-kerja/templates', { template, isNew });
 }
@@ -681,6 +689,10 @@ export async function deleteKontrolTemplate(id: string): Promise<void> {
 
 export async function listKontrolLogs(all = false): Promise<KontrolKerjaLog[]> {
   return apiGet(`/api/kinerja/kontrol-kerja/logs${all ? '?scope=all' : ''}`);
+}
+
+export async function listPelihatKontrolLogs(): Promise<KontrolKerjaLog[]> {
+  return apiGet('/api/kinerja/kontrol-kerja/logs?scope=pelihat');
 }
 
 export async function submitKontrolLog(params: {
@@ -694,7 +706,7 @@ export async function submitKontrolLog(params: {
 }
 
 // KPI
-export async function listKpis(scope: 'mine' | 'penilai' | 'all' = 'mine'): Promise<KpiRecord[]> {
+export async function listKpis(scope: 'mine' | 'penilai' | 'all' | 'pelihat' = 'mine'): Promise<KpiRecord[]> {
   const qs = scope === 'mine' ? '' : `?scope=${scope}`;
   return apiGet(`/api/kinerja/kpis${qs}`);
 }
@@ -726,6 +738,10 @@ export async function listProgramKerja(all = false): Promise<ProgramKerjaRecord[
   return apiGet(`/api/kinerja/program-kerja${all ? '?scope=all' : ''}`);
 }
 
+export async function listPelihatProgramKerja(): Promise<ProgramKerjaRecord[]> {
+  return apiGet('/api/kinerja/program-kerja?scope=pelihat');
+}
+
 export async function saveProgramKerja(program: Partial<ProgramKerjaRecord>, isNew: boolean): Promise<{ id: string }> {
   return apiPost('/api/kinerja/program-kerja', { program, isNew });
 }
@@ -745,6 +761,10 @@ export async function deleteProgramKerja(id: string): Promise<void> {
 // LPJ
 export async function listLpjRecords(all = false): Promise<LpjRecord[]> {
   return apiGet(`/api/kinerja/lpj${all ? '?scope=all' : ''}`);
+}
+
+export async function listPelihatLpjRecords(): Promise<LpjRecord[]> {
+  return apiGet('/api/kinerja/lpj?scope=pelihat');
 }
 
 export async function saveLpjRecord(lpj: Partial<LpjRecord>, isNew: boolean): Promise<{ id: string }> {
@@ -774,6 +794,10 @@ export async function saveRabAccount(account: Partial<RabAccount>, isNew: boolea
 
 export async function listRabRecords(all = false): Promise<RabRecord[]> {
   return apiGet(`/api/kinerja/rab${all ? '?scope=all' : ''}`);
+}
+
+export async function listPelihatRabRecords(): Promise<RabRecord[]> {
+  return apiGet('/api/kinerja/rab?scope=pelihat');
 }
 
 export async function saveRabRecord(rab: Partial<RabRecord>, isNew: boolean): Promise<{ id: string; totalBiaya: number }> {
