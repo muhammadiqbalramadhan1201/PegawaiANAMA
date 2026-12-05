@@ -27,11 +27,29 @@
   }
 }
 
-/* Repeating subtle monochrome geometric background matching the reference mobile theme */
+/* Repeating subtle monochrome logo watermark background matching the reference mobile theme */
 .bg-app-pattern {
+  position: relative;
+  isolation: isolate;
   background-color: #7A7F85;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 80 80'%3E%3Cg fill='none' stroke='%238B9096' stroke-width='1.5' stroke-opacity='0.55'%3E%3Cpath d='M40 6 L54 20 L40 34 L26 20 Z'/%3E%3Cpath d='M40 46 L54 60 L40 74 L26 60 Z'/%3E%3Cpath d='M6 40 L20 26 L34 40 L20 54 Z'/%3E%3Cpath d='M46 40 L60 26 L74 40 L60 54 Z'/%3E%3Ccircle cx='40' cy='40' r='5'/%3E%3C/g%3E%3C/svg%3E");
-  background-size: 80px 80px;
+}
+
+.bg-app-pattern::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background-color: #8B9096;
+  opacity: 0.55;
+  -webkit-mask-image: url('/assets/aistudio/1796442754168_f7a6bb75.png');
+  mask-image: url('/assets/aistudio/1796442754168_f7a6bb75.png');
+  -webkit-mask-repeat: repeat;
+  mask-repeat: repeat;
+  -webkit-mask-size: 80px 80px;
+  mask-size: 80px 80px;
+  -webkit-mask-position: center top;
+  mask-position: center top;
 }
 
 /* Custom clean scrollbar for horizontal tables and bottom nav */
@@ -66,5 +84,9 @@
   .bg-app-pattern {
     background: #ffffff !important;
     background-image: none !important;
+  }
+
+  .bg-app-pattern::before {
+    display: none !important;
   }
 }
