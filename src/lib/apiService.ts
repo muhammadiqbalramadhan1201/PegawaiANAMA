@@ -940,12 +940,12 @@ export async function unsubscribePushNotification(endpoint?: string): Promise<vo
   await apiPost('/api/push/unsubscribe', endpoint ? { endpoint } : {});
 }
 
-export async function sendTestPushNotification(): Promise<{
+export async function sendTestPushNotification(endpoint?: string): Promise<{
   ok: boolean;
   sent: number;
   failed: number;
   removed: number;
   lastError?: string;
 }> {
-  return apiPost('/api/push/test', {});
+  return apiPost('/api/push/test', endpoint ? { endpoint } : {});
 }

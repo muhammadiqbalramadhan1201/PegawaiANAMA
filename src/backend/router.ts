@@ -3102,12 +3102,35 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
   }
 
   if (method === 'POST' && path === '/api/push/test') {
-    const result = await sendWebPushToStaffIds(db, env, [currentStaff.id], {
+    const body = await readJson<{ endpoint?: string }>(request).catch(() => ({} as { endpoint?: string }));
+    const targetEndpoint = String(body.endpoint || '').trim();
+    const payload = {
       title: 'Tes Notifikasi PegawaiMAN',
       body: `Notifikasi HP untuk ${currentStaff.namaLengkap} sudah aktif dan berjalan tanpa Fonnte.`,
       tag: 'pegawaiman-test',
       menu: currentStaff.role === 'Admin' ? 'dashboard' : 'absensi',
-    });
+    };
+
+    if (targetEndpoint) {
+      const subRow = await db
+        .prepare('SELECT id, staffId, endpoint, p256dh, auth FROM pushSubscriptions WHERE staffId = ? AND endpoint = ? LIMIT 1')
+        .bind(currentStaff.id, targetEndpoint)
+        .first<{ id: string; staffId: string; endpoint: string; p256dh: string; auth: string }>();
+      if (!subRow) {
+        return jsonResponse({
+          ok: false,
+          sent: 0,
+          failed: 1,
+          removed: 0,
+          lastError: 'Perangkat / aplikasi ini belum terdaftar di server. Ketuk "Daftar Ulang Perangkat" terlebih dahulu.',
+        });
+      }
+      const { sendWebPushToSubscriptions } = await import('./webPush');
+      const result = await sendWebPushToSubscriptions(db, env, [subRow], payload);
+      return jsonResponse({ ok: result.sent > 0, ...result });
+    }
+
+    const result = await sendWebPushToStaffIds(db, env, [currentStaff.id], payload);
     return jsonResponse({ ok: result.sent > 0, ...result });
   }
 

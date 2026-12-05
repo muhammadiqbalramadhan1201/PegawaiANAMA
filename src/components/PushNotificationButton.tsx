@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Bell, BellOff, BellRing, CheckCircle2, Send, Share, Smartphone, X } from 'lucide-react';
+import React, { useCallback, useState } from 'react';
+import { Bell, BellOff, BellRing, CheckCircle2, RefreshCw, Send, Share, Smartphone, X } from 'lucide-react';
 import { useRegisterBackOverlay } from '../hooks/useDashboardBackNavigation';
 import { usePushNotifications } from '../hooks/usePushNotifications';
 
@@ -14,18 +14,31 @@ export const PushNotificationButton: React.FC<PushNotificationButtonProps> = ({
   variant = 'header',
   onFeedback,
 }) => {
+  const handleForegroundPush = useCallback(
+    (payload: { title?: string; body?: string }) => {
+      if (variant !== 'header') return;
+      const msg = payload.body
+        ? `${payload.title || 'PegawaiMAN'}: ${payload.body}`
+        : payload.title || 'Ada pemberitahuan baru.';
+      onFeedback?.('ok', msg);
+    },
+    [variant, onFeedback]
+  );
+
   const {
     supported,
     requiresIOSInstall,
+    isStandalone,
     permission,
     isSubscribed,
     deviceCount,
     busy,
     error,
     enablePush,
+    refreshSubscription,
     disablePush,
     sendTestPush,
-  } = usePushNotifications(staffId);
+  } = usePushNotifications(staffId, handleForegroundPush);
 
   const [showModal, setShowModal] = useState(false);
   const [dismissedBanner, setDismissedBanner] = useState(false);
@@ -39,10 +52,17 @@ export const PushNotificationButton: React.FC<PushNotificationButtonProps> = ({
     }
   };
 
+  const handleRefresh = async () => {
+    const ok = await refreshSubscription();
+    if (ok) {
+      onFeedback?.('ok', 'Pendaftaran notifikasi perangkat berhasil diperbarui dan dites.');
+    }
+  };
+
   const handleTest = async () => {
     const res = await sendTestPush();
     if (res.ok) {
-      onFeedback?.('ok', `Tes notifikasi terkirim ke ${res.sent} perangkat Anda.`);
+      onFeedback?.('ok', `Tes notifikasi terkirim ke perangkat ini.`);
     }
   };
 
@@ -134,7 +154,9 @@ export const PushNotificationButton: React.FC<PushNotificationButtonProps> = ({
                 <BellRing className="w-5 h-5" />
                 <div>
                   <h3 className="font-bold text-sm">Notifikasi Langsung ke HP</h3>
-                  <p className="text-[11px] text-blue-100">Web Push PWA (tanpa Fonnte / WhatsApp)</p>
+                  <p className="text-[11px] text-blue-100">
+                    {isStandalone ? 'Mode Aplikasi Terinstal (PWA)' : 'Mode Browser Web'} · Tanpa Fonnte
+                  </p>
                 </div>
               </div>
               <button
@@ -146,7 +168,7 @@ export const PushNotificationButton: React.FC<PushNotificationButtonProps> = ({
               </button>
             </div>
 
-            <div className="p-5 space-y-4 text-xs text-[#1F2937]">
+            <div className="p-5 space-y-4 text-xs text-[#1F2937] max-h-[80vh] overflow-y-auto">
               <div
                 className={`p-3 rounded-xl border flex items-start gap-2.5 ${
                   isSubscribed
@@ -173,13 +195,27 @@ export const PushNotificationButton: React.FC<PushNotificationButtonProps> = ({
                   </p>
                   <p className="text-[11px] leading-relaxed">
                     {isSubscribed
-                      ? `Perangkat ini siap menerima notifikasi slip gaji, pengajuan/persetujuan cuti & izin, kegiatan, pengumuman, dan periode kinerja (${deviceCount} perangkat terdaftar).`
+                      ? `Aplikasi ini terdaftar menerima notifikasi slip gaji, pengajuan/persetujuan cuti & izin, kegiatan, pengumuman, dan periode kinerja (${deviceCount} perangkat terdaftar).`
                       : permission === 'denied'
                       ? 'Buka pengaturan situs pada browser HP (ikon gembok di bilah alamat), ubah Izin Notifikasi menjadi "Izinkan", lalu muat ulang halaman.'
                       : 'Aktifkan notifikasi agar pemberitahuan tetap masuk ke layar HP meskipun aplikasi sedang ditutup.'}
                   </p>
                 </div>
               </div>
+
+              {isStandalone && !requiresIOSInstall && (
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 space-y-1">
+                  <p className="font-bold text-[11px] text-[#093275] flex items-center gap-1.5">
+                    <Smartphone className="w-3.5 h-3.5" /> Tips Aplikasi Terinstal di Android
+                  </p>
+                  <p className="text-[11px] leading-relaxed">
+                    Jika notifikasi masuk di browser web tetapi tidak muncul di aplikasi terinstal, ketuk{' '}
+                    <strong>Daftar Ulang Perangkat</strong> di bawah. Pastikan juga di{' '}
+                    <strong>Setelan HP → Aplikasi → PegawaiMAN</strong> izin <strong>Notifikasi</strong> aktif dan{' '}
+                    <strong>Baterai</strong> disetel ke <em>Tidak dibatasi</em>.
+                  </p>
+                </div>
+              )}
 
               {requiresIOSInstall && (
                 <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 space-y-1.5">
@@ -224,9 +260,17 @@ export const PushNotificationButton: React.FC<PushNotificationButtonProps> = ({
                       type="button"
                       disabled={busy}
                       onClick={() => void handleDisable()}
-                      className="px-3.5 py-2.5 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                      className="px-3 py-2.5 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
                     >
                       <BellOff className="w-3.5 h-3.5" /> Nonaktifkan
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleRefresh()}
+                      className="px-3 py-2.5 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-[#093275] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" /> Daftar Ulang Perangkat
                     </button>
                     <button
                       type="button"

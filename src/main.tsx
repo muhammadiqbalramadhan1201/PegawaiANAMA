@@ -3,8 +3,11 @@ import {registerSW} from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
 
-registerSW({
+const updateSW = registerSW({
   immediate: true,
+  onNeedRefresh() {
+    void updateSW(true);
+  },
   onRegisterError() {
     // Silent fallback when service worker is unavailable in restricted contexts
   },
