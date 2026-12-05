@@ -144,6 +144,7 @@ async function startServer() {
       server: {
         middlewareMode: true,
         hmr: hmrEnabled ? { server: httpServer } : false,
+        ws: hmrEnabled ? { server: httpServer } : false,
       },
       appType: 'spa',
     });
