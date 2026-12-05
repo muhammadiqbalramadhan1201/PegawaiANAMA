@@ -331,7 +331,7 @@ export function getStatusBadgeClass(status: string): string {
 export function sanitizeSafeUrl(raw?: string): string {
   const trimmed = String(raw || '').trim();
   if (!trimmed) return '';
-  if (trimmed.startsWith('/api/files/')) return trimmed;
+  if (trimmed.startsWith('/api/files/') || trimmed.startsWith('/downloads/')) return trimmed;
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {

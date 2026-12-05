@@ -315,7 +315,7 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
 
           <div className="flex items-center gap-2 shrink-0">
             <PushNotificationButton staffId={adminStaff.id} variant="header" onFeedback={handleFeedback} />
-            <PWAInstallButton variant="header" />
+            <PWAInstallButton variant="header" apkDownloadUrl={school.apkDownloadUrl} />
             {onSwitchToEmployeeView && (
               <button
                 type="button"

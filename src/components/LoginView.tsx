@@ -245,7 +245,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
             </form>
           )}
 
-          <PWAInstallButton variant="banner" />
+          <PWAInstallButton variant="banner" apkDownloadUrl={school.apkDownloadUrl} />
         </div>
       </div>
 

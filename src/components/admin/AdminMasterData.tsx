@@ -16,6 +16,7 @@ import {
   Plus,
   Send,
   ShieldAlert,
+  Smartphone,
   Trash2,
 } from 'lucide-react';
 import {
@@ -186,6 +187,8 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
   const [logoLoginUrl, setLogoLoginUrl] = useState(school.logoLoginUrl);
   const [logoHeaderUrl, setLogoHeaderUrl] = useState(school.logoHeaderUrl);
   const [versiAplikasi, setVersiAplikasi] = useState(school.versiAplikasi || '4.2.0');
+  const [apkDownloadUrl, setApkDownloadUrl] = useState(school.apkDownloadUrl || '');
+  const [androidAssetLinksJson, setAndroidAssetLinksJson] = useState(school.androidAssetLinksJson || '');
   const [waEnabled, setWaEnabled] = useState(waSettings.waEnabled);
   const [waAdminPhone, setWaAdminPhone] = useState(waSettings.waAdminPhone);
   const [waNotifyCuti, setWaNotifyCuti] = useState(waSettings.waNotifyCuti);
@@ -220,6 +223,8 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
     setLogoLoginUrl(school.logoLoginUrl);
     setLogoHeaderUrl(school.logoHeaderUrl);
     setVersiAplikasi(school.versiAplikasi || '4.2.0');
+    setApkDownloadUrl(school.apkDownloadUrl || '');
+    setAndroidAssetLinksJson(school.androidAssetLinksJson || '');
   }, [school]);
 
   useEffect(() => {
@@ -278,6 +283,8 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
         logoLoginUrl: logoLoginUrl.trim(),
         logoHeaderUrl: logoHeaderUrl.trim(),
         versiAplikasi: versiAplikasi.trim() || '4.2.0',
+        apkDownloadUrl: apkDownloadUrl.trim(),
+        androidAssetLinksJson: androidAssetLinksJson.trim(),
       });
       await saveWhatsAppSettings({
         waEnabled,
@@ -782,6 +789,42 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
 
             <div className="border-t border-slate-100 pt-3 space-y-2.5">
               <h4 className="text-sm font-bold text-[#1F2937] flex items-center gap-2">
+                <Smartphone className="w-4 h-4 text-emerald-700" /> Distribusi File APK Android
+              </h4>
+              <div>
+                <label className="block text-xs font-semibold text-[#1F2937] mb-1">
+                  Link Download APK (.apk)
+                </label>
+                <input
+                  type="text"
+                  value={apkDownloadUrl}
+                  onChange={(e) => setApkDownloadUrl(e.target.value)}
+                  placeholder="https://github.com/.../PegawaiMAN.apk atau /downloads/PegawaiMAN.apk"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono-tabular"
+                />
+                <p className="text-[11px] text-[#6B7280] mt-1">
+                  Jika diisi, tombol <strong>Download Aplikasi Android (.APK)</strong> akan otomatis muncul di halaman Login &amp; header pegawai.
+                </p>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#1F2937] mb-1">
+                  Isi <code className="font-mono-tabular">assetlinks.json</code> (Opsional untuk TWA layar penuh)
+                </label>
+                <textarea
+                  rows={3}
+                  value={androidAssetLinksJson}
+                  onChange={(e) => setAndroidAssetLinksJson(e.target.value)}
+                  placeholder='[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"...","sha256_cert_fingerprints":["..."]}}]'
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-[11px] font-mono-tabular"
+                />
+                <p className="text-[11px] text-[#6B7280] mt-1">
+                  Disajikan otomatis pada jalur <code className="font-mono-tabular">/.well-known/assetlinks.json</code> agar bilah alamat browser hilang saat APK dibuka.
+                </p>
+              </div>
+            </div>
+
+            <div className="border-t border-slate-100 pt-3 space-y-2.5">
+              <h4 className="text-sm font-bold text-[#1F2937] flex items-center gap-2">
                 <MessageSquare className="w-4 h-4 text-[#0A3A82]" /> Notifikasi WhatsApp (Server Fonnte)
               </h4>
               <div className={`p-3 rounded-xl border text-xs space-y-1 ${fonnteStatus?.configured ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-amber-50 border-amber-200 text-amber-800'}`}>
@@ -896,6 +939,27 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
                   <Send className="w-3.5 h-3.5" /> Kirim Tes
                 </button>
               </div>
+            </div>
+
+            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-2.5">
+              <h4 className="text-sm font-bold text-[#1F2937] flex items-center gap-2">
+                <Smartphone className="w-4 h-4 text-emerald-700" /> Cara Membuat File .APK Android Asli (Gratis)
+              </h4>
+              <p className="text-xs text-[#6B7280] leading-relaxed">
+                Agar file <strong>.apk</strong> bisa diunduh dan diinstal langsung oleh semua pegawai (termasuk pengguna Samsung Internet, Xiaomi, Oppo, maupun Chrome):
+              </p>
+              <ol className="list-decimal list-inside text-xs text-[#1F2937] space-y-1.5 bg-emerald-50/60 border border-emerald-200 rounded-xl p-3">
+                <li>
+                  Buka <strong>pwabuilder.com</strong> lalu masukkan URL aplikasi live Anda (contoh:{' '}
+                  <code className="font-mono-tabular break-all">{typeof window !== 'undefined' ? window.location.origin : 'https://pegawaianama.workers.dev'}</code>).
+                </li>
+                <li>
+                  Pilih <strong>Package for Stores → Android → Generate Package</strong> untuk mengunduh file <strong>.apk</strong> beserta file <strong>assetlinks.json</strong>.
+                </li>
+                <li>
+                  Unggah file <strong>.apk</strong> ke GitHub Releases / Google Drive (akses publik) atau folder <code className="font-mono-tabular">public/downloads/PegawaiMAN.apk</code>, lalu tempel tautannya dan isi <code className="font-mono-tabular">assetlinks.json</code> di formulir sebelah kiri.
+                </li>
+              </ol>
             </div>
 
             <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-2.5">

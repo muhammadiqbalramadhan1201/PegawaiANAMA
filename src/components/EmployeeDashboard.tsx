@@ -1045,7 +1045,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 variant="header"
                 onFeedback={(t, msg) => setFeedback({ type: t, text: msg })}
               />
-              <PWAInstallButton variant="header" />
+              <PWAInstallButton variant="header" apkDownloadUrl={school.apkDownloadUrl} />
             </div>
             <button
               type="button"

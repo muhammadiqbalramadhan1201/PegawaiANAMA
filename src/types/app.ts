@@ -362,6 +362,8 @@ export interface SchoolSettings {
   logoLoginUrl: string;
   logoHeaderUrl: string;
   versiAplikasi: string;
+  apkDownloadUrl?: string;
+  androidAssetLinksJson?: string;
   updatedAt?: unknown;
   updatedBy?: string;
 }
