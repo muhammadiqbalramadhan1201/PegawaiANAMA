@@ -2426,6 +2426,23 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         )
         .run();
     }
+
+    const targetIds = Array.isArray(act.targetStaffIds)
+      ? Array.from(new Set(act.targetStaffIds.map((sid) => sanitizeId(String(sid))).filter(Boolean)))
+      : [];
+    if (targetIds.length > 0) {
+      const actTitle = `${body.isNew ? 'Kegiatan Baru' : 'Update Kegiatan'}: ${String(act.namaKegiatan || '')}`.slice(0, 120);
+      const actMsg = `${String(act.tanggal || '')} · ${String(act.jamMulai || '08:00')}-${String(act.jamSelesai || '10:00')} WIB · Lokasi: ${String(act.lokasi || '-')}`.slice(0, 400);
+      const notifStmts = targetIds.slice(0, 200).map((sid) =>
+        db
+          .prepare(
+            'INSERT INTO kinerjaNotifications (id, staffId, title, message, type, targetMenu, isRead, createdAt) VALUES (?, ?, ?, ?, ?, ?, 0, ?)'
+          )
+          .bind(generateId('knotif'), sid, actTitle, actMsg, 'INFO', 'kegiatan', nowIso)
+      );
+      await db.batch(notifStmts);
+    }
+
     return jsonResponse({ ok: true, id });
   }
 

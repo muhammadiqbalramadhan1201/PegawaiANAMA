@@ -792,6 +792,12 @@ export async function saveRabAccount(account: Partial<RabAccount>, isNew: boolea
   return apiPost('/api/kinerja/rab/accounts', { account, isNew });
 }
 
+export async function importRabAccountsBatch(
+  accounts: Array<Partial<RabAccount>>
+): Promise<{ imported: number; skipped: number; errors: string[] }> {
+  return apiPost('/api/kinerja/rab/accounts/import', { accounts });
+}
+
 export async function listRabRecords(all = false): Promise<RabRecord[]> {
   return apiGet(`/api/kinerja/rab${all ? '?scope=all' : ''}`);
 }

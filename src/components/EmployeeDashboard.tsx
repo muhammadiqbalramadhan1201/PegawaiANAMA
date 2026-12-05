@@ -39,6 +39,7 @@ import {
   listMyPayrollSignatures,
   listMyPublishedPayrolls,
   listStaffDirectory,
+  markKinerjaNotificationRead,
   reviewCutiStage2KepalaUnit,
   saveTeachingJournal,
   signPayrollRecord,
@@ -142,6 +143,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   const [riwayatTab, setRiwayatTab] = useState<'absensi' | 'perizinan'>('absensi');
   const [seenAttMap, setSeenAttMap] = useState<Record<string, string>>({});
   const [seenTgpKeys, setSeenTgpKeys] = useState<string[]>([]);
+  const [seenPeriodKeys, setSeenPeriodKeys] = useState<string[]>([]);
+  const [seenActivityKeys, setSeenActivityKeys] = useState<string[]>([]);
   const [showJournalModal, setShowJournalModal] = useState(false);
   const [editingJournal, setEditingJournal] = useState<TeachingJournal | null>(null);
   const [selectedPayrollSlip, setSelectedPayrollSlip] = useState<PayrollRecord | null>(null);
@@ -315,6 +318,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
 
   const seenAttStorageKey = `app_pegawai_seen_att_${staff.id}_${todayIso}`;
   const seenTgpStorageKey = `app_pegawai_seen_tgp_${staff.id}`;
+  const seenPeriodStorageKey = `app_pegawai_seen_prd_${staff.id}`;
+  const seenActStorageKey = `app_pegawai_seen_act_${staff.id}`;
 
   useEffect(() => {
     try {
@@ -334,16 +339,42 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     }
   }, [seenTgpStorageKey]);
 
-  // Background refresh for colleague attendance & important dates notifications
+  useEffect(() => {
+    try {
+      const rawPrd = localStorage.getItem(seenPeriodStorageKey);
+      setSeenPeriodKeys(rawPrd ? (JSON.parse(rawPrd) as string[]) : []);
+    } catch {
+      setSeenPeriodKeys([]);
+    }
+  }, [seenPeriodStorageKey]);
+
+  useEffect(() => {
+    try {
+      const rawAct = localStorage.getItem(seenActStorageKey);
+      setSeenActivityKeys(rawAct ? (JSON.parse(rawAct) as string[]) : []);
+    } catch {
+      setSeenActivityKeys([]);
+    }
+  }, [seenActStorageKey]);
+
+  // Background refresh for colleague attendance, activities, payrolls & kinerja signals
   useEffect(() => {
     const refreshSignals = async () => {
       try {
-        const [pubAtt, dashSum] = await Promise.all([
+        const [pubAtt, dashSum, payrolls, sigs, acts, actActions] = await Promise.all([
           listAttendancePublicByDate(todayIso),
           getDashboardSummary().catch(() => null),
+          listMyPublishedPayrolls(staff.uid).catch(() => null),
+          listMyPayrollSignatures(staff.uid).catch(() => null),
+          listMyActivities(staff.uid).catch(() => null),
+          listMyActivityActions(staff.uid).catch(() => null),
         ]);
         setColleaguePublicAtt(pubAtt);
         if (dashSum) setDashboardSummary(dashSum);
+        if (payrolls) setMyPayrolls(payrolls);
+        if (sigs) setMyPayrollSigs(sigs);
+        if (acts) setMyActivities(acts);
+        if (actActions) setMyActivityActions(actActions);
       } catch {
         // silent background check
       }
@@ -357,7 +388,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
       clearInterval(intervalId);
       window.removeEventListener('focus', onFocus);
     };
-  }, [todayIso]);
+  }, [todayIso, staff.uid]);
 
   const buildAttFingerprint = (rec: AttendancePublicSummary) =>
     `${rec.jamCheckIn || ''}|${rec.jamCheckOut || ''}|${rec.statusMasuk || ''}|${rec.statusHari || ''}|${rec.statusIzinCuti || ''}`;
@@ -387,6 +418,32 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     return importantDates.filter((item) => !seenSet.has(getTgpSignature(item))).length;
   }, [importantDates, seenTgpKeys]);
 
+  const openKinerjaPeriods = useMemo(
+    () =>
+      (dashboardSummary?.periods || []).filter(
+        (p) => p.computedStatus === 'Sedang Dibuka' || p.computedStatus === 'Hampir Ditutup'
+      ),
+    [dashboardSummary]
+  );
+
+  const getPeriodSignature = (p: { id: string; tanggalMulai: string; updatedAt?: string; computedStatus?: string }) =>
+    `${p.id}:${String(p.updatedAt || p.tanggalMulai)}:${String(p.computedStatus || '')}`;
+
+  const unseenOpenPeriods = useMemo(() => {
+    const seenSet = new Set(seenPeriodKeys);
+    return openKinerjaPeriods.filter((p) => !seenSet.has(getPeriodSignature(p)));
+  }, [openKinerjaPeriods, seenPeriodKeys]);
+
+  const unreadPeriodNotifs = useMemo(
+    () => (dashboardSummary?.notifications || []).filter((n) => !n.isRead && n.type === 'PERIOD_OPEN'),
+    [dashboardSummary]
+  );
+
+  const periodAlertCount = Math.max(unseenOpenPeriods.length, unreadPeriodNotifs.length);
+
+  const getActivitySignature = (act: Activity) =>
+    `${act.id}:${String(act.updatedAt || act.createdAt || act.tanggal)}`;
+
   const openColleaguesModal = () => {
     const nextMap: Record<string, string> = { ...seenAttMap };
     for (const rec of colleaguePublicAtt) {
@@ -411,7 +468,71 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     } catch {
       // ignore storage quota errors
     }
+    const tgpNotifs = (dashboardSummary?.notifications || []).filter(
+      (n) => !n.isRead && n.targetMenu === 'tanggal_penting'
+    );
+    for (const n of tgpNotifs) {
+      void markKinerjaNotificationRead(n.id).catch(() => {});
+    }
+    if (tgpNotifs.length > 0 && dashboardSummary) {
+      const readIds = new Set(tgpNotifs.map((n) => n.id));
+      setDashboardSummary({
+        ...dashboardSummary,
+        notifications: dashboardSummary.notifications.map((n) =>
+          readIds.has(n.id) ? { ...n, isRead: true } : n
+        ),
+      });
+    }
     setShowTanggalPentingModal(true);
+  };
+
+  const openKinerjaFromAlert = () => {
+    const allPrdSigs = Array.from(new Set([...seenPeriodKeys, ...openKinerjaPeriods.map(getPeriodSignature)]));
+    setSeenPeriodKeys(allPrdSigs);
+    try {
+      localStorage.setItem(seenPeriodStorageKey, JSON.stringify(allPrdSigs));
+    } catch {
+      // ignore storage quota errors
+    }
+    for (const n of unreadPeriodNotifs) {
+      void markKinerjaNotificationRead(n.id).catch(() => {});
+    }
+    if (unreadPeriodNotifs.length > 0 && dashboardSummary) {
+      const readIds = new Set(unreadPeriodNotifs.map((n) => n.id));
+      setDashboardSummary({
+        ...dashboardSummary,
+        notifications: dashboardSummary.notifications.map((n) =>
+          readIds.has(n.id) ? { ...n, isRead: true } : n
+        ),
+      });
+    }
+    setTab('kinerja');
+  };
+
+  const openKegiatanTab = () => {
+    const allActSigs = Array.from(new Set([...seenActivityKeys, ...myActivities.map(getActivitySignature)]));
+    setSeenActivityKeys(allActSigs);
+    try {
+      localStorage.setItem(seenActStorageKey, JSON.stringify(allActSigs));
+    } catch {
+      // ignore storage quota errors
+    }
+    const actNotifs = (dashboardSummary?.notifications || []).filter(
+      (n) => !n.isRead && n.targetMenu === 'kegiatan'
+    );
+    for (const n of actNotifs) {
+      void markKinerjaNotificationRead(n.id).catch(() => {});
+    }
+    if (actNotifs.length > 0 && dashboardSummary) {
+      const readIds = new Set(actNotifs.map((n) => n.id));
+      setDashboardSummary({
+        ...dashboardSummary,
+        notifications: dashboardSummary.notifications.map((n) =>
+          readIds.has(n.id) ? { ...n, isRead: true } : n
+        ),
+      });
+    }
+    setTab('kegiatan');
   };
 
   // Period Summary (26th prev month - 25th current month)
@@ -457,6 +578,17 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     const actedIds = new Set(myActivityActions.map((a) => a.activityId));
     return myActivities.filter((act) => !actedIds.has(act.id)).length;
   }, [myActivities, myActivityActions]);
+  const updatedActivitiesCount = useMemo(() => {
+    const actedIds = new Set(myActivityActions.map((a) => a.activityId));
+    const seenSet = new Set(seenActivityKeys);
+    return myActivities.filter(
+      (act) =>
+        actedIds.has(act.id) &&
+        Boolean(act.updatedAt && act.createdAt && act.updatedAt !== act.createdAt) &&
+        !seenSet.has(getActivitySignature(act))
+    ).length;
+  }, [myActivities, myActivityActions, seenActivityKeys]);
+  const activityBadgeCount = pendingActivitiesCount + updatedActivitiesCount;
   const kepalaUnitPendingCount = useMemo(
     () => kepalaUnitQueue.filter((c) => c.statusKepalaUnit === 'MENUNGGU' && c.statusAkhir === 'MENUNGGU').length,
     [kepalaUnitQueue]
@@ -465,8 +597,9 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     if (!dashboardSummary) return 0;
     const unreadNotif = dashboardSummary.notifications.filter((n) => !n.isRead).length;
     const pendingKk = dashboardSummary.mySummary.kontrolPendingToday || 0;
-    return unreadNotif + pendingKk;
-  }, [dashboardSummary]);
+    const extraOpenPeriod = Math.max(0, unseenOpenPeriods.length - unreadPeriodNotifs.length);
+    return unreadNotif + pendingKk + extraOpenPeriod;
+  }, [dashboardSummary, unseenOpenPeriods.length, unreadPeriodNotifs.length]);
 
   // Active colleagues & Kepala Unit choices
   const activeColleagues = useMemo(
@@ -903,23 +1036,44 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
           </div>
         )}
 
-        {/* Actionable Notification Box for TTD & Activities */}
-        {(unsignedPayrollsCount > 0 || pendingActivitiesCount > 0) && (
-          <div className="print:hidden bg-white rounded-[22px] shadow-md border border-amber-200 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        {/* Actionable Notification Box for TTD, Kinerja Periods, Activities & Important Dates */}
+        {(unsignedPayrollsCount > 0 || activityBadgeCount > 0 || periodAlertCount > 0 || newImportantDatesCount > 0) && (
+          <div className="print:hidden bg-white rounded-[22px] shadow-md border border-amber-200 p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="flex items-start gap-2.5">
               <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
                 <Bell className="w-4 h-4" />
               </div>
-              <div className="text-xs text-[#1F2937] space-y-0.5">
+              <div className="text-xs text-[#1F2937] space-y-1">
                 <p className="font-bold">Pemberitahuan Tindak Lanjut</p>
-                <p className="text-[#6B7280]">
-                  {unsignedPayrollsCount > 0 && `${unsignedPayrollsCount} slip gaji belum ditandatangani`}
-                  {unsignedPayrollsCount > 0 && pendingActivitiesCount > 0 && ' · '}
-                  {pendingActivitiesCount > 0 && `${pendingActivitiesCount} kegiatan menunggu konfirmasi`}
-                </p>
+                <div className="text-[#4B5563] space-y-0.5">
+                  {unsignedPayrollsCount > 0 && (
+                    <p>• {unsignedPayrollsCount} slip gaji belum ditandatangani</p>
+                  )}
+                  {periodAlertCount > 0 && (
+                    <p>
+                      • Periode pengisian kinerja dibuka:{' '}
+                      <strong>
+                        {unseenOpenPeriods.length > 0
+                          ? unseenOpenPeriods.map((p) => p.namaPeriode).join(', ')
+                          : unreadPeriodNotifs.map((n) => n.title.replace(/^Periode Dibuka:\s*/i, '')).join(', ')}
+                      </strong>
+                    </p>
+                  )}
+                  {activityBadgeCount > 0 && (
+                    <p>
+                      •{' '}
+                      {pendingActivitiesCount > 0 && `${pendingActivitiesCount} kegiatan menunggu konfirmasi`}
+                      {pendingActivitiesCount > 0 && updatedActivitiesCount > 0 && ' · '}
+                      {updatedActivitiesCount > 0 && `${updatedActivitiesCount} pembaruan kegiatan dari Admin`}
+                    </p>
+                  )}
+                  {newImportantDatesCount > 0 && (
+                    <p>• {newImportantDatesCount} tanggal penting baru / diperbarui Admin</p>
+                  )}
+                </div>
               </div>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               {unsignedPayrollsCount > 0 && (
                 <button
                   type="button"
@@ -929,13 +1083,31 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   Buka TTD ({unsignedPayrollsCount})
                 </button>
               )}
-              {pendingActivitiesCount > 0 && (
+              {periodAlertCount > 0 && (
                 <button
                   type="button"
-                  onClick={() => setTab('kegiatan')}
+                  onClick={openKinerjaFromAlert}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
+                >
+                  Buka Kinerja ({periodAlertCount})
+                </button>
+              )}
+              {activityBadgeCount > 0 && (
+                <button
+                  type="button"
+                  onClick={openKegiatanTab}
                   className="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-semibold hover:bg-amber-700"
                 >
-                  Buka Kegiatan ({pendingActivitiesCount})
+                  Buka Kegiatan ({activityBadgeCount})
+                </button>
+              )}
+              {newImportantDatesCount > 0 && (
+                <button
+                  type="button"
+                  onClick={openTanggalPentingModal}
+                  className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700"
+                >
+                  Tanggal Penting ({newImportantDatesCount})
                 </button>
               )}
             </div>
@@ -1573,7 +1745,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
           {[
             { id: 'awal', label: 'Awal', icon: Home, badge: 0 },
             { id: 'ttd', label: 'TTD', icon: PenTool, badge: unsignedPayrollsCount },
-            { id: 'kegiatan', label: 'Kegiatan', icon: ClipboardList, badge: pendingActivitiesCount },
+            { id: 'kegiatan', label: 'Kegiatan', icon: ClipboardList, badge: activityBadgeCount },
             { id: 'kinerja', label: 'Kinerja', icon: Award, badge: kinerjaBadgeCount },
             ...(staff.isKepalaUnit
               ? [{ id: 'kepala_unit', label: 'Kepala Unit', icon: FileCheck2, badge: kepalaUnitPendingCount }]
@@ -1585,7 +1757,15 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setTab(item.id as EmpTab)}
+                onClick={() => {
+                  if (item.id === 'kegiatan') {
+                    openKegiatanTab();
+                  } else if (item.id === 'kinerja') {
+                    openKinerjaFromAlert();
+                  } else {
+                    setTab(item.id as EmpTab);
+                  }
+                }}
                 className={`relative flex-1 min-w-[64px] h-full flex flex-col items-center justify-center gap-0.5 px-2 rounded-xl transition-colors whitespace-nowrap shrink-0 ${
                   active ? 'bg-[#062152] text-white shadow-inner' : 'text-blue-100/90 hover:bg-white/10 hover:text-white'
                 }`}

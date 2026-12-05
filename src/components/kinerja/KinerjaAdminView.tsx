@@ -8,10 +8,12 @@ import {
   CheckCircle2,
   ClipboardCheck,
   DollarSign,
+  Download,
   Edit3,
   ExternalLink,
   Eye,
   FileSpreadsheet,
+  FileUp,
   FolderKanban,
   History,
   Lock,
@@ -31,6 +33,7 @@ import {
   deleteTanggalPenting,
   evaluateKpiRecord,
   getAllKinerjaAccess,
+  importRabAccountsBatch,
   listKinerjaHistory,
   listKinerjaPeriods,
   listKontrolLogs,
@@ -111,6 +114,64 @@ const TIME_SELECT_OPTIONS: string[] = (() => {
 function getTimeOptionsWithValue(val?: string): string[] {
   if (!val || TIME_SELECT_OPTIONS.includes(val)) return TIME_SELECT_OPTIONS;
   return [...TIME_SELECT_OPTIONS, val].sort();
+}
+
+function parseSimpleCsv(raw: string): { headers: string[]; rows: Record<string, string>[] } {
+  const lines: string[] = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (ch === '"') {
+      if (inQuotes && raw[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if ((ch === '\n' || ch === '\r') && !inQuotes) {
+      if (ch === '\r' && raw[i + 1] === '\n') i++;
+      if (cur.trim().length > 0) lines.push(cur);
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  if (cur.trim().length > 0) lines.push(cur);
+  if (lines.length === 0) return { headers: [], rows: [] };
+  const splitLine = (line: string): string[] => {
+    const out: string[] = [];
+    let cell = '';
+    let q = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (q && line[i + 1] === '"') {
+          cell += '"';
+          i++;
+        } else {
+          q = !q;
+        }
+      } else if (ch === ',' && !q) {
+        out.push(cell.trim());
+        cell = '';
+      } else {
+        cell += ch;
+      }
+    }
+    out.push(cell.trim());
+    return out;
+  };
+  const headers = splitLine(lines[0]);
+  const rows = lines.slice(1).map((line) => {
+    const vals = splitLine(line);
+    const obj: Record<string, string> = {};
+    headers.forEach((h, idx) => {
+      obj[h] = vals[idx] ?? '';
+    });
+    return obj;
+  });
+  return { headers, rows };
 }
 
 export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
@@ -202,6 +263,11 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
     selectedIds: string[];
     search: string;
   } | null>(null);
+  const [rabCsvModal, setRabCsvModal] = useState<{
+    csvText: string;
+    importing: boolean;
+    result: { imported: number; skipped: number; errors: string[] } | null;
+  } | null>(null);
 
   useRegisterBackOverlay(Boolean(confirmDelete), () => setConfirmDelete(null));
   useRegisterBackOverlay(Boolean(periodModal), () => setPeriodModal(null));
@@ -213,6 +279,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   useRegisterBackOverlay(Boolean(accModal), () => setAccModal(null));
   useRegisterBackOverlay(Boolean(tgpModal), () => setTgpModal(null));
   useRegisterBackOverlay(Boolean(pelihatTargetModal), () => setPelihatTargetModal(null));
+  useRegisterBackOverlay(Boolean(rabCsvModal), () => setRabCsvModal(null));
 
   useEffect(() => {
     setSubtab(initialSubtab);
@@ -1525,6 +1592,14 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                 )}
                 <button
                   type="button"
+                  onClick={() => setRabCsvModal({ csvText: '', importing: false, result: null })}
+                  className="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#1F2937] text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <FileSpreadsheet className="w-4 h-4 text-[#093275]" />
+                  Migrasi CSV Akun
+                </button>
+                <button
+                  type="button"
                   onClick={() => setAccModal({ isNew: true, nomorAkun: '', namaAkun: '', keterangan: '', statusAktif: 'Aktif' })}
                   className="px-3.5 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold inline-flex items-center gap-1.5"
                 >
@@ -2713,6 +2788,182 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                   className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold"
                 >
                   Terapkan Pilihan
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* RAB Akun Biaya CSV Migration Modal */}
+      {rabCsvModal && (() => {
+        const parsed = rabCsvModal.csvText.trim() ? parseSimpleCsv(rabCsvModal.csvText) : null;
+        const existingNumbers = new Set(
+          rabAccounts.map((a) => String(a.nomorAkun || '').trim().toLowerCase()).filter(Boolean)
+        );
+        const validRows: Array<{ nomorAkun: string; namaAkun: string; keterangan: string; statusAktif: 'Aktif' | 'Tidak Aktif' }> = [];
+        const errors: string[] = [];
+
+        if (parsed) {
+          const missingHeaders = ['nomorAkun', 'namaAkun'].filter((h) => !parsed.headers.includes(h));
+          if (missingHeaders.length > 0) {
+            errors.push(`Kolom wajib tidak ditemukan: ${missingHeaders.join(', ')}`);
+          } else {
+            parsed.rows.forEach((r, idx) => {
+              const lineNo = idx + 2;
+              const nomorAkun = String(r.nomorAkun || '').trim();
+              const namaAkun = String(r.namaAkun || '').trim();
+              if (!nomorAkun || !namaAkun) {
+                errors.push(`Baris ${lineNo}: nomorAkun dan namaAkun wajib diisi.`);
+                return;
+              }
+              const key = nomorAkun.toLowerCase();
+              if (existingNumbers.has(key)) {
+                errors.push(`Baris ${lineNo}: Nomor akun "${nomorAkun}" sudah terdaftar (dilewati).`);
+                return;
+              }
+              existingNumbers.add(key);
+              validRows.push({
+                nomorAkun,
+                namaAkun,
+                keterangan: String(r.keterangan || '').trim(),
+                statusAktif: String(r.statusAktif || '').trim() === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif',
+              });
+            });
+          }
+        }
+
+        const downloadTemplate = () => {
+          const content = 'nomorAkun,namaAkun,keterangan,statusAktif\n5.1.01,Biaya Operasional Kegiatan,Konsumsi dan perlengkapan kegiatan rutin,Aktif\n';
+          const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'template_akun_biaya_rab.csv';
+          a.click();
+          URL.revokeObjectURL(url);
+        };
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
+            <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[85vh] flex flex-col overflow-hidden text-xs">
+              <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between">
+                <div>
+                  <h3 className="font-bold text-sm inline-flex items-center gap-1.5">
+                    <FileSpreadsheet className="w-4 h-4" />
+                    Migrasi Data CSV — Akun Biaya RAB
+                  </h3>
+                  <p className="text-[11px] text-blue-100">Impor massal master akun biaya tanpa menimpa nomor akun yang sudah ada.</p>
+                </div>
+                <button type="button" onClick={() => setRabCsvModal(null)}>
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <div className="p-4 space-y-3 overflow-y-auto flex-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={downloadTemplate}
+                    className="px-3 py-1.5 rounded-xl border border-slate-300 hover:bg-slate-50 font-semibold inline-flex items-center gap-1.5"
+                  >
+                    <Download className="w-3.5 h-3.5 text-[#093275]" /> Unduh Template CSV
+                  </button>
+                  <label className="px-3 py-1.5 rounded-xl bg-blue-50 text-[#093275] font-semibold cursor-pointer inline-flex items-center gap-1.5">
+                    <FileUp className="w-3.5 h-3.5" /> Pilih File .CSV
+                    <input
+                      type="file"
+                      accept=".csv,text/csv"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const reader = new FileReader();
+                        reader.onload = () =>
+                          setRabCsvModal((prev) =>
+                            prev ? { ...prev, csvText: String(reader.result || ''), result: null } : prev
+                          );
+                        reader.readAsText(file);
+                      }}
+                    />
+                  </label>
+                </div>
+                <p className="text-[11px] text-[#6B7280]">
+                  Header wajib: <code className="font-mono-tabular">nomorAkun, namaAkun</code> · Opsional:{' '}
+                  <code className="font-mono-tabular">keterangan, statusAktif</code>
+                </p>
+                <textarea
+                  rows={5}
+                  value={rabCsvModal.csvText}
+                  onChange={(e) =>
+                    setRabCsvModal({ ...rabCsvModal, csvText: e.target.value, result: null })
+                  }
+                  placeholder={'nomorAkun,namaAkun,keterangan,statusAktif\n5.1.01,Biaya Operasional Kegiatan,Konsumsi & perlengkapan,Aktif'}
+                  className="w-full p-3 rounded-xl border border-slate-300 font-mono-tabular"
+                />
+
+                {parsed && (
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                    <div className="font-bold text-[#1F2937]">
+                      Pratinjau: {validRows.length} akun siap impor · {errors.length} dilewati/error
+                    </div>
+                    {errors.length > 0 && (
+                      <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800 max-h-28 overflow-y-auto space-y-0.5">
+                        {errors.map((err, i) => (
+                          <div key={i}>• {err}</div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {rabCsvModal.result && (
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>
+                      Hasil Impor: <strong>{rabCsvModal.result.imported}</strong> akun berhasil masuk,{' '}
+                      <strong>{rabCsvModal.result.skipped}</strong> dilewati.
+                    </span>
+                  </div>
+                )}
+              </div>
+              <div className="px-5 py-3 border-t border-slate-100 bg-slate-50 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRabCsvModal(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white font-semibold"
+                >
+                  Tutup
+                </button>
+                <button
+                  type="button"
+                  disabled={rabCsvModal.importing || validRows.length === 0}
+                  onClick={async () => {
+                    setRabCsvModal({ ...rabCsvModal, importing: true });
+                    try {
+                      const res = await importRabAccountsBatch(validRows);
+                      setRabCsvModal((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              importing: false,
+                              result: {
+                                imported: res.imported,
+                                skipped: res.skipped + errors.length,
+                                errors: [...errors, ...res.errors],
+                              },
+                            }
+                          : null
+                      );
+                      await loadData();
+                      onFeedback('ok', `Migrasi CSV Akun Biaya RAB selesai: ${res.imported} akun diimpor.`);
+                    } catch (err) {
+                      setRabCsvModal((prev) => (prev ? { ...prev, importing: false } : null));
+                      onFeedback('err', err instanceof Error ? err.message : 'Gagal mengimpor CSV akun biaya.');
+                    }
+                  }}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold disabled:opacity-50"
+                >
+                  {rabCsvModal.importing ? 'Mengimpor...' : `Konfirmasi Impor (${validRows.length})`}
                 </button>
               </div>
             </div>

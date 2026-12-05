@@ -22,6 +22,8 @@ import {
   apiGet,
   createAppRelease,
   importAttendanceBatch,
+  importRabAccountsBatch,
+  listRabAccounts,
   saveActivity,
   saveGeofence,
   savePayrollBatch,
@@ -47,6 +49,7 @@ import type {
   AuditLog,
   GeofenceLocation,
   JenisPegawai,
+  RabAccount,
   SchoolSettings,
   StaffProfile,
   WhatsAppSettings,
@@ -55,7 +58,7 @@ import { AdminLokasiAbsensi } from './AdminLokasiAbsensi';
 
 type MasterTab = 'lokasi' | 'sekolah_wa' | 'csv' | 'rilis_audit';
 
-type CsvDataset = 'pegawai' | 'lokasi' | 'absensi' | 'payroll' | 'kegiatan';
+type CsvDataset = 'pegawai' | 'lokasi' | 'absensi' | 'payroll' | 'kegiatan' | 'akun_rab';
 
 interface AdminMasterDataProps {
   school: SchoolSettings;
@@ -90,6 +93,19 @@ const CSV_TEMPLATES: Record<CsvDataset, { headers: string[]; sample: string[] }>
     headers: ['namaKegiatan', 'lokasi', 'tanggal', 'jamMulai', 'jamSelesai', 'tahunAjaran'],
     sample: ['Rapat Awal Semester', 'Aula Utama', '2026-12-10', '08:00', '11:00', '2026/2027'],
   },
+  akun_rab: {
+    headers: ['nomorAkun', 'namaAkun', 'keterangan', 'statusAktif'],
+    sample: ['5.1.01', 'Biaya Operasional Kegiatan', 'Konsumsi dan perlengkapan kegiatan rutin', 'Aktif'],
+  },
+};
+
+const CSV_DATASET_LABELS: Record<CsvDataset, string> = {
+  pegawai: 'Pegawai',
+  lokasi: 'Lokasi',
+  absensi: 'Absensi',
+  payroll: 'Payroll',
+  kegiatan: 'Kegiatan',
+  akun_rab: 'Akun Biaya RAB',
 };
 
 function parseCsvText(raw: string): { headers: string[]; rows: Record<string, string>[] } {
@@ -192,6 +208,7 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
   const [csvText, setCsvText] = useState('');
   const [csvImporting, setCsvImporting] = useState(false);
   const [csvResult, setCsvResult] = useState<{ imported: number; skipped: number; errors: string[] } | null>(null);
+  const [existingRabAccounts, setExistingRabAccounts] = useState<RabAccount[]>([]);
 
   // Release state
   const [relVersion, setRelVersion] = useState('4.2.1');
@@ -228,6 +245,11 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
   useEffect(() => {
     if (subTab === 'sekolah_wa') {
       refreshFonnteStatus();
+    }
+    if (subTab === 'csv') {
+      void listRabAccounts(true)
+        .then(setExistingRabAccounts)
+        .catch(() => setExistingRabAccounts([]));
     }
   }, [subTab]);
 
@@ -314,7 +336,7 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
   const csvPreview = useMemo(() => {
     if (!csvText.trim()) return null;
     const { headers, rows } = parseCsvText(csvText);
-    const required = CSV_TEMPLATES[csvDataset].headers.slice(0, 3);
+    const required = CSV_TEMPLATES[csvDataset].headers.slice(0, csvDataset === 'akun_rab' ? 2 : 3);
     const missingHeaders = required.filter((h) => !headers.includes(h));
     if (missingHeaders.length > 0) {
       return {
@@ -326,6 +348,9 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
 
     const existingUsernames = new Set(staffList.map((s) => (s.username || '').toLowerCase()).filter(Boolean));
     const existingGeoNames = new Set(geofences.map((g) => g.namaLokasi.toLowerCase()));
+    const existingAccountNumbers = new Set(
+      existingRabAccounts.map((a) => String(a.nomorAkun || '').trim().toLowerCase()).filter(Boolean)
+    );
     const validRows: Record<string, string>[] = [];
     const errors: string[] = [];
 
@@ -378,12 +403,25 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
           errors.push(`Baris ${lineNo}: namaKegiatan, lokasi, dan tanggal (YYYY-MM-DD) wajib diisi.`);
           return;
         }
+      } else if (csvDataset === 'akun_rab') {
+        const nomor = String(r.nomorAkun || '').trim();
+        const nama = String(r.namaAkun || '').trim();
+        if (!nomor || !nama) {
+          errors.push(`Baris ${lineNo}: nomorAkun dan namaAkun wajib diisi.`);
+          return;
+        }
+        const key = nomor.toLowerCase();
+        if (existingAccountNumbers.has(key)) {
+          errors.push(`Baris ${lineNo}: Nomor akun "${nomor}" sudah ada (dilewati).`);
+          return;
+        }
+        existingAccountNumbers.add(key);
       }
       validRows.push(r);
     });
 
     return { headers, validRows, errors };
-  }, [csvText, csvDataset, staffList, geofences]);
+  }, [csvText, csvDataset, staffList, geofences, existingRabAccounts]);
 
   const downloadCsvTemplate = () => {
     const tpl = CSV_TEMPLATES[csvDataset];
@@ -587,6 +625,20 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
           );
           imported++;
         }
+      } else if (csvDataset === 'akun_rab') {
+        const res = await importRabAccountsBatch(
+          csvPreview.validRows.map((r) => ({
+            nomorAkun: String(r.nomorAkun || '').trim(),
+            namaAkun: String(r.namaAkun || '').trim(),
+            keterangan: String(r.keterangan || '').trim(),
+            statusAktif: String(r.statusAktif || '').trim() === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif',
+          }))
+        );
+        imported = res.imported;
+        skipped += res.skipped;
+        if (res.errors.length > 0) importErrors.push(...res.errors);
+        const updatedAccs = await listRabAccounts(true).catch(() => existingRabAccounts);
+        setExistingRabAccounts(updatedAccs);
       }
 
       setCsvResult({ imported, skipped, errors: importErrors });
@@ -867,7 +919,7 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
             <div>
               <h3 className="text-base font-bold text-[#1F2937]">Migrasi Data CSV (Validasi & Pratinjau Aman)</h3>
               <p className="text-xs text-[#6B7280]">
-                Impor data awal pegawai, lokasi, absensi, payroll, atau kegiatan tanpa menimpa data yang sudah ada.
+                Impor data awal pegawai, lokasi, absensi, payroll, kegiatan, atau akun biaya RAB tanpa menimpa data yang sudah ada.
               </p>
             </div>
             <button
@@ -875,12 +927,12 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
               onClick={downloadCsvTemplate}
               className="px-3.5 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-xs font-semibold inline-flex items-center gap-1.5"
             >
-              <Download className="w-3.5 h-3.5 text-[#0A3A82]" /> Unduh Template CSV ({csvDataset})
+              <Download className="w-3.5 h-3.5 text-[#0A3A82]" /> Unduh Template CSV ({CSV_DATASET_LABELS[csvDataset]})
             </button>
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {(['pegawai', 'lokasi', 'absensi', 'payroll', 'kegiatan'] as CsvDataset[]).map((ds) => (
+            {(['pegawai', 'lokasi', 'absensi', 'payroll', 'kegiatan', 'akun_rab'] as CsvDataset[]).map((ds) => (
               <button
                 key={ds}
                 type="button"
@@ -888,11 +940,11 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
                   setCsvDataset(ds);
                   setCsvResult(null);
                 }}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold capitalize border ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border ${
                   csvDataset === ds ? 'bg-[#0A3A82] text-white border-[#0A3A82]' : 'bg-white border-slate-300 text-[#1F2937]'
                 }`}
               >
-                {ds}
+                {CSV_DATASET_LABELS[ds]}
               </button>
             ))}
           </div>
