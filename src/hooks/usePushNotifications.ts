@@ -445,7 +445,7 @@ export function usePushNotifications(
               .showNotification('Notifikasi HP PegawaiMAN Aktif!', {
                 body: 'Perangkat ini siap menerima pemberitahuan gaji, cuti, izin, kegiatan, dan kinerja.',
                 icon: '/pwa-192x192.png',
-                badge: '/pwa-192x192.png',
+                badge: '/assets/aistudio/1796442754168_f7a6bb75.png',
                 tag: `pegawaiman-push-ready-${Date.now()}`,
               })
               .catch(() => {});

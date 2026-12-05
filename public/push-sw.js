@@ -44,7 +44,7 @@ self.addEventListener('push', function (event) {
   const options = {
     body: payload.body,
     icon: '/pwa-192x192.png',
-    badge: '/pwa-192x192.png',
+    badge: '/assets/aistudio/1796442754168_f7a6bb75.png',
     tag: uniqueTag,
     renotify: true,
     vibrate: [150, 75, 150],
