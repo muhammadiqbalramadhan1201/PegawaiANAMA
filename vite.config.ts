@@ -56,7 +56,11 @@ export default defineConfig(() => {
         workbox: {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          globIgnores: ['assets/aistudio/Screenshot_*', 'assets/aistudio/Paste_*'],
+          globIgnores: [
+            'assets/aistudio/Screenshot_*',
+            'assets/aistudio/Paste_*',
+            'assets/aistudio/icon-192__*',
+          ],
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
             {
@@ -103,11 +107,24 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const distDir = path.resolve(import.meta.dirname, 'dist');
+          const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+          }
+          // Prune unused AI Studio chat screenshots/paste attachments copied from public/assets/aistudio
+          const distAistudio = path.resolve(distDir, 'assets/aistudio');
+          if (fs.existsSync(distAistudio)) {
+            for (const file of fs.readdirSync(distAistudio)) {
+              if (
+                file.startsWith('Screenshot_') ||
+                file.startsWith('Paste_') ||
+                file.startsWith('icon-192__')
+              ) {
+                fs.rmSync(path.join(distAistudio, file), {force: true});
+              }
+            }
           }
         },
       },
@@ -115,7 +132,7 @@ export default defineConfig(() => {
         name: 'inject-top-level-push-sw',
         transform(code, id) {
           if (id.endsWith('dev-sw.js?dev-sw')) {
-            const pushSwPath = path.resolve(__dirname, 'public/push-sw.js');
+            const pushSwPath = path.resolve(import.meta.dirname, 'public/push-sw.js');
             if (fs.existsSync(pushSwPath)) {
               const pushCode = fs.readFileSync(pushSwPath, 'utf-8');
               return `${pushCode}\n${code}`;
@@ -128,8 +145,8 @@ export default defineConfig(() => {
           sequential: true,
           handler(error?: Error): void {
             if (error) return;
-            const swPath = path.resolve(__dirname, 'dist/sw.js');
-            const pushSwPath = path.resolve(__dirname, 'public/push-sw.js');
+            const swPath = path.resolve(import.meta.dirname, 'dist/sw.js');
+            const pushSwPath = path.resolve(import.meta.dirname, 'public/push-sw.js');
             if (fs.existsSync(swPath) && fs.existsSync(pushSwPath)) {
               const pushCode = fs.readFileSync(pushSwPath, 'utf-8');
               const swCode = fs.readFileSync(swPath, 'utf-8');
@@ -143,7 +160,7 @@ export default defineConfig(() => {
     ],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     server: {
