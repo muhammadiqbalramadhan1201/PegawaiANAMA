@@ -306,7 +306,7 @@ export function usePushNotifications(
             setError(
               effectivePerm === 'denied'
                 ? `Izin notifikasi diblokir oleh Samsung Internet${isStandalone ? ' / aplikasi terinstal' : ''}. Buka Pengaturan Samsung Internet → Situs dan unduhan → Notifikasi → Izinkan, dan aktifkan Pemberitahuan di Setelan HP → Aplikasi → Samsung Internet${isStandalone ? ' & PegawaiMAN' : ''}.`
-                : `Samsung Internet belum menyimpan izin notifikasi (status masih "default"). Ketuk ikon gembok di bilah alamat → Izin → Notifikasi → Izinkan, lalu muat ulang halaman. Jika tetap berulang di aplikasi terinstal Samsung Internet, buka lewat Google Chrome atau pasang versi APK.`
+                : `Samsung Internet belum menyimpan izin notifikasi (status masih "default"). Ketuk ikon gembok di bilah alamat → Izin → Notifikasi → Izinkan, lalu muat ulang halaman. Jika tetap berulang di Samsung Internet, buka dan instal PWA lewat Google Chrome.`
             );
           } else {
             setError(
@@ -361,7 +361,7 @@ export function usePushNotifications(
             }),
             15000,
             isSamsungInternet
-              ? 'Samsung Internet tidak merespons pendaftaran layanan push (FCM). Matikan sementara Pelacakan Cerdas / Pemblokir Iklan untuk situs ini, pastikan Layanan Google Play & notifikasi Samsung Internet aktif, atau gunakan Google Chrome / APK.'
+              ? 'Samsung Internet tidak merespons pendaftaran layanan push (FCM). Matikan sementara Pelacakan Cerdas / Pemblokir Iklan untuk situs ini, pastikan Layanan Google Play & notifikasi Samsung Internet aktif, atau gunakan PWA di Google Chrome.'
               : 'Browser tidak merespons pendaftaran layanan push (FCM/APNs). Pastikan koneksi stabil dan izin Notifikasi aplikasi di Setelan HP aktif.'
           );
 

@@ -19,7 +19,6 @@ const DEFAULT_SCHOOL: SchoolSettings = {
   logoLoginUrl: '',
   logoHeaderUrl: '',
   versiAplikasi: '4.2.0',
-  apkDownloadUrl: '',
 };
 
 function AppContent() {

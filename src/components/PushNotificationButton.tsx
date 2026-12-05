@@ -123,7 +123,7 @@ export const PushNotificationButton: React.FC<PushNotificationButtonProps> = ({
             <p>{error}</p>
             {isSamsungInternet && (
               <p className="text-[11px] text-[#093275]">
-                Pengguna Samsung Internet: ketuk tombol <strong>Notif HP</strong> di pojok kanan atas untuk melihat panduan pengaturan Samsung Internet / WebAPK.
+                Pengguna Samsung Internet: ketuk tombol <strong>Notif HP</strong> di pojok kanan atas untuk melihat panduan pengaturan Samsung Internet &amp; PWA.
               </p>
             )}
           </div>
@@ -212,7 +212,7 @@ export const PushNotificationButton: React.FC<PushNotificationButtonProps> = ({
               {isSamsungInternet && (
                 <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 space-y-1.5">
                   <p className="font-bold text-[11px] flex items-center gap-1.5">
-                    <Smartphone className="w-3.5 h-3.5" /> Khusus Pengguna Samsung Internet / WebAPK
+                    <Smartphone className="w-3.5 h-3.5" /> Khusus Pengguna Samsung Internet / PWA
                   </p>
                   <p className="text-[11px] leading-relaxed">
                     Jika setelah mengetuk <strong>Izinkan</strong> tombol tetap kembali ke <em>Aktifkan Notifikasi HP</em> atau notifikasi tidak muncul:
@@ -225,7 +225,7 @@ export const PushNotificationButton: React.FC<PushNotificationButtonProps> = ({
                       Buka <strong>Setelan HP → Aplikasi → Samsung Internet</strong> (dan <strong>PegawaiMAN</strong> jika terinstal), aktifkan <strong>Pemberitahuan</strong> dan ubah <strong>Baterai</strong> menjadi <em>Tidak dibatasi</em>.
                     </li>
                     <li>
-                      Jika masih terblokir di Samsung Internet, gunakan <strong>Google Chrome</strong> atau instal dari <strong>Unduh APK</strong>.
+                      Jika masih terblokir di Samsung Internet, instal aplikasi PWA melalui <strong>Google Chrome</strong> untuk dukungan notifikasi yang lebih stabil.
                     </li>
                   </ul>
                 </div>

@@ -83,7 +83,7 @@ async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
 
-  app.all(['/api/*', '/.well-known/assetlinks.json'], async (req: ExpressRequest, res: ExpressResponse) => {
+  app.all('/api/*', async (req: ExpressRequest, res: ExpressResponse) => {
     try {
       const protocol = req.protocol || 'http';
       const host = req.get('host') || 'localhost:3000';

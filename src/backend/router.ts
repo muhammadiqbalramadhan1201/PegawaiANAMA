@@ -70,8 +70,6 @@ const DEFAULT_SCHOOL: SchoolSettings = {
   logoLoginUrl: '',
   logoHeaderUrl: '',
   versiAplikasi: '4.2.0',
-  apkDownloadUrl: '',
-  androidAssetLinksJson: '',
 };
 
 const DEFAULT_WA: WhatsAppSettings = {
@@ -541,19 +539,6 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     return jsonResponse(getJakartaNow());
   }
 
-  if (method === 'GET' && path === '/.well-known/assetlinks.json') {
-    const school = await getSettingDoc<SchoolSettings>(db, 'school', DEFAULT_SCHOOL);
-    const raw = String(school.androidAssetLinksJson || '').trim();
-    if (!raw) {
-      return jsonResponse([]);
-    }
-    try {
-      return jsonResponse(JSON.parse(raw));
-    } catch {
-      return jsonResponse([]);
-    }
-  }
-
   if (method === 'GET' && path === '/api/settings/public') {
     const rawSchool = await getSettingDoc<SchoolSettings>(db, 'school', DEFAULT_SCHOOL);
     const school: SchoolSettings = {
@@ -562,7 +547,6 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       logoLoginUrl: rawSchool.logoLoginUrl,
       logoHeaderUrl: rawSchool.logoHeaderUrl,
       versiAplikasi: rawSchool.versiAplikasi,
-      apkDownloadUrl: sanitizeSafeUrl(rawSchool.apkDownloadUrl),
     };
     const adminRow = await db.prepare("SELECT COUNT(*) AS cnt FROM staff WHERE role = 'Admin'").first<{ cnt: number }>();
     const hasAdmin = Number(adminRow?.cnt || 0) > 0;
@@ -2934,37 +2918,12 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
   if (method === 'POST' && path === '/api/settings/school') {
     if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
     const body = await readJson<Partial<SchoolSettings>>(request);
-    const rawApkUrl = String(body.apkDownloadUrl || '').trim();
-    const safeApkUrl = rawApkUrl ? sanitizeSafeUrl(rawApkUrl) : '';
-    if (rawApkUrl && !safeApkUrl) {
-      return errorResponse('URL download APK tidak valid. Gunakan link https:// atau jalur /downloads/...');
-    }
-
-    const rawAssetLinks = String(body.androidAssetLinksJson || '').trim();
-    let formattedAssetLinks = '';
-    if (rawAssetLinks) {
-      if (rawAssetLinks.length > 8000) {
-        return errorResponse('Isi assetlinks.json terlalu panjang (maksimal 8.000 karakter).');
-      }
-      try {
-        const parsed = JSON.parse(rawAssetLinks);
-        if (!Array.isArray(parsed) && typeof parsed !== 'object') {
-          return errorResponse('Format assetlinks.json harus berupa JSON array atau object.');
-        }
-        formattedAssetLinks = JSON.stringify(parsed, null, 2);
-      } catch {
-        return errorResponse('Format assetlinks.json harus berupa JSON yang valid.');
-      }
-    }
-
     const next: SchoolSettings = {
       id: 'school',
       namaSekolah: String(body.namaSekolah || DEFAULT_SCHOOL.namaSekolah).slice(0, 120),
       logoLoginUrl: String(body.logoLoginUrl || '').slice(0, 500),
       logoHeaderUrl: String(body.logoHeaderUrl || '').slice(0, 500),
       versiAplikasi: String(body.versiAplikasi || '4.2.0').slice(0, 20),
-      apkDownloadUrl: safeApkUrl.slice(0, 500),
-      androidAssetLinksJson: formattedAssetLinks,
     };
     await db
       .prepare('INSERT OR REPLACE INTO settings (id, dataJson, updatedAt, updatedBy) VALUES (?, ?, ?, ?)')
