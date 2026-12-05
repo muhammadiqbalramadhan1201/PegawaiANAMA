@@ -38,6 +38,8 @@ const ALLOWED_PUSH_HOST_SUFFIXES = [
   '.notify.windows.com',
   '.push.samsungosp.com',
   '.push.huawei.com',
+  '.push.bravesoftware.com',
+  'updates.push.bravesoftware.com',
 ];
 
 function bytesToBase64Url(bytes: Uint8Array): string {
@@ -299,7 +301,7 @@ export async function sendWebPushToSubscriptions(
   env: VapidEnv,
   subs: PushSubscriptionRecord[],
   payload: PushNotificationPayload
-): Promise<{ sent: number; failed: number; removed: number }> {
+): Promise<{ sent: number; failed: number; removed: number; lastError?: string }> {
   if (subs.length === 0) return { sent: 0, failed: 0, removed: 0 };
 
   const keys = await resolveVapidKeys(db, env);
@@ -315,12 +317,14 @@ export async function sendWebPushToSubscriptions(
   let sent = 0;
   let failed = 0;
   let removed = 0;
+  let lastError: string | undefined;
 
   const batch = subs.slice(0, 200);
   await Promise.allSettled(
     batch.map(async (sub) => {
       if (!isAllowedPushEndpoint(sub.endpoint)) {
         failed++;
+        lastError = 'Endpoint push tidak berada di daftar penyedia resmi.';
         return;
       }
       try {
@@ -346,19 +350,23 @@ export async function sendWebPushToSubscriptions(
           } else if (res.status === 404 || res.status === 410) {
             removed++;
             await db.prepare('DELETE FROM pushSubscriptions WHERE id = ?').bind(sub.id).run();
+            lastError = 'Langganan push perangkat sudah kedaluwarsa dan dibersihkan. Silakan aktifkan ulang.';
           } else {
             failed++;
+            const errTxt = await res.text().catch(() => '');
+            lastError = `Layanan push menolak pengiriman (HTTP ${res.status}${errTxt ? `: ${errTxt.slice(0, 120)}` : ''}).`;
           }
         } finally {
           clearTimeout(timeout);
         }
-      } catch {
+      } catch (err) {
         failed++;
+        lastError = err instanceof Error ? err.message : 'Gagal menghubungi layanan push.';
       }
     })
   );
 
-  return { sent, failed, removed };
+  return { sent, failed, removed, lastError };
 }
 
 export async function sendWebPushToStaffIds(
@@ -366,7 +374,7 @@ export async function sendWebPushToStaffIds(
   env: VapidEnv,
   staffIds: string[],
   payload: PushNotificationPayload
-): Promise<{ sent: number; failed: number; removed: number }> {
+): Promise<{ sent: number; failed: number; removed: number; lastError?: string }> {
   const uniqueIds = Array.from(new Set(staffIds.map((id) => String(id || '').trim()).filter(Boolean)));
   if (uniqueIds.length === 0) return { sent: 0, failed: 0, removed: 0 };
 

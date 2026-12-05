@@ -945,6 +945,7 @@ export async function sendTestPushNotification(): Promise<{
   sent: number;
   failed: number;
   removed: number;
+  lastError?: string;
 }> {
   return apiPost('/api/push/test', {});
 }

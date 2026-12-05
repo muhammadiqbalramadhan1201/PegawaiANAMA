@@ -18,8 +18,82 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
   return outputArray;
 }
 
+function uint8ArraysEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, timeoutMessage: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      reject(new Error(timeoutMessage));
+    }, ms);
+    promise.then(
+      (val) => {
+        window.clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        window.clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+async function resolvePushServiceWorkerRegistration(isInIframe: boolean): Promise<ServiceWorkerRegistration> {
+  let reg = await navigator.serviceWorker.getRegistration('/').catch(() => undefined);
+  if (!reg) {
+    reg = await navigator.serviceWorker.getRegistration().catch(() => undefined);
+  }
+
+  if (!reg) {
+    const swUrl = import.meta.env.DEV ? '/dev-sw.js?dev-sw' : '/sw.js';
+    try {
+      reg = await withTimeout(
+        navigator.serviceWorker.register(swUrl, { scope: '/' }),
+        10000,
+        isInIframe
+          ? 'Browser membatasi Service Worker di pratinjau tersemat. Buka aplikasi langsung di tab browser baru atau dari ikon Layar Utama.'
+          : 'Pendaftaran Service Worker terlalu lama. Muat ulang halaman lalu coba kembali.'
+      );
+    } catch (err) {
+      throw new Error(
+        err instanceof Error
+          ? err.message
+          : 'Service Worker gagal didaftarkan. Muat ulang halaman lalu coba aktifkan kembali.'
+      );
+    }
+  }
+
+  if (reg.active) {
+    return reg;
+  }
+
+  const readyReg = await withTimeout(
+    navigator.serviceWorker.ready,
+    10000,
+    isInIframe
+      ? 'Notifikasi tidak dapat diaktifkan di dalam pratinjau tersemat. Buka aplikasi langsung di tab browser HP atau dari Layar Utama.'
+      : 'Service Worker belum aktif. Muat ulang halaman lalu ketuk Aktifkan Notifikasi HP kembali.'
+  );
+  return readyReg;
+}
+
 export function usePushNotifications(staffId?: string) {
   const isBrowser = typeof window !== 'undefined';
+  const isInIframe =
+    isBrowser &&
+    (() => {
+      try {
+        return window.self !== window.top;
+      } catch {
+        return true;
+      }
+    })();
   const isIOS =
     isBrowser && /iphone|ipad|ipod/i.test(window.navigator.userAgent || '');
   const isStandalone =
@@ -47,12 +121,13 @@ export function usePushNotifications(staffId?: string) {
     if (!supported || !staffId) return;
     setPermission(Notification.permission);
     try {
-      const reg = await navigator.serviceWorker.getRegistration();
-      const sub = reg ? await reg.pushManager.getSubscription() : null;
+      const reg =
+        (await navigator.serviceWorker.getRegistration('/').catch(() => undefined)) ||
+        (await navigator.serviceWorker.getRegistration().catch(() => undefined));
+      const sub = reg ? await reg.pushManager.getSubscription().catch(() => null) : null;
       if (sub && Notification.permission === 'granted') {
         const json = sub.toJSON();
         if (json.endpoint && json.keys?.p256dh && json.keys?.auth) {
-          // Ensure current logged-in staff has this subscription linked on the server
           await subscribePushNotification({
             endpoint: json.endpoint,
             keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
@@ -89,30 +164,61 @@ export function usePushNotifications(staffId?: string) {
 
     setBusy(true);
     try {
-      const perm = await Notification.requestPermission();
+      const perm = await withTimeout(
+        Notification.requestPermission(),
+        15000,
+        isInIframe
+          ? 'Permintaan izin notifikasi diblokir pada pratinjau tersemat. Buka aplikasi langsung di tab browser HP Anda.'
+          : 'Permintaan izin notifikasi tidak mendapat respons. Periksa pengaturan izin situs di browser Anda.'
+      );
       setPermission(perm);
       if (perm !== 'granted') {
         setError(
           perm === 'denied'
-            ? 'Izin notifikasi diblokir oleh browser/HP. Aktifkan izin notifikasi pada pengaturan situs di browser Anda.'
-            : 'Izin notifikasi belum diberikan.'
+            ? isInIframe
+              ? 'Izin notifikasi ditolak di jendela pratinjau tersemat. Buka URL aplikasi langsung di tab browser baru atau pasang ke Layar Utama.'
+              : 'Izin notifikasi diblokir oleh browser/HP. Aktifkan izin notifikasi pada pengaturan situs di browser Anda.'
+            : 'Izin notifikasi belum diberikan. Ketuk "Izinkan" saat dialog muncul.'
         );
         return false;
       }
 
-      const reg = await navigator.serviceWorker.ready;
-      const { publicKey } = await getVapidPublicKey();
+      const [reg, vapidRes] = await Promise.all([
+        resolvePushServiceWorkerRegistration(isInIframe),
+        withTimeout(
+          getVapidPublicKey(),
+          10000,
+          'Gagal mengambil kunci notifikasi dari server. Periksa koneksi internet Anda.'
+        ),
+      ]);
+
+      const { publicKey } = vapidRes;
       if (!publicKey) {
         throw new Error('Kunci notifikasi server belum tersedia.');
       }
 
-      let sub = await reg.pushManager.getSubscription();
       const appServerKey = urlBase64ToUint8Array(publicKey);
+      let sub = await reg.pushManager.getSubscription();
+      if (sub) {
+        const existingKeyBuf = sub.options?.applicationServerKey;
+        if (existingKeyBuf) {
+          const existingKeyBytes = new Uint8Array(existingKeyBuf);
+          if (!uint8ArraysEqual(existingKeyBytes, appServerKey)) {
+            await sub.unsubscribe().catch(() => {});
+            sub = null;
+          }
+        }
+      }
+
       if (!sub) {
-        sub = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: appServerKey as unknown as BufferSource,
-        });
+        sub = await withTimeout(
+          reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: appServerKey as unknown as BufferSource,
+          }),
+          15000,
+          'Browser tidak merespons pendaftaran layanan push (FCM/APNs). Pastikan koneksi stabil dan tidak memakai mode penyamaran.'
+        );
       }
 
       const json = sub.toJSON();
@@ -120,14 +226,32 @@ export function usePushNotifications(staffId?: string) {
         throw new Error('Data langganan push dari browser tidak lengkap.');
       }
 
-      await subscribePushNotification({
-        endpoint: json.endpoint,
-        keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
-        userAgent: navigator.userAgent,
-      });
+      await withTimeout(
+        subscribePushNotification({
+          endpoint: json.endpoint,
+          keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
+          userAgent: navigator.userAgent,
+        }),
+        10000,
+        'Gagal menyimpan pendaftaran notifikasi ke server.'
+      );
 
       setIsSubscribed(true);
       await syncStatus();
+
+      // Trigger immediate verification notification so user sees proof right away
+      const testRes = await sendTestPushNotification().catch(() => null);
+      if (!testRes || !testRes.ok) {
+        await reg
+          .showNotification('Notifikasi HP PegawaiMAN Aktif!', {
+            body: 'Perangkat ini siap menerima pemberitahuan gaji, cuti, izin, kegiatan, dan kinerja.',
+            icon: '/pwa-192x192.png',
+            badge: '/pwa-192x192.png',
+            tag: 'pegawaiman-push-ready',
+          })
+          .catch(() => {});
+      }
+
       return true;
     } catch (err) {
       setError(
@@ -139,15 +263,17 @@ export function usePushNotifications(staffId?: string) {
     } finally {
       setBusy(false);
     }
-  }, [supported, requiresIOSInstall, syncStatus]);
+  }, [supported, requiresIOSInstall, isInIframe, syncStatus]);
 
   const disablePush = useCallback(async () => {
     setError('');
     setBusy(true);
     try {
       if (supported) {
-        const reg = await navigator.serviceWorker.getRegistration();
-        const sub = reg ? await reg.pushManager.getSubscription() : null;
+        const reg =
+          (await navigator.serviceWorker.getRegistration('/').catch(() => undefined)) ||
+          (await navigator.serviceWorker.getRegistration().catch(() => undefined));
+        const sub = reg ? await reg.pushManager.getSubscription().catch(() => null) : null;
         if (sub) {
           await unsubscribePushNotification(sub.endpoint).catch(() => {});
           await sub.unsubscribe().catch(() => {});
@@ -170,7 +296,10 @@ export function usePushNotifications(staffId?: string) {
     try {
       const res = await sendTestPushNotification();
       if (!res.ok) {
-        setError('Belum ada perangkat aktif yang menerima tes notifikasi. Coba aktifkan ulang notifikasi.');
+        setError(
+          res.lastError ||
+            'Belum ada perangkat aktif yang menerima tes notifikasi. Coba nonaktifkan lalu aktifkan ulang notifikasi.'
+        );
       }
       return res;
     } catch (err) {

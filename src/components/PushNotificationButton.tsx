@@ -52,10 +52,10 @@ export const PushNotificationButton: React.FC<PushNotificationButtonProps> = ({
   };
 
   if (variant === 'banner') {
-    if (isSubscribed || dismissedBanner || permission === 'denied') return null;
+    if (isSubscribed || dismissedBanner) return null;
     return (
-      <>
-        <div className="print:hidden bg-white rounded-[22px] shadow-sm border border-blue-200 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="print:hidden bg-white rounded-[22px] shadow-sm border border-blue-200 p-3.5 space-y-2.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-blue-50 text-[#093275] flex items-center justify-center shrink-0">
               <BellRing className="w-4 h-4" />
@@ -65,6 +65,8 @@ export const PushNotificationButton: React.FC<PushNotificationButtonProps> = ({
               <p className="text-[#6B7280] mt-0.5">
                 {requiresIOSInstall
                   ? 'Untuk iPhone/iPad: pasang ke Layar Utama terlebih dahulu agar notifikasi gaji, izin, dan kegiatan masuk ke HP.'
+                  : permission === 'denied'
+                  ? 'Izin notifikasi terblokir di browser. Buka Pengaturan Situs (ikon gembok di bilah alamat), izinkan Notifikasi, lalu muat ulang.'
                   : 'Terima notifikasi slip gaji, pengajuan/persetujuan cuti & izin, kegiatan, dan periode kinerja langsung di HP meski aplikasi ditutup.'}
               </p>
             </div>
@@ -73,11 +75,17 @@ export const PushNotificationButton: React.FC<PushNotificationButtonProps> = ({
             <button
               type="button"
               disabled={busy}
-              onClick={() => (requiresIOSInstall ? setShowModal(true) : void handleEnable())}
+              onClick={() => (requiresIOSInstall || permission === 'denied' ? setShowModal(true) : void handleEnable())}
               className="px-3.5 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
             >
               <BellRing className="w-3.5 h-3.5" />
-              {busy ? 'Mengaktifkan...' : requiresIOSInstall ? 'Lihat Cara di iOS' : 'Aktifkan Notifikasi'}
+              {busy
+                ? 'Mengaktifkan...'
+                : requiresIOSInstall
+                ? 'Lihat Cara di iOS'
+                : permission === 'denied'
+                ? 'Cara Buka Blokir'
+                : 'Aktifkan Notifikasi'}
             </button>
             <button
               type="button"
@@ -90,11 +98,11 @@ export const PushNotificationButton: React.FC<PushNotificationButtonProps> = ({
           </div>
         </div>
         {error && (
-          <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
+          <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 font-medium">
             {error}
           </div>
         )}
-      </>
+      </div>
     );
   }
 

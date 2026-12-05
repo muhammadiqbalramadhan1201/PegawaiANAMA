@@ -54,7 +54,6 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          importScripts: ['/push-sw.js'],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           globIgnores: ['assets/aistudio/Screenshot_*', 'assets/aistudio/Paste_*'],
@@ -110,6 +109,35 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+        },
+      },
+      {
+        name: 'inject-top-level-push-sw',
+        transform(code, id) {
+          if (id.endsWith('dev-sw.js?dev-sw')) {
+            const pushSwPath = path.resolve(__dirname, 'public/push-sw.js');
+            if (fs.existsSync(pushSwPath)) {
+              const pushCode = fs.readFileSync(pushSwPath, 'utf-8');
+              return `${pushCode}\n${code}`;
+            }
+          }
+          return null;
+        },
+        closeBundle: {
+          order: 'post',
+          sequential: true,
+          handler(error?: Error): void {
+            if (error) return;
+            const swPath = path.resolve(__dirname, 'dist/sw.js');
+            const pushSwPath = path.resolve(__dirname, 'public/push-sw.js');
+            if (fs.existsSync(swPath) && fs.existsSync(pushSwPath)) {
+              const pushCode = fs.readFileSync(pushSwPath, 'utf-8');
+              const swCode = fs.readFileSync(swPath, 'utf-8');
+              if (!swCode.includes("self.addEventListener('push'")) {
+                fs.writeFileSync(swPath, `${pushCode}\n${swCode}`, 'utf-8');
+              }
+            }
+          },
         },
       },
     ],
