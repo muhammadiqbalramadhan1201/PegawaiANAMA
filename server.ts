@@ -113,6 +113,10 @@ async function startServer() {
 
       const webRes = await handleApiRequest(webReq, dbAdapter, {
         SESSION_SECRET: process.env.SESSION_SECRET,
+        PASSWORD_VAULT_SECRET: process.env.PASSWORD_VAULT_SECRET,
+        VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY,
+        VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY,
+        VAPID_SUBJECT: process.env.VAPID_SUBJECT,
         FONNTE_TOKEN: process.env.FONNTE_TOKEN,
         ADMIN_BOOTSTRAP_USERNAME: process.env.ADMIN_BOOTSTRAP_USERNAME,
         ADMIN_BOOTSTRAP_PASSWORD: process.env.ADMIN_BOOTSTRAP_PASSWORD,

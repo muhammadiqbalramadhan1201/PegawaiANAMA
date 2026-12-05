@@ -60,6 +60,7 @@ import { AdminTambahPegawai } from './admin/AdminTambahPegawai';
 import { AdminTtdGaji } from './admin/AdminTtdGaji';
 import { KinerjaAdminView, type KinerjaAdminSubtab } from './kinerja/KinerjaAdminView';
 import { PWAInstallButton } from './PWAInstallButton';
+import { PushNotificationButton } from './PushNotificationButton';
 import {
   BackNavigationProvider,
   useBackNavigationContext,
@@ -144,6 +145,46 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
     isAtDashboard,
     onReturnToDashboard: goToDashboard,
   });
+
+  const navigateFromPushMenu = useCallback((rawMenu: string) => {
+    const key = String(rawMenu || '').trim().toLowerCase();
+    if (!key) return;
+    closeAllOverlays();
+    if (key === 'payroll' || key === 'penggajian') {
+      setMenu('penggajian');
+    } else if (key === 'kegiatan') {
+      setMenu('kegiatan');
+    } else if (key === 'kinerja') {
+      setMenu('kinerja');
+    } else if (key === 'tanggal_penting') {
+      setKinerjaInitialSubtab('agenda_riwayat');
+      setMenu('kinerja');
+    } else {
+      setMenu('status_harian');
+    }
+  }, [closeAllOverlays]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const pushMenu = params.get('menu');
+    if (pushMenu) {
+      navigateFromPushMenu(pushMenu);
+      params.delete('menu');
+      const nextSearch = params.toString();
+      const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+      window.history.replaceState({}, '', nextUrl);
+    }
+
+    if (!('serviceWorker' in navigator)) return;
+    const onSwMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; menu?: string } | undefined;
+      if (data?.type === 'PUSH_NAVIGATE' && data.menu) {
+        navigateFromPushMenu(data.menu);
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onSwMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onSwMessage);
+  }, [navigateFromPushMenu]);
 
   const loadAllData = useCallback(async () => {
     setLoading(true);
@@ -273,6 +314,7 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <PushNotificationButton staffId={adminStaff.id} variant="header" onFeedback={handleFeedback} />
             <PWAInstallButton variant="header" />
             {onSwitchToEmployeeView && (
               <button
@@ -365,6 +407,7 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
 
         {menu === 'status_harian' && (
           <div className="space-y-4">
+            <PushNotificationButton staffId={adminStaff.id} variant="banner" onFeedback={handleFeedback} />
             {dashboardSummary?.adminStats && (
               <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">

@@ -88,6 +88,82 @@ export async function sha256Hex(value: string): Promise<string> {
   return bytesToHex(new Uint8Array(digest));
 }
 
+async function resolveVaultAesKey(db: DbAdapter, secret?: string): Promise<CryptoKey> {
+  let rawKeyMaterial = (secret || '').trim();
+  if (!rawKeyMaterial) {
+    const existing = await db
+      .prepare('SELECT dataJson FROM settings WHERE id = ? LIMIT 1')
+      .bind('_vault_secret')
+      .first<{ dataJson: string }>();
+    if (existing?.dataJson) {
+      try {
+        const parsed = JSON.parse(existing.dataJson) as { key?: string };
+        if (parsed.key) rawKeyMaterial = parsed.key;
+      } catch {
+        // ignore corrupt entry and regenerate
+      }
+    }
+    if (!rawKeyMaterial) {
+      const generated = bytesToBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+      await db
+        .prepare('INSERT OR IGNORE INTO settings (id, dataJson, updatedAt, updatedBy) VALUES (?, ?, ?, ?)')
+        .bind('_vault_secret', JSON.stringify({ key: generated }), new Date().toISOString(), 'system')
+        .run();
+      const confirmed = await db
+        .prepare('SELECT dataJson FROM settings WHERE id = ? LIMIT 1')
+        .bind('_vault_secret')
+        .first<{ dataJson: string }>();
+      if (confirmed?.dataJson) {
+        try {
+          const parsed = JSON.parse(confirmed.dataJson) as { key?: string };
+          rawKeyMaterial = parsed.key || generated;
+        } catch {
+          rawKeyMaterial = generated;
+        }
+      } else {
+        rawKeyMaterial = generated;
+      }
+    }
+  }
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`staff-vault:${rawKeyMaterial}`));
+  return crypto.subtle.importKey('raw', digest, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+}
+
+export async function encryptStaffPassword(db: DbAdapter, password: string, secret?: string): Promise<string> {
+  if (!password) return '';
+  const key = await resolveVaultAesKey(db, secret);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encrypted = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    key,
+    new TextEncoder().encode(password)
+  );
+  return `enc_v1$${bytesToBase64Url(iv)}$${bytesToBase64Url(new Uint8Array(encrypted))}`;
+}
+
+export async function decryptStaffPassword(
+  db: DbAdapter,
+  storedEnc: string,
+  secret?: string
+): Promise<string | null> {
+  if (!storedEnc) return null;
+  const parts = storedEnc.split('$');
+  if (parts.length !== 3 || parts[0] !== 'enc_v1') return null;
+  try {
+    const iv = base64UrlToBytes(parts[1]);
+    const ciphertext = base64UrlToBytes(parts[2]);
+    const key = await resolveVaultAesKey(db, secret);
+    const plainBuf = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: iv as unknown as BufferSource },
+      key,
+      ciphertext as unknown as BufferSource
+    );
+    return new TextDecoder().decode(plainBuf);
+  } catch {
+    return null;
+  }
+}
+
 async function hmacSign(payload: string, secret?: string): Promise<string> {
   const keyData = secret ? new TextEncoder().encode(secret) : getFallbackSecretBytes();
   const key = await crypto.subtle.importKey(

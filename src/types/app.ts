@@ -37,6 +37,7 @@ export interface StaffProfile {
   role: StaffRole;
   isKepalaUnit: boolean;
   mustChangePassword?: boolean;
+  hasSavedPassword?: boolean;
   tanggalMulaiBekerja: string;
   tanggalAkhirKontrak: string;
   statusKontrak: string;

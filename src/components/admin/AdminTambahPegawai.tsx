@@ -4,15 +4,18 @@ import {
   Camera,
   CheckCircle2,
   ClipboardList,
+  Copy,
   DollarSign,
   Download,
   Edit3,
   Eye,
+  EyeOff,
   FileUp,
   KeyRound,
   LogIn,
   MessageCircle,
   Plus,
+  RefreshCw,
   Search,
   ShieldCheck,
   Trash2,
@@ -28,6 +31,8 @@ import {
   deleteCutiRecord,
   deleteIzinRecord,
   deleteStaffRecord,
+  resetStaffPassword,
+  revealStaffPassword,
   reviewCutiStage1Admin,
   reviewIzinRequest,
   saveStaffRecord,
@@ -202,8 +207,41 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
   const [reviewBusyId, setReviewBusyId] = useState<string | null>(null);
   const [confirmDeleteStaff, setConfirmDeleteStaff] = useState<StaffProfile | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [showFormPassword, setShowFormPassword] = useState(false);
+  const [revealedPasswords, setRevealedPasswords] = useState<
+    Record<string, { loading?: boolean; visible: boolean; value: string | null; note?: string }>
+  >({});
+  const [showAllPasswordsModal, setShowAllPasswordsModal] = useState(false);
+  const [allPwdSearch, setAllPwdSearch] = useState('');
+  const [passwordModalStaff, setPasswordModalStaff] = useState<StaffProfile | null>(null);
+  const [resetPwdValue, setResetPwdValue] = useState('');
+  const [resetPwdMustChange, setResetPwdMustChange] = useState(true);
+  const [showResetPwdInput, setShowResetPwdInput] = useState(true);
+  const [savingResetPwd, setSavingResetPwd] = useState(false);
 
-  useRegisterBackOverlay(showForm, () => setShowForm(false));
+  const closeFormModal = () => {
+    setShowForm(false);
+    setShowFormPassword(false);
+    setRevealedPasswords({});
+  };
+
+  const closeAllPasswordsModal = () => {
+    setShowAllPasswordsModal(false);
+    setAllPwdSearch('');
+    setRevealedPasswords({});
+  };
+
+  const closePasswordModal = () => {
+    setPasswordModalStaff(null);
+    setResetPwdValue('');
+    if (!showAllPasswordsModal) {
+      setRevealedPasswords({});
+    }
+  };
+
+  useRegisterBackOverlay(showForm, closeFormModal);
+  useRegisterBackOverlay(showAllPasswordsModal, closeAllPasswordsModal);
+  useRegisterBackOverlay(Boolean(passwordModalStaff), closePasswordModal);
   useRegisterBackOverlay(Boolean(viewProfile), () => setViewProfile(null));
   useRegisterBackOverlay(Boolean(viewSalaryStaff), () => setViewSalaryStaff(null));
   useRegisterBackOverlay(Boolean(viewRiwayatStaff), () => setViewRiwayatStaff(null));
@@ -240,6 +278,8 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
     setIsNew(true);
     setForm(INITIAL_FORM());
     setTempPassword('');
+    setShowFormPassword(false);
+    setRevealedPasswords({});
     setShowForm(true);
   };
 
@@ -285,7 +325,103 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
       allowedGeofenceIds: s.allowedGeofenceIds || [],
     });
     setTempPassword('');
+    setShowFormPassword(false);
+    setRevealedPasswords({});
     setShowForm(true);
+  };
+
+  const handleToggleRevealPassword = async (staffId: string) => {
+    const current = revealedPasswords[staffId];
+    if (current?.loading) return;
+    if (current?.visible) {
+      setRevealedPasswords((prev) => ({
+        ...prev,
+        [staffId]: { ...prev[staffId], visible: false },
+      }));
+      return;
+    }
+    if (current && current.value !== null && !current.note) {
+      setRevealedPasswords((prev) => ({
+        ...prev,
+        [staffId]: { ...prev[staffId], visible: true },
+      }));
+      return;
+    }
+    setRevealedPasswords((prev) => ({
+      ...prev,
+      [staffId]: { loading: true, visible: false, value: null },
+    }));
+    try {
+      const res = await revealStaffPassword(staffId);
+      setRevealedPasswords((prev) => ({
+        ...prev,
+        [staffId]: {
+          loading: false,
+          visible: true,
+          value: res.password,
+          note: res.available ? undefined : res.message || 'Password belum tersimpan.',
+        },
+      }));
+    } catch (err) {
+      setRevealedPasswords((prev) => ({
+        ...prev,
+        [staffId]: { loading: false, visible: false, value: null },
+      }));
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal menampilkan password pegawai.');
+    }
+  };
+
+  const handleCopyPassword = async (pwd: string, nama: string) => {
+    try {
+      await navigator.clipboard.writeText(pwd);
+      onFeedback('ok', `Password ${nama} berhasil disalin.`);
+    } catch {
+      onFeedback('err', 'Browser tidak mengizinkan salin otomatis. Silakan blok dan salin manual.');
+    }
+  };
+
+  const openResetPasswordModal = (s: StaffProfile) => {
+    setPasswordModalStaff(s);
+    setResetPwdValue('');
+    setResetPwdMustChange(Boolean(s.mustChangePassword ?? true));
+    setShowResetPwdInput(true);
+  };
+
+  const generateQuickPassword = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+    const bytes = crypto.getRandomValues(new Uint8Array(8));
+    let out = '';
+    for (let i = 0; i < bytes.length; i++) {
+      out += chars[bytes[i] % chars.length];
+    }
+    setResetPwdValue(out);
+    setShowResetPwdInput(true);
+  };
+
+  const handleSubmitQuickResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!passwordModalStaff) return;
+    if (resetPwdValue.length < 2) {
+      onFeedback('err', 'Password baru minimal 2 karakter.');
+      return;
+    }
+    setSavingResetPwd(true);
+    try {
+      const target = passwordModalStaff;
+      await resetStaffPassword(target.id, resetPwdValue, resetPwdMustChange);
+      setRevealedPasswords((prev) => ({
+        ...prev,
+        [target.id]: { loading: false, visible: true, value: resetPwdValue },
+      }));
+      setResetPwdValue('');
+      await onRefresh();
+      onFeedback('ok', `Password ${target.namaLengkap} (@${target.username}) berhasil direset dan tersimpan.`);
+      setPasswordModalStaff(null);
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal mereset password pegawai.');
+    } finally {
+      setSavingResetPwd(false);
+    }
   };
 
   const handleScheduleChange = (day: DayKey, field: 'jamMasuk' | 'jamPulang', value: string) => {
@@ -500,14 +636,28 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
             Kelola identitas, kontrak, jadwal Senin–Minggu, komponen payroll default, dan akses login pegawai.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openAddForm}
-          className="px-4 py-2.5 rounded-xl bg-[#0A3A82] hover:bg-[#062454] text-white text-xs font-semibold flex items-center justify-center gap-2 min-h-[42px]"
-        >
-          <UserPlus className="w-4 h-4" />
-          Tambah Pegawai Baru
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setRevealedPasswords({});
+              setAllPwdSearch('');
+              setShowAllPasswordsModal(true);
+            }}
+            className="px-4 py-2.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-semibold flex items-center justify-center gap-2 min-h-[42px]"
+          >
+            <KeyRound className="w-4 h-4" />
+            Reset &amp; Lihat Password
+          </button>
+          <button
+            type="button"
+            onClick={openAddForm}
+            className="px-4 py-2.5 rounded-xl bg-[#0A3A82] hover:bg-[#062454] text-white text-xs font-semibold flex items-center justify-center gap-2 min-h-[42px]"
+          >
+            <UserPlus className="w-4 h-4" />
+            Tambah Pegawai Baru
+          </button>
+        </div>
       </div>
 
       {/* Add / Edit Form (Sections A–F) */}
@@ -1002,14 +1152,81 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                   <KeyRound className="w-3.5 h-3.5 text-[#0A3A82]" />
                   {isNew ? 'Password Awal Akun Pegawai *' : 'Reset Password Pegawai (Opsional)'}
                 </div>
-                <input
-                  type="password"
-                  required={isNew}
-                  value={tempPassword}
-                  onChange={(e) => setTempPassword(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
-                  placeholder={isNew ? 'Minimal 2 karakter (wajib)' : 'Kosongkan jika password tidak diubah'}
-                />
+
+                {!isNew && form.id && (
+                  <div className="p-2.5 rounded-lg bg-white border border-slate-200 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-[#6B7280]">Password Saat Ini:</span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleRevealPassword(form.id)}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-[#0A3A82]"
+                        >
+                          {revealedPasswords[form.id]?.visible ? (
+                            <>
+                              <EyeOff className="w-3 h-3" /> Sembunyikan
+                            </>
+                          ) : (
+                            <>
+                              <Eye className="w-3 h-3" />{' '}
+                              {revealedPasswords[form.id]?.loading ? 'Memuat...' : 'Lihat Password'}
+                            </>
+                          )}
+                        </button>
+                        {revealedPasswords[form.id]?.visible && revealedPasswords[form.id]?.value && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleCopyPassword(
+                                revealedPasswords[form.id].value!,
+                                form.namaLengkap || form.username
+                              )
+                            }
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-[11px] font-semibold text-emerald-700"
+                          >
+                            <Copy className="w-3 h-3" /> Salin
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div className="text-xs font-mono-tabular font-bold text-[#1F2937]">
+                      {revealedPasswords[form.id]?.visible ? (
+                        revealedPasswords[form.id]?.value !== null ? (
+                          <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-900 select-all">
+                            {revealedPasswords[form.id]?.value}
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-sans font-normal text-amber-700">
+                            {revealedPasswords[form.id]?.note ||
+                              'Password belum tersimpan. Isi password baru di bawah untuk menyimpannya.'}
+                          </span>
+                        )
+                      ) : (
+                        <span className="tracking-widest text-slate-400">••••••••</span>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                <div className="relative">
+                  <input
+                    type={showFormPassword ? 'text' : 'password'}
+                    required={isNew}
+                    value={tempPassword}
+                    onChange={(e) => setTempPassword(e.target.value)}
+                    className="w-full pl-3 pr-9 py-2 rounded-lg border border-slate-300 text-xs bg-white font-mono-tabular"
+                    placeholder={isNew ? 'Minimal 2 karakter (wajib)' : 'Kosongkan jika password tidak diubah'}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowFormPassword((v) => !v)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-[#0A3A82]"
+                    title={showFormPassword ? 'Sembunyikan password' : 'Lihat password'}
+                  >
+                    {showFormPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
                 <p className="text-[11px] text-[#6B7280]">
                   Login dikelola langsung oleh Admin menggunakan Username (@{form.username || 'username'}) dan Password yang di-hash aman di server.
                 </p>
@@ -1066,7 +1283,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
             <button
               type="button"
-              onClick={() => setShowForm(false)}
+              onClick={closeFormModal}
               className="px-4 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold"
             >
               Batal
@@ -1255,6 +1472,14 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                         className="px-2 py-1 rounded-lg bg-blue-50 text-[#0A3A82] hover:bg-blue-100 text-[11px] font-semibold inline-flex items-center gap-1"
                       >
                         <Edit3 className="w-3 h-3" /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openResetPasswordModal(s)}
+                        className="px-2 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-[11px] font-semibold inline-flex items-center gap-1"
+                        title={`Lihat atau reset password ${s.namaLengkap}`}
+                      >
+                        <KeyRound className="w-3 h-3" /> Reset Password
                       </button>
                       <button
                         type="button"
@@ -2528,6 +2753,299 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
               </div>
             </div>
           </div>
+        </div>
+      )}
+      {/* Modal Lihat & Reset Password Semua Pegawai */}
+      {showAllPasswordsModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="w-full max-w-4xl bg-white rounded-2xl shadow-xl overflow-hidden max-h-[90vh] flex flex-col">
+            <div className="bg-[#0A3A82] text-white px-5 py-4 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <KeyRound className="w-5 h-5 shrink-0" />
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold truncate">Reset &amp; Lihat Password Setiap Pegawai</h3>
+                  <p className="text-[11px] text-blue-100 truncate">
+                    Klik ikon mata untuk melihat password akun pegawai, menyalin, atau mereset password baru.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={closeAllPasswordsModal}
+                className="p-1.5 rounded-lg hover:bg-white/15"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50">
+              <div className="relative flex-1">
+                <Search className="w-3.5 h-3.5 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={allPwdSearch}
+                  onChange={(e) => setAllPwdSearch(e.target.value)}
+                  placeholder="Cari nama, username, atau jabatan pegawai..."
+                  className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"
+                />
+              </div>
+              <span className="text-[11px] text-[#6B7280]">
+                Total:{' '}
+                <strong>
+                  {
+                    staffList.filter((s) => {
+                      const q = allPwdSearch.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        s.namaLengkap.toLowerCase().includes(q) ||
+                        (s.username || '').toLowerCase().includes(q) ||
+                        s.jabatan.toLowerCase().includes(q)
+                      );
+                    }).length
+                  }
+                </strong>{' '}
+                pegawai
+              </span>
+            </div>
+
+            <div className="overflow-y-auto flex-1 p-4">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-slate-100 text-[#1F2937] border-b border-slate-200">
+                      <th className="p-2.5">Pegawai</th>
+                      <th className="p-2.5">Username</th>
+                      <th className="p-2.5">Password Saat Ini</th>
+                      <th className="p-2.5 text-right">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {staffList
+                      .filter((s) => {
+                        const q = allPwdSearch.trim().toLowerCase();
+                        if (!q) return true;
+                        return (
+                          s.namaLengkap.toLowerCase().includes(q) ||
+                          (s.username || '').toLowerCase().includes(q) ||
+                          s.jabatan.toLowerCase().includes(q)
+                        );
+                      })
+                      .map((s) => {
+                        const entry = revealedPasswords[s.id];
+                        return (
+                          <tr key={s.id} className="hover:bg-slate-50">
+                            <td className="p-2.5">
+                              <div className="font-semibold text-[#1F2937]">{s.namaLengkap}</div>
+                              <div className="text-[11px] text-[#6B7280]">{s.jabatan}</div>
+                            </td>
+                            <td className="p-2.5 font-mono-tabular text-[#0A3A82] font-semibold">
+                              @{s.username || '-'}
+                            </td>
+                            <td className="p-2.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {entry?.visible ? (
+                                  entry.value !== null ? (
+                                    <span className="px-2 py-1 rounded-md bg-indigo-50 border border-indigo-200 font-mono-tabular font-bold text-indigo-900 select-all">
+                                      {entry.value}
+                                    </span>
+                                  ) : (
+                                    <span className="text-[11px] text-amber-700 font-medium">
+                                      {entry.note || 'Belum tersimpan — reset dulu'}
+                                    </span>
+                                  )
+                                ) : s.hasSavedPassword === false ? (
+                                  <span className="text-[11px] text-amber-700">
+                                    Belum tersimpan (reset untuk melihat)
+                                  </span>
+                                ) : (
+                                  <span className="font-mono-tabular tracking-widest text-slate-400">••••••••</span>
+                                )}
+
+                                <button
+                                  type="button"
+                                  onClick={() => void handleToggleRevealPassword(s.id)}
+                                  className="px-2 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-semibold text-[#0A3A82] inline-flex items-center gap-1"
+                                  title={entry?.visible ? 'Sembunyikan password' : 'Lihat password'}
+                                >
+                                  {entry?.visible ? (
+                                    <>
+                                      <EyeOff className="w-3 h-3" /> Tutup
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Eye className="w-3 h-3" /> {entry?.loading ? '...' : 'Lihat'}
+                                    </>
+                                  )}
+                                </button>
+
+                                {entry?.visible && entry.value && (
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleCopyPassword(entry.value!, s.namaLengkap)}
+                                    className="px-2 py-1 rounded-md border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-[11px] font-semibold text-emerald-700 inline-flex items-center gap-1"
+                                  >
+                                    <Copy className="w-3 h-3" /> Salin
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                            <td className="p-2.5 text-right">
+                              <button
+                                type="button"
+                                onClick={() => openResetPasswordModal(s)}
+                                className="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-semibold inline-flex items-center gap-1"
+                              >
+                                <KeyRound className="w-3 h-3" /> Reset Password
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Reset & Lihat Password Pegawai Individual */}
+      {passwordModalStaff && (
+        <div className="fixed inset-0 z-[60] bg-black/50 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSubmitQuickResetPassword}
+            className="w-full max-w-md bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-200"
+          >
+            <div className="bg-[#0A3A82] text-white px-5 py-3.5 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <KeyRound className="w-4 h-4 shrink-0" />
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold truncate">Reset &amp; Lihat Password</h3>
+                  <p className="text-[11px] text-blue-100 truncate">
+                    {passwordModalStaff.namaLengkap} (@{passwordModalStaff.username})
+                  </p>
+                </div>
+              </div>
+              <button type="button" disabled={savingResetPwd} onClick={closePasswordModal}>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-4 text-xs text-[#1F2937]">
+              {/* Password Saat Ini */}
+              <div className="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[#1F2937]">Password Saat Ini</span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleRevealPassword(passwordModalStaff.id)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-semibold text-[#0A3A82]"
+                    >
+                      {revealedPasswords[passwordModalStaff.id]?.visible ? (
+                        <>
+                          <EyeOff className="w-3.5 h-3.5" /> Sembunyikan
+                        </>
+                      ) : (
+                        <>
+                          <Eye className="w-3.5 h-3.5" />{' '}
+                          {revealedPasswords[passwordModalStaff.id]?.loading ? 'Memuat...' : 'Tampilkan'}
+                        </>
+                      )}
+                    </button>
+                    {revealedPasswords[passwordModalStaff.id]?.visible &&
+                      revealedPasswords[passwordModalStaff.id]?.value && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleCopyPassword(
+                              revealedPasswords[passwordModalStaff.id].value!,
+                              passwordModalStaff.namaLengkap
+                            )
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-[11px] font-semibold text-emerald-700"
+                        >
+                          <Copy className="w-3.5 h-3.5" /> Salin
+                        </button>
+                      )}
+                  </div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-white border border-slate-200 font-mono-tabular text-sm font-bold">
+                  {revealedPasswords[passwordModalStaff.id]?.visible ? (
+                    revealedPasswords[passwordModalStaff.id]?.value !== null ? (
+                      <span className="text-indigo-900 select-all">
+                        {revealedPasswords[passwordModalStaff.id]?.value}
+                      </span>
+                    ) : (
+                      <span className="text-xs font-sans font-normal text-amber-700">
+                        {revealedPasswords[passwordModalStaff.id]?.note ||
+                          'Password belum tersimpan. Atur password baru di bawah ini agar tersimpan & dapat dilihat.'}
+                      </span>
+                    )
+                  ) : (
+                    <span className="tracking-widest text-slate-400">••••••••</span>
+                  )}
+                </div>
+              </div>
+
+              {/* Input Reset Password Baru */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="font-semibold text-[#1F2937]">Password Baru *</label>
+                  <button
+                    type="button"
+                    onClick={generateQuickPassword}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#0A3A82] text-[11px] font-semibold"
+                  >
+                    <RefreshCw className="w-3 h-3" /> Buat Acak
+                  </button>
+                </div>
+                <div className="relative">
+                  <input
+                    type={showResetPwdInput ? 'text' : 'password'}
+                    required
+                    value={resetPwdValue}
+                    onChange={(e) => setResetPwdValue(e.target.value)}
+                    placeholder="Masukkan password baru (min 2 karakter)"
+                    className="w-full pl-3 pr-9 py-2.5 rounded-xl border border-slate-300 font-mono-tabular text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowResetPwdInput((v) => !v)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-[#0A3A82]"
+                  >
+                    {showResetPwdInput ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                <label className="flex items-center gap-2 text-xs text-[#1F2937] cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={resetPwdMustChange}
+                    onChange={(e) => setResetPwdMustChange(e.target.checked)}
+                  />
+                  Anjurkan pegawai ganti password setelah masuk
+                </label>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  disabled={savingResetPwd}
+                  onClick={closePasswordModal}
+                  className="px-4 py-2 rounded-xl border border-slate-300 font-semibold"
+                >
+                  Tutup
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingResetPwd || resetPwdValue.length < 2}
+                  className="px-4 py-2 rounded-xl bg-[#0A3A82] hover:bg-[#062454] text-white font-semibold disabled:opacity-50"
+                >
+                  {savingResetPwd ? 'Menyimpan...' : 'Simpan Password Baru'}
+                </button>
+              </div>
+            </div>
+          </form>
         </div>
       )}
     </div>

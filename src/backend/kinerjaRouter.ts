@@ -28,6 +28,7 @@ import type {
   WorkflowStatus,
 } from '../types/app';
 import { createDefaultSchedule, generateId, sanitizeId, sanitizeSafeUrl } from '../lib/utils';
+import { sendWebPushToStaffIds, type VapidEnv } from './webPush';
 
 const DEFAULT_MODULES: { modul: KinerjaSubmenuKey; label: string }[] = [
   { modul: 'jurnal_mengajar', label: 'Jurnal Mengajar' },
@@ -612,7 +613,8 @@ export async function handleKinerjaApiRequest(
   isAdmin: boolean,
   path: string,
   method: string,
-  url: URL
+  url: URL,
+  env: VapidEnv = {}
 ): Promise<Response | null> {
   const nowInfo = getJakartaNowInfo();
 
@@ -826,6 +828,12 @@ export async function handleKinerjaApiRequest(
           )
       );
       if (notifStmts.length > 0) await db.batch(notifStmts);
+      await sendWebPushToStaffIds(db, env, staffRows, {
+        title: `Periode Dibuka: ${namaPeriode}`,
+        body: `Periode pengisian ${modul.join(', ').toUpperCase()} (${tanggalMulai} ${jamMulai} s/d ${tanggalAkhir} ${batasWaktuJam} WIB) telah dibuka.`,
+        tag: `periode-${id}`,
+        menu: 'kinerja',
+      }).catch(() => {});
     } else {
       await db
         .prepare(
@@ -887,6 +895,12 @@ export async function handleKinerjaApiRequest(
               )
           );
           if (notifStmts.length > 0) await db.batch(notifStmts);
+          await sendWebPushToStaffIds(db, env, staffRows, {
+            title: `Periode Dibuka: ${namaPeriode}`,
+            body: `Periode pengisian ${modul.join(', ').toUpperCase()} (${tanggalMulai} ${jamMulai} s/d ${tanggalAkhir} ${batasWaktuJam} WIB) sedang dibuka.`,
+            tag: `periode-${id}`,
+            menu: 'kinerja',
+          }).catch(() => {});
         }
       }
     }
@@ -2672,6 +2686,12 @@ export async function handleKinerjaApiRequest(
           )
       );
       if (notifStmts.length > 0) await db.batch(notifStmts);
+      await sendWebPushToStaffIds(db, env, targetStaffIds, {
+        title: `${body.isNew ? 'Tanggal Penting Baru' : 'Update Tanggal Penting'}: ${namaKegiatan}`,
+        body: `Jadwal: ${dateStr}${ket ? ` · ${ket}` : ''}`,
+        tag: `tgp-${id}`,
+        menu: 'tanggal_penting',
+      }).catch(() => {});
     }
     return jsonRes({ ok: true, id });
   }
@@ -2730,6 +2750,18 @@ export async function handleKinerjaApiRequest(
         .prepare('UPDATE pengumuman SET judul = ?, isi = ?, targetStaffIdsJson = ?, statusAktif = ?, updatedAt = ? WHERE id = ?')
         .bind(judul.slice(0, 140), isi.slice(0, 800), JSON.stringify(targets), it.statusAktif === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif', nowIso, id)
         .run();
+    }
+    if (it.statusAktif !== 'Tidak Aktif') {
+      const targetStaffIds =
+        targets.length > 0
+          ? targets
+          : (await db.prepare("SELECT id FROM staff WHERE statusPegawai = 'Aktif'").all<{ id: string }>()).results.map((r) => r.id);
+      await sendWebPushToStaffIds(db, env, targetStaffIds, {
+        title: `Pengumuman: ${judul}`,
+        body: isi.slice(0, 180),
+        tag: `pgm-${id}`,
+        menu: 'dashboard',
+      }).catch(() => {});
     }
     return jsonRes({ ok: true, id });
   }

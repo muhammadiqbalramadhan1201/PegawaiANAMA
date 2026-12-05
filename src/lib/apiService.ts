@@ -267,6 +267,23 @@ export async function deleteStaffRecord(staffId: string): Promise<void> {
   await apiDelete(`/api/staff/${encodeURIComponent(staffId)}`);
 }
 
+export async function revealStaffPassword(
+  staffId: string
+): Promise<{ available: boolean; password: string | null; message?: string }> {
+  return apiPost(`/api/staff/${encodeURIComponent(staffId)}/reveal-password`, {});
+}
+
+export async function resetStaffPassword(
+  staffId: string,
+  password: string,
+  mustChangePassword: boolean
+): Promise<void> {
+  await apiPost(`/api/staff/${encodeURIComponent(staffId)}/reset-password`, {
+    password,
+    mustChangePassword,
+  });
+}
+
 export async function updateOwnProfile(
   _staffId: string,
   updates: { noWa?: string; alamatRumah?: string; pendidikanTerakhir?: string; fotoProfilUrl?: string }
@@ -896,3 +913,38 @@ export async function markKinerjaNotificationRead(id?: string): Promise<void> {
   await apiPost('/api/kinerja/notifications/read', id ? { id } : {});
 }
 
+// ============================================================
+// WEB PUSH NOTIFICATIONS (NO FONNTE REQUIRED)
+// ============================================================
+
+export async function getVapidPublicKey(): Promise<{ publicKey: string }> {
+  return apiGet('/api/push/vapid-public-key');
+}
+
+export async function getPushSubscriptionStatus(
+  endpoint?: string
+): Promise<{ subscribedCount: number; hasCurrentEndpoint: boolean }> {
+  const qs = endpoint ? `?endpoint=${encodeURIComponent(endpoint)}` : '';
+  return apiGet(`/api/push/status${qs}`);
+}
+
+export async function subscribePushNotification(payload: {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+  userAgent?: string;
+}): Promise<void> {
+  await apiPost('/api/push/subscribe', payload);
+}
+
+export async function unsubscribePushNotification(endpoint?: string): Promise<void> {
+  await apiPost('/api/push/unsubscribe', endpoint ? { endpoint } : {});
+}
+
+export async function sendTestPushNotification(): Promise<{
+  ok: boolean;
+  sent: number;
+  failed: number;
+  removed: number;
+}> {
+  return apiPost('/api/push/test', {});
+}

@@ -6,6 +6,7 @@ export const SCHEMA_STATEMENTS: string[] = [
     uid TEXT NOT NULL,
     username TEXT NOT NULL UNIQUE COLLATE NOCASE,
     passwordHash TEXT NOT NULL DEFAULT '',
+    passwordEnc TEXT NOT NULL DEFAULT '',
     namaLengkap TEXT NOT NULL,
     email TEXT NOT NULL DEFAULT '',
     noWa TEXT NOT NULL DEFAULT '',
@@ -618,6 +619,17 @@ export const SCHEMA_STATEMENTS: string[] = [
     createdAt TEXT NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS idx_kn_staff ON kinerjaNotifications(staffId, isRead)`,
+  `CREATE TABLE IF NOT EXISTS pushSubscriptions (
+    id TEXT PRIMARY KEY,
+    staffId TEXT NOT NULL,
+    endpoint TEXT NOT NULL UNIQUE,
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    userAgent TEXT NOT NULL DEFAULT '',
+    createdAt TEXT NOT NULL,
+    updatedAt TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_push_staff ON pushSubscriptions(staffId)`,
 ];
 
 let schemaBootstrapped = false;
@@ -630,6 +642,9 @@ export async function ensureSchema(db: DbAdapter): Promise<void> {
     const hasFoto = cols.results.some((c) => c.name === 'fotoProfilUrl');
     if (!hasFoto) {
       await db.prepare("ALTER TABLE staff ADD COLUMN fotoProfilUrl TEXT NOT NULL DEFAULT ''").run();
+    }
+    if (!cols.results.some((c) => c.name === 'passwordEnc')) {
+      await db.prepare("ALTER TABLE staff ADD COLUMN passwordEnc TEXT NOT NULL DEFAULT ''").run();
     }
     const payrollCols = await db.prepare('PRAGMA table_info(payroll)').all<{ name: string }>();
     const hasPendidikan = payrollCols.results.some((c) => c.name === 'pendidikan');

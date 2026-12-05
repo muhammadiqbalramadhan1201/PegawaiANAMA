@@ -2,6 +2,8 @@ import {
   buildClearSessionCookie,
   buildSessionCookie,
   createSession,
+  decryptStaffPassword,
+  encryptStaffPassword,
   hashPassword,
   isHttpsRequest,
   resolveSessionStaffId,
@@ -12,6 +14,12 @@ import {
 import type { DbAdapter } from './db';
 import { ensureSchema } from './schema';
 import { handleKinerjaApiRequest } from './kinerjaRouter';
+import {
+  getVapidPublicKey,
+  isAllowedPushEndpoint,
+  sendWebPushToStaffIds,
+  type VapidEnv,
+} from './webPush';
 import type {
   Activity,
   ActivityAction,
@@ -48,8 +56,9 @@ import {
 
 const APP_PUBLIC_URL = 'https://pegawaianama.muhammadiqbalramadhan1201.workers.dev/';
 
-export interface AppEnv {
+export interface AppEnv extends VapidEnv {
   SESSION_SECRET?: string;
+  PASSWORD_VAULT_SECRET?: string;
   FONNTE_TOKEN?: string;
   ADMIN_BOOTSTRAP_USERNAME?: string;
   ADMIN_BOOTSTRAP_PASSWORD?: string;
@@ -395,6 +404,13 @@ async function resolveAdminPhones(db: DbAdapter, wa: WhatsAppSettings): Promise<
   return Array.from(phones);
 }
 
+async function resolveAdminStaffIds(db: DbAdapter): Promise<string[]> {
+  const res = await db
+    .prepare("SELECT id FROM staff WHERE role = 'Admin' AND statusPegawai = 'Aktif' AND statusAkun = 'Aktif'")
+    .all<{ id: string }>();
+  return res.results.map((r) => String(r.id)).filter(Boolean);
+}
+
 async function resolveStaffInfo(
   db: DbAdapter,
   staffId: string,
@@ -500,6 +516,7 @@ function isAllowedUploadMime(mime: string): boolean {
 
 export async function handleApiRequest(request: Request, db: DbAdapter, env: AppEnv): Promise<Response> {
   await ensureSchema(db);
+  const vaultSecret = env.PASSWORD_VAULT_SECRET || env.SESSION_SECRET;
 
   const url = new URL(request.url);
   const path = url.pathname;
@@ -598,18 +615,19 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     const nowIso = new Date().toISOString();
     const id = generateId('stf_adm');
     const passwordHash = await hashPassword(password);
+    const passwordEnc = await encryptStaffPassword(db, password, vaultSecret);
     const jadwalJson = JSON.stringify(createDefaultSchedule());
 
     await db
       .prepare(
         `INSERT INTO staff (
-          id, uid, username, passwordHash, namaLengkap, email, noWa, niy, tempatLahir, tanggalLahir,
+          id, uid, username, passwordHash, passwordEnc, namaLengkap, email, noWa, niy, tempatLahir, tanggalLahir,
           alamatRumah, pendidikanTerakhir, jabatan, jenisPegawai, statusPegawai, statusAkun, role,
           isKepalaUnit, mustChangePassword, tanggalMulaiBekerja, tanggalAkhirKontrak, statusKontrak,
           jadwalKerjaJson, cutiJatahTahunan, allowedGeofenceIdsJson, createdAt, updatedAt, createdBy, updatedBy
-        ) VALUES (?, ?, ?, ?, ?, ?, '', 'ADM-001', '', '', '', 'S1', 'Administrator', 'Pegawai Tetap', 'Aktif', 'Aktif', 'Admin', 0, 0, ?, '', 'Tetap', ?, 12, '[]', ?, ?, 'bootstrap', 'bootstrap')`
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, '', 'ADM-001', '', '', '', 'S1', 'Administrator', 'Pegawai Tetap', 'Aktif', 'Aktif', 'Admin', 0, 0, ?, '', 'Tetap', ?, 12, '[]', ?, ?, 'bootstrap', 'bootstrap')`
       )
-      .bind(id, id, username, passwordHash, namaLengkap.slice(0, 120), email.slice(0, 150), now.isoDate, jadwalJson, nowIso, nowIso)
+      .bind(id, id, username, passwordHash, passwordEnc, namaLengkap.slice(0, 120), email.slice(0, 150), now.isoDate, jadwalJson, nowIso, nowIso)
       .run();
 
     const schoolObj: SchoolSettings = {
@@ -649,16 +667,17 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         const now = getJakartaNow();
         const nowIso = new Date().toISOString();
         const passwordHash = await hashPassword(password);
+        const passwordEnc = await encryptStaffPassword(db, password, vaultSecret);
         await db
           .prepare(
             `INSERT INTO staff (
-              id, uid, username, passwordHash, namaLengkap, email, noWa, niy,
+              id, uid, username, passwordHash, passwordEnc, namaLengkap, email, noWa, niy,
               pendidikanTerakhir, jabatan, jenisPegawai, statusPegawai, statusAkun, role,
               isKepalaUnit, mustChangePassword, tanggalMulaiBekerja, statusKontrak,
               jadwalKerjaJson, cutiJatahTahunan, allowedGeofenceIdsJson, createdAt, updatedAt, createdBy, updatedBy
-            ) VALUES (?, ?, ?, ?, 'Administrator Utama', '', '', 'ADM-001', 'S1', 'Administrator', 'Pegawai Tetap', 'Aktif', 'Aktif', 'Admin', 0, 0, ?, 'Tetap', ?, 12, '[]', ?, ?, 'env_bootstrap', 'env_bootstrap')`
+            ) VALUES (?, ?, ?, ?, ?, 'Administrator Utama', '', '', 'ADM-001', 'S1', 'Administrator', 'Pegawai Tetap', 'Aktif', 'Aktif', 'Admin', 0, 0, ?, 'Tetap', ?, 12, '[]', ?, ?, 'env_bootstrap', 'env_bootstrap')`
           )
-          .bind(id, id, username, passwordHash, now.isoDate, JSON.stringify(createDefaultSchedule()), nowIso, nowIso)
+          .bind(id, id, username, passwordHash, passwordEnc, now.isoDate, JSON.stringify(createDefaultSchedule()), nowIso, nowIso)
           .run();
       }
     }
@@ -672,6 +691,12 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     const valid = await verifyPassword(password, storedHash);
     if (!valid) {
       return errorResponse('Username atau password salah.', 401);
+    }
+    if (!String(row.passwordEnc || '')) {
+      const backfilledEnc = await encryptStaffPassword(db, password, vaultSecret);
+      if (backfilledEnc) {
+        await db.prepare('UPDATE staff SET passwordEnc = ? WHERE id = ?').bind(backfilledEnc, String(row.id)).run();
+      }
     }
 
     const staff = mapStaffRow(row);
@@ -736,9 +761,10 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       return errorResponse('Password lama tidak sesuai.', 400);
     }
     const nextHash = await hashPassword(newPassword);
+    const nextEnc = await encryptStaffPassword(db, newPassword, vaultSecret);
     await db
-      .prepare('UPDATE staff SET passwordHash = ?, mustChangePassword = 0, updatedAt = ?, updatedBy = ? WHERE id = ?')
-      .bind(nextHash, new Date().toISOString(), currentStaff.id, currentStaff.id)
+      .prepare('UPDATE staff SET passwordHash = ?, passwordEnc = ?, mustChangePassword = 0, updatedAt = ?, updatedBy = ? WHERE id = ?')
+      .bind(nextHash, nextEnc, new Date().toISOString(), currentStaff.id, currentStaff.id)
       .run();
     return jsonResponse({ ok: true });
   }
@@ -815,7 +841,12 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
   if (method === 'GET' && path === '/api/staff') {
     if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
     const res = await db.prepare('SELECT * FROM staff ORDER BY namaLengkap ASC').all<Record<string, unknown>>();
-    return jsonResponse(res.results.map(mapStaffRow));
+    return jsonResponse(
+      res.results.map((r) => ({
+        ...mapStaffRow(r),
+        hasSavedPassword: Boolean(r.passwordEnc),
+      }))
+    );
   }
 
   if (method === 'POST' && path === '/api/staff') {
@@ -852,23 +883,25 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         return errorResponse('Password awal wajib diisi minimal 2 karakter saat mendaftarkan pegawai baru.');
       }
       const passwordHash = await hashPassword(newPwd);
+      const passwordEnc = await encryptStaffPassword(db, newPwd, vaultSecret);
       await db
         .prepare(
           `INSERT INTO staff (
-            id, uid, username, passwordHash, namaLengkap, email, noWa, niy, tempatLahir, tanggalLahir,
+            id, uid, username, passwordHash, passwordEnc, namaLengkap, email, noWa, niy, tempatLahir, tanggalLahir,
             alamatRumah, pendidikanTerakhir, jabatan, jenisPegawai, statusPegawai, statusAkun, role,
             isKepalaUnit, mustChangePassword, tanggalMulaiBekerja, tanggalAkhirKontrak, statusKontrak,
             dokumenSpkUrl, dokumenPedomanUrl, dokumenPendukungUrl, fotoProfilUrl, jadwalKerjaJson, noRekening, namaBank,
             catatanProfil, cutiJatahTahunan, gajiPokokDefault, tunjanganPendidikanDefault, tunjanganJabatanDefault,
             tarifKehadiranDefault, tarifFreelanceDefault, tarifLemburDefault, fasilitasNonTunaiDefault,
             allowedGeofenceIdsJson, createdAt, updatedAt, createdBy, updatedBy
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .bind(
           id,
           id,
           username,
           passwordHash,
+          passwordEnc,
           namaLengkap.slice(0, 120),
           String(payload.email || '').trim().toLowerCase().slice(0, 150),
           String(payload.noWa || '').trim().slice(0, 30),
@@ -931,7 +964,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
             cutiJatahTahunan = ?, gajiPokokDefault = ?, tunjanganPendidikanDefault = ?, tunjanganJabatanDefault = ?,
             tarifKehadiranDefault = ?, tarifFreelanceDefault = ?, tarifLemburDefault = ?, fasilitasNonTunaiDefault = ?,
             allowedGeofenceIdsJson = ?, updatedAt = ?, updatedBy = ?
-            ${newPwd ? ', passwordHash = ?' : ''}
+            ${newPwd ? ', passwordHash = ?, passwordEnc = ?' : ''}
            WHERE id = ?`
         )
         .bind(
@@ -974,13 +1007,17 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
             JSON.stringify(payload.allowedGeofenceIds || []),
             nowIso,
             currentStaff.id,
-            ...(newPwd ? [await hashPassword(newPwd)] : []),
+            ...(newPwd
+              ? [await hashPassword(newPwd), await encryptStaffPassword(db, newPwd, vaultSecret)]
+              : []),
             id,
           ]
         )
         .run();
 
       if (payload.statusPegawai === 'Tidak Aktif' || payload.statusAkun !== 'Aktif') {
+        await revokeAllSessionsForStaff(db, id);
+      } else if (newPwd && id !== authContext.staff.id) {
         await revokeAllSessionsForStaff(db, id);
       }
     }
@@ -994,6 +1031,88 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       `${isNew ? 'Mendaftarkan' : 'Memperbarui'} pegawai ${namaLengkap} (@${username})`
     );
     return jsonResponse({ ok: true, id });
+  }
+
+  if (method === 'POST' && /^\/api\/staff\/[^/]+\/reveal-password$/.test(path)) {
+    if (authContext.staff.role !== 'Admin' || viewAsStaffId) {
+      return errorResponse('Akses khusus Administrator.', 403);
+    }
+    const id = sanitizeId(path.slice('/api/staff/'.length, path.length - '/reveal-password'.length));
+    if (!id) return errorResponse('ID pegawai tidak valid.', 400);
+    const target = await db
+      .prepare('SELECT id, namaLengkap, username, passwordEnc FROM staff WHERE id = ? LIMIT 1')
+      .bind(id)
+      .first<{ id: string; namaLengkap: string; username: string; passwordEnc?: string }>();
+    if (!target) {
+      return errorResponse('Data pegawai tidak ditemukan.', 404);
+    }
+    const enc = String(target.passwordEnc || '');
+    if (!enc) {
+      return jsonResponse({
+        available: false,
+        password: null,
+        message: 'Password belum tersimpan untuk ditampilkan. Reset password terlebih dahulu.',
+      });
+    }
+    const plain = await decryptStaffPassword(db, enc, vaultSecret);
+    if (plain === null) {
+      return jsonResponse({
+        available: false,
+        password: null,
+        message: 'Password tidak dapat didekripsi. Silakan reset password pegawai.',
+      });
+    }
+    await writeAudit(
+      db,
+      authContext.staff,
+      'REVEAL_PASSWORD',
+      'staff',
+      id,
+      `Melihat password akun ${target.namaLengkap} (@${target.username})`
+    );
+    return jsonResponse({ available: true, password: plain });
+  }
+
+  if (method === 'POST' && /^\/api\/staff\/[^/]+\/reset-password$/.test(path)) {
+    if (authContext.staff.role !== 'Admin' || viewAsStaffId) {
+      return errorResponse('Akses khusus Administrator.', 403);
+    }
+    const id = sanitizeId(path.slice('/api/staff/'.length, path.length - '/reset-password'.length));
+    if (!id) return errorResponse('ID pegawai tidak valid.', 400);
+    const body = await readJson<{ password?: string; mustChangePassword?: boolean }>(request);
+    const newPwd = String(body.password || '');
+    if (newPwd.length < 2 || newPwd.length > 128) {
+      return errorResponse('Password baru minimal 2 karakter (maksimal 128 karakter).', 400);
+    }
+    const target = await db
+      .prepare('SELECT id, namaLengkap, username FROM staff WHERE id = ? LIMIT 1')
+      .bind(id)
+      .first<{ id: string; namaLengkap: string; username: string }>();
+    if (!target) {
+      return errorResponse('Data pegawai tidak ditemukan.', 404);
+    }
+    const nowIso = new Date().toISOString();
+    const nextHash = await hashPassword(newPwd);
+    const nextEnc = await encryptStaffPassword(db, newPwd, vaultSecret);
+    const mustChange = body.mustChangePassword ? 1 : 0;
+    await db
+      .prepare(
+        'UPDATE staff SET passwordHash = ?, passwordEnc = ?, mustChangePassword = ?, updatedAt = ?, updatedBy = ? WHERE id = ?'
+      )
+      .bind(nextHash, nextEnc, mustChange, nowIso, authContext.staff.id, id)
+      .run();
+    if (id !== authContext.staff.id) {
+      await revokeAllSessionsForStaff(db, id);
+    }
+    await writeAudit(
+      db,
+      authContext.staff,
+      'RESET_PASSWORD',
+      'staff',
+      id,
+      `Mereset password akun ${target.namaLengkap} (@${target.username})`
+    );
+    return jsonResponse({ ok: true });
   }
 
   if (method === 'DELETE' && path.startsWith('/api/staff/')) {
@@ -1661,6 +1780,14 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       }
     }
 
+    const adminIds = await resolveAdminStaffIds(db);
+    await sendWebPushToStaffIds(db, env, adminIds, {
+      title: 'Pengajuan Izin Baru',
+      body: `${currentStaff.namaLengkap} mengajukan izin (${String(body.jenisIzin)}) tanggal ${formatTanggalID(String(body.tanggal))}.`,
+      tag: `izin-${id}`,
+      menu: 'perizinan',
+    }).catch(() => {});
+
     return jsonResponse({ ok: true, id }, 201);
   }
 
@@ -1725,6 +1852,21 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         }
       }
     }
+    await sendWebPushToStaffIds(db, env, [String(existing.staffId)], {
+      title: 'Hasil Pengajuan Izin',
+      body: `Pengajuan izin Anda (${String(existing.jenisIzin || '-')}, ${formatTanggalID(String(existing.tanggal || ''))}) telah ${body.decision}.`,
+      tag: `izin-review-${id}`,
+      menu: 'absensi',
+    }).catch(() => {});
+    if (body.decision === 'DISETUJUI' && existing.penggantiId) {
+      await sendWebPushToStaffIds(db, env, [String(existing.penggantiId)], {
+        title: 'Pelimpahan Tugas Baru',
+        body: `Anda ditunjuk menggantikan ${String(existing.nama)} pada ${formatTanggalID(String(existing.tanggal || ''))}: ${String(existing.tugasDilimpahkan || '-')}.`,
+        tag: `izin-task-${id}`,
+        menu: 'absensi',
+      }).catch(() => {});
+    }
+
     await writeAudit(db, currentStaff, `REVIEW_IZIN_${body.decision}`, 'izinRequests', id, `Izin ${existing.nama}: ${body.decision}`);
     return jsonResponse({ ok: true });
   }
@@ -1874,6 +2016,15 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       }
     }
 
+    const adminIds = await resolveAdminStaffIds(db);
+    const pushTargets = Array.from(new Set([...adminIds, String(body.kepalaUnitId || '')].filter(Boolean)));
+    await sendWebPushToStaffIds(db, env, pushTargets, {
+      title: 'Pengajuan Cuti Baru',
+      body: `${currentStaff.namaLengkap} mengajukan ${String(body.jenisCuti)} (${Number(body.jumlahHari)} hari).`,
+      tag: `cuti-${id}`,
+      menu: 'perizinan',
+    }).catch(() => {});
+
     return jsonResponse({ ok: true, id }, 201);
   }
 
@@ -1957,6 +2108,25 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
           await sendFonnteWhatsApp(env, db, penggantiInfo.noWa, taskMsg);
         }
       }
+    }
+
+    const cutiTanggalLabel = formatCutiTanggalLabel(
+      String(existing.tanggalMulai || ''),
+      String(existing.tanggalBerakhir || '')
+    );
+    await sendWebPushToStaffIds(db, env, [String(existing.staffId)], {
+      title: 'Hasil Persetujuan Cuti',
+      body: `Pengajuan cuti Anda (${cutiTanggalLabel}) telah ${body.decision} oleh Admin.`,
+      tag: `cuti-admin-${id}`,
+      menu: 'absensi',
+    }).catch(() => {});
+    if (body.decision === 'DISETUJUI' && existing.penggantiId) {
+      await sendWebPushToStaffIds(db, env, [String(existing.penggantiId)], {
+        title: 'Pelimpahan Tugas Cuti',
+        body: `Anda ditunjuk menggantikan ${String(existing.nama)} (${cutiTanggalLabel}): ${String(existing.tugasDilimpahkan || '-')}.`,
+        tag: `cuti-task-${id}`,
+        menu: 'absensi',
+      }).catch(() => {});
     }
 
     await writeAudit(db, currentStaff, `CUTI_STAGE2_${body.decision}`, 'cutiRequests', id, `Tahap 2 (Admin) cuti ${existing.nama}: ${body.decision}`);
@@ -2043,6 +2213,23 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         ].join('\n');
         await sendFonnteWhatsApp(env, db, applicantInfo.noWa, msgEmp);
       }
+    }
+
+    if (body.decision === 'DISETUJUI') {
+      const adminIds = await resolveAdminStaffIds(db);
+      await sendWebPushToStaffIds(db, env, adminIds, {
+        title: 'Cuti Disetujui Kepala Unit',
+        body: `Pengajuan cuti ${String(existing.nama)} telah disetujui Kepala Unit, menunggu konfirmasi Admin.`,
+        tag: `cuti-ku-${id}`,
+        menu: 'perizinan',
+      }).catch(() => {});
+    } else {
+      await sendWebPushToStaffIds(db, env, [String(existing.staffId)], {
+        title: 'Pengajuan Cuti Ditolak',
+        body: `Kepala Unit menolak pengajuan cuti Anda.${catatanClean.trim() ? ` Catatan: ${catatanClean.trim()}` : ''}`,
+        tag: `cuti-ku-${id}`,
+        menu: 'absensi',
+      }).catch(() => {});
     }
 
     await writeAudit(db, currentStaff, `CUTI_STAGE1_${body.decision}`, 'cutiRequests', id, `Tahap 1 (Kepala Unit) cuti ${existing.nama}: ${body.decision}`);
@@ -2273,6 +2460,17 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       }
     }
 
+    if (publish) {
+      const publishedStaffIds = records.map((r) => sanitizeId(r.staffId)).filter(Boolean);
+      const periodeTxt = `${NAMA_BULAN[Number(records[0]?.bulan || 1) - 1] || ''} ${records[0]?.tahun || ''}`.trim();
+      await sendWebPushToStaffIds(db, env, publishedStaffIds, {
+        title: 'Slip Gaji & Mukafaah Terbit',
+        body: `Slip gaji periode ${periodeTxt} sudah dipublikasikan. Silakan buka aplikasi untuk melihat & menandatangani.`,
+        tag: `payroll-${records[0]?.tahun || ''}-${records[0]?.bulan || ''}`,
+        menu: 'payroll',
+      }).catch(() => {});
+    }
+
     await writeAudit(
       db,
       currentStaff,
@@ -2441,6 +2639,12 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
           .bind(generateId('knotif'), sid, actTitle, actMsg, 'INFO', 'kegiatan', nowIso)
       );
       await db.batch(notifStmts);
+      await sendWebPushToStaffIds(db, env, targetIds, {
+        title: actTitle,
+        body: actMsg,
+        tag: `kegiatan-${id}`,
+        menu: 'kegiatan',
+      }).catch(() => {});
     }
 
     return jsonResponse({ ok: true, id });
@@ -2821,8 +3025,94 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     return jsonResponse(res.results as unknown as AuditLog[]);
   }
 
+  // --- Web Push Notification Subscriptions (No Fonnte required) ---
+  if (method === 'GET' && path === '/api/push/vapid-public-key') {
+    const publicKey = await getVapidPublicKey(db, env);
+    return jsonResponse({ publicKey });
+  }
+
+  if (method === 'GET' && path === '/api/push/status') {
+    const endpoint = String(url.searchParams.get('endpoint') || '').trim();
+    const countRow = await db
+      .prepare('SELECT COUNT(*) AS cnt FROM pushSubscriptions WHERE staffId = ?')
+      .bind(currentStaff.id)
+      .first<{ cnt: number }>();
+    let hasCurrentEndpoint = false;
+    if (endpoint) {
+      const epRow = await db
+        .prepare('SELECT id FROM pushSubscriptions WHERE staffId = ? AND endpoint = ? LIMIT 1')
+        .bind(currentStaff.id, endpoint)
+        .first<{ id: string }>();
+      hasCurrentEndpoint = Boolean(epRow);
+    }
+    return jsonResponse({
+      subscribedCount: Number(countRow?.cnt || 0),
+      hasCurrentEndpoint,
+    });
+  }
+
+  if (method === 'POST' && path === '/api/push/subscribe') {
+    const body = await readJson<{
+      endpoint?: string;
+      keys?: { p256dh?: string; auth?: string };
+      userAgent?: string;
+    }>(request);
+    const endpoint = String(body.endpoint || '').trim();
+    const p256dh = String(body.keys?.p256dh || '').trim();
+    const auth = String(body.keys?.auth || '').trim();
+    if (!isAllowedPushEndpoint(endpoint)) {
+      return errorResponse('Endpoint notifikasi push tidak valid atau tidak didukung.', 400);
+    }
+    if (p256dh.length < 20 || p256dh.length > 300 || auth.length < 12 || auth.length > 120) {
+      return errorResponse('Kunci enkripsi langganan push tidak valid.', 400);
+    }
+    const id = generateId('push');
+    const nowIso = new Date().toISOString();
+    const userAgent = String(body.userAgent || request.headers.get('user-agent') || '').slice(0, 220);
+
+    await db
+      .prepare(
+        `INSERT INTO pushSubscriptions (id, staffId, endpoint, p256dh, auth, userAgent, createdAt, updatedAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(endpoint) DO UPDATE SET
+           staffId = excluded.staffId,
+           p256dh = excluded.p256dh,
+           auth = excluded.auth,
+           userAgent = excluded.userAgent,
+           updatedAt = excluded.updatedAt`
+      )
+      .bind(id, currentStaff.id, endpoint, p256dh, auth, userAgent, nowIso, nowIso)
+      .run();
+
+    return jsonResponse({ ok: true });
+  }
+
+  if (method === 'POST' && path === '/api/push/unsubscribe') {
+    const body = await readJson<{ endpoint?: string }>(request);
+    const endpoint = String(body.endpoint || '').trim();
+    if (endpoint) {
+      await db
+        .prepare('DELETE FROM pushSubscriptions WHERE staffId = ? AND endpoint = ?')
+        .bind(currentStaff.id, endpoint)
+        .run();
+    } else {
+      await db.prepare('DELETE FROM pushSubscriptions WHERE staffId = ?').bind(currentStaff.id).run();
+    }
+    return jsonResponse({ ok: true });
+  }
+
+  if (method === 'POST' && path === '/api/push/test') {
+    const result = await sendWebPushToStaffIds(db, env, [currentStaff.id], {
+      title: 'Tes Notifikasi PegawaiMAN',
+      body: `Notifikasi HP untuk ${currentStaff.namaLengkap} sudah aktif dan berjalan tanpa Fonnte.`,
+      tag: 'pegawaiman-test',
+      menu: currentStaff.role === 'Admin' ? 'dashboard' : 'absensi',
+    });
+    return jsonResponse({ ok: result.sent > 0, ...result });
+  }
+
   if (path.startsWith('/api/kinerja/')) {
-    const kinerjaRes = await handleKinerjaApiRequest(request, db, currentStaff, isAdmin, path, method, url);
+    const kinerjaRes = await handleKinerjaApiRequest(request, db, currentStaff, isAdmin, path, method, url, env);
     if (kinerjaRes) return kinerjaRes;
   }
 

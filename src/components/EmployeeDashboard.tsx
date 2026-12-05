@@ -86,6 +86,7 @@ import { SignaturePadModal } from './SignaturePadModal';
 import { SlipGajiModal } from './SlipGajiModal';
 import { KinerjaEmployeeView } from './kinerja/KinerjaEmployeeView';
 import { PWAInstallButton } from './PWAInstallButton';
+import { PushNotificationButton } from './PushNotificationButton';
 import {
   BackNavigationProvider,
   useBackNavigationContext,
@@ -247,6 +248,57 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     isAtDashboard,
     onReturnToDashboard: goToDashboard,
   });
+
+  const navigateFromPushMenu = useCallback(
+    (rawMenu: string) => {
+      const key = String(rawMenu || '').trim().toLowerCase();
+      if (!key) return;
+      closeAllOverlays();
+      if (key === 'payroll' || key === 'ttd') {
+        setTab('ttd');
+      } else if (key === 'kegiatan') {
+        setTab('kegiatan');
+      } else if (key === 'kinerja') {
+        setTab('kinerja');
+      } else if (key === 'tanggal_penting') {
+        setTab('awal');
+        setShowTanggalPentingModal(true);
+      } else if (key === 'perizinan') {
+        if (staff.isKepalaUnit) {
+          setTab('kepala_unit');
+        } else {
+          setTab('awal');
+          setRiwayatTab('perizinan');
+          setShowRiwayatModal(true);
+        }
+      } else {
+        setTab('awal');
+      }
+    },
+    [closeAllOverlays, staff.isKepalaUnit]
+  );
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const pushMenu = params.get('menu');
+    if (pushMenu) {
+      navigateFromPushMenu(pushMenu);
+      params.delete('menu');
+      const nextSearch = params.toString();
+      const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+      window.history.replaceState({}, '', nextUrl);
+    }
+
+    if (!('serviceWorker' in navigator)) return;
+    const onSwMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; menu?: string } | undefined;
+      if (data?.type === 'PUSH_NAVIGATE' && data.menu) {
+        navigateFromPushMenu(data.menu);
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onSwMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onSwMessage);
+  }, [navigateFromPushMenu]);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -987,7 +1039,14 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
 
           {/* Right Profile Logo / Emblem Column (clickable to open own profile) */}
           <div className="shrink-0 flex flex-col items-end justify-end gap-2">
-            <PWAInstallButton variant="header" />
+            <div className="flex items-center gap-1.5">
+              <PushNotificationButton
+                staffId={staff.id}
+                variant="header"
+                onFeedback={(t, msg) => setFeedback({ type: t, text: msg })}
+              />
+              <PWAInstallButton variant="header" />
+            </div>
             <button
               type="button"
               onClick={() => setShowProfileModal(true)}
@@ -1034,6 +1093,14 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               <X className="w-4 h-4" />
             </button>
           </div>
+        )}
+
+        {tab === 'awal' && (
+          <PushNotificationButton
+            staffId={staff.id}
+            variant="banner"
+            onFeedback={(t, msg) => setFeedback({ type: t, text: msg })}
+          />
         )}
 
         {/* Actionable Notification Box for TTD, Kinerja Periods, Activities & Important Dates */}
