@@ -268,6 +268,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   } | null>(null);
 
   const [accModal, setAccModal] = useState<Partial<RabAccount> & { isNew: boolean } | null>(null);
+  const [showRabAccountsModal, setShowRabAccountsModal] = useState(false);
   const [tgpModal, setTgpModal] = useState<Partial<TanggalPentingItem> & { isNew: boolean } | null>(null);
   const [pelihatTargetModal, setPelihatTargetModal] = useState<{
     staffId: string;
@@ -294,6 +295,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   useRegisterBackOverlay(Boolean(kpiModal), () => setKpiModal(null));
   useRegisterBackOverlay(Boolean(kpiEvalModal), () => setKpiEvalModal(null));
   useRegisterBackOverlay(Boolean(reviewModal), () => setReviewModal(null));
+  useRegisterBackOverlay(showRabAccountsModal, () => setShowRabAccountsModal(false));
   useRegisterBackOverlay(Boolean(accModal), () => setAccModal(null));
   useRegisterBackOverlay(Boolean(tgpModal), () => setTgpModal(null));
   useRegisterBackOverlay(Boolean(pelihatTargetModal), () => setPelihatTargetModal(null));
@@ -1765,83 +1767,22 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
       {/* SUBTAB 7: RAB & MASTER AKUN BIAYA */}
       {subtab === 'rab' && (
         <div className="space-y-4">
-          {/* Master Akun Biaya */}
-          <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-bold text-[#1F2937]">Master Akun Biaya RAB</h3>
-                <p className="text-xs text-[#6B7280]">Kelola pos akun biaya sebagai pilihan resmi pengajuan RAB pegawai.</p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {rabAccounts.length === 0 && (
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => void handleSeedDefaultAccounts()}
-                    className="px-3 py-2 rounded-xl border border-[#093275] text-[#093275] text-xs font-bold hover:bg-blue-50"
-                  >
-                    Isi Contoh Akun Standar
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setRabCsvModal({ csvText: '', importing: false, result: null })}
-                  className="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#1F2937] text-xs font-bold inline-flex items-center gap-1.5"
-                >
-                  <FileSpreadsheet className="w-4 h-4 text-[#093275]" />
-                  Migrasi CSV Akun
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAccModal({ isNew: true, nomorAkun: '', namaAkun: '', keterangan: '', statusAktif: 'Aktif' })}
-                  className="px-3.5 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold inline-flex items-center gap-1.5"
-                >
-                  <Plus className="w-4 h-4" />
-                  Tambah Akun Biaya
-                </button>
-              </div>
+          {/* Master Akun Biaya (Button -> Modal) */}
+          <section className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-[#1F2937]">Master Akun Biaya RAB</h3>
+              <p className="text-xs text-[#6B7280]">
+                Kelola pos akun biaya sebagai pilihan resmi pengajuan RAB pegawai ({rabAccounts.length} akun terdaftar).
+              </p>
             </div>
-
-            {rabAccounts.length === 0 ? (
-              <p className="text-xs text-[#6B7280] py-4 text-center">Belum ada Master Akun Biaya.</p>
-            ) : (
-              <div className="overflow-x-auto border border-slate-200 rounded-xl">
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-slate-100 text-[#1F2937]">
-                    <tr>
-                      <th className="py-2 px-3">Nomor Akun</th>
-                      <th className="py-2 px-3">Nama Akun / Jenis Biaya</th>
-                      <th className="py-2 px-3">Keterangan</th>
-                      <th className="py-2 px-3">Status</th>
-                      <th className="py-2 px-3 text-right">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {rabAccounts.map((a) => (
-                      <tr key={a.id}>
-                        <td className="py-2 px-3 font-mono font-bold text-[#093275]">{a.nomorAkun}</td>
-                        <td className="py-2 px-3 font-semibold">{a.namaAkun}</td>
-                        <td className="py-2 px-3 text-[#6B7280]">{a.keterangan || '-'}</td>
-                        <td className="py-2 px-3">
-                          <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(a.statusAktif)}`}>
-                            {a.statusAktif}
-                          </span>
-                        </td>
-                        <td className="py-2 px-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => setAccModal({ ...a, isNew: false })}
-                            className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+            <button
+              type="button"
+              onClick={() => setShowRabAccountsModal(true)}
+              className="px-4 py-2.5 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold inline-flex items-center justify-center gap-2 shrink-0 shadow-sm transition-colors"
+            >
+              <FolderKanban className="w-4 h-4" />
+              Master Akun Biaya RAB ({rabAccounts.length})
+            </button>
           </section>
 
           {/* Rekap Pengajuan RAB */}
@@ -2854,6 +2795,115 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Master Akun Biaya RAB List Modal */}
+      {showRabAccountsModal && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/55 p-4">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden text-xs">
+            <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between gap-3">
+              <div>
+                <h3 className="font-bold text-sm">Master Akun Biaya RAB</h3>
+                <p className="text-[11px] text-blue-100">
+                  Daftar pos akun biaya resmi sebagai pilihan pengajuan RAB pegawai ({rabAccounts.length} akun).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowRabAccountsModal(false)}
+                aria-label="Tutup daftar akun biaya"
+                className="p-1 rounded-lg hover:bg-white/15"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {rabAccounts.length === 0 && (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void handleSeedDefaultAccounts()}
+                    className="px-3 py-2 rounded-xl border border-[#093275] text-[#093275] bg-white text-xs font-bold hover:bg-blue-50"
+                  >
+                    Isi Contoh Akun Standar
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setRabCsvModal({ csvText: '', importing: false, result: null })}
+                  className="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#1F2937] text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <FileSpreadsheet className="w-4 h-4 text-[#093275]" />
+                  Migrasi CSV Akun
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAccModal({ isNew: true, nomorAkun: '', namaAkun: '', keterangan: '', statusAktif: 'Aktif' })}
+                className="px-3.5 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <Plus className="w-4 h-4" />
+                Tambah Akun Biaya
+              </button>
+            </div>
+
+            <div className="p-4 overflow-y-auto flex-1">
+              {rabAccounts.length === 0 ? (
+                <p className="text-xs text-[#6B7280] py-8 text-center">Belum ada Master Akun Biaya.</p>
+              ) : (
+                <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-slate-100 text-[#1F2937]">
+                      <tr>
+                        <th className="py-2 px-3">Nomor Akun</th>
+                        <th className="py-2 px-3">Nama Akun / Jenis Biaya</th>
+                        <th className="py-2 px-3">Keterangan</th>
+                        <th className="py-2 px-3">Status</th>
+                        <th className="py-2 px-3 text-right">Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {rabAccounts.map((a) => (
+                        <tr key={a.id} className="hover:bg-slate-50/70">
+                          <td className="py-2 px-3 font-mono font-bold text-[#093275] whitespace-nowrap">{a.nomorAkun}</td>
+                          <td className="py-2 px-3 font-semibold">{a.namaAkun}</td>
+                          <td className="py-2 px-3 text-[#6B7280]">{a.keterangan || '-'}</td>
+                          <td className="py-2 px-3">
+                            <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(a.statusAktif)}`}>
+                              {a.statusAktif}
+                            </span>
+                          </td>
+                          <td className="py-2 px-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() => setAccModal({ ...a, isNew: false })}
+                              title="Edit Akun Biaya"
+                              className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <div className="px-4 py-3 border-t border-slate-200 bg-slate-50 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setShowRabAccountsModal(false)}
+                className="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-[#1F2937] font-semibold"
+              >
+                Tutup
+              </button>
+            </div>
           </div>
         </div>
       )}

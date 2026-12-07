@@ -1140,13 +1140,13 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
           </div>
 
           {/* Right Profile Logo / Emblem Column (clickable to open own profile) */}
-          <div className="shrink-0 flex flex-col items-end justify-end gap-2">
-            <div className="flex items-center gap-1.5">
+          <div className="shrink-0 flex flex-col items-end justify-end gap-1.5">
+            <div className="flex flex-col items-stretch gap-1.5 w-[104px] sm:w-28">
               <button
                 type="button"
                 onClick={() => void openStatusFeedModal()}
                 title="Status Harian Aktivitas Pegawai"
-                className="px-2.5 py-1.5 rounded-xl border bg-white/15 hover:bg-white/25 border-white/25 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                className="w-full justify-center px-2.5 py-1.5 rounded-xl border bg-emerald-400/20 hover:bg-emerald-400/30 border-emerald-300/40 text-emerald-100 text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
               >
                 <ActivityIcon className="w-3.5 h-3.5 shrink-0" />
                 <span>Status</span>
@@ -1154,6 +1154,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               <PushNotificationButton
                 staffId={staff.id}
                 variant="header"
+                className="w-full justify-center"
                 onFeedback={(t, msg) => setFeedback({ type: t, text: msg })}
               />
               <PWAInstallButton variant="header" />
@@ -1162,7 +1163,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               type="button"
               onClick={() => setShowProfileModal(true)}
               title="Buka Profil Saya"
-              className="group relative w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/25 backdrop-blur-sm flex flex-col items-center justify-center overflow-hidden shadow-inner transition-colors"
+              className="group relative w-[104px] h-20 sm:w-28 sm:h-24 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/25 backdrop-blur-sm flex flex-col items-center justify-center overflow-hidden shadow-inner transition-colors"
             >
               {safeOwnPhotoUrl ? (
                 <img

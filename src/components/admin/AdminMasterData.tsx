@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle,
   Building2,
   CheckCircle2,
   Database,
@@ -9,18 +8,15 @@ import {
   EyeOff,
   FileSpreadsheet,
   FileUp,
-  History,
   KeyRound,
   MapPin,
   MessageSquare,
   Plus,
   Send,
-  ShieldAlert,
   Trash2,
 } from 'lucide-react';
 import {
   apiGet,
-  createAppRelease,
   importAttendanceBatch,
   importRabAccountsBatch,
   listRabAccounts,
@@ -44,9 +40,7 @@ import {
   sanitizeId,
 } from '../../lib/utils';
 import type {
-  AppRelease,
   AttendanceRecord,
-  AuditLog,
   GeofenceLocation,
   JenisPegawai,
   RabAccount,
@@ -56,7 +50,7 @@ import type {
 } from '../../types/app';
 import { AdminLokasiAbsensi } from './AdminLokasiAbsensi';
 
-type MasterTab = 'lokasi' | 'sekolah_wa' | 'csv' | 'rilis_audit';
+type MasterTab = 'lokasi' | 'sekolah_wa' | 'csv';
 
 type CsvDataset = 'pegawai' | 'lokasi' | 'absensi' | 'payroll' | 'kegiatan' | 'akun_rab';
 
@@ -65,9 +59,6 @@ interface AdminMasterDataProps {
   waSettings: WhatsAppSettings;
   staffList: StaffProfile[];
   geofences: GeofenceLocation[];
-  attendanceList: AttendanceRecord[];
-  releases: AppRelease[];
-  auditLogs: AuditLog[];
   onRefresh: () => Promise<void>;
   onFeedback: (type: 'ok' | 'err', text: string) => void;
 }
@@ -173,9 +164,6 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
   waSettings,
   staffList,
   geofences,
-  attendanceList,
-  releases,
-  auditLogs,
   onRefresh,
   onFeedback,
 }) => {
@@ -209,11 +197,6 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
   const [csvImporting, setCsvImporting] = useState(false);
   const [csvResult, setCsvResult] = useState<{ imported: number; skipped: number; errors: string[] } | null>(null);
   const [existingRabAccounts, setExistingRabAccounts] = useState<RabAccount[]>([]);
-
-  // Release state
-  const [relVersion, setRelVersion] = useState('4.2.1');
-  const [relNotes, setRelNotes] = useState('');
-  const [savingRel, setSavingRel] = useState(false);
 
   useEffect(() => {
     setNamaSekolah(school.namaSekolah);
@@ -651,43 +634,13 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
     }
   };
 
-  // --- Release Handler ---
-  const handleCreateRelease = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const lines = relNotes
-      .split('\n')
-      .map((l) => l.trim())
-      .filter(Boolean);
-    if (!relVersion.trim() || lines.length === 0) {
-      onFeedback('err', 'Versi rilis dan catatan perubahan wajib diisi.');
-      return;
-    }
-    setSavingRel(true);
-    try {
-      await createAppRelease(relVersion.trim(), getJakartaDateParts().formattedDate, lines);
-      setRelNotes('');
-      await onRefresh();
-      onFeedback('ok', `Rilis versi ${relVersion} berhasil dipublikasikan.`);
-    } catch (err) {
-      onFeedback('err', err instanceof Error ? err.message : 'Gagal menyimpan rilis aplikasi.');
-    } finally {
-      setSavingRel(false);
-    }
-  };
-
-  const suspiciousAttendance = useMemo(
-    () => attendanceList.filter((a) => a.suspiciousFlag),
-    [attendanceList]
-  );
-
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
         {[
           { key: 'lokasi' as const, label: 'Lokasi Valid Absensi', sub: `${geofences.length} Titik GPS`, icon: MapPin },
           { key: 'sekolah_wa' as const, label: 'Sekolah & WA', sub: 'Logo & Fonnte', icon: Building2 },
           { key: 'csv' as const, label: 'Migrasi CSV', sub: 'Impor Aman', icon: FileSpreadsheet },
-          { key: 'rilis_audit' as const, label: 'Rilis & Audit', sub: `v${school.versiAplikasi || '4.2.0'}`, icon: History },
         ].map((item) => {
           const Icon = item.icon;
           const active = subTab === item.key;
@@ -1014,98 +967,6 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
               </span>
             </div>
           )}
-        </div>
-      )}
-
-      {subTab === 'rilis_audit' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
-            <h3 className="text-base font-bold text-[#1F2937]">Rilis & Pembaruan Versi Aplikasi</h3>
-            <form onSubmit={handleCreateRelease} className="space-y-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Nomor Versi</label>
-                  <input
-                    type="text"
-                    value={relVersion}
-                    onChange={(e) => setRelVersion(e.target.value)}
-                    placeholder="4.2.1"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-mono-tabular"
-                  />
-                </div>
-                <div className="flex items-end">
-                  <button
-                    type="submit"
-                    disabled={savingRel}
-                    className="w-full py-2 px-3 rounded-xl bg-[#0A3A82] text-white text-xs font-semibold"
-                  >
-                    {savingRel ? 'Menyimpan...' : 'Publikasikan Rilis'}
-                  </button>
-                </div>
-              </div>
-              <textarea
-                rows={3}
-                value={relNotes}
-                onChange={(e) => setRelNotes(e.target.value)}
-                placeholder="Catatan perubahan (1 baris per poin)..."
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"
-              />
-            </form>
-
-            <div className="space-y-2 max-h-72 overflow-y-auto">
-              {releases.map((r) => (
-                <div key={r.id} className="p-3 rounded-xl border border-slate-200 text-xs space-y-1">
-                  <div className="flex items-center justify-between font-bold text-[#0A3A82]">
-                    <span>Versi {r.versi}</span>
-                    <span className="text-[11px] font-normal text-[#6B7280]">{r.tanggal}</span>
-                  </div>
-                  <ul className="list-disc pl-4 text-[11px] text-[#1F2937]">
-                    {r.perubahan.map((p, idx) => (
-                      <li key={idx}>{p}</li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            {suspiciousAttendance.length > 0 && (
-              <div className="bg-white rounded-2xl shadow-sm border border-amber-300 p-4 space-y-2">
-                <h4 className="text-sm font-bold text-amber-800 flex items-center gap-1.5">
-                  <ShieldAlert className="w-4 h-4" /> Peringatan Akurasi / Anomali GPS ({suspiciousAttendance.length})
-                </h4>
-                <div className="max-h-40 overflow-y-auto space-y-1.5 text-xs">
-                  {suspiciousAttendance.map((a) => (
-                    <div key={a.id} className="p-2 rounded-lg bg-amber-50 border border-amber-200">
-                      <div className="font-semibold">{a.staffNama} · {a.tanggal} ({a.jamCheckIn})</div>
-                      <div className="text-[11px] text-amber-800">{a.suspiciousReason}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
-              <h3 className="text-base font-bold text-[#1F2937] flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-[#0A3A82]" /> Audit Log Aktivitas Admin ({auditLogs.length})
-              </h3>
-              <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 text-xs">
-                {auditLogs.map((log) => (
-                  <div key={log.id} className="py-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-[#0A3A82]">{log.action}</span>
-                      <span className="text-[10px] text-[#6B7280]">{log.actorEmail}</span>
-                    </div>
-                    <p className="text-[11px] text-[#1F2937] mt-0.5">{log.summary}</p>
-                  </div>
-                ))}
-                {auditLogs.length === 0 && (
-                  <p className="py-6 text-center text-[#6B7280]">Belum ada catatan audit log.</p>
-                )}
-              </div>
-            </div>
-          </div>
         </div>
       )}
     </div>

@@ -6,12 +6,14 @@ import { usePushNotifications } from '../hooks/usePushNotifications';
 interface PushNotificationButtonProps {
   staffId: string;
   variant?: 'header' | 'banner';
+  className?: string;
   onFeedback?: (type: 'ok' | 'err', text: string) => void;
 }
 
 export const PushNotificationButton: React.FC<PushNotificationButtonProps> = ({
   staffId,
   variant = 'header',
+  className = '',
   onFeedback,
 }) => {
   const handleForegroundPush = useCallback(
@@ -138,18 +140,18 @@ export const PushNotificationButton: React.FC<PushNotificationButtonProps> = ({
         type="button"
         onClick={() => setShowModal(true)}
         title={isSubscribed ? 'Notifikasi HP Aktif — Ketuk untuk kelola / tes' : 'Aktifkan Notifikasi HP'}
-        className={`px-2.5 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+        className={`px-2.5 py-1.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
           isSubscribed
             ? 'bg-emerald-500/20 hover:bg-emerald-500/30 border-emerald-300/40 text-emerald-100'
             : 'bg-amber-400/20 hover:bg-amber-400/30 border-amber-300/45 text-amber-100'
-        }`}
+        } ${className}`.trim()}
       >
         {isSubscribed ? (
           <Bell className="w-3.5 h-3.5 shrink-0" />
         ) : (
           <BellRing className="w-3.5 h-3.5 shrink-0" />
         )}
-        <span className="hidden sm:inline">{isSubscribed ? 'Notif Aktif' : 'Notif HP'}</span>
+        <span>{isSubscribed ? 'Notif Aktif' : 'Notif HP'}</span>
       </button>
 
       {showModal && (

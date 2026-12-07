@@ -28,8 +28,6 @@ import {
   listAllPayrolls,
   listAllPayrollSignatures,
   listAllStaff,
-  listAppReleases,
-  listAuditLogs,
   listGeofences,
   type DashboardSummaryResponse,
 } from '../lib/apiService';
@@ -37,9 +35,7 @@ import { formatTanggalRentangID, getJakartaDateParts } from '../lib/utils';
 import type {
   Activity,
   ActivityAction,
-  AppRelease,
   AttendanceRecord,
-  AuditLog,
   CutiRequest,
   GeofenceLocation,
   IzinRequest,
@@ -111,8 +107,6 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
   const [activities, setActivities] = useState<Activity[]>([]);
   const [activityActions, setActivityActions] = useState<ActivityAction[]>([]);
   const [journals, setJournals] = useState<TeachingJournal[]>([]);
-  const [releases, setReleases] = useState<AppRelease[]>([]);
-  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [dashboardSummary, setDashboardSummary] = useState<DashboardSummaryResponse | null>(null);
   const [waSettings, setWaSettings] = useState<WhatsAppSettings>({
     id: 'whatsapp',
@@ -228,8 +222,6 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
         actRes,
         actActRes,
         jurRes,
-        relRes,
-        logRes,
         waRes,
         dashRes,
       ] = await Promise.all([
@@ -243,8 +235,6 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
         listAllActivities(),
         listAllActivityActions(),
         listAllJournals(),
-        listAppReleases(),
-        listAuditLogs(),
         getWhatsAppSettings(),
         getDashboardSummary().catch(() => null),
       ]);
@@ -259,8 +249,6 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
       setActivities(actRes);
       setActivityActions(actActRes);
       setJournals(jurRes);
-      setReleases(relRes);
-      setAuditLogs(logRes);
       setWaSettings(waRes);
       setDashboardSummary(dashRes);
       await onRefreshSchool();
@@ -652,9 +640,6 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
             waSettings={waSettings}
             staffList={staffList}
             geofences={geofences}
-            attendanceList={attendanceList}
-            releases={releases}
-            auditLogs={auditLogs}
             onRefresh={loadAllData}
             onFeedback={handleFeedback}
           />
