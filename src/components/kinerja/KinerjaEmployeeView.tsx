@@ -92,7 +92,6 @@ import { DokumentasiModal, type DokumentasiPreviewItem } from '../DokumentasiMod
 import { useAppBackNavigation, useRegisterBackOverlay } from '../../hooks/useDashboardBackNavigation';
 
 export type KinerjaEmployeeSubtab =
-  | 'informasi'
   | 'jurnal_mengajar'
   | 'kontrol_kerja'
   | 'kpi'
@@ -112,6 +111,7 @@ interface KinerjaEmployeeViewProps {
   directory: StaffDirectoryEntry[];
   journals: TeachingJournal[];
   initialSubtab?: KinerjaEmployeeSubtab;
+  resetMenuKey?: number;
   standaloneModule?: 'kontrol_kerja' | 'jurnal_mengajar' | null;
   onOpenKontrolKerja?: () => void;
   journalYearFilter: string;
@@ -188,6 +188,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
   directory,
   journals,
   initialSubtab,
+  resetMenuKey,
   standaloneModule = null,
   onOpenKontrolKerja,
   journalYearFilter,
@@ -230,7 +231,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
   const [pelihatSearch, setPelihatSearch] = useState('');
   const [pelihatYearFilter, setPelihatYearFilter] = useState(journalYearFilter);
 
-  const [subtab, setSubtab] = useState<KinerjaEmployeeSubtab>(initialSubtab || 'informasi');
+  const [subtab, setSubtab] = useState<KinerjaEmployeeSubtab | null>(initialSubtab || null);
 
   // Confirm delete dialog
   const [confirmDelete, setConfirmDelete] = useState<{ label: string; onConfirm: () => Promise<void> } | null>(null);
@@ -322,6 +323,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
   const [docPreview, setDocPreview] = useState<DokumentasiPreviewItem | null>(null);
 
   const { goToDashboard } = useAppBackNavigation();
+  useRegisterBackOverlay(Boolean(!standaloneModule && subtab !== null), () => setSubtab(null));
   useRegisterBackOverlay(Boolean(kkModal), () => setKkModal(null));
   useRegisterBackOverlay(Boolean(kpiInputModal), () => setKpiInputModal(null));
   useRegisterBackOverlay(Boolean(kpiEvalModal), () => setKpiEvalModal(null));
@@ -414,48 +416,129 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
   }, [pelihatModules, pelihatModule]);
 
   const visibleTabs = useMemo(() => {
-    if (!access) return [] as { key: KinerjaEmployeeSubtab; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }[];
+    if (!access)
+      return [] as {
+        key: KinerjaEmployeeSubtab;
+        label: string;
+        subtitle: string;
+        icon: React.ComponentType<{ className?: string }>;
+        badge?: number;
+      }[];
     const pendingPenilaianCount = penilaiKpis.filter(
       (k) => k.realisasi && (k.statusPenilaian === 'Belum dinilai' || k.statusPenilaian === 'Perlu revisi')
     ).length;
 
-    const moduleTabs: { key: KinerjaEmployeeSubtab; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }[] = [];
-    if (access.kpi) moduleTabs.push({ key: 'kpi', label: 'KPI', icon: Target });
-    if (isPenilai)
-      moduleTabs.push({ key: 'penilaian_kpi', label: 'Penilaian KPI', icon: UserCheck, badge: pendingPenilaianCount });
-    if (access.programKerja) moduleTabs.push({ key: 'program_kerja', label: 'Program Kerja', icon: FolderKanban });
-    if (access.lpj) moduleTabs.push({ key: 'lpj', label: 'LPJ', icon: FileSpreadsheet });
-    if (access.rab) moduleTabs.push({ key: 'rab', label: 'RAB', icon: DollarSign });
-    if (access.rapotKinerja) moduleTabs.push({ key: 'rapot_kinerja', label: 'Rapot Kinerja', icon: Award });
+    const moduleTabs: {
+      key: KinerjaEmployeeSubtab;
+      label: string;
+      subtitle: string;
+      icon: React.ComponentType<{ className?: string }>;
+      badge?: number;
+    }[] = [];
+    if (access.kpi) {
+      moduleTabs.push({
+        key: 'kpi',
+        label: 'KPI',
+        subtitle: myKpis.length > 0 ? `${myKpis.length} indikator target` : 'Target & realisasi',
+        icon: Target,
+      });
+    }
+    if (isPenilai) {
+      moduleTabs.push({
+        key: 'penilaian_kpi',
+        label: 'Penilaian KPI',
+        subtitle:
+          pendingPenilaianCount > 0
+            ? `${pendingPenilaianCount} perlu dinilai`
+            : `${penilaiKpis.length} data penilaian`,
+        icon: UserCheck,
+        badge: pendingPenilaianCount,
+      });
+    }
+    if (access.programKerja) {
+      moduleTabs.push({
+        key: 'program_kerja',
+        label: 'Program Kerja',
+        subtitle: myPrograms.length > 0 ? `${myPrograms.length} program kerja` : 'Rencana kegiatan',
+        icon: FolderKanban,
+      });
+    }
+    if (access.lpj) {
+      moduleTabs.push({
+        key: 'lpj',
+        label: 'LPJ',
+        subtitle: myLpjs.length > 0 ? `${myLpjs.length} laporan LPJ` : 'Pertanggungjawaban',
+        icon: FileSpreadsheet,
+      });
+    }
+    if (access.rab) {
+      moduleTabs.push({
+        key: 'rab',
+        label: 'RAB',
+        subtitle: myRabs.length > 0 ? `${myRabs.length} item anggaran` : 'Pengajuan biaya',
+        icon: DollarSign,
+      });
+    }
+    if (access.rapotKinerja) {
+      moduleTabs.push({
+        key: 'rapot_kinerja',
+        label: 'Rapot Kinerja',
+        subtitle: 'Evaluasi & rapot',
+        icon: Award,
+      });
+    }
     moduleTabs.push({
       key: 'berita_acara',
       label: 'Berita Acara',
+      subtitle: beritaAcaraList.length > 0 ? `${beritaAcaraList.length} catatan` : 'Catatan resmi',
       icon: FileText,
       badge: beritaAcaraList.length > 0 ? beritaAcaraList.length : undefined,
     });
-    if (pelihatModules.length > 0)
-      moduleTabs.push({ key: 'pelihat', label: 'Pelihat Data', icon: Eye, badge: pelihatModules.length });
+    if (pelihatModules.length > 0) {
+      moduleTabs.push({
+        key: 'pelihat',
+        label: 'Pelihat Data',
+        subtitle: `${pelihatModules.length} modul pantauan`,
+        icon: Eye,
+        badge: pelihatModules.length,
+      });
+    }
 
-    if (moduleTabs.length === 0) return moduleTabs;
-    const unreadNotifCount = dashboardSummary?.notifications.filter((n) => !n.isRead).length || 0;
-    const allTabs: { key: KinerjaEmployeeSubtab; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }[] = [
-      { key: 'informasi', label: 'Informasi & Keterangan', icon: Info, badge: unreadNotifCount },
-      ...moduleTabs,
-    ];
-    return allTabs;
-  }, [access, isPenilai, penilaiKpis, beritaAcaraList.length, pelihatModules, dashboardSummary]);
+    return moduleTabs;
+  }, [
+    access,
+    isPenilai,
+    myKpis.length,
+    penilaiKpis.length,
+    penilaiKpis,
+    myPrograms.length,
+    myLpjs.length,
+    myRabs.length,
+    beritaAcaraList.length,
+    pelihatModules,
+  ]);
+
+  useEffect(() => {
+    if (resetMenuKey !== undefined && resetMenuKey > 0) {
+      setSubtab(null);
+    }
+  }, [resetMenuKey]);
 
   useEffect(() => {
     if (standaloneModule) return;
     if (visibleTabs.length === 0) return;
     if (initialSubtab && visibleTabs.some((t) => t.key === initialSubtab)) {
       setSubtab(initialSubtab);
-    } else if (!visibleTabs.some((t) => t.key === subtab)) {
-      setSubtab(visibleTabs[0].key);
+    } else if (subtab !== null && !visibleTabs.some((t) => t.key === subtab)) {
+      setSubtab(null);
     }
   }, [standaloneModule, initialSubtab, visibleTabs, subtab]);
 
-  const effectiveSubtab: KinerjaEmployeeSubtab = standaloneModule || subtab;
+  const effectiveSubtab: KinerjaEmployeeSubtab | null = standaloneModule || subtab;
+  const activeTabMeta = useMemo(
+    () => (effectiveSubtab ? visibleTabs.find((t) => t.key === effectiveSubtab) || null : null),
+    [effectiveSubtab, visibleTabs]
+  );
 
   const notifyChanged = async () => {
     await loadAllKinerja();
@@ -758,239 +841,265 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Submenu Selector Pill Bar (only in Menu Kinerja) */}
-      {!standaloneModule && (
-        <section className="print:hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-3 space-y-2">
-          <div className="flex items-center justify-between gap-2 px-1">
+      {/* Menu Kinerja Hub: Informasi & Keterangan Dashboard Card + 2-Column Menu Grid */}
+      {!standaloneModule && subtab === null && (
+        <div className="space-y-4">
+          {/* Card 1: Informasi & Keterangan Kinerja (Dashboard Info Box, not a button) */}
+          <section className="print:hidden bg-white rounded-[24px] shadow-[0_6px_24px_rgba(6,33,82,0.18)] p-4 sm:p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Info className="w-4 h-4 text-[#093275] shrink-0" />
+                <div>
+                  <h2 className="text-base font-extrabold text-[#111827]">Informasi &amp; Keterangan</h2>
+                  <p className="text-[11px] text-[#6B7280]">Ringkasan capaian, jadwal tenggat pengisian, dan pemberitahuan</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void loadAllKinerja()}
+                disabled={loading}
+                title="Muat ulang informasi"
+                className="p-2 rounded-xl border border-slate-200 text-[#1F2937] hover:bg-slate-50 shrink-0"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              </button>
+            </div>
+
+            {!dashboardSummary ? (
+              <div className="p-6 text-center text-xs text-[#6B7280]">
+                Memuat informasi dan keterangan kinerja...
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {/* Quick Summary Counters */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {access?.kontrolKerja && (
+                    <button
+                      type="button"
+                      onClick={() => (onOpenKontrolKerja ? onOpenKontrolKerja() : setSubtab('kontrol_kerja'))}
+                      className="p-3 rounded-2xl bg-[#F7F9FC] border border-slate-100 hover:border-[#093275] text-left transition-colors"
+                    >
+                      <span className="text-[10px] font-semibold text-[#6B7280] block">Kontrol Kerja Hari Ini</span>
+                      <strong className="text-sm font-extrabold text-[#093275]">
+                        {dashboardSummary.mySummary.kontrolPendingToday > 0
+                          ? `${dashboardSummary.mySummary.kontrolPendingToday} Belum Selesai`
+                          : dashboardSummary.mySummary.kontrolTotalToday > 0
+                          ? 'Selesai Semua'
+                          : 'Tidak Ada'}
+                      </strong>
+                    </button>
+                  )}
+                  {access?.kpi && (
+                    <button
+                      type="button"
+                      onClick={() => setSubtab('kpi')}
+                      className="p-3 rounded-2xl bg-[#F7F9FC] border border-slate-100 hover:border-[#093275] text-left transition-colors"
+                    >
+                      <span className="text-[10px] font-semibold text-[#6B7280] block">KPI Terisi</span>
+                      <strong className="text-sm font-extrabold text-[#093275] font-mono-tabular">
+                        {dashboardSummary.mySummary.kpiFilled}/{dashboardSummary.mySummary.kpiTotal}
+                      </strong>
+                    </button>
+                  )}
+                  {(access?.programKerja || access?.lpj) && (
+                    <button
+                      type="button"
+                      onClick={() => setSubtab(access?.programKerja ? 'program_kerja' : 'lpj')}
+                      className="p-3 rounded-2xl bg-[#F7F9FC] border border-slate-100 hover:border-[#093275] text-left transition-colors"
+                    >
+                      <span className="text-[10px] font-semibold text-[#6B7280] block">Proker &amp; LPJ</span>
+                      <strong className="text-sm font-extrabold text-[#093275] font-mono-tabular">
+                        {dashboardSummary.mySummary.programCount} / {dashboardSummary.mySummary.lpjCount}
+                      </strong>
+                    </button>
+                  )}
+                  {access?.rab && (
+                    <button
+                      type="button"
+                      onClick={() => setSubtab('rab')}
+                      className="p-3 rounded-2xl bg-[#F7F9FC] border border-slate-100 hover:border-[#093275] text-left transition-colors"
+                    >
+                      <span className="text-[10px] font-semibold text-[#6B7280] block">Item RAB</span>
+                      <strong className="text-sm font-extrabold text-[#093275] font-mono-tabular">
+                        {dashboardSummary.mySummary.rabCount}
+                      </strong>
+                    </button>
+                  )}
+                </div>
+
+                {/* Jadwal & Batas Pengisian */}
+                <div className="space-y-2">
+                  <p className="text-xs font-bold text-[#1F2937]">Keterangan Jadwal &amp; Batas Pengisian</p>
+                  {dashboardSummary.periods.length === 0 ? (
+                    <div className="p-4 rounded-xl bg-[#F7F9FC] border border-slate-100 text-xs text-[#6B7280] text-center">
+                      Belum ada jadwal periode pengisian Kinerja yang aktif.
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {dashboardSummary.periods.map((pr) => {
+                        const firstMod = pr.modul[0];
+                        const targetSubtab: KinerjaEmployeeSubtab =
+                          firstMod === 'program_kerja'
+                            ? 'program_kerja'
+                            : firstMod === 'lpj'
+                            ? 'lpj'
+                            : firstMod === 'rab'
+                            ? 'rab'
+                            : 'kpi';
+                        return (
+                          <div
+                            key={pr.id}
+                            className="p-3 rounded-xl border border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs"
+                          >
+                            <div>
+                              <span className="font-bold text-[#1F2937]">{pr.namaPeriode}</span>
+                              <span className="ml-2 text-[10px] uppercase font-bold text-[#093275]">
+                                ({pr.modul.join(', ').replace(/_/g, ' ')})
+                              </span>
+                              <p className="text-[11px] text-[#6B7280] mt-0.5">
+                                Dibuka {formatTanggalID(pr.tanggalMulai)} ({pr.jamMulai || '00:00'} WIB) s/d {formatTanggalID(pr.tanggalAkhir)} ({pr.batasWaktuJam || '23:59'} WIB)
+                                {pr.sisaHari !== undefined && pr.sisaHari >= 0 ? ` · Sisa ${pr.sisaHari} hari` : ''}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(pr.computedStatus || 'Ditutup')}`}>
+                                {pr.computedStatus}
+                              </span>
+                              {(pr.computedStatus === 'Sedang Dibuka' || pr.computedStatus === 'Hampir Ditutup') &&
+                                visibleTabs.some((vt) => vt.key === targetSubtab) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setSubtab(targetSubtab)}
+                                    className="px-2.5 py-1 rounded-lg bg-[#093275] text-white text-[11px] font-semibold hover:bg-[#062152]"
+                                  >
+                                    Buka
+                                  </button>
+                                )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Unread Kinerja Notifications */}
+                {dashboardSummary.notifications.filter((n) => !n.isRead).length > 0 && (
+                  <div className="space-y-2 border-t border-slate-100 pt-3">
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs font-bold text-[#1F2937] inline-flex items-center gap-1.5">
+                        <Bell className="w-3.5 h-3.5 text-amber-600" />
+                        Pemberitahuan Kinerja Terbaru
+                      </p>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await markKinerjaNotificationRead();
+                          await notifyChanged();
+                        }}
+                        className="text-[11px] font-semibold text-[#093275] hover:underline"
+                      >
+                        Tandai Semua Dibaca
+                      </button>
+                    </div>
+                    <div className="space-y-1.5">
+                      {dashboardSummary.notifications
+                        .filter((n) => !n.isRead)
+                        .slice(0, 8)
+                        .map((n) => (
+                          <div
+                            key={n.id}
+                            className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200 flex items-start justify-between gap-2 text-xs"
+                          >
+                            <div>
+                              <p className="font-bold text-[#1F2937]">{n.title}</p>
+                              <p className="text-[11px] text-[#4B5563]">{n.message}</p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await markKinerjaNotificationRead(n.id);
+                                await notifyChanged();
+                              }}
+                              className="text-[10px] font-bold text-[#093275] shrink-0 px-2 py-1 rounded-lg bg-white border border-slate-200"
+                            >
+                              Tutup
+                            </button>
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+
+          {/* Card 2: 2-Column Kinerja Menu Buttons */}
+          <section className="print:hidden bg-white rounded-[24px] shadow-[0_6px_24px_rgba(6,33,82,0.18)] p-4 sm:p-5 space-y-4">
             <div>
-              <h2 className="text-sm sm:text-base font-extrabold text-[#093275]">KINERJA PEGAWAI</h2>
+              <h2 className="text-base font-extrabold text-[#111827]">Menu Kinerja Pegawai</h2>
               <p className="text-[11px] text-[#6B7280]">
-                Pusat target kerja, pelaporan, RAB, berita acara, dan evaluasi kinerja
+                Pilih menu kinerja di bawah ini untuk membuka halaman
               </p>
             </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              {visibleTabs.map((t) => {
+                const Icon = t.icon;
+                return (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => {
+                      setSubtab(t.key);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="relative p-3 rounded-2xl bg-[#093275] hover:bg-[#062152] text-white text-left transition-colors min-h-[48px] shadow-sm"
+                  >
+                    {t.badge !== undefined && t.badge > 0 && (
+                      <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow ring-2 ring-white tabular-nums">
+                        {t.badge}
+                      </span>
+                    )}
+                    <Icon className="w-4 h-4 text-blue-200 mb-1" />
+                    <span className="block text-xs font-bold leading-snug">{t.label}</span>
+                    <span className="block text-[10px] text-blue-100/80 mt-0.5 truncate">{t.subtitle}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* Dedicated Page Header Bar when a Menu Kinerja subpage is open */}
+      {!standaloneModule && subtab !== null && (
+        <div className="print:hidden flex items-center justify-between gap-2 bg-white rounded-2xl border border-slate-200 px-3.5 py-2.5 shadow-sm">
+          <button
+            type="button"
+            onClick={() => setSubtab(null)}
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#093275] hover:underline"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Kembali ke Menu Kinerja</span>
+          </button>
+          <div className="flex items-center gap-2">
+            {activeTabMeta && (
+              <span className="text-[11px] font-bold text-[#093275] bg-blue-50 px-2.5 py-1 rounded-lg">
+                {activeTabMeta.label}
+              </span>
+            )}
             <button
               type="button"
               onClick={() => void loadAllKinerja()}
               disabled={loading}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-[#1F2937] hover:bg-slate-50"
+              title="Muat ulang data"
+              className="p-1.5 rounded-lg border border-slate-200 text-[#1F2937] hover:bg-slate-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              Muat Ulang
             </button>
           </div>
-
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-            {visibleTabs.map((t) => {
-              const Icon = t.icon;
-              const active = effectiveSubtab === t.key;
-              return (
-                <button
-                  key={t.key}
-                  type="button"
-                  onClick={() => setSubtab(t.key)}
-                  className={`px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1.5 transition-colors shrink-0 ${
-                    active
-                      ? 'bg-[#093275] text-white shadow-sm'
-                      : 'bg-slate-50 text-[#374151] hover:bg-blue-50 hover:text-[#093275] border border-slate-200'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{t.label}</span>
-                  {t.badge !== undefined && t.badge > 0 && (
-                    <span
-                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none ${
-                        active ? 'bg-white text-[#093275]' : 'bg-red-600 text-white'
-                      }`}
-                    >
-                      {t.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {/* 0. INFORMASI & KETERANGAN KINERJA (Menu Pertama) */}
-      {effectiveSubtab === 'informasi' && (
-        <section className="print:hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
-          <div className="flex items-center gap-2">
-            <Info className="w-4 h-4 text-[#093275]" />
-            <div>
-              <h3 className="text-base font-bold text-[#1F2937]">Informasi &amp; Keterangan Kinerja</h3>
-              <p className="text-xs text-[#6B7280]">Ringkasan capaian, jadwal tenggat pengisian, dan pemberitahuan</p>
-            </div>
-          </div>
-
-          {!dashboardSummary ? (
-            <div className="p-6 text-center text-xs text-[#6B7280]">
-              Memuat informasi dan keterangan kinerja...
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {/* Quick Summary Counters */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                {access?.kontrolKerja && (
-                  <button
-                    type="button"
-                    onClick={() => (onOpenKontrolKerja ? onOpenKontrolKerja() : setSubtab('kontrol_kerja'))}
-                    className="p-3 rounded-xl bg-[#F7F9FC] border border-slate-200 hover:border-[#093275] text-left transition-colors"
-                  >
-                    <span className="text-[10px] font-semibold text-[#6B7280] block">Kontrol Kerja Hari Ini</span>
-                    <strong className="text-sm font-extrabold text-[#093275]">
-                      {dashboardSummary.mySummary.kontrolPendingToday > 0
-                        ? `${dashboardSummary.mySummary.kontrolPendingToday} Belum Selesai`
-                        : dashboardSummary.mySummary.kontrolTotalToday > 0
-                        ? 'Selesai Semua'
-                        : 'Tidak Ada'}
-                    </strong>
-                  </button>
-                )}
-                {access?.kpi && (
-                  <button
-                    type="button"
-                    onClick={() => setSubtab('kpi')}
-                    className="p-3 rounded-xl bg-[#F7F9FC] border border-slate-200 hover:border-[#093275] text-left transition-colors"
-                  >
-                    <span className="text-[10px] font-semibold text-[#6B7280] block">KPI Terisi</span>
-                    <strong className="text-sm font-extrabold text-[#093275] font-mono-tabular">
-                      {dashboardSummary.mySummary.kpiFilled}/{dashboardSummary.mySummary.kpiTotal}
-                    </strong>
-                  </button>
-                )}
-                {(access?.programKerja || access?.lpj) && (
-                  <button
-                    type="button"
-                    onClick={() => setSubtab(access?.programKerja ? 'program_kerja' : 'lpj')}
-                    className="p-3 rounded-xl bg-[#F7F9FC] border border-slate-200 hover:border-[#093275] text-left transition-colors"
-                  >
-                    <span className="text-[10px] font-semibold text-[#6B7280] block">Proker &amp; LPJ</span>
-                    <strong className="text-sm font-extrabold text-[#093275] font-mono-tabular">
-                      {dashboardSummary.mySummary.programCount} / {dashboardSummary.mySummary.lpjCount}
-                    </strong>
-                  </button>
-                )}
-                {access?.rab && (
-                  <button
-                    type="button"
-                    onClick={() => setSubtab('rab')}
-                    className="p-3 rounded-xl bg-[#F7F9FC] border border-slate-200 hover:border-[#093275] text-left transition-colors"
-                  >
-                    <span className="text-[10px] font-semibold text-[#6B7280] block">Item RAB</span>
-                    <strong className="text-sm font-extrabold text-[#093275] font-mono-tabular">
-                      {dashboardSummary.mySummary.rabCount}
-                    </strong>
-                  </button>
-                )}
-              </div>
-
-              {/* Jadwal & Batas Pengisian */}
-              <div className="space-y-2">
-                <p className="text-xs font-bold text-[#1F2937]">Keterangan Jadwal &amp; Batas Pengisian</p>
-                {dashboardSummary.periods.length === 0 ? (
-                  <div className="p-4 rounded-xl bg-[#F7F9FC] border border-slate-100 text-xs text-[#6B7280] text-center">
-                    Belum ada jadwal periode pengisian Kinerja yang aktif.
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    {dashboardSummary.periods.map((pr) => {
-                      const firstMod = pr.modul[0];
-                      const targetSubtab: KinerjaEmployeeSubtab =
-                        firstMod === 'program_kerja'
-                          ? 'program_kerja'
-                          : firstMod === 'lpj'
-                          ? 'lpj'
-                          : firstMod === 'rab'
-                          ? 'rab'
-                          : 'kpi';
-                      return (
-                        <div
-                          key={pr.id}
-                          className="p-3 rounded-xl border border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs"
-                        >
-                          <div>
-                            <span className="font-bold text-[#1F2937]">{pr.namaPeriode}</span>
-                            <span className="ml-2 text-[10px] uppercase font-bold text-[#093275]">
-                              ({pr.modul.join(', ').replace(/_/g, ' ')})
-                            </span>
-                            <p className="text-[11px] text-[#6B7280] mt-0.5">
-                              Dibuka {formatTanggalID(pr.tanggalMulai)} ({pr.jamMulai || '00:00'} WIB) s/d {formatTanggalID(pr.tanggalAkhir)} ({pr.batasWaktuJam || '23:59'} WIB)
-                              {pr.sisaHari !== undefined && pr.sisaHari >= 0 ? ` · Sisa ${pr.sisaHari} hari` : ''}
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(pr.computedStatus || 'Ditutup')}`}>
-                              {pr.computedStatus}
-                            </span>
-                            {(pr.computedStatus === 'Sedang Dibuka' || pr.computedStatus === 'Hampir Ditutup') &&
-                              visibleTabs.some((vt) => vt.key === targetSubtab) && (
-                                <button
-                                  type="button"
-                                  onClick={() => setSubtab(targetSubtab)}
-                                  className="px-2.5 py-1 rounded-lg bg-[#093275] text-white text-[11px] font-semibold hover:bg-[#062152]"
-                                >
-                                  Buka
-                                </button>
-                              )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {/* Unread Kinerja Notifications */}
-              {dashboardSummary.notifications.filter((n) => !n.isRead).length > 0 && (
-                <div className="space-y-2 border-t border-slate-100 pt-3">
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs font-bold text-[#1F2937] inline-flex items-center gap-1.5">
-                      <Bell className="w-3.5 h-3.5 text-amber-600" />
-                      Pemberitahuan Kinerja Terbaru
-                    </p>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await markKinerjaNotificationRead();
-                        await notifyChanged();
-                      }}
-                      className="text-[11px] font-semibold text-[#093275] hover:underline"
-                    >
-                      Tandai Semua Dibaca
-                    </button>
-                  </div>
-                  <div className="space-y-1.5">
-                    {dashboardSummary.notifications
-                      .filter((n) => !n.isRead)
-                      .slice(0, 8)
-                      .map((n) => (
-                        <div
-                          key={n.id}
-                          className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200 flex items-start justify-between gap-2 text-xs"
-                        >
-                          <div>
-                            <p className="font-bold text-[#1F2937]">{n.title}</p>
-                            <p className="text-[11px] text-[#4B5563]">{n.message}</p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await markKinerjaNotificationRead(n.id);
-                              await notifyChanged();
-                            }}
-                            className="text-[10px] font-bold text-[#093275] shrink-0 px-2 py-1 rounded-lg bg-white border border-slate-200"
-                          >
-                            Tutup
-                          </button>
-                        </div>
-                      ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </section>
+        </div>
       )}
 
       {/* 1. JURNAL MENGAJAR (Compact Table) */}

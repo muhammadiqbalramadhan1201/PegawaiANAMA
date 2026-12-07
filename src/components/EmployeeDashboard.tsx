@@ -114,6 +114,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   onLogout,
 }) => {
   const [tab, setTab] = useState<EmpTab>('awal');
+  const [kinerjaResetKey, setKinerjaResetKey] = useState(0);
   const { overlayCount, closeAllOverlays, setDashboardHandler } = useBackNavigationContext();
   const [clock, setClock] = useState(() => getJakartaDateParts());
   const [loading, setLoading] = useState(true);
@@ -563,6 +564,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         ),
       });
     }
+    setKinerjaResetKey((k) => k + 1);
     setTab('kinerja');
   };
 
@@ -1099,14 +1101,6 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               <X className="w-4 h-4" />
             </button>
           </div>
-        )}
-
-        {tab === 'awal' && (
-          <PushNotificationButton
-            staffId={staff.id}
-            variant="banner"
-            onFeedback={(t, msg) => setFeedback({ type: t, text: msg })}
-          />
         )}
 
         {/* Actionable Notification Box for TTD, Kinerja Periods, Activities & Important Dates */}
@@ -1723,6 +1717,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
             school={school}
             directory={directory}
             journals={myJournals}
+            resetMenuKey={kinerjaResetKey}
             standaloneModule={
               tab === 'kontrol_kerja'
                 ? 'kontrol_kerja'
