@@ -9,11 +9,19 @@ import type { SchoolSettings } from '../types/app';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface LoginViewProps {
-  school: SchoolSettings;
+  school?: SchoolSettings | null;
   needsBootstrap: boolean;
   externalError?: string | null;
   onAuthSuccess: (session: AuthSessionResponse) => void;
 }
+
+const FALLBACK_SCHOOL: SchoolSettings = {
+  id: 'school',
+  namaSekolah: "Ma'had An-Nama'",
+  logoLoginUrl: '',
+  logoHeaderUrl: '',
+  versiAplikasi: '4.2.0',
+};
 
 export const LoginView: React.FC<LoginViewProps> = ({
   school,
@@ -21,11 +29,12 @@ export const LoginView: React.FC<LoginViewProps> = ({
   externalError,
   onAuthSuccess,
 }) => {
+  const safeSchool = school || FALLBACK_SCHOOL;
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [namaLengkap, setNamaLengkap] = useState('');
-  const [namaSekolah, setNamaSekolah] = useState(school.namaSekolah || "Ma'had An-Nama'");
+  const [namaSekolah, setNamaSekolah] = useState(safeSchool.namaSekolah || "Ma'had An-Nama'");
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -72,7 +81,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
         username: cleanUser,
         password,
         namaLengkap: namaLengkap.trim() || 'Administrator Utama',
-        namaSekolah: namaSekolah.trim() || school.namaSekolah,
+        namaSekolah: namaSekolah.trim() || safeSchool.namaSekolah || "Ma'had An-Nama'",
       });
       onAuthSuccess(session);
     } catch (err) {
@@ -90,10 +99,10 @@ export const LoginView: React.FC<LoginViewProps> = ({
         {/* Top Brand Banner */}
         <div className="bg-gradient-to-br from-[#0B3B82] via-[#093275] to-[#062152] px-6 py-7 text-center text-white rounded-b-[24px]">
           <div className="w-16 h-16 rounded-2xl bg-white/15 border border-white/25 mx-auto flex items-center justify-center overflow-hidden mb-3">
-            {school.logoLoginUrl ? (
+            {safeSchool.logoLoginUrl ? (
               <img
-                src={school.logoLoginUrl}
-                alt={school.namaSekolah}
+                src={safeSchool.logoLoginUrl}
+                alt={safeSchool.namaSekolah || 'PegawaiMAN'}
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-contain p-1.5 bg-white"
               />
@@ -108,7 +117,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           <h1 className="text-xl font-extrabold tracking-tight">
             {needsBootstrap ? 'Setup Administrator Awal' : 'PegawaiMAN'}
           </h1>
-          <p className="text-sm text-blue-100 mt-1 font-medium">{school.namaSekolah}</p>
+          <p className="text-sm text-blue-100 mt-1 font-medium">{safeSchool.namaSekolah || "Ma'had An-Nama'"}</p>
         </div>
 
         <div className="p-6 space-y-5">
@@ -250,7 +259,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
       </div>
 
       <p className="mt-5 text-xs text-white/90 font-medium text-center drop-shadow-sm">
-        PegawaiMAN · Versi {school.versiAplikasi || '4.2.0'} · Zona Waktu Asia/Jakarta
+        PegawaiMAN · Versi {safeSchool.versiAplikasi || '4.2.0'} · Zona Waktu Asia/Jakarta
       </p>
     </div>
   );

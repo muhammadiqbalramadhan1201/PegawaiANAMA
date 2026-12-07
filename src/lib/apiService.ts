@@ -81,11 +81,18 @@ export async function apiGet<T>(url: string, options?: { noStore?: boolean }): P
     cache: options?.noStore ? 'no-store' : 'default',
     headers: buildHeaders(),
   });
-  const payload = (await resp.json().catch(() => ({}))) as T & { error?: string };
+  let payload: (T & { error?: string }) | null = null;
+  try {
+    payload = (await resp.json()) as T & { error?: string };
+  } catch {
+    if (resp.ok) {
+      throw new Error('Respons server tidak valid.');
+    }
+  }
   if (!resp.ok) {
     throw new Error(payload?.error || `Request failed (${resp.status})`);
   }
-  return payload;
+  return (payload ?? {}) as T;
 }
 
 export async function apiPost<T>(url: string, body: unknown): Promise<T> {

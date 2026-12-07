@@ -56,7 +56,7 @@ import {
   saveRabAccount,
   saveTanggalPenting,
 } from '../../lib/apiService';
-import { formatRupiah, formatTanggalID, formatTanggalRentangID, getJakartaDateParts, getStatusBadgeClass, HARI_LIST, sanitizeSafeUrl } from '../../lib/utils';
+import { formatRupiah, formatTanggalID, formatTanggalRentangID, getJakartaDateParts, getStatusBadgeClass, HARI_LIST, normalizeSafeDocUrl } from '../../lib/utils';
 import type {
   KinerjaAccessEntry,
   KinerjaHistoryItem,
@@ -79,6 +79,7 @@ import type {
 } from '../../types/app';
 import { AdminJurnal } from '../admin/AdminJurnal';
 import { KinerjaRapotView } from './KinerjaRapotView';
+import { DokumentasiModal, type DokumentasiPreviewItem } from '../DokumentasiModal';
 import { useRegisterBackOverlay } from '../../hooks/useDashboardBackNavigation';
 
 export type KinerjaAdminSubtab =
@@ -268,6 +269,8 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
     importing: boolean;
     result: { imported: number; skipped: number; errors: string[] } | null;
   } | null>(null);
+  const [rabDetailStaffId, setRabDetailStaffId] = useState<string | null>(null);
+  const [docPreview, setDocPreview] = useState<DokumentasiPreviewItem | null>(null);
 
   useRegisterBackOverlay(Boolean(confirmDelete), () => setConfirmDelete(null));
   useRegisterBackOverlay(Boolean(periodModal), () => setPeriodModal(null));
@@ -280,6 +283,8 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   useRegisterBackOverlay(Boolean(tgpModal), () => setTgpModal(null));
   useRegisterBackOverlay(Boolean(pelihatTargetModal), () => setPelihatTargetModal(null));
   useRegisterBackOverlay(Boolean(rabCsvModal), () => setRabCsvModal(null));
+  useRegisterBackOverlay(Boolean(rabDetailStaffId), () => setRabDetailStaffId(null));
+  useRegisterBackOverlay(Boolean(docPreview), () => setDocPreview(null));
 
   useEffect(() => {
     setSubtab(initialSubtab);
@@ -614,6 +619,55 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
     }
     return { totalDiajukan, totalDisetujui, byAccount: Array.from(byAccount.values()) };
   }, [filteredRabs]);
+
+  const rabByStaff = useMemo(() => {
+    const grouped = new Map<
+      string,
+      {
+        staffId: string;
+        staffNama: string;
+        staffJabatan: string;
+        items: RabRecord[];
+        diajukanCount: number;
+        disetujuiCount: number;
+        revisiCount: number;
+        ditolakCount: number;
+        draftCount: number;
+        totalDiajukan: number;
+        totalDisetujui: number;
+      }
+    >();
+    for (const r of filteredRabs) {
+      const st = staffById.get(r.staffId);
+      const cur = grouped.get(r.staffId) || {
+        staffId: r.staffId,
+        staffNama: r.staffNama || st?.namaLengkap || '-',
+        staffJabatan: r.staffJabatan || st?.jabatan || '-',
+        items: [],
+        diajukanCount: 0,
+        disetujuiCount: 0,
+        revisiCount: 0,
+        ditolakCount: 0,
+        draftCount: 0,
+        totalDiajukan: 0,
+        totalDisetujui: 0,
+      };
+      cur.items.push(r);
+      cur.totalDiajukan += r.totalBiaya;
+      if (r.status === 'Diajukan') cur.diajukanCount += 1;
+      else if (r.status === 'Disetujui') {
+        cur.disetujuiCount += 1;
+        cur.totalDisetujui += r.totalBiaya;
+      } else if (r.status === 'Perlu Revisi') cur.revisiCount += 1;
+      else if (r.status === 'Ditolak') cur.ditolakCount += 1;
+      else if (r.status === 'Draft') cur.draftCount += 1;
+      grouped.set(r.staffId, cur);
+    }
+    return Array.from(grouped.values()).sort((a, b) => {
+      if (b.diajukanCount !== a.diajukanCount) return b.diajukanCount - a.diajukanCount;
+      return a.staffNama.localeCompare(b.staffNama);
+    });
+  }, [filteredRabs, staffById]);
 
   const kpiPeriodeOptions = useMemo(() => Array.from(new Set(kpis.map((k) => k.periodePenilaian).filter(Boolean))), [kpis]);
 
@@ -1229,7 +1283,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                       .filter((l) => !filterKkDate || l.tanggal === filterKkDate)
                       .map((l) => {
                         const tpl = kontrolTemplates.find((t) => t.id === l.templateId);
-                        const safeDoc = sanitizeSafeUrl(l.dokumentasiUrl);
+                        const safeDoc = normalizeSafeDocUrl(l.dokumentasiUrl);
                         return (
                           <tr key={l.id} className="hover:bg-slate-50">
                             <td className="py-2 px-3 tabular-nums whitespace-nowrap">
@@ -1254,15 +1308,19 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                             <td className="py-2 px-3 max-w-xs">
                               <p className="text-[#374151]">{l.catatan || '-'}</p>
                               {safeDoc && (
-                                <a
-                                  href={safeDoc}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDocPreview({
+                                      url: safeDoc,
+                                      title: `Dokumentasi Kontrol Kerja — ${l.staffNama} (${tpl?.nama || l.templateId})`,
+                                    })
+                                  }
                                   className="inline-flex items-center gap-1 text-[#093275] font-semibold hover:underline mt-0.5"
                                 >
                                   <ExternalLink className="w-3 h-3" />
                                   Lihat Dokumentasi
-                                </a>
+                                </button>
                               )}
                             </td>
                           </tr>
@@ -1345,7 +1403,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {filteredKpis.map((k) => {
-                    const safeDoc = sanitizeSafeUrl(k.dokumentasiUrl);
+                    const safeDoc = normalizeSafeDocUrl(k.dokumentasiUrl);
                     return (
                       <tr key={k.id} className="hover:bg-slate-50">
                         <td className="py-2.5 px-3">
@@ -1365,9 +1423,18 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                           <div className="font-semibold text-[#1F2937]">{k.realisasi || '-'}</div>
                           {k.catatanPegawai && <p className="text-[11px] text-[#6B7280]">{k.catatanPegawai}</p>}
                           {safeDoc && (
-                            <a href={safeDoc} target="_blank" rel="noopener noreferrer" className="text-[#093275] hover:underline inline-flex items-center gap-1 mt-0.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDocPreview({
+                                  url: safeDoc,
+                                  title: `Bukti KPI — ${k.staffNama} (${k.namaKpi})`,
+                                })
+                              }
+                              className="text-[#093275] font-semibold hover:underline inline-flex items-center gap-1 mt-0.5"
+                            >
                               <ExternalLink className="w-3 h-3" /> Bukti
-                            </a>
+                            </button>
                           )}
                         </td>
                         <td className="py-2.5 px-3">
@@ -1503,7 +1570,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
           ) : (
             <div className="space-y-3">
               {filteredLpjs.map((l) => {
-                const safeDoc = sanitizeSafeUrl(l.dokumentasiUrl);
+                const safeDoc = normalizeSafeDocUrl(l.dokumentasiUrl);
                 return (
                   <div key={l.id} className="rounded-xl border border-slate-200 p-3.5 text-xs space-y-2">
                     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1532,9 +1599,18 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                       {l.solusi && <p><strong>Solusi:</strong> {l.solusi}</p>}
                       {safeDoc && (
                         <p className="md:col-span-2">
-                          <a href={safeDoc} target="_blank" rel="noopener noreferrer" className="text-[#093275] font-bold hover:underline inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDocPreview({
+                                url: safeDoc,
+                                title: `Lampiran LPJ — ${l.namaKegiatan} (${l.staffNama})`,
+                              })
+                            }
+                            className="text-[#093275] font-bold hover:underline inline-flex items-center gap-1"
+                          >
                             <ExternalLink className="w-3.5 h-3.5" /> Buka Lampiran Dokumentasi
-                          </a>
+                          </button>
                         </p>
                       )}
                     </div>
@@ -1689,69 +1765,74 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
               </div>
             </div>
 
-            {filteredRabs.length === 0 ? (
+            {rabByStaff.length === 0 ? (
               <p className="text-xs text-[#6B7280] py-6 text-center">Belum ada pengajuan RAB pada filter ini.</p>
             ) : (
               <div className="overflow-x-auto border border-slate-200 rounded-xl">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-[#0A3A82] text-white">
                     <tr>
-                      <th className="py-2 px-3">Pegawai</th>
-                      <th className="py-2 px-3">Akun Biaya</th>
-                      <th className="py-2 px-3">Barang / Kebutuhan</th>
-                      <th className="py-2 px-3 text-right">Vol × Satuan</th>
-                      <th className="py-2 px-3 text-right">Biaya Satuan</th>
-                      <th className="py-2 px-3 text-right">Total Biaya</th>
-                      <th className="py-2 px-3">Status</th>
-                      <th className="py-2 px-3 text-right">Aksi</th>
+                      <th className="py-2.5 px-3">Nama Karyawan</th>
+                      <th className="py-2.5 px-3 text-center">Jumlah Pengajuan</th>
+                      <th className="py-2.5 px-3">Ringkasan Status</th>
+                      <th className="py-2.5 px-3 text-right">Total Pengajuan</th>
+                      <th className="py-2.5 px-3 text-right">Total Disetujui</th>
+                      <th className="py-2.5 px-3 text-right">Aksi</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filteredRabs.map((r) => (
-                      <tr key={r.id} className="hover:bg-slate-50">
-                        <td className="py-2 px-3 font-semibold">{r.staffNama}</td>
-                        <td className="py-2 px-3">
-                          <span className="font-mono text-[#093275] font-bold">{r.nomorAkun}</span> · {r.namaAkun}
+                    {rabByStaff.map((grp) => (
+                      <tr key={grp.staffId} className="hover:bg-slate-50">
+                        <td className="py-2.5 px-3">
+                          <div className="font-bold text-[#1F2937]">{grp.staffNama}</div>
+                          <div className="text-[11px] text-[#6B7280]">{grp.staffJabatan}</div>
                         </td>
-                        <td className="py-2 px-3">
-                          <div className="font-semibold text-[#1F2937]">{r.namaBarang}</div>
-                          {r.programKerjaNama && (
-                            <div className="text-[10px] text-[#6B7280]">Proker: {r.programKerjaNama}</div>
-                          )}
+                        <td className="py-2.5 px-3 text-center font-bold tabular-nums">
+                          {grp.items.length} item
                         </td>
-                        <td className="py-2 px-3 text-right tabular-nums">
-                          {r.volume} {r.satuan}
+                        <td className="py-2.5 px-3">
+                          <div className="flex flex-wrap gap-1">
+                            {grp.diajukanCount > 0 && (
+                              <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-100 text-amber-800">
+                                {grp.diajukanCount} Diajukan
+                              </span>
+                            )}
+                            {grp.disetujuiCount > 0 && (
+                              <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                                {grp.disetujuiCount} Disetujui
+                              </span>
+                            )}
+                            {grp.revisiCount > 0 && (
+                              <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-orange-100 text-orange-800">
+                                {grp.revisiCount} Revisi
+                              </span>
+                            )}
+                            {grp.ditolakCount > 0 && (
+                              <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-red-100 text-red-700">
+                                {grp.ditolakCount} Ditolak
+                              </span>
+                            )}
+                            {grp.draftCount > 0 && (
+                              <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-700">
+                                {grp.draftCount} Draft
+                              </span>
+                            )}
+                          </div>
                         </td>
-                        <td className="py-2 px-3 text-right tabular-nums">{formatRupiah(r.biayaSatuan)}</td>
-                        <td className="py-2 px-3 text-right font-bold text-[#093275] tabular-nums">
-                          {formatRupiah(r.totalBiaya)}
+                        <td className="py-2.5 px-3 text-right font-bold text-[#093275] tabular-nums whitespace-nowrap">
+                          {formatRupiah(grp.totalDiajukan)}
                         </td>
-                        <td className="py-2 px-3">
-                          <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(r.status)}`}>
-                            {r.status}
-                          </span>
+                        <td className="py-2.5 px-3 text-right font-bold text-emerald-700 tabular-nums whitespace-nowrap">
+                          {formatRupiah(grp.totalDisetujui)}
                         </td>
-                        <td className="py-2 px-3 text-right whitespace-nowrap space-x-1">
+                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
                           <button
                             type="button"
-                            onClick={() => setReviewModal({ type: 'rab', id: r.id, title: r.namaBarang, decision: 'Disetujui', note: '' })}
-                            className="px-2 py-1 rounded bg-emerald-600 text-white font-semibold"
+                            onClick={() => setRabDetailStaffId(grp.staffId)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#093275] hover:bg-[#062152] text-white font-bold transition-colors"
                           >
-                            Setujui
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setReviewModal({ type: 'rab', id: r.id, title: r.namaBarang, decision: 'Perlu Revisi', note: '' })}
-                            className="px-2 py-1 rounded bg-amber-500 text-white font-semibold"
-                          >
-                            Revisi
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setReviewModal({ type: 'rab', id: r.id, title: r.namaBarang, decision: 'Ditolak', note: '' })}
-                            className="px-2 py-1 rounded bg-red-600 text-white font-semibold"
-                          >
-                            Tolak
+                            <Eye className="w-3.5 h-3.5" />
+                            Cek Pengajuan
                           </button>
                         </td>
                       </tr>
@@ -2445,7 +2526,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
 
       {/* Review Decision Modal (Program Kerja / LPJ / RAB) */}
       {reviewModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden text-xs">
             <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between">
               <h3 className="font-bold text-sm">Konfirmasi Review: {reviewModal.decision}</h3>
@@ -2971,6 +3052,182 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
         );
       })()}
 
+      {/* Cek Pengajuan RAB Detail Modal per Karyawan */}
+      {rabDetailStaffId && (() => {
+        const staffObj = staffById.get(rabDetailStaffId);
+        const staffItems = filteredRabs.filter((r) => r.staffId === rabDetailStaffId);
+        const allStaffItems = rabs.filter((r) => r.staffId === rabDetailStaffId);
+        const displayItems = staffItems.length > 0 ? staffItems : allStaffItems;
+        const staffName = displayItems[0]?.staffNama || staffObj?.namaLengkap || 'Pegawai';
+        const staffJabatan = displayItems[0]?.staffJabatan || staffObj?.jabatan || '-';
+        const totalPengajuan = displayItems.reduce((sum, r) => sum + r.totalBiaya, 0);
+        const totalDisetujui = displayItems
+          .filter((r) => r.status === 'Disetujui')
+          .reduce((sum, r) => sum + r.totalBiaya, 0);
+
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 sm:p-4"
+            onClick={() => setRabDetailStaffId(null)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden text-xs"
+            >
+              <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-bold text-sm sm:text-base">Detail Pengajuan RAB — {staffName}</h3>
+                  <p className="text-[11px] text-blue-100">
+                    {staffJabatan} · {displayItems.length} item pengajuan
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRabDetailStaffId(null)}
+                  className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <span className="text-[#6B7280] block">Total Item RAB</span>
+                    <strong className="text-base text-[#1F2937] tabular-nums">{displayItems.length} item</strong>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <span className="text-[#6B7280] block">Total Pengajuan</span>
+                    <strong className="text-base text-[#093275] tabular-nums">{formatRupiah(totalPengajuan)}</strong>
+                  </div>
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                    <span className="text-emerald-800 block">Total Disetujui</span>
+                    <strong className="text-base text-emerald-700 tabular-nums">{formatRupiah(totalDisetujui)}</strong>
+                  </div>
+                </div>
+
+                {displayItems.length === 0 ? (
+                  <p className="text-center text-[#6B7280] py-8">Tidak ada item RAB untuk karyawan ini.</p>
+                ) : (
+                  <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-[#0A3A82] text-white">
+                        <tr>
+                          <th className="py-2.5 px-3">Akun Biaya</th>
+                          <th className="py-2.5 px-3">Barang / Kebutuhan</th>
+                          <th className="py-2.5 px-3 text-right">Vol × Satuan</th>
+                          <th className="py-2.5 px-3 text-right">Biaya Satuan</th>
+                          <th className="py-2.5 px-3 text-right">Total Biaya</th>
+                          <th className="py-2.5 px-3">Status</th>
+                          <th className="py-2.5 px-3 text-right">Aksi</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {displayItems.map((r) => (
+                          <tr key={r.id} className="hover:bg-slate-50 align-top">
+                            <td className="py-2.5 px-3">
+                              <span className="font-mono text-[#093275] font-bold">{r.nomorAkun}</span>
+                              <div className="text-[11px] text-[#4B5563]">{r.namaAkun}</div>
+                            </td>
+                            <td className="py-2.5 px-3 max-w-xs">
+                              <div className="font-bold text-[#1F2937]">{r.namaBarang}</div>
+                              {r.programKerjaNama && (
+                                <div className="text-[10px] text-[#093275] font-medium">Proker: {r.programKerjaNama}</div>
+                              )}
+                              {r.keterangan && (
+                                <div className="text-[11px] text-[#6B7280] mt-0.5">{r.keterangan}</div>
+                              )}
+                              {r.catatanAdmin && (
+                                <div className="text-[10px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-0.5 mt-1">
+                                  Catatan Admin: {r.catatanAdmin}
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">
+                              {r.volume} {r.satuan}
+                            </td>
+                            <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">
+                              {formatRupiah(r.biayaSatuan)}
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-bold text-[#093275] tabular-nums whitespace-nowrap">
+                              {formatRupiah(r.totalBiaya)}
+                            </td>
+                            <td className="py-2.5 px-3 whitespace-nowrap">
+                              <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(r.status)}`}>
+                                {r.status}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setReviewModal({
+                                      type: 'rab',
+                                      id: r.id,
+                                      title: `${r.namaBarang} (${staffName})`,
+                                      decision: 'Disetujui',
+                                      note: '',
+                                    })
+                                  }
+                                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+                                >
+                                  Setujui
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setReviewModal({
+                                      type: 'rab',
+                                      id: r.id,
+                                      title: `${r.namaBarang} (${staffName})`,
+                                      decision: 'Perlu Revisi',
+                                      note: '',
+                                    })
+                                  }
+                                  className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-semibold"
+                                >
+                                  Revisi
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setReviewModal({
+                                      type: 'rab',
+                                      id: r.id,
+                                      title: `${r.namaBarang} (${staffName})`,
+                                      decision: 'Ditolak',
+                                      note: '',
+                                    })
+                                  }
+                                  className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white font-semibold"
+                                >
+                                  Tolak
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              <div className="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setRabDetailStaffId(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white font-semibold text-[#374151] hover:bg-slate-100"
+                >
+                  Tutup
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Delete Confirmation Modal */}
       {confirmDelete && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-4">
@@ -3004,6 +3261,9 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* Dokumentasi Preview Modal */}
+      <DokumentasiModal doc={docPreview} onClose={() => setDocPreview(null)} />
     </div>
   );
 };

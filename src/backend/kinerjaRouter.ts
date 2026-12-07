@@ -27,7 +27,7 @@ import type {
   WeeklySchedule,
   WorkflowStatus,
 } from '../types/app';
-import { createDefaultSchedule, generateId, sanitizeId, sanitizeSafeUrl } from '../lib/utils';
+import { createDefaultSchedule, generateId, normalizeSafeDocUrl, sanitizeId, sanitizeSafeUrl } from '../lib/utils';
 import { sendWebPushToStaffIds, type VapidEnv } from './webPush';
 
 const DEFAULT_MODULES: { modul: KinerjaSubmenuKey; label: string }[] = [
@@ -1111,7 +1111,7 @@ export async function handleKinerjaApiRequest(
     const completedItems = checkedItems.filter(Boolean).length;
     const persentase = totalItems > 0 ? Math.round((completedItems / totalItems) * 100) : 0;
     const catatan = String(body.catatan || '').trim().slice(0, 600);
-    const safeDocUrl = body.dokumentasiUrl ? sanitizeSafeUrl(body.dokumentasiUrl) : '';
+    const safeDocUrl = body.dokumentasiUrl ? normalizeSafeDocUrl(body.dokumentasiUrl) : '';
     if (body.dokumentasiUrl && !safeDocUrl) {
       return errRes('Tautan dokumentasi harus menggunakan URL http/https yang valid.');
     }
@@ -1342,7 +1342,7 @@ export async function handleKinerjaApiRequest(
     const body = await readJsonBody<{ realisasi?: string; catatanPegawai?: string; dokumentasiUrl?: string }>(request);
     const realisasi = String(body.realisasi || '').trim();
     const catatanPegawai = String(body.catatanPegawai || '').trim();
-    const dokumentasiUrl = body.dokumentasiUrl ? sanitizeSafeUrl(body.dokumentasiUrl) : '';
+    const dokumentasiUrl = body.dokumentasiUrl ? normalizeSafeDocUrl(body.dokumentasiUrl) : '';
 
     if (!realisasi) return errRes('Realisasi pencapaian KPI wajib diisi.');
     if (body.dokumentasiUrl && !dokumentasiUrl) {
@@ -1719,7 +1719,7 @@ export async function handleKinerjaApiRequest(
     const ringkasanPelaksanaan = String(l.ringkasanPelaksanaan || '').trim();
     const realisasiTarget = String(l.realisasiTarget || '').trim();
     const waktuPelaksanaan = String(l.waktuPelaksanaan || '').trim();
-    const dokumentasiUrl = l.dokumentasiUrl ? sanitizeSafeUrl(l.dokumentasiUrl) : '';
+    const dokumentasiUrl = l.dokumentasiUrl ? normalizeSafeDocUrl(l.dokumentasiUrl) : '';
 
     if (l.dokumentasiUrl && !dokumentasiUrl) {
       return errRes('Tautan dokumentasi harus berupa URL http/https yang valid.');

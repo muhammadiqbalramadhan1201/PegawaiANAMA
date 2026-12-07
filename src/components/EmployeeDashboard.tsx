@@ -140,6 +140,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   const [showColleaguesModal, setShowColleaguesModal] = useState(false);
   const [showTanggalPentingModal, setShowTanggalPentingModal] = useState(false);
   const [showForceCheckOutConfirm, setShowForceCheckOutConfirm] = useState(false);
+  const [showHolidayCheckInModal, setShowHolidayCheckInModal] = useState(false);
+  const [holidayReason, setHolidayReason] = useState('');
   const [showRiwayatModal, setShowRiwayatModal] = useState(false);
   const [riwayatTab, setRiwayatTab] = useState<'absensi' | 'perizinan'>('absensi');
   const [seenAttMap, setSeenAttMap] = useState<Record<string, string>>({});
@@ -231,6 +233,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   useRegisterBackOverlay(Boolean(izinActivityTarget), () => setIzinActivityTarget(null));
   useRegisterBackOverlay(showTanggalPentingModal, () => setShowTanggalPentingModal(false));
   useRegisterBackOverlay(showForceCheckOutConfirm, () => setShowForceCheckOutConfirm(false));
+  useRegisterBackOverlay(showHolidayCheckInModal, () => setShowHolidayCheckInModal(false));
   useRegisterBackOverlay(showChangePwd && !Boolean(staff.mustChangePassword), () => setShowChangePwd(false));
 
   const isAtDashboard = tab === 'awal' && overlayCount === 0;
@@ -599,7 +602,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     let terlambat = 0;
     for (const a of myAttendance) {
       if (!periodDates.has(a.tanggal)) continue;
-      if (a.statusMasuk === 'Tepat Waktu') tepatWaktu++;
+      if (a.statusMasuk === 'Tepat Waktu' || a.statusMasuk === 'Masuk Hari Libur') tepatWaktu++;
       else if (a.statusMasuk === 'Terlambat') terlambat++;
     }
     const izinDisetujui = myIzin.filter((i) => i.status === 'DISETUJUI' && periodDates.has(i.tanggal)).length;
@@ -699,7 +702,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
       );
     });
 
-  const executeCheckIn = async () => {
+  const executeCheckIn = async (alasanMasukLibur?: string) => {
     setFeedback(null);
     setSubmitting(true);
     try {
@@ -709,6 +712,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         lng: gps.lng,
         accuracy: gps.accuracy,
         deviceInfo: navigator.userAgent.slice(0, 260),
+        alasanMasukLibur: alasanMasukLibur?.trim() || undefined,
       });
 
       setFeedback({ type: 'ok', text: res.message });
@@ -1216,6 +1220,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 );
                 const todayApprovedIzin = myIzin.some((i) => i.status === 'DISETUJUI' && i.tanggal === todayIso);
                 const isLateToday = Boolean(todayAttendance?.statusMasuk?.toLowerCase().includes('terlambat'));
+                const isHolidayCheckIn = todayAttendance?.statusMasuk === 'Masuk Hari Libur';
 
                 let bannerClass = 'bg-red-50 border-red-200 text-red-900';
                 let mainStatusText = 'Belum Check In';
@@ -1230,11 +1235,13 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   mainStatusText = 'Izin Disetujui';
                   badgeRightText = 'IZIN';
                 } else if (todayAttendance) {
-                  bannerClass = isLateToday
+                  bannerClass = isHolidayCheckIn
+                    ? 'bg-blue-50 border-blue-200 text-blue-900'
+                    : isLateToday
                     ? 'bg-amber-50 border-amber-300 text-amber-950'
                     : 'bg-[#D7FBE6] border-[#9CE8BD] text-[#065F46]';
                   mainStatusText = `Check In - ${todayAttendance.statusMasuk}`;
-                  badgeRightText = isLateToday ? 'TELAT' : 'TEPAT WAKTU';
+                  badgeRightText = isHolidayCheckIn ? 'HARI LIBUR' : isLateToday ? 'TELAT' : 'TEPAT WAKTU';
                 } else if (isLiburToday) {
                   bannerClass = 'bg-blue-50 border-blue-200 text-blue-900';
                   mainStatusText = 'Libur Sesuai Jadwal';
@@ -1248,6 +1255,11 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                         STATUS HARI INI
                       </p>
                       <p className="text-sm sm:text-base font-extrabold leading-snug truncate">{mainStatusText}</p>
+                      {todayAttendance?.alasanMasukLibur && (
+                        <p className="text-[11px] opacity-90 mt-0.5 truncate">
+                          Alasan masuk: {todayAttendance.alasanMasukLibur}
+                        </p>
+                      )}
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <span className="text-xs font-extrabold uppercase tracking-wide">{badgeRightText}</span>
@@ -1284,24 +1296,34 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   </span>
                 </div>
                 <div className="flex">
-                  {isLiburToday ? (
-                    <div className="w-full rounded-2xl bg-blue-50 border border-blue-200 text-blue-700 px-2 py-2 flex flex-col items-center justify-center text-center text-[11px] sm:text-xs font-bold leading-tight">
-                      <Calendar className="w-4 h-4 mb-1 shrink-0" />
-                      <span>Jadwal Libur</span>
-                    </div>
-                  ) : !todayAttendance ? (
-                    <button
-                      type="button"
-                      onClick={() => void executeCheckIn()}
-                      disabled={submitting}
-                      className="w-full rounded-2xl bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 text-emerald-900 px-2 py-2 flex flex-col items-center justify-center text-center gap-1 text-[11px] sm:text-xs font-extrabold leading-tight transition-colors disabled:opacity-50 shadow-sm"
-                    >
-                      <MapPin className="w-4 h-4 shrink-0 text-emerald-700" />
-                      <span>{submitting ? 'Memvalidasi...' : 'Check In Sekarang'}</span>
-                    </button>
+                  {!todayAttendance ? (
+                    isLiburToday ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHolidayReason('');
+                          setShowHolidayCheckInModal(true);
+                        }}
+                        disabled={submitting}
+                        className="w-full rounded-2xl bg-blue-100 hover:bg-blue-200 border border-blue-300 text-blue-900 px-2 py-2 flex flex-col items-center justify-center text-center gap-1 text-[11px] sm:text-xs font-extrabold leading-tight transition-colors disabled:opacity-50 shadow-sm"
+                      >
+                        <Calendar className="w-4 h-4 shrink-0 text-blue-700" />
+                        <span>{submitting ? 'Memvalidasi...' : 'Check In (Hari Libur)'}</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void executeCheckIn()}
+                        disabled={submitting}
+                        className="w-full rounded-2xl bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 text-emerald-900 px-2 py-2 flex flex-col items-center justify-center text-center gap-1 text-[11px] sm:text-xs font-extrabold leading-tight transition-colors disabled:opacity-50 shadow-sm"
+                      >
+                        <MapPin className="w-4 h-4 shrink-0 text-emerald-700" />
+                        <span>{submitting ? 'Memvalidasi...' : 'Check In Sekarang'}</span>
+                      </button>
+                    )
                   ) : !todayAttendance.jamCheckOut ? (
                     (() => {
-                      const isBeforeScheduleOut = clock.hhmm < (todaySchedule?.jamPulang || '15:00');
+                      const isBeforeScheduleOut = !isLiburToday && clock.hhmm < (todaySchedule?.jamPulang || '15:00');
                       return (
                         <button
                           type="button"
@@ -2302,6 +2324,11 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                                   {a.statusMasuk && (
                                     <span className="text-[10px] text-[#6B7280]">{a.statusMasuk}</span>
                                   )}
+                                  {a.alasanMasukLibur && (
+                                    <div className="text-[10px] text-blue-700 mt-0.5">
+                                      Alasan: {a.alasanMasukLibur}
+                                    </div>
+                                  )}
                                 </td>
                                 <td className="py-2 px-2.5 font-mono-tabular">{a.jamCheckOut || '-'}</td>
                                 <td className="py-2 px-2.5">{a.lokasiMasukNama || '-'}</td>
@@ -3272,6 +3299,83 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Holiday Check In Reason Modal */}
+      {showHolidayCheckInModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => !submitting && setShowHolidayCheckInModal(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden"
+          >
+            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-3.5 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-blue-200" />
+                <h3 className="font-bold text-sm">Check In Hari Libur</h3>
+              </div>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => setShowHolidayCheckInModal(false)}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const trimmed = holidayReason.trim();
+                if (!trimmed) {
+                  setFeedback({
+                    type: 'err',
+                    text: 'Silakan isi alasan mengapa Anda masuk pada hari libur terlebih dahulu.',
+                  });
+                  return;
+                }
+                setShowHolidayCheckInModal(false);
+                void executeCheckIn(trimmed);
+              }}
+              className="p-5 space-y-3 text-xs text-[#1F2937]"
+            >
+              <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900">
+                Hari ini terdaftar sebagai <strong>jadwal libur</strong> Anda. Silakan lengkapi keterangan di bawah ini sebelum melakukan Check In.
+              </div>
+              <div>
+                <label className="block font-bold text-sm text-[#1F2937] mb-1.5">
+                  Kenapa anda hari ini masuk ? *
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={holidayReason}
+                  onChange={(e) => setHolidayReason(e.target.value)}
+                  placeholder="Contoh: Lembur persiapan akreditasi, piket acara lembaga, menggantikan rekan..."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#093275]/25 focus:border-[#093275]"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => setShowHolidayCheckInModal(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting || !holidayReason.trim()}
+                  className="px-4 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white font-bold disabled:opacity-50"
+                >
+                  Lanjutkan Check In
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

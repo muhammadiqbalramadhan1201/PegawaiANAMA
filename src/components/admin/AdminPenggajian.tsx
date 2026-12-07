@@ -84,7 +84,9 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
 
       const attInPeriod = attendanceList.filter((a) => a.staffId === s.id && periodDates.has(a.tanggal));
       const hCount = attInPeriod.length;
-      const twCount = attInPeriod.filter((a) => a.statusMasuk === 'Tepat Waktu').length;
+      const twCount = attInPeriod.filter(
+        (a) => a.statusMasuk === 'Tepat Waktu' || a.statusMasuk === 'Masuk Hari Libur'
+      ).length;
 
       if (existing) {
         return {

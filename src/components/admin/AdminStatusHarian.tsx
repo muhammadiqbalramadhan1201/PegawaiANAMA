@@ -170,7 +170,9 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
           actionTitle: 'cek in',
           detailText: `${att.lokasiMasukNama || 'Lokasi absensi'}${
             att.jarakMasukMeter ? ` (${att.jarakMasukMeter}m)` : ''
-          }${att.materiPengajaran ? ` · Materi: ${att.materiPengajaran}` : ''}`,
+          }${att.alasanMasukLibur ? ` · Alasan masuk libur: ${att.alasanMasukLibur}` : ''}${
+            att.materiPengajaran ? ` · Materi: ${att.materiPengajaran}` : ''
+          }`,
           extraWarning: att.suspiciousFlag ? att.suspiciousReason : undefined,
           badgeLabel: att.statusMasuk || 'Check In',
           badgeStyle: getStatusBadgeClass(att.statusMasuk || 'Tepat Waktu'),

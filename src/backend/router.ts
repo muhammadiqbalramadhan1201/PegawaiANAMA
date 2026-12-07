@@ -275,6 +275,7 @@ function mapAttendanceRow(row: Record<string, unknown>): AttendanceRecord {
     latPulang: row.latPulang != null ? Number(row.latPulang) : undefined,
     lngPulang: row.lngPulang != null ? Number(row.lngPulang) : undefined,
     materiPengajaran: String(row.materiPengajaran || ''),
+    alasanMasukLibur: String(row.alasanMasukLibur || ''),
     deviceInfo: String(row.deviceInfo || ''),
     suspiciousFlag: Boolean(row.suspiciousFlag),
     suspiciousReason: String(row.suspiciousReason || ''),
@@ -568,18 +569,27 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     if (!row || !isAllowedUploadMime(row.mimeType)) {
       return errorResponse('File tidak ditemukan.', 404);
     }
-    const binStr = atob(row.dataBase64);
-    const bytes = new Uint8Array(binStr.length);
-    for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
-    return new Response(bytes, {
-      status: 200,
-      headers: {
-        'Content-Type': row.mimeType,
-        'Content-Disposition': `inline; filename="${row.fileName.replace(/[^a-zA-Z0-9._-]/g, '_')}"`,
-        'X-Content-Type-Options': 'nosniff',
-        'Cache-Control': 'public, max-age=86400',
-      },
-    });
+    try {
+      const cleanB64 = String(row.dataBase64 || '')
+        .replace(/^data:[^;]+;base64,/i, '')
+        .replace(/-/g, '+')
+        .replace(/_/g, '/')
+        .replace(/\s+/g, '');
+      const binStr = atob(cleanB64);
+      const bytes = new Uint8Array(binStr.length);
+      for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+      return new Response(bytes, {
+        status: 200,
+        headers: {
+          'Content-Type': row.mimeType,
+          'Content-Disposition': `inline; filename="${row.fileName.replace(/[^a-zA-Z0-9._-]/g, '_')}"`,
+          'X-Content-Type-Options': 'nosniff',
+          'Cache-Control': 'public, max-age=86400',
+        },
+      });
+    } catch {
+      return errorResponse('File dokumentasi rusak atau tidak dapat dibaca.', 404);
+    }
   }
 
   // --- First-Run Admin Bootstrap ---
@@ -1361,6 +1371,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       accuracy?: number;
       deviceInfo?: string;
       materiPengajaran?: string;
+      alasanMasukLibur?: string;
       studentAttendances?: Array<{ santriId: string; namaSantri: string; kelas: string; kehadiranSantri: string }>;
     }>(request);
 
@@ -1379,8 +1390,10 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     }
 
     const daySchedule = currentStaff.jadwalKerja?.[now.dayKey];
-    if (!daySchedule || !daySchedule.jamMasuk || !daySchedule.jamPulang) {
-      return errorResponse('Hari ini adalah jadwal libur Anda. Check In tidak tersedia pada hari libur.');
+    const isHoliday = !daySchedule || !daySchedule.jamMasuk || !daySchedule.jamPulang;
+    const alasanMasukLibur = String(body.alasanMasukLibur || '').trim().slice(0, 400);
+    if (isHoliday && !alasanMasukLibur) {
+      return errorResponse('Hari ini jadwal libur Anda. Mohon isi alasan: Kenapa anda hari ini masuk ?');
     }
 
     const geoRows = await db.prepare("SELECT * FROM geofences WHERE status = 'Aktif'").all<Record<string, unknown>>();
@@ -1419,7 +1432,13 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     const materiPengajaran = String(body.materiPengajaran || '').trim();
     const studentAttendances = Array.isArray(body.studentAttendances) ? body.studentAttendances : [];
 
-    const statusMasuk = now.hhmm <= daySchedule.jamMasuk ? 'Tepat Waktu' : 'Terlambat';
+    const jadwalMasuk = isHoliday ? '' : daySchedule.jamMasuk;
+    const jadwalPulang = isHoliday ? '' : daySchedule.jamPulang;
+    const statusMasuk = isHoliday
+      ? 'Masuk Hari Libur'
+      : now.hhmm <= daySchedule.jamMasuk
+      ? 'Tepat Waktu'
+      : 'Terlambat';
     let suspiciousFlag = 0;
     let suspiciousReason = '';
     if (accuracy !== null && accuracy > 250) {
@@ -1433,9 +1452,9 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         `INSERT INTO attendance (
           id, staffId, staffUid, staffNama, tanggal, jadwalMasuk, jadwalPulang, jamCheckIn, jamCheckOut,
           statusMasuk, statusPulang, statusHari, lokasiMasukId, lokasiMasukNama, jarakMasukMeter,
-          akurasiMasukMeter, latMasuk, lngMasuk, materiPengajaran, deviceInfo, suspiciousFlag, suspiciousReason,
+          akurasiMasukMeter, latMasuk, lngMasuk, materiPengajaran, alasanMasukLibur, deviceInfo, suspiciousFlag, suspiciousReason,
           createdAt, updatedAt
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?, '', 'Sudah Check In', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?, '', 'Sudah Check In', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .bind(
         attId,
@@ -1443,8 +1462,8 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         currentStaff.uid,
         currentStaff.namaLengkap,
         now.isoDate,
-        daySchedule.jamMasuk,
-        daySchedule.jamPulang,
+        jadwalMasuk,
+        jadwalPulang,
         now.hhmm,
         statusMasuk,
         matched.geo.id,
@@ -1454,6 +1473,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         lat,
         lng,
         materiPengajaran.slice(0, 400),
+        isHoliday ? alasanMasukLibur : '',
         String(body.deviceInfo || '').slice(0, 300),
         suspiciousFlag,
         suspiciousReason,
@@ -1552,8 +1572,13 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     }
 
     const daySchedule = currentStaff.jadwalKerja?.[now.dayKey];
+    const isHolidayCheckOut = !existing.jadwalPulang && (!daySchedule || !daySchedule.jamPulang);
     const jadwalPulang = existing.jadwalPulang || daySchedule?.jamPulang || '15:00';
-    const statusPulang = now.hhmm >= jadwalPulang ? 'Tepat Waktu' : 'Pulang Cepat';
+    const statusPulang = isHolidayCheckOut
+      ? 'Pulang Hari Libur'
+      : now.hhmm >= jadwalPulang
+      ? 'Tepat Waktu'
+      : 'Pulang Cepat';
 
     const nowIso = new Date().toISOString();
     await db

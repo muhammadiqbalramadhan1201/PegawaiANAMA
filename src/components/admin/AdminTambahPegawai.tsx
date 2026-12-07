@@ -1902,6 +1902,11 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                                 <td className="p-2.5 font-mono-tabular">
                                   <div>{a.jamCheckIn || '-'}</div>
                                   <div className="text-[10px] text-[#6B7280]">{a.statusMasuk || '-'}</div>
+                                  {a.alasanMasukLibur && (
+                                    <div className="text-[10px] text-blue-700 mt-0.5">
+                                      Alasan: {a.alasanMasukLibur}
+                                    </div>
+                                  )}
                                 </td>
                                 <td className="p-2.5 font-mono-tabular">
                                   <div>{a.jamCheckOut || '-'}</div>
@@ -2267,6 +2272,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                   >
                     <option value="Tepat Waktu">Tepat Waktu</option>
                     <option value="Terlambat">Terlambat</option>
+                    <option value="Masuk Hari Libur">Masuk Hari Libur</option>
                     <option value="Izin">Izin</option>
                     <option value="Cuti">Cuti</option>
                   </select>

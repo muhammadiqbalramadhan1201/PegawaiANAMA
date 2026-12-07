@@ -65,7 +65,7 @@ import {
   getAcademicYearOptions,
   getJakartaDateParts,
   getStatusBadgeClass,
-  sanitizeSafeUrl,
+  normalizeSafeDocUrl,
 } from '../../lib/utils';
 import type {
   KinerjaAccessEntry,
@@ -88,6 +88,7 @@ import type {
 } from '../../types/app';
 import { getActivePeriodForModule, getKontrolPeriodKey, isPeriodWritable } from './KinerjaPeriodUtils';
 import { KinerjaRapotView } from './KinerjaRapotView';
+import { DokumentasiModal, type DokumentasiPreviewItem } from '../DokumentasiModal';
 import { useAppBackNavigation, useRegisterBackOverlay } from '../../hooks/useDashboardBackNavigation';
 
 export type KinerjaEmployeeSubtab =
@@ -314,6 +315,8 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
     existingStatus?: WorkflowStatus;
   } | null>(null);
 
+  const [docPreview, setDocPreview] = useState<DokumentasiPreviewItem | null>(null);
+
   const { goToDashboard } = useAppBackNavigation();
   useRegisterBackOverlay(Boolean(kkModal), () => setKkModal(null));
   useRegisterBackOverlay(Boolean(kpiInputModal), () => setKpiInputModal(null));
@@ -322,6 +325,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
   useRegisterBackOverlay(Boolean(lpjModal), () => setLpjModal(null));
   useRegisterBackOverlay(Boolean(rabModal), () => setRabModal(null));
   useRegisterBackOverlay(Boolean(confirmDelete), () => setConfirmDelete(null));
+  useRegisterBackOverlay(Boolean(docPreview), () => setDocPreview(null));
 
   const loadAllKinerja = useCallback(async () => {
     setLoading(true);
@@ -1226,7 +1230,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                   <tbody className="divide-y">
                     {kontrolLogs.slice(0, 30).map((l) => {
                       const tpl = kontrolTemplates.find((t) => t.id === l.templateId);
-                      const safeDoc = sanitizeSafeUrl(l.dokumentasiUrl);
+                      const safeDoc = normalizeSafeDocUrl(l.dokumentasiUrl);
                       return (
                         <tr key={l.id}>
                           <td className="py-2.5 px-3 font-semibold text-[#1F2937]">{tpl?.nama || l.templateId}</td>
@@ -1247,14 +1251,18 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                           <td className="py-2.5 px-3">
                             <p className="text-[#374151]">{l.catatan || '-'}</p>
                             {safeDoc && (
-                              <a
-                                href={safeDoc}
-                                target="_blank"
-                                rel="noreferrer"
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDocPreview({
+                                    url: safeDoc,
+                                    title: `Dokumentasi Kontrol Kerja — ${tpl?.nama || l.templateId}`,
+                                  })
+                                }
                                 className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#093275] hover:underline"
                               >
                                 <ExternalLink className="w-3 h-3" /> Dokumentasi
-                              </a>
+                              </button>
                             )}
                           </td>
                         </tr>
@@ -1304,7 +1312,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                   <tbody className="divide-y divide-slate-100">
                     {myKpis.map((k) => {
                       const canEditRealisasi = isPeriodWritable(kpiPeriod) || k.statusPenilaian === 'Perlu revisi';
-                      const safeDoc = sanitizeSafeUrl(k.dokumentasiUrl);
+                      const safeDoc = normalizeSafeDocUrl(k.dokumentasiUrl);
                       return (
                         <tr key={k.id} className="hover:bg-slate-50/60 align-top">
                           <td className="py-3 px-3">
@@ -1324,14 +1332,18 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                             <p className="font-semibold text-[#1F2937]">{k.realisasi || '-'}</p>
                             {k.catatanPegawai && <p className="text-[11px] text-[#6B7280]">{k.catatanPegawai}</p>}
                             {safeDoc && (
-                              <a
-                                href={safeDoc}
-                                target="_blank"
-                                rel="noreferrer"
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDocPreview({
+                                    url: safeDoc,
+                                    title: `Bukti Realisasi KPI — ${k.namaKpi}`,
+                                  })
+                                }
                                 className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#093275] hover:underline"
                               >
                                 <ExternalLink className="w-3 h-3" /> Bukti
-                              </a>
+                              </button>
                             )}
                           </td>
                           <td className="py-3 px-3 space-y-1">
@@ -1447,7 +1459,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                 {penilaiKpis
                   .filter((k) => penilaiStaffFilter === 'ALL' || k.staffId === penilaiStaffFilter)
                   .map((k) => {
-                    const safeDoc = sanitizeSafeUrl(k.dokumentasiUrl);
+                    const safeDoc = normalizeSafeDocUrl(k.dokumentasiUrl);
                     const isSelf = k.staffId === staff.id;
                     return (
                       <tr key={k.id} className="align-top">
@@ -1465,9 +1477,18 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                           <p className="font-semibold">{k.realisasi || 'Belum diisi'}</p>
                           {k.catatanPegawai && <p className="text-[11px] text-[#6B7280]">{k.catatanPegawai}</p>}
                           {safeDoc && (
-                            <a href={safeDoc} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] text-[#093275] font-semibold hover:underline">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDocPreview({
+                                  url: safeDoc,
+                                  title: `Bukti KPI — ${k.staffNama} (${k.namaKpi})`,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 text-[11px] text-[#093275] font-semibold hover:underline"
+                            >
                               <ExternalLink className="w-3 h-3" /> Lihat Bukti
-                            </a>
+                            </button>
                           )}
                         </td>
                         <td className="py-3 px-3">
@@ -1706,7 +1727,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                 .map((l) => {
                   const lockedApproved = l.status === 'Disetujui';
                   const canEdit = !lockedApproved && (isPeriodWritable(lpjPeriod) || l.status === 'Perlu Revisi');
-                  const safeDoc = sanitizeSafeUrl(l.dokumentasiUrl);
+                  const safeDoc = normalizeSafeDocUrl(l.dokumentasiUrl);
                   return (
                     <div key={l.id} className="rounded-xl border border-slate-200 p-4 space-y-2 text-xs">
                       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1789,9 +1810,18 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                       </div>
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         {safeDoc ? (
-                          <a href={safeDoc} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#093275] hover:underline">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDocPreview({
+                                url: safeDoc,
+                                title: `Lampiran LPJ — ${l.namaKegiatan}`,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#093275] hover:underline"
+                          >
                             <ExternalLink className="w-3.5 h-3.5" /> Buka Lampiran Dokumentasi
-                          </a>
+                          </button>
                         ) : (
                           <span className="text-[11px] text-[#6B7280]">Tanpa lampiran dokumentasi</span>
                         )}
@@ -2185,7 +2215,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {visiblePelihatKontrol.map((l) => {
-                        const safeDoc = sanitizeSafeUrl(l.dokumentasiUrl);
+                        const safeDoc = normalizeSafeDocUrl(l.dokumentasiUrl);
                         return (
                           <tr key={l.id} className="hover:bg-slate-50 align-top">
                             <td className="py-2 px-3 font-semibold text-[#1F2937]">{l.staffNama}</td>
@@ -2207,9 +2237,18 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                             <td className="py-2 px-3 max-w-xs">
                               <p className="text-[#374151]">{l.catatan || '-'}</p>
                               {safeDoc && (
-                                <a href={safeDoc} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#093275] hover:underline">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDocPreview({
+                                      url: safeDoc,
+                                      title: `Dokumentasi Kontrol Kerja — ${l.staffNama}`,
+                                    })
+                                  }
+                                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#093275] hover:underline"
+                                >
                                   <ExternalLink className="w-3 h-3" /> Dokumentasi
-                                </a>
+                                </button>
                               )}
                             </td>
                           </tr>
@@ -2240,7 +2279,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {visiblePelihatKpis.map((k) => {
-                        const safeDoc = sanitizeSafeUrl(k.dokumentasiUrl);
+                        const safeDoc = normalizeSafeDocUrl(k.dokumentasiUrl);
                         return (
                           <tr key={k.id} className="hover:bg-slate-50 align-top">
                             <td className="py-2 px-3">
@@ -2260,9 +2299,18 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                               <p className="font-semibold text-[#1F2937]">{k.realisasi || '-'}</p>
                               {k.catatanPegawai && <p className="text-[11px] text-[#6B7280]">{k.catatanPegawai}</p>}
                               {safeDoc && (
-                                <a href={safeDoc} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] text-[#093275] font-semibold hover:underline">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDocPreview({
+                                      url: safeDoc,
+                                      title: `Bukti KPI — ${k.staffNama} (${k.namaKpi})`,
+                                    })
+                                  }
+                                  className="inline-flex items-center gap-1 text-[11px] text-[#093275] font-semibold hover:underline"
+                                >
                                   <ExternalLink className="w-3 h-3" /> Bukti
-                                </a>
+                                </button>
                               )}
                             </td>
                             <td className="py-2 px-3">
@@ -2321,7 +2369,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
               ) : (
                 <div className="space-y-2.5 text-xs">
                   {visiblePelihatLpj.map((l) => {
-                    const safeDoc = sanitizeSafeUrl(l.dokumentasiUrl);
+                    const safeDoc = normalizeSafeDocUrl(l.dokumentasiUrl);
                     return (
                       <div key={l.id} className="rounded-xl border border-slate-200 p-3.5 space-y-1.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2345,9 +2393,18 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                           <p className="sm:col-span-2"><strong>Ringkasan:</strong> {l.ringkasanPelaksanaan}</p>
                         </div>
                         {safeDoc && (
-                          <a href={safeDoc} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#093275] hover:underline">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDocPreview({
+                                url: safeDoc,
+                                title: `Dokumentasi LPJ — ${l.namaKegiatan} (${l.staffNama})`,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#093275] hover:underline"
+                          >
                             <ExternalLink className="w-3.5 h-3.5" /> Buka Dokumentasi
-                          </a>
+                          </button>
                         )}
                       </div>
                     );
@@ -2561,19 +2618,26 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                   Tautan / Lampiran Dokumentasi {kkModal.template.wajibDokumentasi ? '*' : '(Opsional)'}
                 </label>
                 {kkModal.locked ? (
-                  sanitizeSafeUrl(kkModal.dokumentasiUrl) ? (
-                    <a
-                      href={sanitizeSafeUrl(kkModal.dokumentasiUrl)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-blue-200 bg-blue-50 text-[#093275] font-semibold hover:underline"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      Buka Lampiran Dokumentasi
-                    </a>
-                  ) : (
-                    <p className="text-[#6B7280]">Tidak ada lampiran dokumentasi.</p>
-                  )
+                  (() => {
+                    const safeDoc = normalizeSafeDocUrl(kkModal.dokumentasiUrl);
+                    return safeDoc ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDocPreview({
+                            url: safeDoc,
+                            title: `Dokumentasi Kontrol Kerja — ${kkModal.template.nama}`,
+                          })
+                        }
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-blue-200 bg-blue-50 text-[#093275] font-semibold hover:underline"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        Buka Lampiran Dokumentasi
+                      </button>
+                    ) : (
+                      <p className="text-[#6B7280]">Tidak ada lampiran dokumentasi.</p>
+                    );
+                  })()
                 ) : (
                   <>
                     <input
@@ -3347,6 +3411,9 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* Dokumentasi Preview Modal */}
+      <DokumentasiModal doc={docPreview} onClose={() => setDocPreview(null)} />
     </div>
   );
 };

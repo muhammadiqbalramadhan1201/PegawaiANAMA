@@ -34,8 +34,12 @@ function AppContent() {
   const refreshSchool = useCallback(async () => {
     try {
       const pub = await getPublicSettings();
-      setSchool(pub.school);
-      setNeedsBootstrap(pub.needsBootstrap);
+      if (pub?.school && typeof pub.school.namaSekolah === 'string') {
+        setSchool(pub.school);
+      }
+      if (typeof pub?.needsBootstrap === 'boolean') {
+        setNeedsBootstrap(pub.needsBootstrap);
+      }
     } catch {
       // Keep current school defaults if offline momentarily
     }
@@ -46,14 +50,16 @@ function AppContent() {
     try {
       await refreshSchool();
       const res = await getCurrentSession();
-      if (!res) {
+      if (!res || !res.staff) {
         setStaff(null);
         setIsAdmin(false);
       } else {
         setAuthError(null);
         setStaff(res.staff);
         setIsAdmin(res.isAdmin);
-        setSchool(res.school);
+        if (res.school && typeof res.school.namaSekolah === 'string') {
+          setSchool(res.school);
+        }
         setViewMode(res.isAdmin ? 'admin' : 'employee');
       }
     } catch (err) {
@@ -76,7 +82,9 @@ function AppContent() {
     setNeedsBootstrap(false);
     setStaff(session.staff);
     setIsAdmin(session.isAdmin);
-    setSchool(session.school);
+    if (session.school && typeof session.school.namaSekolah === 'string') {
+      setSchool(session.school);
+    }
     setViewMode(session.isAdmin ? 'admin' : 'employee');
   };
 

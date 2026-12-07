@@ -322,7 +322,14 @@ export function getStatusBadgeClass(status: string): string {
   ) {
     return 'bg-amber-50 text-amber-800 border border-amber-200';
   }
-  if (s.includes('cuti') || s.includes('izin') || s === 'libur' || s === 'belum dibuka' || s === 'belum dinilai') {
+  if (
+    s.includes('cuti') ||
+    s.includes('izin') ||
+    s === 'libur' ||
+    s.includes('hari libur') ||
+    s === 'belum dibuka' ||
+    s === 'belum dinilai'
+  ) {
     return 'bg-blue-50 text-blue-700 border border-blue-200';
   }
   return 'bg-red-50 text-red-700 border border-red-200';
@@ -332,6 +339,7 @@ export function sanitizeSafeUrl(raw?: string): string {
   const trimmed = String(raw || '').trim();
   if (!trimmed) return '';
   if (trimmed.startsWith('/api/files/') || trimmed.startsWith('/downloads/')) return trimmed;
+  if (trimmed.startsWith('api/files/') || trimmed.startsWith('downloads/')) return `/${trimmed}`;
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
@@ -341,6 +349,17 @@ export function sanitizeSafeUrl(raw?: string): string {
   } catch {
     return '';
   }
+}
+
+export function normalizeSafeDocUrl(raw?: string): string {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  const direct = sanitizeSafeUrl(trimmed);
+  if (direct) return direct;
+  if (!trimmed.includes(' ') && !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed) && /^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+/.test(trimmed)) {
+    return sanitizeSafeUrl(`https://${trimmed}`);
+  }
+  return '';
 }
 
 export function formatTanggalRentangID(startIso?: string, endIso?: string): string {

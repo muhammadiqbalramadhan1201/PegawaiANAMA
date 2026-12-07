@@ -148,6 +148,25 @@ async function startServer() {
       },
       appType: 'spa',
     });
+    if (!hmrEnabled) {
+      app.get('/@vite/client', async (req, res, next) => {
+        try {
+          const transformed = await vite.transformRequest('/@vite/client');
+          if (!transformed?.code) {
+            return next();
+          }
+          const patched = transformed.code
+            .replace('await wsTransport.connect(handlers);', 'return;')
+            .replace('wsTransport.send(data);', 'return;');
+          res.status(200);
+          res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-cache');
+          res.send(patched);
+        } catch (err) {
+          next(err);
+        }
+      });
+    }
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');

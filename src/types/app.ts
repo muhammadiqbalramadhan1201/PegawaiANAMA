@@ -131,6 +131,7 @@ export interface AttendanceRecord {
   latPulang?: number;
   lngPulang?: number;
   materiPengajaran?: string;
+  alasanMasukLibur?: string;
   deviceInfo?: string;
   suspiciousFlag?: boolean;
   suspiciousReason?: string;

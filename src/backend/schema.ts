@@ -95,6 +95,7 @@ export const SCHEMA_STATEMENTS: string[] = [
     latPulang REAL,
     lngPulang REAL,
     materiPengajaran TEXT NOT NULL DEFAULT '',
+    alasanMasukLibur TEXT NOT NULL DEFAULT '',
     deviceInfo TEXT NOT NULL DEFAULT '',
     suspiciousFlag INTEGER NOT NULL DEFAULT 0,
     suspiciousReason TEXT NOT NULL DEFAULT '',
@@ -664,6 +665,10 @@ export async function ensureSchema(db: DbAdapter): Promise<void> {
     const periodCols = await db.prepare('PRAGMA table_info(kinerjaPeriods)').all<{ name: string }>();
     if (!periodCols.results.some((c) => c.name === 'jamMulai')) {
       await db.prepare("ALTER TABLE kinerjaPeriods ADD COLUMN jamMulai TEXT NOT NULL DEFAULT '00:00'").run();
+    }
+    const attCols = await db.prepare('PRAGMA table_info(attendance)').all<{ name: string }>();
+    if (!attCols.results.some((c) => c.name === 'alasanMasukLibur')) {
+      await db.prepare("ALTER TABLE attendance ADD COLUMN alasanMasukLibur TEXT NOT NULL DEFAULT ''").run();
     }
   } catch {
     // Ignore if already exists
