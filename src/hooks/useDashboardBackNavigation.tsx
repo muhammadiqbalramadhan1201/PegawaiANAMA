@@ -14,8 +14,11 @@ type HistoryNavMarker = 'dashboard' | 'subpage';
 interface BackNavigationContextValue {
   overlayCount: number;
   register: (onClose: () => void) => () => void;
+  closeTopOverlay: () => boolean;
   closeAllOverlays: () => void;
   setDashboardHandler: (fn: () => void) => void;
+  setStepBackHandler: (fn: () => void) => void;
+  goBack: () => void;
   goToDashboard: () => void;
 }
 
@@ -25,6 +28,7 @@ export const BackNavigationProvider: React.FC<{ children: React.ReactNode }> = (
   const overlaysRef = useRef<Map<symbol, () => void>>(new Map());
   const [overlayCount, setOverlayCount] = useState(0);
   const dashboardHandlerRef = useRef<() => void>(() => {});
+  const stepBackHandlerRef = useRef<() => void>(() => {});
 
   const register = useCallback((onClose: () => void) => {
     const token = Symbol('back_overlay');
@@ -35,6 +39,18 @@ export const BackNavigationProvider: React.FC<{ children: React.ReactNode }> = (
       overlaysRef.current.delete(token);
       setOverlayCount(overlaysRef.current.size);
     };
+  }, []);
+
+  const closeTopOverlay = useCallback((): boolean => {
+    const entries = Array.from(overlaysRef.current.entries());
+    if (entries.length === 0) return false;
+    const [, topCallback] = entries[entries.length - 1];
+    try {
+      topCallback();
+    } catch {
+      // ignore individual cleanup errors
+    }
+    return true;
   }, []);
 
   const closeAllOverlays = useCallback(() => {
@@ -52,6 +68,15 @@ export const BackNavigationProvider: React.FC<{ children: React.ReactNode }> = (
     dashboardHandlerRef.current = fn;
   }, []);
 
+  const setStepBackHandler = useCallback((fn: () => void) => {
+    stepBackHandlerRef.current = fn;
+  }, []);
+
+  const goBack = useCallback(() => {
+    if (closeTopOverlay()) return;
+    stepBackHandlerRef.current();
+  }, [closeTopOverlay]);
+
   const goToDashboard = useCallback(() => {
     closeAllOverlays();
     dashboardHandlerRef.current();
@@ -61,11 +86,23 @@ export const BackNavigationProvider: React.FC<{ children: React.ReactNode }> = (
     () => ({
       overlayCount,
       register,
+      closeTopOverlay,
       closeAllOverlays,
       setDashboardHandler,
+      setStepBackHandler,
+      goBack,
       goToDashboard,
     }),
-    [overlayCount, register, closeAllOverlays, setDashboardHandler, goToDashboard]
+    [
+      overlayCount,
+      register,
+      closeTopOverlay,
+      closeAllOverlays,
+      setDashboardHandler,
+      setStepBackHandler,
+      goBack,
+      goToDashboard,
+    ]
   );
 
   return <BackNavigationContext.Provider value={value}>{children}</BackNavigationContext.Provider>;
@@ -82,6 +119,7 @@ export function useBackNavigationContext() {
 export function useAppBackNavigation() {
   const ctx = useContext(BackNavigationContext);
   return {
+    goBack: ctx ? ctx.goBack : () => {},
     goToDashboard: ctx ? ctx.goToDashboard : () => {},
     overlayCount: ctx ? ctx.overlayCount : 0,
   };
@@ -157,30 +195,49 @@ export function triggerPlatformExit(): void {
 
 interface UseDashboardBackNavigationOptions {
   isAtDashboard: boolean;
+  onStepBack?: () => void;
   onReturnToDashboard: () => void;
 }
 
 /**
- * Synchronizes browser/Android back navigation with Dashboard (Menu Awal):
- * - Outside Dashboard (any menu, subtab, form, modal, detail): keeps at most ONE
- *   history sentinel ('subpage') so pressing Back once returns directly to Dashboard.
- * - On Dashboard: cleans up any leftover 'subpage' sentinel so pressing Back exits
- *   according to the host platform without looping or redirecting internally.
+ * Synchronizes browser/Android back navigation with step-by-step history:
+ * - Outside Dashboard (modals, subpages, menus): pressing Back closes only the
+ *   topmost overlay or returns one step to the previous page, re-arming the
+ *   sentinel while still outside Dashboard.
+ * - On Dashboard: cleans up any leftover 'subpage' sentinel so pressing Back
+ *   exits according to the host platform without looping or redirecting internally.
  */
 export function useDashboardBackNavigation({
   isAtDashboard,
+  onStepBack,
   onReturnToDashboard,
 }: UseDashboardBackNavigationOptions) {
+  const ctx = useContext(BackNavigationContext);
+  const ctxRef = useRef(ctx);
+  ctxRef.current = ctx;
+
   const isAtDashboardRef = useRef(isAtDashboard);
+  const onStepBackRef = useRef(onStepBack);
   const onReturnRef = useRef(onReturnToDashboard);
   const ignoreNextPopRef = useRef(false);
   const ignoreTimerRef = useRef<number | null>(null);
+  const [popCount, setPopCount] = useState(0);
 
   isAtDashboardRef.current = isAtDashboard;
+  onStepBackRef.current = onStepBack;
   onReturnRef.current = onReturnToDashboard;
 
   // Register global popstate and optional native Android/Capacitor backbutton listeners
   useEffect(() => {
+    const performOneStepBack = () => {
+      if (ctxRef.current?.closeTopOverlay()) return;
+      if (onStepBackRef.current) {
+        onStepBackRef.current();
+      } else {
+        onReturnRef.current();
+      }
+    };
+
     const handlePopState = () => {
       if (ignoreNextPopRef.current) {
         ignoreNextPopRef.current = false;
@@ -195,10 +252,8 @@ export function useDashboardBackNavigation({
       }
 
       if (!isAtDashboardRef.current) {
-        if (getNavMarker() !== 'dashboard') {
-          window.history.replaceState(buildStateWithMarker('dashboard'), '', currentUrl());
-        }
-        onReturnRef.current();
+        performOneStepBack();
+        setPopCount((c) => c + 1);
         return;
       }
 
@@ -209,7 +264,8 @@ export function useDashboardBackNavigation({
     const handleNativeBackEvent = (ev: Event) => {
       if (!isAtDashboardRef.current) {
         if (typeof ev.preventDefault === 'function') ev.preventDefault();
-        onReturnRef.current();
+        performOneStepBack();
+        setPopCount((c) => c + 1);
         return;
       }
       triggerPlatformExit();
@@ -230,7 +286,7 @@ export function useDashboardBackNavigation({
     };
   }, []);
 
-  // Synchronize single history sentinel whenever Dashboard vs Non-Dashboard state changes
+  // Synchronize history sentinel whenever Dashboard vs Non-Dashboard state or popCount changes
   useEffect(() => {
     const marker = getNavMarker();
 
@@ -258,5 +314,5 @@ export function useDashboardBackNavigation({
     } else if (marker !== 'dashboard') {
       window.history.replaceState(buildStateWithMarker('dashboard'), '', currentUrl());
     }
-  }, [isAtDashboard]);
+  }, [isAtDashboard, popCount]);
 }

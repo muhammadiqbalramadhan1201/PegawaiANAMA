@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity as ActivityIcon,
   ArrowLeft,
@@ -94,8 +94,10 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
   onLogout,
 }) => {
   const [menu, setMenu] = useState<AdminMenu>('status_harian');
+  const [menuHistory, setMenuHistory] = useState<AdminMenu[]>([]);
   const [kinerjaInitialSubtab, setKinerjaInitialSubtab] = useState<KinerjaAdminSubtab>('akses_periode');
-  const { overlayCount, closeAllOverlays, setDashboardHandler } = useBackNavigationContext();
+  const { overlayCount, closeAllOverlays, setDashboardHandler, setStepBackHandler, goBack } =
+    useBackNavigationContext();
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -130,19 +132,45 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
     }, 6000);
   }, []);
 
+  const menuRef = useRef<AdminMenu>(menu);
+  menuRef.current = menu;
+  const menuHistoryRef = useRef<AdminMenu[]>(menuHistory);
+  menuHistoryRef.current = menuHistory;
+
+  const navigateMenu = useCallback((nextMenu: AdminMenu) => {
+    const prev = menuRef.current;
+    if (nextMenu === 'status_harian') {
+      setMenuHistory([]);
+    } else if (prev !== nextMenu) {
+      setMenuHistory((hist) => (hist[hist.length - 1] === prev ? hist : [...hist, prev].slice(-12)));
+    }
+    setMenu(nextMenu);
+  }, []);
+
+  const stepBackToPreviousMenu = useCallback(() => {
+    const hist = menuHistoryRef.current;
+    const prevMenu = hist.length > 0 ? hist[hist.length - 1] : 'status_harian';
+    setMenuHistory(hist.slice(0, -1));
+    setMenu(prevMenu);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
   const isAtDashboard = menu === 'status_harian' && overlayCount === 0;
   const goToDashboard = useCallback(() => {
     closeAllOverlays();
+    setMenuHistory([]);
     setMenu('status_harian');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [closeAllOverlays]);
 
   useEffect(() => {
     setDashboardHandler(goToDashboard);
-  }, [setDashboardHandler, goToDashboard]);
+    setStepBackHandler(stepBackToPreviousMenu);
+  }, [setDashboardHandler, goToDashboard, setStepBackHandler, stepBackToPreviousMenu]);
 
   useDashboardBackNavigation({
     isAtDashboard,
+    onStepBack: stepBackToPreviousMenu,
     onReturnToDashboard: goToDashboard,
   });
 
@@ -151,18 +179,18 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
     if (!key) return;
     closeAllOverlays();
     if (key === 'payroll' || key === 'penggajian') {
-      setMenu('penggajian');
+      navigateMenu('penggajian');
     } else if (key === 'kegiatan') {
-      setMenu('kegiatan');
+      navigateMenu('kegiatan');
     } else if (key === 'kinerja') {
-      setMenu('kinerja');
+      navigateMenu('kinerja');
     } else if (key === 'tanggal_penting') {
       setKinerjaInitialSubtab('agenda_riwayat');
-      setMenu('kinerja');
+      navigateMenu('kinerja');
     } else {
-      setMenu('status_harian');
+      navigateMenu('status_harian');
     }
-  }, [closeAllOverlays]);
+  }, [closeAllOverlays, navigateMenu]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -351,7 +379,7 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
                 <button
                   key={item.key}
                   type="button"
-                  onClick={() => setMenu(item.key)}
+                  onClick={() => navigateMenu(item.key)}
                   className={`px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 transition-colors relative ${
                     active ? 'bg-white text-[#093275] shadow-sm' : 'text-blue-100 hover:bg-white/10'
                   }`}
@@ -389,21 +417,24 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
           </div>
         )}
 
-        {menu !== 'status_harian' && (
-          <div className="print:hidden flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={goToDashboard}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-blue-50 text-[#093275] border border-slate-200 shadow-sm text-xs font-bold transition-colors"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Kembali ke Dashboard</span>
-            </button>
-            <span className="text-[11px] font-semibold text-white bg-[#062152]/75 px-3 py-1 rounded-xl">
-              {navItems.find((n) => n.key === menu)?.label || ''}
-            </span>
-          </div>
-        )}
+        {menu !== 'status_harian' && (() => {
+          const prevMenu = menuHistory.length > 0 ? menuHistory[menuHistory.length - 1] : 'status_harian';
+          return (
+            <div className="print:hidden flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={goBack}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-blue-50 text-[#093275] border border-slate-200 shadow-sm text-xs font-bold transition-colors"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>{prevMenu !== 'status_harian' ? 'Kembali' : 'Kembali ke Dashboard'}</span>
+              </button>
+              <span className="text-[11px] font-semibold text-white bg-[#062152]/75 px-3 py-1 rounded-xl">
+                {navItems.find((n) => n.key === menu)?.label || ''}
+              </span>
+            </div>
+          );
+        })()}
 
         {menu === 'status_harian' && (
           <div className="space-y-4">
@@ -421,7 +452,7 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
                     type="button"
                     onClick={() => {
                       setKinerjaInitialSubtab('agenda_riwayat');
-                      setMenu('kinerja');
+                      navigateMenu('kinerja');
                     }}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-[#093275] hover:bg-blue-50"
                   >
@@ -441,7 +472,7 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
                     type="button"
                     onClick={() => {
                       setKinerjaInitialSubtab('kpi');
-                      setMenu('kinerja');
+                      navigateMenu('kinerja');
                     }}
                     className="p-3 rounded-xl bg-amber-50/70 border border-amber-200 text-left hover:border-amber-400"
                   >
@@ -454,7 +485,7 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
                     type="button"
                     onClick={() => {
                       setKinerjaInitialSubtab('kontrol_kerja');
-                      setMenu('kinerja');
+                      navigateMenu('kinerja');
                     }}
                     className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 text-left hover:border-emerald-400"
                   >
@@ -468,7 +499,7 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
                     type="button"
                     onClick={() => {
                       setKinerjaInitialSubtab('program_kerja');
-                      setMenu('kinerja');
+                      navigateMenu('kinerja');
                     }}
                     className="p-3 rounded-xl bg-blue-50/70 border border-blue-200 text-left hover:border-[#093275]"
                   >
@@ -481,7 +512,7 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
                     type="button"
                     onClick={() => {
                       setKinerjaInitialSubtab('lpj');
-                      setMenu('kinerja');
+                      navigateMenu('kinerja');
                     }}
                     className="p-3 rounded-xl bg-blue-50/70 border border-blue-200 text-left hover:border-[#093275]"
                   >
@@ -494,7 +525,7 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
                     type="button"
                     onClick={() => {
                       setKinerjaInitialSubtab('rab');
-                      setMenu('kinerja');
+                      navigateMenu('kinerja');
                     }}
                     className="p-3 rounded-xl bg-blue-50/70 border border-blue-200 text-left hover:border-[#093275]"
                   >
@@ -639,7 +670,7 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
             <button
               key={item.key}
               type="button"
-              onClick={() => setMenu(item.key)}
+              onClick={() => navigateMenu(item.key)}
               className={`min-w-[72px] flex-1 h-full flex flex-col items-center justify-center py-1 px-1.5 rounded-xl text-[10px] font-semibold relative transition-colors ${
                 active ? 'bg-[#062152] text-white shadow-inner' : 'text-blue-100/90 hover:bg-white/10 hover:text-white'
               }`}

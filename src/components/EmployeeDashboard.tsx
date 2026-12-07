@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Award,
@@ -86,7 +86,7 @@ import type {
 import { ChangePasswordModal } from './ChangePasswordModal';
 import { SignaturePadModal } from './SignaturePadModal';
 import { SlipGajiModal } from './SlipGajiModal';
-import { KinerjaEmployeeView } from './kinerja/KinerjaEmployeeView';
+import { KinerjaEmployeeView, type KinerjaEmployeeSubtab } from './kinerja/KinerjaEmployeeView';
 import { PWAInstallButton } from './PWAInstallButton';
 import { PushNotificationButton } from './PushNotificationButton';
 import {
@@ -114,8 +114,11 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   onLogout,
 }) => {
   const [tab, setTab] = useState<EmpTab>('awal');
+  const [tabHistory, setTabHistory] = useState<EmpTab[]>([]);
+  const [kinerjaSubtabActive, setKinerjaSubtabActive] = useState<KinerjaEmployeeSubtab | null>(null);
   const [kinerjaResetKey, setKinerjaResetKey] = useState(0);
-  const { overlayCount, closeAllOverlays, setDashboardHandler } = useBackNavigationContext();
+  const { overlayCount, closeAllOverlays, setDashboardHandler, setStepBackHandler, goBack } =
+    useBackNavigationContext();
   const [clock, setClock] = useState(() => getJakartaDateParts());
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -239,19 +242,52 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   useRegisterBackOverlay(showHolidayCheckInModal, () => setShowHolidayCheckInModal(false));
   useRegisterBackOverlay(showChangePwd && !Boolean(staff.mustChangePassword), () => setShowChangePwd(false));
 
+  const tabRef = useRef<EmpTab>(tab);
+  tabRef.current = tab;
+  const tabHistoryRef = useRef<EmpTab[]>(tabHistory);
+  tabHistoryRef.current = tabHistory;
+
+  const navigateTab = useCallback((nextTab: EmpTab) => {
+    const prev = tabRef.current;
+    if (nextTab === 'awal') {
+      setTabHistory([]);
+    } else if (prev !== nextTab) {
+      setTabHistory((hist) => (hist[hist.length - 1] === prev ? hist : [...hist, prev].slice(-12)));
+    }
+    setTab(nextTab);
+    if (nextTab !== 'kinerja') {
+      setKinerjaSubtabActive(null);
+    }
+  }, []);
+
+  const stepBackToPreviousTab = useCallback(() => {
+    const hist = tabHistoryRef.current;
+    const prevTab = hist.length > 0 ? hist[hist.length - 1] : 'awal';
+    setTabHistory(hist.slice(0, -1));
+    setTab(prevTab);
+    if (prevTab !== 'kinerja') {
+      setKinerjaSubtabActive(null);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
   const isAtDashboard = tab === 'awal' && overlayCount === 0;
   const goToDashboard = useCallback(() => {
     closeAllOverlays();
+    setTabHistory([]);
     setTab('awal');
+    setKinerjaSubtabActive(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [closeAllOverlays]);
 
   useEffect(() => {
     setDashboardHandler(goToDashboard);
-  }, [setDashboardHandler, goToDashboard]);
+    setStepBackHandler(stepBackToPreviousTab);
+  }, [setDashboardHandler, goToDashboard, setStepBackHandler, stepBackToPreviousTab]);
 
   useDashboardBackNavigation({
     isAtDashboard,
+    onStepBack: stepBackToPreviousTab,
     onReturnToDashboard: goToDashboard,
   });
 
@@ -261,27 +297,27 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
       if (!key) return;
       closeAllOverlays();
       if (key === 'payroll' || key === 'ttd') {
-        setTab('ttd');
+        navigateTab('ttd');
       } else if (key === 'kegiatan') {
-        setTab('kegiatan');
+        navigateTab('kegiatan');
       } else if (key === 'kinerja') {
-        setTab('kinerja');
+        navigateTab('kinerja');
       } else if (key === 'tanggal_penting') {
-        setTab('awal');
+        navigateTab('awal');
         setShowTanggalPentingModal(true);
       } else if (key === 'perizinan') {
         if (staff.isKepalaUnit) {
-          setTab('kepala_unit');
+          navigateTab('kepala_unit');
         } else {
-          setTab('awal');
+          navigateTab('awal');
           setRiwayatTab('perizinan');
           setShowRiwayatModal(true);
         }
       } else {
-        setTab('awal');
+        navigateTab('awal');
       }
     },
-    [closeAllOverlays, staff.isKepalaUnit]
+    [closeAllOverlays, navigateTab, staff.isKepalaUnit]
   );
 
   useEffect(() => {
@@ -565,7 +601,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
       });
     }
     setKinerjaResetKey((k) => k + 1);
-    setTab('kinerja');
+    navigateTab('kinerja');
   };
 
   const openKegiatanTab = () => {
@@ -591,7 +627,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         ),
       });
     }
-    setTab('kegiatan');
+    navigateTab('kegiatan');
   };
 
   // Period Summary (26th prev month - 25th current month)
@@ -1144,7 +1180,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               {unsignedPayrollsCount > 0 && (
                 <button
                   type="button"
-                  onClick={() => setTab('ttd')}
+                  onClick={() => navigateTab('ttd')}
                   className="px-3 py-1.5 rounded-xl bg-[#093275] text-white text-xs font-semibold hover:bg-[#062152]"
                 >
                   Buka TTD ({unsignedPayrollsCount})
@@ -1181,32 +1217,41 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
           </div>
         )}
 
-        {/* In-App Back to Dashboard Bar for all non-Dashboard menus */}
-        {tab !== 'awal' && (
-          <div className="print:hidden flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={goToDashboard}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-blue-50 text-[#093275] border border-slate-200 shadow-sm text-xs font-bold transition-colors"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Kembali ke Dashboard</span>
-            </button>
-            <span className="text-[11px] font-semibold text-white bg-[#062152]/75 px-3 py-1 rounded-xl">
-              {tab === 'ttd'
-                ? 'Tanda Tangan Gaji'
-                : tab === 'kegiatan'
-                ? 'Daftar Kegiatan'
-                : tab === 'kontrol_kerja'
-                ? 'Kontrol Kerja'
-                : tab === 'jurnal_mengajar'
-                ? 'Jurnal Mengajar'
-                : tab === 'kinerja'
-                ? 'Menu Kinerja'
-                : 'Kepala Unit'}
-            </span>
-          </div>
-        )}
+        {/* In-App Back Bar (hidden inside Menu Kinerja subpages where "Kembali ke Menu Kinerja" is shown) */}
+        {tab !== 'awal' && !(tab === 'kinerja' && kinerjaSubtabActive !== null) && (() => {
+          const prevTab = tabHistory.length > 0 ? tabHistory[tabHistory.length - 1] : 'awal';
+          const backLabel =
+            prevTab === 'kinerja'
+              ? 'Kembali ke Menu Kinerja'
+              : prevTab !== 'awal'
+              ? 'Kembali'
+              : 'Kembali ke Dashboard';
+          return (
+            <div className="print:hidden flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={goBack}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-blue-50 text-[#093275] border border-slate-200 shadow-sm text-xs font-bold transition-colors"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>{backLabel}</span>
+              </button>
+              <span className="text-[11px] font-semibold text-white bg-[#062152]/75 px-3 py-1 rounded-xl">
+                {tab === 'ttd'
+                  ? 'Tanda Tangan Gaji'
+                  : tab === 'kegiatan'
+                  ? 'Daftar Kegiatan'
+                  : tab === 'kontrol_kerja'
+                  ? 'Kontrol Kerja'
+                  : tab === 'jurnal_mengajar'
+                  ? 'Jurnal Mengajar'
+                  : tab === 'kinerja'
+                  ? 'Menu Kinerja'
+                  : 'Kepala Unit'}
+              </span>
+            </div>
+          );
+        })()}
 
         {/* TAB: AWAL */}
         {tab === 'awal' && (
@@ -1504,7 +1549,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setTab('kontrol_kerja')}
+                  onClick={() => navigateTab('kontrol_kerja')}
                   className="relative p-3 rounded-2xl bg-[#093275] hover:bg-[#062152] text-white text-left transition-colors min-h-[48px] shadow-sm"
                 >
                   {kontrolPendingCount > 0 && (
@@ -1526,7 +1571,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setTab('jurnal_mengajar')}
+                  onClick={() => navigateTab('jurnal_mengajar')}
                   className="p-3 rounded-2xl bg-[#093275] hover:bg-[#062152] text-white text-left transition-colors min-h-[48px] shadow-sm"
                 >
                   <BookOpen className="w-4 h-4 text-blue-200 mb-1" />
@@ -1725,7 +1770,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 ? 'jurnal_mengajar'
                 : null
             }
-            onOpenKontrolKerja={() => setTab('kontrol_kerja')}
+            onSubtabChange={setKinerjaSubtabActive}
+            onOpenKontrolKerja={() => navigateTab('kontrol_kerja')}
             journalYearFilter={journalYearFilter}
             onChangeJournalYearFilter={setJournalYearFilter}
             onOpenNewJournal={() => {
@@ -1895,7 +1941,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   } else if (item.id === 'kinerja') {
                     openKinerjaFromAlert();
                   } else {
-                    setTab(item.id as EmpTab);
+                    navigateTab(item.id as EmpTab);
                   }
                 }}
                 className={`relative flex-1 min-w-[64px] h-full flex flex-col items-center justify-center gap-0.5 px-2 rounded-xl transition-colors whitespace-nowrap shrink-0 ${
@@ -1935,8 +1981,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
-                  onClick={goToDashboard}
-                  title="Kembali ke Dashboard"
+                  onClick={() => setShowIzinModal(false)}
+                  title="Kembali"
                   className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
                 >
                   <ArrowLeft className="w-4 h-4" />
@@ -2061,8 +2107,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
-                  onClick={goToDashboard}
-                  title="Kembali ke Dashboard"
+                  onClick={() => setShowCutiModal(false)}
+                  title="Kembali"
                   className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
                 >
                   <ArrowLeft className="w-4 h-4" />
@@ -2248,8 +2294,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 <div className="flex items-center gap-2.5">
                   <button
                     type="button"
-                    onClick={goToDashboard}
-                    title="Kembali ke Dashboard"
+                    onClick={() => setShowRiwayatModal(false)}
+                    title="Kembali"
                     className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
                   >
                     <ArrowLeft className="w-4 h-4" />
@@ -2489,8 +2535,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
-                  onClick={goToDashboard}
-                  title="Kembali ke Dashboard"
+                  onClick={() => setShowColleaguesModal(false)}
+                  title="Kembali"
                   className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
                 >
                   <ArrowLeft className="w-4 h-4" />
@@ -2617,8 +2663,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 <div className="flex items-center gap-3 min-w-0">
                   <button
                     type="button"
-                    onClick={goToDashboard}
-                    title="Kembali ke Dashboard"
+                    onClick={() => setSelectedColleagueProfile(null)}
+                    title="Kembali"
                     className="p-1.5 rounded-lg hover:bg-white/15 transition-colors shrink-0"
                   >
                     <ArrowLeft className="w-4 h-4" />
@@ -2736,8 +2782,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               <div className="flex items-center gap-3 min-w-0">
                 <button
                   type="button"
-                  onClick={goToDashboard}
-                  title="Kembali ke Dashboard"
+                  onClick={() => setShowProfileModal(false)}
+                  title="Kembali"
                   className="p-1.5 rounded-lg hover:bg-white/15 transition-colors shrink-0"
                 >
                   <ArrowLeft className="w-4 h-4" />
@@ -3047,8 +3093,11 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
-                  onClick={goToDashboard}
-                  title="Kembali ke Dashboard"
+                  onClick={() => {
+                    setShowJournalModal(false);
+                    setEditingJournal(null);
+                  }}
+                  title="Kembali"
                   className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
                 >
                   <ArrowLeft className="w-4 h-4" />
@@ -3248,8 +3297,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
-                  onClick={goToDashboard}
-                  title="Kembali ke Dashboard"
+                  onClick={() => setShowTanggalPentingModal(false)}
+                  title="Kembali"
                   className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
                 >
                   <ArrowLeft className="w-4 h-4" />

@@ -89,7 +89,7 @@ import type {
 import { getActivePeriodForModule, getKontrolPeriodKey, isPeriodWritable } from './KinerjaPeriodUtils';
 import { KinerjaRapotView } from './KinerjaRapotView';
 import { DokumentasiModal, type DokumentasiPreviewItem } from '../DokumentasiModal';
-import { useAppBackNavigation, useRegisterBackOverlay } from '../../hooks/useDashboardBackNavigation';
+import { useRegisterBackOverlay } from '../../hooks/useDashboardBackNavigation';
 
 export type KinerjaEmployeeSubtab =
   | 'jurnal_mengajar'
@@ -113,6 +113,7 @@ interface KinerjaEmployeeViewProps {
   initialSubtab?: KinerjaEmployeeSubtab;
   resetMenuKey?: number;
   standaloneModule?: 'kontrol_kerja' | 'jurnal_mengajar' | null;
+  onSubtabChange?: (subtab: KinerjaEmployeeSubtab | null) => void;
   onOpenKontrolKerja?: () => void;
   journalYearFilter: string;
   onChangeJournalYearFilter: (year: string) => void;
@@ -190,6 +191,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
   initialSubtab,
   resetMenuKey,
   standaloneModule = null,
+  onSubtabChange,
   onOpenKontrolKerja,
   journalYearFilter,
   onChangeJournalYearFilter,
@@ -322,7 +324,6 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
 
   const [docPreview, setDocPreview] = useState<DokumentasiPreviewItem | null>(null);
 
-  const { goToDashboard } = useAppBackNavigation();
   useRegisterBackOverlay(Boolean(!standaloneModule && subtab !== null), () => setSubtab(null));
   useRegisterBackOverlay(Boolean(kkModal), () => setKkModal(null));
   useRegisterBackOverlay(Boolean(kpiInputModal), () => setKpiInputModal(null));
@@ -533,6 +534,10 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       setSubtab(null);
     }
   }, [standaloneModule, initialSubtab, visibleTabs, subtab]);
+
+  useEffect(() => {
+    onSubtabChange?.(standaloneModule ? null : subtab);
+  }, [standaloneModule, subtab, onSubtabChange]);
 
   const effectiveSubtab: KinerjaEmployeeSubtab | null = standaloneModule || subtab;
   const activeTabMeta = useMemo(
@@ -2707,8 +2712,8 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
-                  onClick={goToDashboard}
-                  title="Kembali ke Dashboard"
+                  onClick={() => setKkModal(null)}
+                  title="Kembali"
                   className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
                 >
                   <ArrowLeft className="w-4 h-4" />
@@ -2871,8 +2876,8 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
-                  onClick={goToDashboard}
-                  title="Kembali ke Dashboard"
+                  onClick={() => setKpiInputModal(null)}
+                  title="Kembali"
                   className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
                 >
                   <ArrowLeft className="w-4 h-4" />
@@ -2976,8 +2981,8 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
-                  onClick={goToDashboard}
-                  title="Kembali ke Dashboard"
+                  onClick={() => setKpiEvalModal(null)}
+                  title="Kembali"
                   className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
                 >
                   <ArrowLeft className="w-4 h-4" />
@@ -3065,8 +3070,8 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
-                  onClick={goToDashboard}
-                  title="Kembali ke Dashboard"
+                  onClick={() => setProkerModal(null)}
+                  title="Kembali"
                   className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
                 >
                   <ArrowLeft className="w-4 h-4" />
@@ -3187,8 +3192,8 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                 <div className="flex items-center gap-2.5">
                   <button
                     type="button"
-                    onClick={goToDashboard}
-                    title="Kembali ke Dashboard"
+                    onClick={() => setLpjModal(null)}
+                    title="Kembali"
                     className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
                   >
                     <ArrowLeft className="w-4 h-4" />
@@ -3420,8 +3425,8 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
-                  onClick={goToDashboard}
-                  title="Kembali ke Dashboard"
+                  onClick={() => setRabModal(null)}
+                  title="Kembali"
                   className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
                 >
                   <ArrowLeft className="w-4 h-4" />

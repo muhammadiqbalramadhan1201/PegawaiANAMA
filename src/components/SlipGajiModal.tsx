@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { ArrowLeft, Download, X } from 'lucide-react';
-import { useAppBackNavigation } from '../hooks/useDashboardBackNavigation';
 import { downloadSlipGajiPdf } from '../lib/pdf';
 import { formatRibuan, sanitizeSafeUrl } from '../lib/utils';
 import type { PayrollRecord, PayrollSignature, SchoolSettings } from '../types/app';
@@ -51,7 +50,6 @@ export const SlipGajiModal: React.FC<SlipGajiModalProps> = ({
   onClose,
 }) => {
   const [downloading, setDownloading] = useState(false);
-  const { goToDashboard } = useAppBackNavigation();
 
   if (!payroll) return null;
 
@@ -99,8 +97,8 @@ export const SlipGajiModal: React.FC<SlipGajiModalProps> = ({
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
-              onClick={goToDashboard}
-              title="Kembali ke Dashboard"
+              onClick={onClose}
+              title="Kembali"
               className="p-1.5 rounded-lg hover:bg-white/15 transition-colors shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
