@@ -393,6 +393,9 @@ function mapBeritaAcaraRow(row: Record<string, unknown>): BeritaAcaraRecord {
     kegiatan: String(row.kegiatan || ''),
     keterangan: String(row.keterangan || ''),
     berkasUrl: normalizeSafeDocUrl(String(row.berkasUrl || '')),
+    isSigned: Boolean(row.isSigned),
+    signedAt: String(row.signedAt || ''),
+    signatureDataUrl: String(row.signatureDataUrl || ''),
     createdBy: String(row.createdBy || ''),
     createdAt: String(row.createdAt || ''),
     updatedAt: String(row.updatedAt || ''),
@@ -2899,6 +2902,46 @@ export async function handleKinerjaApiRequest(
     }).catch(() => {});
 
     return jsonRes({ ok: true, id });
+  }
+
+  if (method === 'POST' && path === '/api/kinerja/berita-acara/sign') {
+    const body = await readJsonBody<{ id?: string; signatureDataUrl?: string }>(request);
+    const baId = sanitizeId(String(body.id || ''));
+    const signatureDataUrl = String(body.signatureDataUrl || '');
+    if (!baId || !signatureDataUrl.startsWith('data:image/')) {
+      return errRes('Data tanda tangan Berita Acara tidak valid.');
+    }
+
+    const existing = await db
+      .prepare('SELECT id, staffId, kegiatan, isSigned FROM beritaAcara WHERE id = ? LIMIT 1')
+      .bind(baId)
+      .first<{ id: string; staffId: string; kegiatan: string; isSigned: number }>();
+    if (!existing) return errRes('Berita Acara tidak ditemukan.', 404);
+    if (existing.staffId !== currentStaff.id) {
+      return errRes('Anda hanya dapat menandatangani Berita Acara milik Anda sendiri.', 403);
+    }
+    if (Boolean(existing.isSigned)) {
+      return errRes('Berita Acara ini sudah ditandatangani.', 400);
+    }
+
+    const nowInfo = getJakartaNowInfo();
+    const signedAt = `${nowInfo.formattedDate} ${nowInfo.hhmm}`;
+    await db
+      .prepare('UPDATE beritaAcara SET isSigned = 1, signedAt = ?, signatureDataUrl = ?, updatedAt = ? WHERE id = ?')
+      .bind(signedAt, signatureDataUrl.slice(0, 240000), nowInfo.isoNow, baId)
+      .run();
+
+    await addKinerjaHistory(db, {
+      entityType: 'berita_acara',
+      entityId: baId,
+      staffId: currentStaff.id,
+      actor: currentStaff,
+      action: 'Menandatangani Berita Acara',
+      toStatus: 'Sudah TTD',
+      note: existing.kegiatan,
+    });
+
+    return jsonRes({ ok: true, signedAt });
   }
 
   if (method === 'DELETE' && path.startsWith('/api/kinerja/berita-acara/')) {

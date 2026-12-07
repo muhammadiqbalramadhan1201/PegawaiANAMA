@@ -29,6 +29,7 @@ import type {
   AuditLog,
   CutiRequest,
   DayKey,
+  EmployeeActivityFeedItem,
   FreelanceStudentAttendance,
   GeofenceLocation,
   IzinRequest,
@@ -1362,6 +1363,298 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     }
 
     return jsonResponse(Array.from(mapByStaff.values()));
+  }
+
+  if (method === 'GET' && path === '/api/employee/activity-feed') {
+    const now = getJakartaNow();
+    const todayIso = now.isoDate;
+
+    const parseFeedTs = (
+      raw: unknown,
+      fallbackIsoDate?: string,
+      fallbackTime = '00:00'
+    ): { isoDate: string; timeLabel: string; sortKey: number } => {
+      const safeDate =
+        fallbackIsoDate && /^\d{4}-\d{2}-\d{2}$/.test(fallbackIsoDate)
+          ? fallbackIsoDate
+          : todayIso;
+      if (typeof raw === 'string' && raw.trim()) {
+        const trimmed = raw.trim();
+        const dmyMatch = trimmed.match(/^(\d{2})\/(\d{2})\/(\d{4})(?:[,\s]+(\d{2}:\d{2}))?/);
+        if (dmyMatch) {
+          const iso = `${dmyMatch[3]}-${dmyMatch[2]}-${dmyMatch[1]}`;
+          const hhmm = dmyMatch[4] || fallbackTime;
+          const ms = Date.parse(`${iso}T${hhmm}:00+07:00`);
+          return { isoDate: iso, timeLabel: hhmm, sortKey: Number.isFinite(ms) ? ms : 0 };
+        }
+        const parsedMs = Date.parse(trimmed);
+        if (Number.isFinite(parsedMs)) {
+          const fmt = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Jakarta',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false,
+          });
+          const pts: Record<string, string> = {};
+          for (const p of fmt.formatToParts(new Date(parsedMs))) {
+            if (p.type !== 'literal') pts[p.type] = p.value;
+          }
+          const hh = pts.hour === '24' ? '00' : pts.hour;
+          return {
+            isoDate: `${pts.year}-${pts.month}-${pts.day}`,
+            timeLabel: `${hh}:${pts.minute}`,
+            sortKey: parsedMs,
+          };
+        }
+      }
+      const cleanTime = /^\d{2}:\d{2}/.test(fallbackTime) ? fallbackTime.slice(0, 5) : '00:00';
+      const fallbackMs = Date.parse(`${safeDate}T${cleanTime}:00+07:00`);
+      return {
+        isoDate: safeDate,
+        timeLabel: cleanTime,
+        sortKey: Number.isFinite(fallbackMs) ? fallbackMs : 0,
+      };
+    };
+
+    const [staffRes, attRes, izinRes, cutiRes, actRes, actActionsRes, sigRes, payRes, jrnRes] = await Promise.all([
+      db.prepare('SELECT id, namaLengkap, jabatan, fotoProfilUrl FROM staff').all<Record<string, unknown>>(),
+      db.prepare('SELECT * FROM attendance ORDER BY tanggal DESC, jamCheckIn DESC LIMIT 120').all<Record<string, unknown>>(),
+      db.prepare('SELECT * FROM izinRequests ORDER BY tanggal DESC, createdAt DESC LIMIT 80').all<Record<string, unknown>>(),
+      db.prepare('SELECT * FROM cutiRequests ORDER BY tanggalMulai DESC, createdAt DESC LIMIT 80').all<Record<string, unknown>>(),
+      db.prepare('SELECT * FROM activities ORDER BY tanggal DESC LIMIT 80').all<Record<string, unknown>>(),
+      db.prepare('SELECT * FROM activityActions ORDER BY actedAt DESC LIMIT 120').all<Record<string, unknown>>(),
+      db.prepare('SELECT id, payrollId, staffId, nama, periodeLabel, signedAt, createdAt FROM payrollSignatures ORDER BY createdAt DESC LIMIT 120').all<Record<string, unknown>>(),
+      db.prepare("SELECT id, staffId, nama, jabatan, periodeLabel, isSigned, signedAt, updatedAt FROM payroll WHERE statusPayroll = 'DIPUBLIKASIKAN' AND isSigned = 1 ORDER BY updatedAt DESC LIMIT 120").all<Record<string, unknown>>(),
+      db.prepare('SELECT * FROM teachingJournals ORDER BY tanggalMengajar DESC, createdAt DESC LIMIT 100').all<Record<string, unknown>>(),
+    ]);
+
+    const staffMap = new Map<string, { nama: string; jabatan: string; foto: string }>();
+    for (const s of staffRes.results) {
+      staffMap.set(String(s.id), {
+        nama: String(s.namaLengkap || ''),
+        jabatan: String(s.jabatan || 'Pegawai'),
+        foto: sanitizeSafeUrl(String(s.fotoProfilUrl || '')),
+      });
+    }
+
+    const actMap = new Map<string, { namaKegiatan: string; lokasi: string; tanggal: string }>();
+    for (const a of actRes.results) {
+      actMap.set(String(a.id), {
+        namaKegiatan: String(a.namaKegiatan || 'Kegiatan Sekolah'),
+        lokasi: String(a.lokasi || ''),
+        tanggal: String(a.tanggal || ''),
+      });
+    }
+
+    const feed: EmployeeActivityFeedItem[] = [];
+
+    for (const att of attRes.results) {
+      const sid = String(att.staffId || '');
+      const st = staffMap.get(sid);
+      const nama = st?.nama || String(att.staffNama || '');
+      const jabatan = st?.jabatan || 'Pegawai';
+      const foto = st?.foto;
+      const tanggal = String(att.tanggal || '');
+      const jamIn = String(att.jamCheckIn || '');
+      const jamOut = String(att.jamCheckOut || '');
+
+      if (jamIn) {
+        const ts = parseFeedTs(undefined, tanggal, jamIn);
+        const loc = String(att.lokasiMasukNama || 'Lokasi absensi');
+        const dist = Number(att.jarakMasukMeter || 0);
+        const alasanLibur = String(att.alasanMasukLibur || '');
+        const materi = String(att.materiPengajaran || '');
+        feed.push({
+          id: `att_in_${att.id}`,
+          staffId: sid,
+          staffNama: nama,
+          staffJabatan: jabatan,
+          fotoProfilUrl: foto,
+          category: 'absensi',
+          actionTitle: 'cek in',
+          detailText: `${loc}${dist ? ` (${dist}m)` : ''}${alasanLibur ? ` · Alasan masuk libur: ${alasanLibur}` : ''}${materi ? ` · Materi: ${materi}` : ''}`,
+          badgeLabel: String(att.statusMasuk || 'Check In'),
+          isoDate: tanggal,
+          timeLabel: jamIn,
+          sortKey: ts.sortKey,
+          iconKind: 'checkin',
+        });
+      }
+      if (jamOut) {
+        const ts = parseFeedTs(undefined, tanggal, jamOut);
+        const loc = String(att.lokasiPulangNama || att.lokasiMasukNama || 'Lokasi absensi');
+        const dist = Number(att.jarakPulangMeter || 0);
+        feed.push({
+          id: `att_out_${att.id}`,
+          staffId: sid,
+          staffNama: nama,
+          staffJabatan: jabatan,
+          fotoProfilUrl: foto,
+          category: 'absensi',
+          actionTitle: 'cek out',
+          detailText: `${loc}${dist ? ` (${dist}m)` : ''}`,
+          badgeLabel: String(att.statusPulang || 'Sudah Check Out'),
+          isoDate: tanggal,
+          timeLabel: jamOut,
+          sortKey: ts.sortKey,
+          iconKind: 'checkout',
+        });
+      }
+    }
+
+    for (const iz of izinRes.results) {
+      const sid = String(iz.staffId || '');
+      const st = staffMap.get(sid);
+      const nama = st?.nama || String(iz.nama || '');
+      const jabatan = st?.jabatan || 'Pegawai';
+      const foto = st?.foto;
+      const status = String(iz.status || 'MENUNGGU');
+      const tanggal = String(iz.tanggal || '');
+      const ts = parseFeedTs(iz.createdAt, tanggal, '07:00');
+      feed.push({
+        id: `izin_${iz.id}`,
+        staffId: sid,
+        staffNama: nama,
+        staffJabatan: jabatan,
+        fotoProfilUrl: foto,
+        category: 'perizinan',
+        actionTitle: 'pengajuan izin',
+        detailText: `${String(iz.jenisIzin || 'Izin')} tanggal ${formatTanggalID(tanggal)} · Pengganti: ${String(iz.penggantiNama || '-')}`,
+        badgeLabel: status === 'MENUNGGU' ? 'MENUNGGU ACC' : `IZIN ${status}`,
+        isoDate: ts.isoDate,
+        timeLabel: ts.timeLabel,
+        sortKey: ts.sortKey,
+        iconKind: 'izin',
+      });
+    }
+
+    for (const ct of cutiRes.results) {
+      const sid = String(ct.staffId || '');
+      const st = staffMap.get(sid);
+      const nama = st?.nama || String(ct.nama || '');
+      const jabatan = st?.jabatan || 'Pegawai';
+      const foto = st?.foto;
+      const mulai = String(ct.tanggalMulai || '');
+      const akhir = String(ct.tanggalBerakhir || '');
+      const statusAkhir = String(ct.statusAkhir || 'MENUNGGU');
+      const ts = parseFeedTs(ct.createdAt, mulai, '07:00');
+      feed.push({
+        id: `cuti_${ct.id}`,
+        staffId: sid,
+        staffNama: nama,
+        staffJabatan: jabatan,
+        fotoProfilUrl: foto,
+        category: 'perizinan',
+        actionTitle: 'pengajuan cuti',
+        detailText: `${String(ct.jenisCuti || 'Cuti')} (${Number(ct.jumlahHari || 0)} hari: ${formatTanggalID(mulai)} s/d ${formatTanggalID(akhir)})`,
+        badgeLabel: statusAkhir === 'MENUNGGU' ? 'CUTI MENUNGGU' : `CUTI ${statusAkhir}`,
+        isoDate: ts.isoDate,
+        timeLabel: ts.timeLabel,
+        sortKey: ts.sortKey,
+        iconKind: 'cuti',
+      });
+    }
+
+    for (const aa of actActionsRes.results) {
+      const sid = String(aa.staffId || '');
+      const st = staffMap.get(sid);
+      const nama = st?.nama || String(aa.nama || '');
+      const jabatan = st?.jabatan || 'Pegawai';
+      const foto = st?.foto;
+      const act = actMap.get(String(aa.activityId || ''));
+      const tipe = String(aa.tipeAksi || 'TTD');
+      const ts = parseFeedTs(aa.actedAt || aa.createdAt, act?.tanggal, '08:00');
+      feed.push({
+        id: `act_action_${aa.id}`,
+        staffId: sid,
+        staffNama: nama,
+        staffJabatan: jabatan,
+        fotoProfilUrl: foto,
+        category: 'ttd',
+        actionTitle: tipe === 'TTD' ? 'sudah ttd kegiatan' : 'izin tidak ikut kegiatan',
+        detailText: `${act?.namaKegiatan || 'Kegiatan Sekolah'}${act?.lokasi ? ` · ${act.lokasi}` : ''}`,
+        badgeLabel: tipe === 'TTD' ? 'TTD KEGIATAN' : 'IZIN KEGIATAN',
+        isoDate: ts.isoDate,
+        timeLabel: ts.timeLabel,
+        sortKey: ts.sortKey,
+        iconKind: 'ttd_kegiatan',
+      });
+    }
+
+    const seenPayrollIds = new Set<string>();
+    for (const sig of sigRes.results) {
+      const pid = String(sig.payrollId || '');
+      seenPayrollIds.add(pid);
+      const sid = String(sig.staffId || '');
+      const st = staffMap.get(sid);
+      const ts = parseFeedTs(sig.signedAt || sig.createdAt, todayIso, '09:00');
+      feed.push({
+        id: `sig_pay_${sig.id}`,
+        staffId: sid,
+        staffNama: st?.nama || String(sig.nama || ''),
+        staffJabatan: st?.jabatan || 'Pegawai',
+        fotoProfilUrl: st?.foto,
+        category: 'ttd',
+        actionTitle: 'sudah ttd mukafaah',
+        detailText: `${String(sig.periodeLabel || '')}`,
+        badgeLabel: 'TTD MUKAFAAH',
+        isoDate: ts.isoDate,
+        timeLabel: ts.timeLabel,
+        sortKey: ts.sortKey,
+        iconKind: 'ttd_mukafaah',
+      });
+    }
+
+    for (const p of payRes.results) {
+      const pid = String(p.id || '');
+      if (seenPayrollIds.has(pid)) continue;
+      const sid = String(p.staffId || '');
+      const st = staffMap.get(sid);
+      const ts = parseFeedTs(p.signedAt || p.updatedAt, todayIso, '09:00');
+      feed.push({
+        id: `pay_signed_${pid}`,
+        staffId: sid,
+        staffNama: st?.nama || String(p.nama || ''),
+        staffJabatan: st?.jabatan || String(p.jabatan || 'Pegawai'),
+        fotoProfilUrl: st?.foto,
+        category: 'ttd',
+        actionTitle: 'sudah ttd mukafaah',
+        detailText: `${String(p.periodeLabel || '')}`,
+        badgeLabel: 'TTD MUKAFAAH',
+        isoDate: ts.isoDate,
+        timeLabel: ts.timeLabel,
+        sortKey: ts.sortKey,
+        iconKind: 'ttd_mukafaah',
+      });
+    }
+
+    for (const jrn of jrnRes.results) {
+      const sid = String(jrn.staffId || '');
+      const st = staffMap.get(sid);
+      const tgl = String(jrn.tanggalMengajar || '');
+      const ts = parseFeedTs(jrn.createdAt, tgl, '10:00');
+      feed.push({
+        id: `jrn_${jrn.id}`,
+        staffId: sid,
+        staffNama: st?.nama || String(jrn.namaPengajar || ''),
+        staffJabatan: st?.jabatan || 'Pengajar',
+        fotoProfilUrl: st?.foto,
+        category: 'jurnal',
+        actionTitle: 'mengisi jurnal mengajar',
+        detailText: `${String(jrn.mataPelajaran || '')} (Jam ke-${Number(jrn.jamMulai || 1)} s/d ${Number(jrn.jamSelesai || 1)}) · ${String(jrn.materiPelajaran || '')}`,
+        badgeLabel: 'JURNAL MENGAJAR',
+        isoDate: tgl || ts.isoDate,
+        timeLabel: ts.timeLabel,
+        sortKey: ts.sortKey,
+        iconKind: 'jurnal',
+      });
+    }
+
+    feed.sort((a, b) => b.sortKey - a.sortKey);
+    return jsonResponse(feed.slice(0, 150));
   }
 
   if (method === 'POST' && path === '/api/attendance/check-in') {
@@ -3151,7 +3444,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     const targetEndpoint = String(body.endpoint || '').trim();
     const payload = {
       title: 'Tes Notifikasi PegawaiMAN',
-      body: `Notifikasi HP untuk ${currentStaff.namaLengkap} sudah aktif dan berjalan tanpa Fonnte.`,
+      body: `Notifikasi HP untuk ${currentStaff.namaLengkap} sudah aktif.`,
       tag: 'pegawaiman-test',
       menu: currentStaff.role === 'Admin' ? 'dashboard' : 'absensi',
     };

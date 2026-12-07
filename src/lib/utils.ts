@@ -368,3 +368,19 @@ export function formatTanggalRentangID(startIso?: string, endIso?: string): stri
   return `${formatTanggalID(startIso)} s/d ${formatTanggalID(endIso)}`;
 }
 
+export function formatTanggalHariID(isoDate?: string): string {
+  if (!isoDate) return '-';
+  const match = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return formatTanggalID(isoDate);
+  const key = getDayKeyFromIsoDate(isoDate);
+  const dayLabel = HARI_LIST.find((h) => h.key === key)?.label || '';
+  const dateStr = formatTanggalID(isoDate);
+  return dayLabel ? `${dayLabel}, ${dateStr}` : dateStr;
+}
+
+export function formatTanggalRentangHariID(startIso?: string, endIso?: string): string {
+  if (!startIso) return '-';
+  if (!endIso || endIso === startIso) return formatTanggalHariID(startIso);
+  return `${formatTanggalHariID(startIso)} s/d ${formatTanggalHariID(endIso)}`;
+}
+

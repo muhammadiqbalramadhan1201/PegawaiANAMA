@@ -640,6 +640,9 @@ export const SCHEMA_STATEMENTS: string[] = [
     kegiatan TEXT NOT NULL,
     keterangan TEXT NOT NULL DEFAULT '',
     berkasUrl TEXT NOT NULL DEFAULT '',
+    isSigned INTEGER NOT NULL DEFAULT 0,
+    signedAt TEXT NOT NULL DEFAULT '',
+    signatureDataUrl TEXT NOT NULL DEFAULT '',
     createdBy TEXT NOT NULL DEFAULT '',
     createdAt TEXT NOT NULL,
     updatedAt TEXT NOT NULL
@@ -683,6 +686,17 @@ export async function ensureSchema(db: DbAdapter): Promise<void> {
     const attCols = await db.prepare('PRAGMA table_info(attendance)').all<{ name: string }>();
     if (!attCols.results.some((c) => c.name === 'alasanMasukLibur')) {
       await db.prepare("ALTER TABLE attendance ADD COLUMN alasanMasukLibur TEXT NOT NULL DEFAULT ''").run();
+    }
+    const baCols = await db.prepare('PRAGMA table_info(beritaAcara)').all<{ name: string }>();
+    const baColSet = new Set(baCols.results.map((c) => c.name));
+    if (!baColSet.has('isSigned')) {
+      await db.prepare('ALTER TABLE beritaAcara ADD COLUMN isSigned INTEGER NOT NULL DEFAULT 0').run();
+    }
+    if (!baColSet.has('signedAt')) {
+      await db.prepare("ALTER TABLE beritaAcara ADD COLUMN signedAt TEXT NOT NULL DEFAULT ''").run();
+    }
+    if (!baColSet.has('signatureDataUrl')) {
+      await db.prepare("ALTER TABLE beritaAcara ADD COLUMN signatureDataUrl TEXT NOT NULL DEFAULT ''").run();
     }
   } catch {
     // Ignore if already exists

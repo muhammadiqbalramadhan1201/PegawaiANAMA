@@ -785,9 +785,28 @@ export interface BeritaAcaraRecord {
   kegiatan: string;
   keterangan: string;
   berkasUrl: string;
+  isSigned?: boolean;
+  signedAt?: string;
+  signatureDataUrl?: string;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface EmployeeActivityFeedItem {
+  id: string;
+  staffId: string;
+  staffNama: string;
+  staffJabatan: string;
+  fotoProfilUrl?: string;
+  category: 'absensi' | 'perizinan' | 'ttd' | 'jurnal';
+  actionTitle: string;
+  detailText: string;
+  badgeLabel: string;
+  isoDate: string;
+  timeLabel: string;
+  sortKey: number;
+  iconKind: 'checkin' | 'checkout' | 'izin' | 'cuti' | 'ttd_kegiatan' | 'ttd_mukafaah' | 'jurnal';
 }
 
 

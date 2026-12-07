@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity as ActivityIcon,
   ArrowLeft,
   Award,
   Bell,
@@ -13,10 +14,12 @@ import {
   ClipboardList,
   Clock,
   Download,
+  ExternalLink,
   FileCheck2,
   FileText,
   Home,
   KeyRound,
+  LogIn,
   LogOut,
   MapPin,
   PenTool,
@@ -30,7 +33,9 @@ import {
   apiPost,
   deleteTeachingJournal,
   getDashboardSummary,
+  getEmployeeActivityFeed,
   listAttendancePublicByDate,
+  listBeritaAcara,
   listKepalaUnitCuti,
   listMyActivities,
   listMyActivityActions,
@@ -44,6 +49,7 @@ import {
   markKinerjaNotificationRead,
   reviewCutiStage2KepalaUnit,
   saveTeachingJournal,
+  signBeritaAcara,
   signPayrollRecord,
   submitActivityAction,
   submitCutiRequest,
@@ -57,7 +63,9 @@ import {
   computeDurationLabel,
   countLeaveDaysBySchedule,
   formatRupiah,
+  formatTanggalHariID,
   formatTanggalID,
+  formatTanggalRentangHariID,
   formatTanggalRentangID,
   generateId,
   getAcademicYearOptions,
@@ -67,6 +75,7 @@ import {
   getStatusBadgeClass,
   HARI_LIST,
   NAMA_BULAN,
+  normalizeSafeDocUrl,
   sanitizeSafeUrl,
 } from '../lib/utils';
 import type {
@@ -74,7 +83,9 @@ import type {
   ActivityAction,
   AttendancePublicSummary,
   AttendanceRecord,
+  BeritaAcaraRecord,
   CutiRequest,
+  EmployeeActivityFeedItem,
   IzinRequest,
   PayrollRecord,
   PayrollSignature,
@@ -84,6 +95,7 @@ import type {
   TeachingJournal,
 } from '../types/app';
 import { ChangePasswordModal } from './ChangePasswordModal';
+import { DokumentasiModal, type DokumentasiPreviewItem } from './DokumentasiModal';
 import { SignaturePadModal } from './SignaturePadModal';
 import { SlipGajiModal } from './SlipGajiModal';
 import { KinerjaEmployeeView, type KinerjaEmployeeSubtab } from './kinerja/KinerjaEmployeeView';
@@ -135,6 +147,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   const [myJournals, setMyJournals] = useState<TeachingJournal[]>([]);
   const [directory, setDirectory] = useState<StaffDirectoryEntry[]>([]);
   const [colleaguePublicAtt, setColleaguePublicAtt] = useState<AttendancePublicSummary[]>([]);
+  const [myBeritaAcara, setMyBeritaAcara] = useState<BeritaAcaraRecord[]>([]);
   const [dashboardSummary, setDashboardSummary] = useState<DashboardSummaryResponse | null>(null);
 
   // Modals & Interactive states
@@ -144,6 +157,9 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   const [showIzinModal, setShowIzinModal] = useState(false);
   const [showCutiModal, setShowCutiModal] = useState(false);
   const [showColleaguesModal, setShowColleaguesModal] = useState(false);
+  const [showStatusFeedModal, setShowStatusFeedModal] = useState(false);
+  const [statusFeedItems, setStatusFeedItems] = useState<EmployeeActivityFeedItem[]>([]);
+  const [statusFeedLoading, setStatusFeedLoading] = useState(false);
   const [showTanggalPentingModal, setShowTanggalPentingModal] = useState(false);
   const [showForceCheckOutConfirm, setShowForceCheckOutConfirm] = useState(false);
   const [showHolidayCheckInModal, setShowHolidayCheckInModal] = useState(false);
@@ -158,6 +174,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   const [editingJournal, setEditingJournal] = useState<TeachingJournal | null>(null);
   const [selectedPayrollSlip, setSelectedPayrollSlip] = useState<PayrollRecord | null>(null);
   const [signingPayroll, setSigningPayroll] = useState<PayrollRecord | null>(null);
+  const [signingBeritaAcara, setSigningBeritaAcara] = useState<BeritaAcaraRecord | null>(null);
+  const [baDocPreview, setBaDocPreview] = useState<DokumentasiPreviewItem | null>(null);
   const [signingActivity, setSigningActivity] = useState<Activity | null>(null);
   const [izinActivityTarget, setIzinActivityTarget] = useState<Activity | null>(null);
   const [activityIzinReason, setActivityIzinReason] = useState('');
@@ -227,6 +245,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   useRegisterBackOverlay(showCutiModal, () => setShowCutiModal(false));
   useRegisterBackOverlay(showRiwayatModal, () => setShowRiwayatModal(false));
   useRegisterBackOverlay(showColleaguesModal, () => setShowColleaguesModal(false));
+  useRegisterBackOverlay(showStatusFeedModal, () => setShowStatusFeedModal(false));
   useRegisterBackOverlay(Boolean(selectedColleagueProfile), () => setSelectedColleagueProfile(null));
   useRegisterBackOverlay(showProfileModal, () => setShowProfileModal(false));
   useRegisterBackOverlay(showJournalModal, () => {
@@ -235,6 +254,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   });
   useRegisterBackOverlay(Boolean(selectedPayrollSlip), () => setSelectedPayrollSlip(null));
   useRegisterBackOverlay(Boolean(signingPayroll), () => setSigningPayroll(null));
+  useRegisterBackOverlay(Boolean(signingBeritaAcara), () => setSigningBeritaAcara(null));
+  useRegisterBackOverlay(Boolean(baDocPreview), () => setBaDocPreview(null));
   useRegisterBackOverlay(Boolean(signingActivity), () => setSigningActivity(null));
   useRegisterBackOverlay(Boolean(izinActivityTarget), () => setIzinActivityTarget(null));
   useRegisterBackOverlay(showTanggalPentingModal, () => setShowTanggalPentingModal(false));
@@ -359,6 +380,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         journals,
         dir,
         pubAtt,
+        baList,
         dashSum,
       ] = await Promise.all([
         listMyAttendance(staff.uid),
@@ -371,6 +393,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         listMyJournals(staff.uid),
         listStaffDirectory(),
         listAttendancePublicByDate(todayIso),
+        listBeritaAcara(false).catch(() => [] as BeritaAcaraRecord[]),
         getDashboardSummary().catch(() => null),
       ]);
 
@@ -384,6 +407,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
       setMyJournals(journals);
       setDirectory(dir);
       setColleaguePublicAtt(pubAtt);
+      setMyBeritaAcara(baList);
       setDashboardSummary(dashSum);
 
       if (staff.isKepalaUnit) {
@@ -455,13 +479,14 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   useEffect(() => {
     const refreshSignals = async () => {
       try {
-        const [pubAtt, dashSum, payrolls, sigs, acts, actActions] = await Promise.all([
+        const [pubAtt, dashSum, payrolls, sigs, acts, actActions, baList] = await Promise.all([
           listAttendancePublicByDate(todayIso),
           getDashboardSummary().catch(() => null),
           listMyPublishedPayrolls(staff.uid).catch(() => null),
           listMyPayrollSignatures(staff.uid).catch(() => null),
           listMyActivities(staff.uid).catch(() => null),
           listMyActivityActions(staff.uid).catch(() => null),
+          listBeritaAcara(false).catch(() => null),
         ]);
         setColleaguePublicAtt(pubAtt);
         if (dashSum) setDashboardSummary(dashSum);
@@ -469,6 +494,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         if (sigs) setMyPayrollSigs(sigs);
         if (acts) setMyActivities(acts);
         if (actActions) setMyActivityActions(actActions);
+        if (baList) setMyBeritaAcara(baList);
       } catch {
         // silent background check
       }
@@ -553,6 +579,19 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     }
     setShowColleaguesModal(true);
   };
+
+  const openStatusFeedModal = useCallback(async () => {
+    setShowStatusFeedModal(true);
+    setStatusFeedLoading(true);
+    try {
+      const items = await getEmployeeActivityFeed();
+      setStatusFeedItems(items);
+    } catch (err) {
+      setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Gagal memuat status harian pegawai.' });
+    } finally {
+      setStatusFeedLoading(false);
+    }
+  }, []);
 
   const openTanggalPentingModal = () => {
     const allSigs = Array.from(new Set([...seenTgpKeys, ...importantDates.map(getTgpSignature)]));
@@ -669,6 +708,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
 
   // Badges
   const unsignedPayrollsCount = useMemo(() => myPayrolls.filter((p) => !p.isSigned).length, [myPayrolls]);
+  const unsignedBeritaAcaraCount = useMemo(() => myBeritaAcara.filter((b) => !b.isSigned).length, [myBeritaAcara]);
+  const totalTtdBadgeCount = unsignedPayrollsCount + unsignedBeritaAcaraCount;
   const pendingActivitiesCount = useMemo(() => {
     const actedIds = new Set(myActivityActions.map((a) => a.activityId));
     return myActivities.filter((act) => !actedIds.has(act.id)).length;
@@ -962,6 +1003,23 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     }
   };
 
+  const handleConfirmBeritaAcaraSignature = async (dataUrl: string) => {
+    if (!signingBeritaAcara) return;
+    setSubmitting(true);
+    try {
+      await signBeritaAcara(signingBeritaAcara.id, dataUrl);
+      setSigningBeritaAcara(null);
+      setFeedback({ type: 'ok', text: 'Tanda tangan Berita Acara berhasil disimpan.' });
+      await loadAll();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal menandatangani Berita Acara.';
+      setFeedback({ type: 'err', text: msg });
+      throw new Error(msg);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleConfirmActivitySignature = async (dataUrl: string) => {
     if (!signingActivity) return;
     setSubmitting(true);
@@ -1084,6 +1142,15 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
           {/* Right Profile Logo / Emblem Column (clickable to open own profile) */}
           <div className="shrink-0 flex flex-col items-end justify-end gap-2">
             <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => void openStatusFeedModal()}
+                title="Status Harian Aktivitas Pegawai"
+                className="px-2.5 py-1.5 rounded-xl border bg-white/15 hover:bg-white/25 border-white/25 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              >
+                <ActivityIcon className="w-3.5 h-3.5 shrink-0" />
+                <span>Status</span>
+              </button>
               <PushNotificationButton
                 staffId={staff.id}
                 variant="header"
@@ -1140,7 +1207,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         )}
 
         {/* Actionable Notification Box for TTD, Kinerja Periods, Activities & Important Dates */}
-        {(unsignedPayrollsCount > 0 || activityBadgeCount > 0 || periodAlertCount > 0 || newImportantDatesCount > 0) && (
+        {(totalTtdBadgeCount > 0 || activityBadgeCount > 0 || periodAlertCount > 0 || newImportantDatesCount > 0) && (
           <div className="print:hidden bg-white rounded-[22px] shadow-md border border-amber-200 p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="flex items-start gap-2.5">
               <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
@@ -1151,6 +1218,9 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 <div className="text-[#4B5563] space-y-0.5">
                   {unsignedPayrollsCount > 0 && (
                     <p>• {unsignedPayrollsCount} slip gaji belum ditandatangani</p>
+                  )}
+                  {unsignedBeritaAcaraCount > 0 && (
+                    <p>• {unsignedBeritaAcaraCount} berita acara belum ditandatangani</p>
                   )}
                   {periodAlertCount > 0 && (
                     <p>
@@ -1177,13 +1247,13 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {unsignedPayrollsCount > 0 && (
+              {totalTtdBadgeCount > 0 && (
                 <button
                   type="button"
                   onClick={() => navigateTab('ttd')}
                   className="px-3 py-1.5 rounded-xl bg-[#093275] text-white text-xs font-semibold hover:bg-[#062152]"
                 >
-                  Buka TTD ({unsignedPayrollsCount})
+                  Buka TTD ({totalTtdBadgeCount})
                 </button>
               )}
               {periodAlertCount > 0 && (
@@ -1238,7 +1308,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               </button>
               <span className="text-[11px] font-semibold text-white bg-[#062152]/75 px-3 py-1 rounded-xl">
                 {tab === 'ttd'
-                  ? 'Tanda Tangan Gaji'
+                  ? 'Tanda Tangan Digital'
                   : tab === 'kegiatan'
                   ? 'Daftar Kegiatan'
                   : tab === 'kontrol_kerja'
@@ -1585,98 +1655,184 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
           </div>
         )}
 
-        {/* TAB: TTD GAJI */}
+        {/* TAB: TTD (2 Kotak: Slip Gaji & Berita Acara) */}
         {tab === 'ttd' && (
-          <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h2 className="text-base font-bold text-[#1F2937]">Tanda Tangan Slip Gaji</h2>
-                <p className="text-xs text-[#6B7280]">Daftar slip mukafaah yang telah dipublikasikan Administrator</p>
+          <div className="space-y-4">
+            {/* Kotak 1: Tanda Tangan Slip Gaji */}
+            <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-bold text-[#1F2937]">Tanda Tangan Slip Gaji</h2>
+                  <p className="text-xs text-[#6B7280]">Daftar slip mukafaah yang telah dipublikasikan Administrator</p>
+                </div>
+                <select
+                  value={payrollYearFilter}
+                  onChange={(e) => setPayrollYearFilter(e.target.value)}
+                  className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-[#1F2937]"
+                >
+                  {getAcademicYearOptions().map((ta) => (
+                    <option key={ta} value={ta}>
+                      TA {ta}
+                    </option>
+                  ))}
+                </select>
               </div>
-              <select
-                value={payrollYearFilter}
-                onChange={(e) => setPayrollYearFilter(e.target.value)}
-                className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-[#1F2937]"
-              >
-                {getAcademicYearOptions().map((ta) => (
-                  <option key={ta} value={ta}>
-                    TA {ta}
-                  </option>
-                ))}
-              </select>
-            </div>
 
-            {filteredPayrolls.length === 0 ? (
-              <div className="p-8 text-center text-xs text-[#6B7280]">
-                Belum ada slip gaji yang dipublikasikan untuk tahun ajaran {payrollYearFilter}.
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {filteredPayrolls.map((p) => {
-                  const sig = payrollSigMap.get(p.id) || null;
-                  return (
-                    <div
-                      key={p.id}
-                      className="rounded-xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                    >
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-bold text-sm text-[#1F2937]">{p.periodeLabel}</span>
-                          <span
-                            className={`px-2 py-0.5 rounded-lg text-[11px] font-bold ${getStatusBadgeClass(
-                              p.isSigned ? 'Sudah TTD' : 'Belum TTD'
-                            )}`}
-                          >
-                            {p.isSigned ? 'Sudah TTD' : 'Belum TTD'}
-                          </span>
+              {filteredPayrolls.length === 0 ? (
+                <div className="p-8 text-center text-xs text-[#6B7280]">
+                  Belum ada slip gaji yang dipublikasikan untuk tahun ajaran {payrollYearFilter}.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {filteredPayrolls.map((p) => {
+                    const sig = payrollSigMap.get(p.id) || null;
+                    return (
+                      <div
+                        key={p.id}
+                        className="rounded-xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-bold text-sm text-[#1F2937]">{p.periodeLabel}</span>
+                            <span
+                              className={`px-2 py-0.5 rounded-lg text-[11px] font-bold ${getStatusBadgeClass(
+                                p.isSigned ? 'Sudah TTD' : 'Belum TTD'
+                              )}`}
+                            >
+                              {p.isSigned ? 'Sudah TTD' : 'Belum TTD'}
+                            </span>
+                          </div>
+                          <p className="text-lg font-bold text-[#093275] font-mono-tabular">
+                            {formatRupiah(p.totalMukafaah)}
+                          </p>
+                          {p.isSigned && (
+                            <p className="text-[11px] text-[#6B7280]">Ditandatangani pada {p.signedAt}</p>
+                          )}
                         </div>
-                        <p className="text-lg font-bold text-[#093275] font-mono-tabular">
-                          {formatRupiah(p.totalMukafaah)}
-                        </p>
-                        {p.isSigned && (
-                          <p className="text-[11px] text-[#6B7280]">Ditandatangani pada {p.signedAt}</p>
-                        )}
-                      </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedPayrollSlip(p)}
-                          className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-[#1F2937] hover:bg-slate-50"
-                        >
-                          Lihat Slip
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void downloadSlipGajiPdf(school.namaSekolah, p, sig, {
-                              schoolLogoUrl: sanitizeSafeUrl(school.logoHeaderUrl) || sanitizeSafeUrl(school.logoLoginUrl) || undefined,
-                              employeeEmail: staff.email,
-                              employeePendidikan: staff.pendidikanTerakhir,
-                            })
-                          }
-                          className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-[#1F2937] hover:bg-slate-50"
-                        >
-                          <Download className="w-3.5 h-3.5" />
-                          PDF
-                        </button>
-                        {!p.isSigned && (
+                        <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
-                            onClick={() => setSigningPayroll(p)}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#093275] text-white text-xs font-semibold hover:bg-[#062152]"
+                            onClick={() => setSelectedPayrollSlip(p)}
+                            className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-[#1F2937] hover:bg-slate-50"
                           >
-                            <PenTool className="w-3.5 h-3.5" />
-                            Tanda Tangan
+                            Lihat Slip
                           </button>
-                        )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void downloadSlipGajiPdf(school.namaSekolah, p, sig, {
+                                schoolLogoUrl: sanitizeSafeUrl(school.logoHeaderUrl) || sanitizeSafeUrl(school.logoLoginUrl) || undefined,
+                                employeeEmail: staff.email,
+                                employeePendidikan: staff.pendidikanTerakhir,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-[#1F2937] hover:bg-slate-50"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            PDF
+                          </button>
+                          {!p.isSigned && (
+                            <button
+                              type="button"
+                              onClick={() => setSigningPayroll(p)}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#093275] text-white text-xs font-semibold hover:bg-[#062152]"
+                            >
+                              <PenTool className="w-3.5 h-3.5" />
+                              Tanda Tangan
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* Kotak 2: Tanda Tangan Berita Acara */}
+            <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold text-[#1F2937]">Tanda Tangan Berita Acara</h2>
+                  <p className="text-xs text-[#6B7280]">
+                    Daftar berita acara resmi (SP, perpanjangan kontrak kerja, pemanggilan, dll.)
+                  </p>
+                </div>
+                {unsignedBeritaAcaraCount > 0 && (
+                  <span className="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold self-start sm:self-auto">
+                    {unsignedBeritaAcaraCount} belum TTD
+                  </span>
+                )}
               </div>
-            )}
-          </section>
+
+              {myBeritaAcara.length === 0 ? (
+                <div className="p-8 text-center text-xs text-[#6B7280]">
+                  Belum ada catatan Berita Acara untuk Anda.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {myBeritaAcara.map((b) => {
+                    const safeUrl = normalizeSafeDocUrl(b.berkasUrl);
+                    return (
+                      <div
+                        key={b.id}
+                        className="rounded-xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-bold text-sm text-[#1F2937]">{b.kegiatan}</span>
+                            <span
+                              className={`px-2 py-0.5 rounded-lg text-[11px] font-bold ${getStatusBadgeClass(
+                                b.isSigned ? 'Sudah TTD' : 'Belum TTD'
+                              )}`}
+                            >
+                              {b.isSigned ? 'Sudah TTD' : 'Belum TTD'}
+                            </span>
+                          </div>
+                          <p className="text-xs font-semibold text-[#093275] font-mono-tabular">
+                            Tanggal: {formatTanggalHariID(b.tanggal)}
+                          </p>
+                          {b.keterangan && <p className="text-xs text-[#4B5563]">{b.keterangan}</p>}
+                          {b.isSigned && b.signedAt && (
+                            <p className="text-[11px] text-[#6B7280]">Ditandatangani pada {b.signedAt}</p>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          {safeUrl && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setBaDocPreview({
+                                  title: `Berkas Berita Acara — ${b.kegiatan} (${formatTanggalID(b.tanggal)})`,
+                                  url: safeUrl,
+                                })
+                              }
+                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-[#1F2937] hover:bg-slate-50"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                              Lihat Berkas
+                            </button>
+                          )}
+                          {!b.isSigned && (
+                            <button
+                              type="button"
+                              onClick={() => setSigningBeritaAcara(b)}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#093275] text-white text-xs font-semibold hover:bg-[#062152]"
+                            >
+                              <PenTool className="w-3.5 h-3.5" />
+                              Tanda Tangan
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </div>
         )}
 
         {/* TAB: KEGIATAN */}
@@ -1922,7 +2078,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         <div className="max-w-4xl mx-auto flex items-center overflow-x-auto no-scrollbar h-[68px] px-1.5 py-1.5 gap-1">
           {[
             { id: 'awal', label: 'Awal', icon: Home, badge: 0 },
-            { id: 'ttd', label: 'TTD', icon: PenTool, badge: unsignedPayrollsCount },
+            { id: 'ttd', label: 'TTD', icon: PenTool, badge: totalTtdBadgeCount },
             { id: 'kegiatan', label: 'Kegiatan', icon: ClipboardList, badge: activityBadgeCount },
             { id: 'kinerja', label: 'Kinerja', icon: Award, badge: kinerjaBadgeCount },
             ...(staff.isKepalaUnit
@@ -3341,7 +3497,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                       </div>
                       <div className="text-left sm:text-right shrink-0">
                         <span className="font-mono-tabular font-bold text-[#093275]">
-                          {formatTanggalRentangID(item.tanggalMulai, item.tanggalSelesai)}
+                          {formatTanggalRentangHariID(item.tanggalMulai, item.tanggalSelesai)}
                         </span>
                       </div>
                     </div>
@@ -3471,6 +3627,209 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
           </div>
         </div>
       )}
+
+      {/* Signature Pad for Berita Acara */}
+      <SignaturePadModal
+        open={Boolean(signingBeritaAcara)}
+        title="Tanda Tangan Berita Acara"
+        subtitle={
+          signingBeritaAcara
+            ? `${signingBeritaAcara.kegiatan} · ${formatTanggalID(signingBeritaAcara.tanggal)}`
+            : ''
+        }
+        statement={
+          signingBeritaAcara
+            ? `Saya ${staff.namaLengkap} menyatakan telah membaca dan menandatangani Berita Acara "${signingBeritaAcara.kegiatan}" tertanggal ${formatTanggalID(signingBeritaAcara.tanggal)}.`
+            : undefined
+        }
+        onClose={() => setSigningBeritaAcara(null)}
+        onConfirm={handleConfirmBeritaAcaraSignature}
+        submitting={submitting}
+      />
+
+      {/* Status Harian Aktivitas Pegawai Modal */}
+      {showStatusFeedModal && (() => {
+        const groups: Array<{ isoDate: string; items: EmployeeActivityFeedItem[] }> = [];
+        for (const item of statusFeedItems) {
+          const last = groups[groups.length - 1];
+          if (!last || last.isoDate !== item.isoDate) {
+            groups.push({ isoDate: item.isoDate, items: [item] });
+          } else {
+            last.items.push(item);
+          }
+        }
+
+        const renderFeedIcon = (kind: EmployeeActivityFeedItem['iconKind']) => {
+          switch (kind) {
+            case 'checkin':
+              return (
+                <span className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                  <LogIn className="w-3.5 h-3.5" />
+                </span>
+              );
+            case 'checkout':
+              return (
+                <span className="w-7 h-7 rounded-lg bg-slate-200 text-slate-700 flex items-center justify-center shrink-0">
+                  <LogOut className="w-3.5 h-3.5" />
+                </span>
+              );
+            case 'izin':
+              return (
+                <span className="w-7 h-7 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+                  <FileText className="w-3.5 h-3.5" />
+                </span>
+              );
+            case 'cuti':
+              return (
+                <span className="w-7 h-7 rounded-lg bg-blue-100 text-[#093275] flex items-center justify-center shrink-0">
+                  <CalendarCheck className="w-3.5 h-3.5" />
+                </span>
+              );
+            case 'ttd_kegiatan':
+              return (
+                <span className="w-7 h-7 rounded-lg bg-teal-100 text-teal-700 flex items-center justify-center shrink-0">
+                  <FileCheck2 className="w-3.5 h-3.5" />
+                </span>
+              );
+            case 'ttd_mukafaah':
+              return (
+                <span className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                  <PenTool className="w-3.5 h-3.5" />
+                </span>
+              );
+            case 'jurnal':
+              return (
+                <span className="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
+                  <BookOpen className="w-3.5 h-3.5" />
+                </span>
+              );
+          }
+        };
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 sm:p-5">
+            <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden">
+              <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between gap-3 shrink-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowStatusFeedModal(false)}
+                    title="Kembali"
+                    className="p-1.5 rounded-lg hover:bg-white/15 transition-colors shrink-0"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                  </button>
+                  <ActivityIcon className="w-5 h-5 shrink-0" />
+                  <div className="min-w-0">
+                    <h3 className="font-bold text-sm sm:text-base truncate">Status Harian Aktivitas Pegawai</h3>
+                    <p className="text-[11px] text-blue-100 truncate">
+                      Pantauan aktivitas harian pegawai secara real-time
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    disabled={statusFeedLoading}
+                    onClick={() => void openStatusFeedModal()}
+                    title="Muat ulang"
+                    className="p-1.5 rounded-lg hover:bg-white/15 transition-colors disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-4 h-4 ${statusFeedLoading ? 'animate-spin' : ''}`} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowStatusFeedModal(false)}
+                    className="p-1.5 rounded-lg hover:bg-white/15"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="p-4 overflow-y-auto space-y-4 flex-1 bg-[#F7F9FC]">
+                {statusFeedLoading && statusFeedItems.length === 0 ? (
+                  <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-[#6B7280]">
+                    Memuat status aktivitas pegawai...
+                  </div>
+                ) : groups.length === 0 ? (
+                  <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-[#6B7280]">
+                    Belum ada log aktivitas pegawai.
+                  </div>
+                ) : (
+                  groups.map((group) => (
+                    <div key={group.isoDate} className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                      <div className="bg-slate-50 border-b border-slate-200 px-4 py-2.5 flex items-center justify-between text-xs">
+                        <span className="font-bold text-[#093275] flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5" />
+                          {group.isoDate === todayIso
+                            ? `Hari Ini · ${formatTanggalHariID(group.isoDate)}`
+                            : formatTanggalHariID(group.isoDate)}
+                        </span>
+                        <span className="text-[11px] font-semibold text-[#6B7280]">
+                          {group.items.length} aktivitas
+                        </span>
+                      </div>
+
+                      <div className="divide-y divide-slate-100">
+                        {group.items.map((ev) => (
+                          <div key={ev.id} className="p-3.5 hover:bg-slate-50/70 transition-colors">
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="flex items-start gap-2.5 min-w-0">
+                                <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
+                                  {sanitizeSafeUrl(ev.fotoProfilUrl) ? (
+                                    <img
+                                      src={sanitizeSafeUrl(ev.fotoProfilUrl)!}
+                                      alt={ev.staffNama}
+                                      className="w-full h-full object-cover"
+                                    />
+                                  ) : (
+                                    <User className="w-4 h-4 text-slate-400" />
+                                  )}
+                                </div>
+                                <div className="min-w-0 space-y-0.5">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    {renderFeedIcon(ev.iconKind)}
+                                    <p className="text-xs text-[#1F2937] leading-snug">
+                                      <strong className="font-bold text-[#093275]">{ev.staffNama}</strong>{' '}
+                                      <span className="font-semibold text-[#111827]">{ev.actionTitle}</span>
+                                    </p>
+                                  </div>
+                                  {ev.detailText && (
+                                    <p className="text-[11px] text-[#6B7280] leading-relaxed pl-9">
+                                      {ev.detailText}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="flex flex-col items-end gap-1 shrink-0 text-right">
+                                <span className="text-[11px] font-bold font-mono-tabular text-[#1F2937]">
+                                  {ev.timeLabel} WIB
+                                </span>
+                                <span
+                                  className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
+                                    ev.badgeLabel
+                                  )}`}
+                                >
+                                  {ev.badgeLabel}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Berita Acara Dokumentasi Modal */}
+      <DokumentasiModal doc={baDocPreview} onClose={() => setBaDocPreview(null)} />
 
       {/* Change Password Modal */}
       <ChangePasswordModal

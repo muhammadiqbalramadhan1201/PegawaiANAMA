@@ -18,6 +18,7 @@ import {
   FolderKanban,
   History,
   Lock,
+  PenTool,
   Plus,
   Search,
   Settings2,
@@ -62,7 +63,7 @@ import {
   saveTanggalPenting,
   uploadStaffDocument,
 } from '../../lib/apiService';
-import { formatRupiah, formatTanggalID, formatTanggalRentangID, getJakartaDateParts, getStatusBadgeClass, HARI_LIST, normalizeSafeDocUrl } from '../../lib/utils';
+import { formatRupiah, formatTanggalID, formatTanggalRentangID, getJakartaDateParts, getStatusBadgeClass, HARI_LIST, NAMA_BULAN, normalizeSafeDocUrl } from '../../lib/utils';
 import type {
   BeritaAcaraRecord,
   KinerjaAccessEntry,
@@ -219,7 +220,8 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   const [filterStatus, setFilterStatus] = useState('ALL');
   const [filterPeriode, setFilterPeriode] = useState('ALL');
   const [filterAccountId, setFilterAccountId] = useState('ALL');
-  const [filterKkDate, setFilterKkDate] = useState(now.isoDate);
+  const [filterKkMonth, setFilterKkMonth] = useState(now.month);
+  const [filterKkYear, setFilterKkYear] = useState(now.year);
 
   // Confirm delete modal
   const [confirmDelete, setConfirmDelete] = useState<{ label: string; onConfirm: () => Promise<void> } | null>(null);
@@ -279,7 +281,9 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
     result: { imported: number; skipped: number; errors: string[] } | null;
   } | null>(null);
   const [rabDetailStaffId, setRabDetailStaffId] = useState<string | null>(null);
+  const [kkDetailStaffId, setKkDetailStaffId] = useState<string | null>(null);
   const [baModal, setBaModal] = useState<(Partial<BeritaAcaraRecord> & { isNew: boolean }) | null>(null);
+  const [baSigInspect, setBaSigInspect] = useState<BeritaAcaraRecord | null>(null);
   const [uploadingBaFile, setUploadingBaFile] = useState(false);
   const [docPreview, setDocPreview] = useState<DokumentasiPreviewItem | null>(null);
 
@@ -295,7 +299,9 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   useRegisterBackOverlay(Boolean(pelihatTargetModal), () => setPelihatTargetModal(null));
   useRegisterBackOverlay(Boolean(rabCsvModal), () => setRabCsvModal(null));
   useRegisterBackOverlay(Boolean(rabDetailStaffId), () => setRabDetailStaffId(null));
+  useRegisterBackOverlay(Boolean(kkDetailStaffId), () => setKkDetailStaffId(null));
   useRegisterBackOverlay(Boolean(baModal), () => setBaModal(null));
+  useRegisterBackOverlay(Boolean(baSigInspect), () => setBaSigInspect(null));
   useRegisterBackOverlay(Boolean(docPreview), () => setDocPreview(null));
 
   useEffect(() => {
@@ -1257,95 +1263,191 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
             )}
           </section>
 
-          {/* Rekap Pelaksanaan Kontrol Kerja */}
-          <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-[#1F2937]">Rekap Pelaksanaan Kontrol Kerja Pegawai</h3>
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <input
-                  type="date"
-                  value={filterKkDate}
-                  onChange={(e) => setFilterKkDate(e.target.value)}
-                  className="px-2.5 py-1.5 rounded-xl border border-slate-300"
-                />
-                <button
-                  type="button"
-                  onClick={() => setFilterKkDate('')}
-                  className="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold hover:bg-slate-50"
-                >
-                  Semua Tanggal
-                </button>
-              </div>
-            </div>
+          {/* Rekap Pelaksanaan Kontrol Kerja (Per Pegawai & Bulan) */}
+          {(() => {
+            const targetMonthPrefix = `${filterKkYear}-${String(filterKkMonth).padStart(2, '0')}`;
+            const monthLabel = `${NAMA_BULAN[filterKkMonth - 1] || filterKkMonth} ${filterKkYear}`;
+            const kkYearOptions = Array.from(
+              new Set([
+                now.year - 1,
+                now.year,
+                now.year + 1,
+                ...kontrolLogs.map((l) => Number(l.tanggal.slice(0, 4))).filter((y) => Number.isFinite(y) && y > 2000),
+              ])
+            ).sort((a, b) => b - a);
+            const monthLogs = kontrolLogs.filter((l) => l.tanggal.startsWith(targetMonthPrefix));
 
-            {kontrolLogs.filter((l) => !filterKkDate || l.tanggal === filterKkDate).length === 0 ? (
-              <p className="text-xs text-[#6B7280] py-6 text-center">Belum ada catatan pengisian Kontrol Kerja pada filter ini.</p>
-            ) : (
-              <div className="overflow-x-auto border border-slate-200 rounded-xl">
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-[#0A3A82] text-white">
-                    <tr>
-                      <th className="py-2 px-3">Tanggal</th>
-                      <th className="py-2 px-3">Pegawai</th>
-                      <th className="py-2 px-3">Kontrol Kerja</th>
-                      <th className="py-2 px-3 text-right">Capaian</th>
-                      <th className="py-2 px-3">Status</th>
-                      <th className="py-2 px-3">Catatan &amp; Dokumentasi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {kontrolLogs
-                      .filter((l) => !filterKkDate || l.tanggal === filterKkDate)
-                      .map((l) => {
-                        const tpl = kontrolTemplates.find((t) => t.id === l.templateId);
-                        const safeDoc = normalizeSafeDocUrl(l.dokumentasiUrl);
-                        return (
-                          <tr key={l.id} className="hover:bg-slate-50">
-                            <td className="py-2 px-3 tabular-nums whitespace-nowrap">
-                              {formatTanggalID(l.tanggal)}
-                              <span className="block text-[10px] text-[#6B7280]">{l.submittedAt}</span>
-                            </td>
-                            <td className="py-2 px-3 font-semibold">{l.staffNama}</td>
-                            <td className="py-2 px-3">{tpl?.nama || l.templateId}</td>
-                            <td className="py-2 px-3 text-right font-bold tabular-nums">
-                              {l.completedItems}/{l.totalItems} ({l.persentase}%)
-                            </td>
-                            <td className="py-2 px-3">
-                              <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(l.status)}`}>
-                                {l.status}
-                              </span>
-                              {l.isTerlambat && (
-                                <span className="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
-                                  Terlambat
-                                </span>
-                              )}
-                            </td>
-                            <td className="py-2 px-3 max-w-xs">
-                              <p className="text-[#374151]">{l.catatan || '-'}</p>
-                              {safeDoc && (
+            const staffTaskMap = new Map<
+              string,
+              {
+                staffId: string;
+                staffNama: string;
+                staffJabatan: string;
+                templates: KontrolKerjaTemplate[];
+                logs: KontrolKerjaLog[];
+              }
+            >();
+
+            for (const tpl of kontrolTemplates) {
+              for (const sid of tpl.assignedStaffIds) {
+                const st = staffList.find((x) => x.id === sid);
+                if (!st && !monthLogs.some((l) => l.staffId === sid)) continue;
+                const entry = staffTaskMap.get(sid) || {
+                  staffId: sid,
+                  staffNama: st?.namaLengkap || monthLogs.find((l) => l.staffId === sid)?.staffNama || sid,
+                  staffJabatan: st?.jabatan || '',
+                  templates: [],
+                  logs: [],
+                };
+                if (!entry.templates.some((t) => t.id === tpl.id)) {
+                  entry.templates.push(tpl);
+                }
+                staffTaskMap.set(sid, entry);
+              }
+            }
+
+            for (const l of monthLogs) {
+              const st = staffList.find((x) => x.id === l.staffId);
+              const entry = staffTaskMap.get(l.staffId) || {
+                staffId: l.staffId,
+                staffNama: st?.namaLengkap || l.staffNama,
+                staffJabatan: st?.jabatan || '',
+                templates: [],
+                logs: [],
+              };
+              entry.logs.push(l);
+              staffTaskMap.set(l.staffId, entry);
+            }
+
+            const groupedKkStaff = Array.from(staffTaskMap.values())
+              .map((entry) => ({
+                ...entry,
+                logs: [...entry.logs].sort((a, b) => b.tanggal.localeCompare(a.tanggal)),
+              }))
+              .sort((a, b) => a.staffNama.localeCompare(b.staffNama, 'id'));
+
+            return (
+              <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-[#1F2937]">Rekap Pelaksanaan Kontrol Kerja Pegawai</h3>
+                    <p className="text-xs text-[#6B7280]">
+                      Daftar pegawai yang memiliki tugas Kontrol Kerja pada bulan {monthLabel}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <select
+                      value={filterKkMonth}
+                      onChange={(e) => {
+                        setFilterKkMonth(Number(e.target.value));
+                        setKkDetailStaffId(null);
+                      }}
+                      className="px-2.5 py-1.5 rounded-xl border border-slate-300 font-semibold"
+                    >
+                      {NAMA_BULAN.map((namaBln, idx) => (
+                        <option key={namaBln} value={idx + 1}>
+                          {namaBln}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={filterKkYear}
+                      onChange={(e) => {
+                        setFilterKkYear(Number(e.target.value));
+                        setKkDetailStaffId(null);
+                      }}
+                      className="px-2.5 py-1.5 rounded-xl border border-slate-300 font-semibold"
+                    >
+                      {kkYearOptions.map((y) => (
+                        <option key={y} value={y}>
+                          {y}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {groupedKkStaff.length === 0 ? (
+                  <p className="text-xs text-[#6B7280] py-6 text-center">
+                    Belum ada pegawai yang memiliki tugas Kontrol Kerja pada bulan {monthLabel}.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-[#0A3A82] text-white">
+                        <tr>
+                          <th className="py-2.5 px-3 w-12">No</th>
+                          <th className="py-2.5 px-3">Nama Pegawai</th>
+                          <th className="py-2.5 px-3">Tugas Kontrol Kerja</th>
+                          <th className="py-2.5 px-3">Ringkasan ({monthLabel})</th>
+                          <th className="py-2.5 px-3 text-right">Aksi</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {groupedKkStaff.map((row, idx) => {
+                          const completedCount = row.logs.filter((l) => l.status === 'Selesai').length;
+                          const avgPct =
+                            row.logs.length > 0
+                              ? Math.round(row.logs.reduce((acc, l) => acc + (Number(l.persentase) || 0), 0) / row.logs.length)
+                              : 0;
+                          return (
+                            <tr key={row.staffId} className="hover:bg-slate-50">
+                              <td className="py-2.5 px-3 font-mono-tabular">{idx + 1}</td>
+                              <td className="py-2.5 px-3">
+                                <p className="font-bold text-[#1F2937]">{row.staffNama}</p>
+                                {row.staffJabatan && (
+                                  <p className="text-[11px] text-[#6B7280]">{row.staffJabatan}</p>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-3">
+                                {row.templates.length > 0 ? (
+                                  <div className="space-y-0.5">
+                                    {row.templates.map((t) => (
+                                      <p key={t.id} className="text-[11px] font-semibold text-[#093275]">
+                                        • {t.nama} ({t.frekuensi})
+                                      </p>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <span className="text-[#6B7280] text-[11px]">Riwayat pengisian</span>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-3">
+                                {row.logs.length === 0 ? (
+                                  <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-600">
+                                    Belum ada pengisian
+                                  </span>
+                                ) : (
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                      {row.logs.length} pengisian ({completedCount} selesai)
+                                    </span>
+                                    <span className="text-[11px] font-bold text-[#093275] font-mono-tabular">
+                                      Rata-rata {avgPct}%
+                                    </span>
+                                  </div>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-3 text-right">
                                 <button
                                   type="button"
-                                  onClick={() =>
-                                    setDocPreview({
-                                      url: safeDoc,
-                                      title: `Dokumentasi Kontrol Kerja — ${l.staffNama} (${tpl?.nama || l.templateId})`,
-                                    })
-                                  }
-                                  className="inline-flex items-center gap-1 text-[#093275] font-semibold hover:underline mt-0.5"
+                                  onClick={() => setKkDetailStaffId(row.staffId)}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#093275] hover:bg-[#062152] text-white font-semibold"
                                 >
-                                  <ExternalLink className="w-3 h-3" />
-                                  Lihat Dokumentasi
+                                  <Eye className="w-3.5 h-3.5" />
+                                  Lihat Rekap
                                 </button>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            );
+          })()}
         </div>
       )}
 
@@ -1946,6 +2048,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                       <th className="py-2.5 px-3 whitespace-nowrap">Pegawai</th>
                       <th className="py-2.5 px-3">Kegiatan</th>
                       <th className="py-2.5 px-3 whitespace-nowrap text-center">Berkas</th>
+                      <th className="py-2.5 px-3 whitespace-nowrap">TTD Pegawai</th>
                       <th className="py-2.5 px-3 text-right whitespace-nowrap">Aksi</th>
                     </tr>
                   </thead>
@@ -1985,6 +2088,32 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                               </button>
                             ) : (
                               <span className="text-[#9CA3AF]">-</span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 whitespace-nowrap">
+                            {b.isSigned ? (
+                              <div className="space-y-1">
+                                <span className={`inline-block px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass('Sudah TTD')}`}>
+                                  Sudah TTD
+                                </span>
+                                {b.signedAt && (
+                                  <p className="text-[10px] text-[#6B7280] font-mono-tabular">{b.signedAt}</p>
+                                )}
+                                {b.signatureDataUrl && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setBaSigInspect(b)}
+                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#093275] hover:underline"
+                                  >
+                                    <PenTool className="w-3 h-3" />
+                                    Lihat TTD
+                                  </button>
+                                )}
+                              </div>
+                            ) : (
+                              <span className={`inline-block px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass('Belum TTD')}`}>
+                                Belum TTD
+                              </span>
                             )}
                           </td>
                           <td className="py-2.5 px-3 text-right whitespace-nowrap">
@@ -3575,6 +3704,168 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
               >
                 {saving ? 'Menghapus...' : 'Ya, Hapus'}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Kontrol Kerja Monthly Detail Modal */}
+      {kkDetailStaffId && (() => {
+        const targetStaff = staffList.find((s) => s.id === kkDetailStaffId);
+        const targetMonthPrefix = `${filterKkYear}-${String(filterKkMonth).padStart(2, '0')}`;
+        const monthLabel = `${NAMA_BULAN[filterKkMonth - 1] || filterKkMonth} ${filterKkYear}`;
+        const assignedTpls = kontrolTemplates.filter((t) => t.assignedStaffIds.includes(kkDetailStaffId));
+        const staffLogs = kontrolLogs
+          .filter((l) => l.staffId === kkDetailStaffId && l.tanggal.startsWith(targetMonthPrefix))
+          .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
+        const staffName = targetStaff?.namaLengkap || staffLogs[0]?.staffNama || kkDetailStaffId;
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 sm:p-5">
+            <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden text-xs">
+              <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between gap-3 shrink-0">
+                <div>
+                  <h3 className="font-bold text-sm sm:text-base">
+                    Rekap Kontrol Kerja — {staffName}
+                  </h3>
+                  <p className="text-[11px] text-blue-100 mt-0.5">
+                    Bulan {monthLabel} · {assignedTpls.length} tugas ditugaskan · {staffLogs.length} catatan pengisian
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setKkDetailStaffId(null)}
+                  className="p-1.5 rounded-lg hover:bg-white/15 text-white"
+                  title="Kembali"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1">
+                {assignedTpls.length > 0 && (
+                  <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-1">
+                    <p className="font-bold text-[#093275]">Tugas Kontrol Kerja yang Ditugaskan:</p>
+                    <div className="flex flex-wrap gap-2">
+                      {assignedTpls.map((t) => (
+                        <span
+                          key={t.id}
+                          className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[#1F2937] font-semibold text-[11px]"
+                        >
+                          {t.nama} ({t.frekuensi} · {t.jamMulai}–{t.jamAkhir} WIB)
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {staffLogs.length === 0 ? (
+                  <div className="py-8 text-center text-[#6B7280] bg-slate-50 rounded-xl border border-slate-200">
+                    Pegawai ini belum mengisi Kontrol Kerja pada bulan {monthLabel}.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-[#0A3A82] text-white">
+                        <tr>
+                          <th className="py-2.5 px-3">Tanggal</th>
+                          <th className="py-2.5 px-3">Kontrol Kerja</th>
+                          <th className="py-2.5 px-3 text-right">Capaian</th>
+                          <th className="py-2.5 px-3">Status</th>
+                          <th className="py-2.5 px-3">Catatan &amp; Dokumentasi</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {staffLogs.map((l) => {
+                          const tpl = kontrolTemplates.find((t) => t.id === l.templateId);
+                          const safeDoc = normalizeSafeDocUrl(l.dokumentasiUrl);
+                          return (
+                            <tr key={l.id} className="hover:bg-slate-50">
+                              <td className="py-2.5 px-3 tabular-nums whitespace-nowrap">
+                                {formatTanggalID(l.tanggal)}
+                                <span className="block text-[10px] text-[#6B7280]">{l.submittedAt}</span>
+                              </td>
+                              <td className="py-2.5 px-3 font-semibold text-[#1F2937]">
+                                {tpl?.nama || l.templateId}
+                              </td>
+                              <td className="py-2.5 px-3 text-right font-bold tabular-nums">
+                                {l.completedItems}/{l.totalItems} ({l.persentase}%)
+                              </td>
+                              <td className="py-2.5 px-3 whitespace-nowrap">
+                                <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(l.status)}`}>
+                                  {l.status}
+                                </span>
+                                {l.isTerlambat && (
+                                  <span className="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                                    Terlambat
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-3 max-w-xs">
+                                <p className="text-[#374151]">{l.catatan || '-'}</p>
+                                {safeDoc && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setDocPreview({
+                                        url: safeDoc,
+                                        title: `Dokumentasi Kontrol Kerja — ${staffName} (${tpl?.nama || l.templateId})`,
+                                      })
+                                    }
+                                    className="inline-flex items-center gap-1 text-[#093275] font-semibold hover:underline mt-0.5"
+                                  >
+                                    <ExternalLink className="w-3 h-3" />
+                                    Lihat Dokumentasi
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              <div className="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setKkDetailStaffId(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white font-semibold text-[#374151] hover:bg-slate-100"
+                >
+                  Tutup
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Berita Acara Signature Inspect Modal */}
+      {baSigInspect && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden text-xs">
+            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
+              <h3 className="font-bold text-sm">Bukti TTD Berita Acara</h3>
+              <button type="button" onClick={() => setBaSigInspect(null)}>
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 space-y-3">
+              <p><strong>Pegawai:</strong> {baSigInspect.staffNama}</p>
+              <p><strong>Perihal / Kegiatan:</strong> {baSigInspect.kegiatan}</p>
+              <p><strong>Tanggal Berita Acara:</strong> {formatTanggalID(baSigInspect.tanggal)}</p>
+              <p><strong>Waktu TTD:</strong> {baSigInspect.signedAt || '-'}</p>
+              {baSigInspect.signatureDataUrl && (
+                <div className="border border-slate-200 rounded-xl p-2 bg-white text-center">
+                  <img
+                    src={baSigInspect.signatureDataUrl}
+                    alt={`TTD ${baSigInspect.staffNama}`}
+                    className="max-h-44 mx-auto object-contain"
+                  />
+                </div>
+              )}
             </div>
           </div>
         </div>

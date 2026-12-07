@@ -161,7 +161,7 @@ export const PushNotificationButton: React.FC<PushNotificationButtonProps> = ({
                 <div>
                   <h3 className="font-bold text-sm">Notifikasi Langsung ke HP</h3>
                   <p className="text-[11px] text-blue-100">
-                    {isStandalone ? 'Mode Aplikasi Terinstal (PWA)' : 'Mode Browser Web'} · Tanpa Fonnte
+                    Untuk hasil optimal, gunakan browser Google Chrome
                   </p>
                 </div>
               </div>
@@ -207,6 +207,13 @@ export const PushNotificationButton: React.FC<PushNotificationButtonProps> = ({
                       : 'Aktifkan notifikasi agar pemberitahuan tetap masuk ke layar HP meskipun aplikasi sedang ditutup.'}
                   </p>
                 </div>
+              </div>
+
+              <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200 text-[#093275] flex items-start gap-2">
+                <Smartphone className="w-4 h-4 shrink-0 mt-0.5" />
+                <p className="text-[11px] leading-relaxed">
+                  <strong>Rekomendasi Browser:</strong> Untuk hasil notifikasi yang paling optimal dan stabil, gunakan browser <strong>Google Chrome</strong> (atau pasang aplikasi melalui Google Chrome).
+                </p>
               </div>
 
               {isSamsungInternet && (

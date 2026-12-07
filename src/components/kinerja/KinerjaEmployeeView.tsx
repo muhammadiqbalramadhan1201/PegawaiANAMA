@@ -17,6 +17,7 @@ import {
   FolderKanban,
   Info,
   Lock,
+  PenTool,
   Plus,
   RefreshCw,
   Search,
@@ -53,6 +54,7 @@ import {
   saveLpjRecord,
   saveProgramKerja,
   saveRabRecord,
+  signBeritaAcara,
   submitAllDraftRab,
   submitKontrolLog,
   submitKpiRealisasi,
@@ -89,6 +91,7 @@ import type {
 import { getActivePeriodForModule, getKontrolPeriodKey, isPeriodWritable } from './KinerjaPeriodUtils';
 import { KinerjaRapotView } from './KinerjaRapotView';
 import { DokumentasiModal, type DokumentasiPreviewItem } from '../DokumentasiModal';
+import { SignaturePadModal } from '../SignaturePadModal';
 import { useRegisterBackOverlay } from '../../hooks/useDashboardBackNavigation';
 
 export type KinerjaEmployeeSubtab =
@@ -323,6 +326,18 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
   } | null>(null);
 
   const [docPreview, setDocPreview] = useState<DokumentasiPreviewItem | null>(null);
+  const seenBaStorageKey = `app_pegawai_seen_ba_${staff.id}`;
+  const [seenBaKeys, setSeenBaKeys] = useState<string[]>([]);
+  const [signingBa, setSigningBa] = useState<BeritaAcaraRecord | null>(null);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(seenBaStorageKey);
+      setSeenBaKeys(raw ? (JSON.parse(raw) as string[]) : []);
+    } catch {
+      setSeenBaKeys([]);
+    }
+  }, [seenBaStorageKey]);
 
   useRegisterBackOverlay(Boolean(!standaloneModule && subtab !== null), () => setSubtab(null));
   useRegisterBackOverlay(Boolean(kkModal), () => setKkModal(null));
@@ -333,6 +348,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
   useRegisterBackOverlay(Boolean(rabModal), () => setRabModal(null));
   useRegisterBackOverlay(Boolean(confirmDelete), () => setConfirmDelete(null));
   useRegisterBackOverlay(Boolean(docPreview), () => setDocPreview(null));
+  useRegisterBackOverlay(Boolean(signingBa), () => setSigningBa(null));
 
   const loadAllKinerja = useCallback(async () => {
     setLoading(true);
@@ -488,12 +504,17 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
         icon: Award,
       });
     }
+    const seenBaSet = new Set(seenBaKeys);
+    const unseenBaCount = beritaAcaraList.filter(
+      (b) => !seenBaSet.has(`${b.id}:${b.updatedAt || b.createdAt || b.tanggal}`)
+    ).length;
+
     moduleTabs.push({
       key: 'berita_acara',
       label: 'Berita Acara',
       subtitle: beritaAcaraList.length > 0 ? `${beritaAcaraList.length} catatan` : 'Catatan resmi',
       icon: FileText,
-      badge: beritaAcaraList.length > 0 ? beritaAcaraList.length : undefined,
+      badge: unseenBaCount > 0 ? unseenBaCount : undefined,
     });
     if (pelihatModules.length > 0) {
       moduleTabs.push({
@@ -515,7 +536,8 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
     myPrograms.length,
     myLpjs.length,
     myRabs.length,
-    beritaAcaraList.length,
+    beritaAcaraList,
+    seenBaKeys,
     pelihatModules,
   ]);
 
@@ -540,6 +562,24 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
   }, [standaloneModule, subtab, onSubtabChange]);
 
   const effectiveSubtab: KinerjaEmployeeSubtab | null = standaloneModule || subtab;
+
+  useEffect(() => {
+    if (effectiveSubtab !== 'berita_acara' || beritaAcaraList.length === 0) return;
+    const allSigs = beritaAcaraList.map((b) => `${b.id}:${b.updatedAt || b.createdAt || b.tanggal}`);
+    setSeenBaKeys((prev) => {
+      const prevSet = new Set(prev);
+      const hasNew = allSigs.some((s) => !prevSet.has(s));
+      if (!hasNew) return prev;
+      const merged = Array.from(new Set([...prev, ...allSigs]));
+      try {
+        localStorage.setItem(seenBaStorageKey, JSON.stringify(merged));
+      } catch {
+        // ignore storage quota errors
+      }
+      return merged;
+    });
+  }, [effectiveSubtab, beritaAcaraList, seenBaStorageKey]);
+
   const activeTabMeta = useMemo(
     () => (effectiveSubtab ? visibleTabs.find((t) => t.key === effectiveSubtab) || null : null),
     [effectiveSubtab, visibleTabs]
@@ -2206,6 +2246,8 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                     <th className="py-2.5 px-3 whitespace-nowrap">Tgl</th>
                     <th className="py-2.5 px-3">Kegiatan</th>
                     <th className="py-2.5 px-3 whitespace-nowrap text-center">Berkas</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">Status TTD</th>
+                    <th className="py-2.5 px-3 text-right whitespace-nowrap">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -2240,6 +2282,35 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                             </button>
                           ) : (
                             <span className="text-[#9CA3AF]">-</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <span
+                            className={`inline-block px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
+                              b.isSigned ? 'Sudah TTD' : 'Belum TTD'
+                            )}`}
+                          >
+                            {b.isSigned ? 'Sudah TTD' : 'Belum TTD'}
+                          </span>
+                          {b.isSigned && b.signedAt && (
+                            <p className="text-[10px] text-[#6B7280] font-mono-tabular mt-0.5">{b.signedAt}</p>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                          {b.isSigned ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              Tertandatangani
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setSigningBa(b)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#093275] hover:bg-[#062152] text-white font-semibold text-[11px]"
+                            >
+                              <PenTool className="w-3.5 h-3.5" />
+                              Tanda Tangan
+                            </button>
                           )}
                         </td>
                       </tr>
@@ -3588,6 +3659,36 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* Signature Pad for Berita Acara */}
+      <SignaturePadModal
+        open={Boolean(signingBa)}
+        title="Tanda Tangan Berita Acara"
+        subtitle={signingBa ? `${signingBa.kegiatan} · ${formatTanggalID(signingBa.tanggal)}` : ''}
+        statement={
+          signingBa
+            ? `Saya ${staff.namaLengkap} menyatakan telah membaca dan menandatangani Berita Acara "${signingBa.kegiatan}" tertanggal ${formatTanggalID(signingBa.tanggal)}.`
+            : undefined
+        }
+        onClose={() => setSigningBa(null)}
+        submitting={saving}
+        onConfirm={async (dataUrl) => {
+          if (!signingBa) return;
+          setSaving(true);
+          try {
+            await signBeritaAcara(signingBa.id, dataUrl);
+            setSigningBa(null);
+            onFeedback('ok', 'Berita Acara berhasil ditandatangani.');
+            await notifyChanged();
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : 'Gagal menandatangani Berita Acara.';
+            onFeedback('err', msg);
+            throw new Error(msg);
+          } finally {
+            setSaving(false);
+          }
+        }}
+      />
 
       {/* Dokumentasi Preview Modal */}
       <DokumentasiModal doc={docPreview} onClose={() => setDocPreview(null)} />

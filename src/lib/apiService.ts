@@ -7,6 +7,7 @@ import type {
   AuditLog,
   BeritaAcaraRecord,
   CutiRequest,
+  EmployeeActivityFeedItem,
   FreelanceStudentAttendance,
   GeofenceLocation,
   IzinRequest,
@@ -936,6 +937,17 @@ export async function saveBeritaAcara(
 
 export async function deleteBeritaAcara(id: string): Promise<void> {
   await apiDelete(`/api/kinerja/berita-acara/${encodeURIComponent(id)}`);
+}
+
+export async function signBeritaAcara(
+  id: string,
+  signatureDataUrl: string
+): Promise<{ ok: boolean; signedAt: string }> {
+  return apiPost('/api/kinerja/berita-acara/sign', { id, signatureDataUrl });
+}
+
+export async function getEmployeeActivityFeed(): Promise<EmployeeActivityFeedItem[]> {
+  return apiGet('/api/employee/activity-feed');
 }
 
 // ============================================================

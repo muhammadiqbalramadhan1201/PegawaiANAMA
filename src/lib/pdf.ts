@@ -865,15 +865,15 @@ export async function downloadSlipGajiPdf(
 
 export function downloadTtdGajiRecapPdf(
   schoolName: string,
-  tahunAjaran: string,
+  periodTitle: string,
   rows: Array<{ payroll: PayrollRecord; signature?: PayrollSignature }>
 ) {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  addHeader(doc, schoolName, `REKAP TANDA TANGAN GAJI — TA ${tahunAjaran}`, `${rows.length} Data`);
+  addHeader(doc, schoolName, `REKAP TANDA TANGAN GAJI — ${periodTitle.toUpperCase()}`, `${rows.length} Pegawai`);
 
   autoTable(doc, {
     startY: 30,
-    head: [['No', 'Nama Pegawai', 'Periode', 'Total Mukafaah', 'Status TTD', 'Waktu TTD']],
+    head: [['No', 'Nama Pegawai', 'Periode', 'Total Mukafaah', 'Status TTD', 'Tgl & Waktu TTD']],
     body: rows.map((r, i) => [
       String(i + 1),
       r.payroll.nama,
@@ -886,7 +886,8 @@ export function downloadTtdGajiRecapPdf(
     headStyles: { fillColor: [10, 58, 130], textColor: 255 },
   });
 
-  doc.save(`Rekap_TTD_Gaji_${tahunAjaran.replace('/', '-')}.pdf`);
+  const safeSlug = periodTitle.replace(/[^a-zA-Z0-9_-]+/g, '_');
+  doc.save(`Rekap_TTD_Gaji_${safeSlug}.pdf`);
 }
 
 export function downloadActivityReportPdf(
