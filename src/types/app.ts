@@ -776,3 +776,18 @@ export interface KinerjaNotificationItem {
   createdAt: string;
 }
 
+export interface BeritaAcaraRecord {
+  id: string;
+  staffId: string;
+  staffNama: string;
+  staffJabatan: string;
+  tanggal: string;
+  kegiatan: string;
+  keterangan: string;
+  berkasUrl: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+

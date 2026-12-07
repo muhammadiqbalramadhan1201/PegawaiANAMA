@@ -3,11 +3,13 @@ import {
   ArrowLeft,
   Award,
   Bell,
+  BookOpen,
   Calendar,
   CalendarCheck,
   CalendarClock,
   Camera,
   CheckCircle2,
+  ClipboardCheck,
   ClipboardList,
   Clock,
   Download,
@@ -94,7 +96,7 @@ import {
   useRegisterBackOverlay,
 } from '../hooks/useDashboardBackNavigation';
 
-type EmpTab = 'awal' | 'ttd' | 'kegiatan' | 'kinerja' | 'kepala_unit';
+type EmpTab = 'awal' | 'ttd' | 'kegiatan' | 'kinerja' | 'kontrol_kerja' | 'jurnal_mengajar' | 'kepala_unit';
 
 interface EmployeeDashboardProps {
   staff: StaffProfile;
@@ -648,12 +650,12 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     () => kepalaUnitQueue.filter((c) => c.statusKepalaUnit === 'MENUNGGU' && c.statusAkhir === 'MENUNGGU').length,
     [kepalaUnitQueue]
   );
+  const kontrolPendingCount = dashboardSummary?.mySummary?.kontrolPendingToday || 0;
   const kinerjaBadgeCount = useMemo(() => {
     if (!dashboardSummary) return 0;
     const unreadNotif = dashboardSummary.notifications.filter((n) => !n.isRead).length;
-    const pendingKk = dashboardSummary.mySummary.kontrolPendingToday || 0;
     const extraOpenPeriod = Math.max(0, unseenOpenPeriods.length - unreadPeriodNotifs.length);
-    return unreadNotif + pendingKk + extraOpenPeriod;
+    return unreadNotif + extraOpenPeriod;
   }, [dashboardSummary, unseenOpenPeriods.length, unreadPeriodNotifs.length]);
 
   // Active colleagues & Kepala Unit choices
@@ -1201,6 +1203,10 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 ? 'Tanda Tangan Gaji'
                 : tab === 'kegiatan'
                 ? 'Daftar Kegiatan'
+                : tab === 'kontrol_kerja'
+                ? 'Kontrol Kerja'
+                : tab === 'jurnal_mengajar'
+                ? 'Jurnal Mengajar'
                 : tab === 'kinerja'
                 ? 'Menu Kinerja'
                 : 'Kepala Unit'}
@@ -1421,9 +1427,9 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               )}
             </section>
 
-            {/* Card 2: Kehadiran & Perizinan */}
+            {/* Card 2: Aktivitas & Kinerja Pegawai */}
             <section className="bg-white rounded-[24px] shadow-[0_6px_24px_rgba(6,33,82,0.18)] p-4 sm:p-5 space-y-4">
-              <h2 className="text-base font-extrabold text-[#111827]">Kehadiran &amp; Perizinan</h2>
+              <h2 className="text-base font-extrabold text-[#111827]">Aktivitas &amp; Kinerja Pegawai</h2>
 
               {/* 3 Stat Tiles */}
               <div className="grid grid-cols-3 gap-2.5">
@@ -1499,6 +1505,40 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   <span className="block text-xs font-bold text-[#111827]">Tanggal Penting</span>
                   <span className="block text-[10px] text-[#6B7280]">
                     {importantDates.length > 0 ? `${importantDates.length} agenda terjadwal` : 'Agenda & informasi'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTab('kontrol_kerja')}
+                  className="relative p-3 rounded-2xl bg-[#093275] hover:bg-[#062152] text-white text-left transition-colors min-h-[48px] shadow-sm"
+                >
+                  {kontrolPendingCount > 0 && (
+                    <span
+                      title={`${kontrolPendingCount} kontrol kerja belum selesai`}
+                      className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow ring-2 ring-white tabular-nums"
+                    >
+                      {kontrolPendingCount}
+                    </span>
+                  )}
+                  <ClipboardCheck className="w-4 h-4 text-blue-200 mb-1" />
+                  <span className="block text-xs font-bold">Kontrol Kerja</span>
+                  <span className="block text-[10px] text-blue-100/80">
+                    {kontrolPendingCount > 0
+                      ? `${kontrolPendingCount} tugas belum selesai`
+                      : 'Checklist tugas harian'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTab('jurnal_mengajar')}
+                  className="p-3 rounded-2xl bg-[#093275] hover:bg-[#062152] text-white text-left transition-colors min-h-[48px] shadow-sm"
+                >
+                  <BookOpen className="w-4 h-4 text-blue-200 mb-1" />
+                  <span className="block text-xs font-bold">Jurnal Mengajar</span>
+                  <span className="block text-[10px] text-blue-100/80">
+                    {myJournals.length > 0 ? `${myJournals.length} catatan mengajar` : 'Catatan KBM harian'}
                   </span>
                 </button>
               </div>
@@ -1676,13 +1716,21 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
           </section>
         )}
 
-        {/* TAB: KINERJA */}
-        {tab === 'kinerja' && (
+        {/* TAB: KINERJA / KONTROL KERJA / JURNAL MENGAJAR */}
+        {(tab === 'kinerja' || tab === 'kontrol_kerja' || tab === 'jurnal_mengajar') && (
           <KinerjaEmployeeView
             staff={staff}
             school={school}
             directory={directory}
             journals={myJournals}
+            standaloneModule={
+              tab === 'kontrol_kerja'
+                ? 'kontrol_kerja'
+                : tab === 'jurnal_mengajar'
+                ? 'jurnal_mengajar'
+                : null
+            }
+            onOpenKontrolKerja={() => setTab('kontrol_kerja')}
             journalYearFilter={journalYearFilter}
             onChangeJournalYearFilter={setJournalYearFilter}
             onOpenNewJournal={() => {

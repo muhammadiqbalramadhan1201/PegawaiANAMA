@@ -13,6 +13,7 @@ import {
   ExternalLink,
   Eye,
   FileSpreadsheet,
+  FileText,
   FileUp,
   FolderKanban,
   History,
@@ -23,10 +24,12 @@ import {
   Target,
   Trash2,
   Unlock,
+  Upload,
   Users,
   X,
 } from 'lucide-react';
 import {
+  deleteBeritaAcara,
   deleteKinerjaPeriod,
   deleteKontrolTemplate,
   deleteKpiRecord,
@@ -34,6 +37,7 @@ import {
   evaluateKpiRecord,
   getAllKinerjaAccess,
   importRabAccountsBatch,
+  listBeritaAcara,
   listKinerjaHistory,
   listKinerjaPeriods,
   listKontrolLogs,
@@ -48,6 +52,7 @@ import {
   reviewLpjRecord,
   reviewProgramKerja,
   reviewRabRecord,
+  saveBeritaAcara,
   saveKinerjaAccessEntries,
   saveKinerjaModuleConfigs,
   saveKinerjaPeriod,
@@ -55,9 +60,11 @@ import {
   saveKpiRecord,
   saveRabAccount,
   saveTanggalPenting,
+  uploadStaffDocument,
 } from '../../lib/apiService';
 import { formatRupiah, formatTanggalID, formatTanggalRentangID, getJakartaDateParts, getStatusBadgeClass, HARI_LIST, normalizeSafeDocUrl } from '../../lib/utils';
 import type {
+  BeritaAcaraRecord,
   KinerjaAccessEntry,
   KinerjaHistoryItem,
   KinerjaModuleConfig,
@@ -91,6 +98,7 @@ export type KinerjaAdminSubtab =
   | 'lpj'
   | 'rab'
   | 'rapot'
+  | 'berita_acara'
   | 'agenda_riwayat';
 
 interface KinerjaAdminViewProps {
@@ -200,6 +208,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   const [rabAccounts, setRabAccounts] = useState<RabAccount[]>([]);
   const [rabs, setRabs] = useState<RabRecord[]>([]);
   const [tanggalPenting, setTanggalPenting] = useState<TanggalPentingItem[]>([]);
+  const [beritaAcaraList, setBeritaAcaraList] = useState<BeritaAcaraRecord[]>([]);
   const [historyList, setHistoryList] = useState<KinerjaHistoryItem[]>([]);
 
   // Filters
@@ -270,6 +279,8 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
     result: { imported: number; skipped: number; errors: string[] } | null;
   } | null>(null);
   const [rabDetailStaffId, setRabDetailStaffId] = useState<string | null>(null);
+  const [baModal, setBaModal] = useState<(Partial<BeritaAcaraRecord> & { isNew: boolean }) | null>(null);
+  const [uploadingBaFile, setUploadingBaFile] = useState(false);
   const [docPreview, setDocPreview] = useState<DokumentasiPreviewItem | null>(null);
 
   useRegisterBackOverlay(Boolean(confirmDelete), () => setConfirmDelete(null));
@@ -284,6 +295,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   useRegisterBackOverlay(Boolean(pelihatTargetModal), () => setPelihatTargetModal(null));
   useRegisterBackOverlay(Boolean(rabCsvModal), () => setRabCsvModal(null));
   useRegisterBackOverlay(Boolean(rabDetailStaffId), () => setRabDetailStaffId(null));
+  useRegisterBackOverlay(Boolean(baModal), () => setBaModal(null));
   useRegisterBackOverlay(Boolean(docPreview), () => setDocPreview(null));
 
   useEffect(() => {
@@ -319,7 +331,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [accRes, prdRes, tplRes, logRes, kpiRes, prgRes, lpjRes, rabAccRes, rabRes, tgpRes, histRes] =
+      const [accRes, prdRes, tplRes, logRes, kpiRes, prgRes, lpjRes, rabAccRes, rabRes, tgpRes, baRes, histRes] =
         await Promise.all([
           getAllKinerjaAccess(),
           listKinerjaPeriods(true),
@@ -331,6 +343,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
           listRabAccounts(true),
           listRabRecords(true),
           listTanggalPenting(true),
+          listBeritaAcara(true).catch(() => [] as BeritaAcaraRecord[]),
           listKinerjaHistory(true),
         ]);
 
@@ -371,6 +384,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
       setRabAccounts(rabAccRes);
       setRabs(rabRes);
       setTanggalPenting(tgpRes);
+      setBeritaAcaraList(baRes);
       setHistoryList(histRes);
     } catch (err) {
       onFeedback('err', err instanceof Error ? err.message : 'Gagal memuat data Kinerja.');
@@ -560,6 +574,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
     { key: 'lpj', label: 'LPJ', icon: FileSpreadsheet, badge: lpjs.filter((l) => l.status === 'Diajukan').length },
     { key: 'rab', label: 'RAB', icon: DollarSign, badge: rabs.filter((r) => r.status === 'Diajukan').length },
     { key: 'rapot', label: 'Rapot Kinerja', icon: Award },
+    { key: 'berita_acara', label: 'Berita Acara', icon: FileText },
     { key: 'agenda_riwayat', label: 'Tanggal Penting & Log', icon: Calendar },
   ];
 
@@ -1855,6 +1870,162 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
           onFeedback={onFeedback}
         />
       )}
+
+      {/* SUBTAB 8B: BERITA ACARA */}
+      {subtab === 'berita_acara' && (() => {
+        const filteredBa = beritaAcaraList.filter((b) =>
+          matchesStaffFilters(b.staffId, [b.kegiatan, b.keterangan, b.staffNama, b.tanggal])
+        );
+        return (
+          <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-[#1F2937] inline-flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-[#093275]" />
+                  Berita Acara Pegawai
+                </h3>
+                <p className="text-xs text-[#6B7280]">
+                  Catatan resmi pemanggilan pegawai seperti SP 1, perpanjangan kontrak kerja, pemecatan, atau berita acara lainnya.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setBaModal({
+                    isNew: true,
+                    staffId: activeStaff[0]?.id || '',
+                    tanggal: now.isoDate,
+                    kegiatan: '',
+                    keterangan: '',
+                    berkasUrl: '',
+                  })
+                }
+                className="px-3.5 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold inline-flex items-center gap-1.5 self-start sm:self-auto"
+              >
+                <Plus className="w-4 h-4" />
+                Tambah Berita Acara
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+              <div className="relative sm:col-span-2">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Cari nama pegawai, kegiatan (SP 1, Kontrak, dll)..."
+                  value={searchText}
+                  onChange={(e) => setSearchText(e.target.value)}
+                  className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <select
+                value={filterStaffId}
+                onChange={(e) => setFilterStaffId(e.target.value)}
+                className="px-2.5 py-2 rounded-xl border border-slate-300"
+              >
+                <option value="ALL">Semua Pegawai</option>
+                {activeStaff.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.namaLengkap}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {filteredBa.length === 0 ? (
+              <div className="py-8 text-center text-xs text-[#6B7280] bg-slate-50 rounded-xl border border-slate-200">
+                Belum ada catatan Berita Acara yang sesuai filter.
+              </div>
+            ) : (
+              <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-[#0A3A82] text-white">
+                    <tr>
+                      <th className="py-2.5 px-3 w-12 text-center">No</th>
+                      <th className="py-2.5 px-3 whitespace-nowrap">Tgl</th>
+                      <th className="py-2.5 px-3 whitespace-nowrap">Pegawai</th>
+                      <th className="py-2.5 px-3">Kegiatan</th>
+                      <th className="py-2.5 px-3 whitespace-nowrap text-center">Berkas</th>
+                      <th className="py-2.5 px-3 text-right whitespace-nowrap">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredBa.map((b, idx) => {
+                      const safeUrl = normalizeSafeDocUrl(b.berkasUrl);
+                      return (
+                        <tr key={b.id} className="hover:bg-slate-50 align-top">
+                          <td className="py-2.5 px-3 text-center font-mono-tabular font-semibold text-[#4B5563]">
+                            {idx + 1}
+                          </td>
+                          <td className="py-2.5 px-3 font-mono-tabular whitespace-nowrap text-[#1F2937]">
+                            {formatTanggalID(b.tanggal)}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <p className="font-bold text-[#1F2937]">{b.staffNama}</p>
+                            {b.staffJabatan && <p className="text-[11px] text-[#6B7280]">{b.staffJabatan}</p>}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <p className="font-bold text-[#1F2937]">{b.kegiatan}</p>
+                            {b.keterangan && <p className="text-[11px] text-[#6B7280] mt-0.5">{b.keterangan}</p>}
+                          </td>
+                          <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                            {safeUrl ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDocPreview({
+                                    title: `Berkas Berita Acara — ${b.kegiatan} (${b.staffNama}, ${formatTanggalID(b.tanggal)})`,
+                                    url: safeUrl,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 text-[#093275] hover:bg-blue-100 font-semibold text-[11px]"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" />
+                                Lihat Berkas
+                              </button>
+                            ) : (
+                              <span className="text-[#9CA3AF]">-</span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => setBaModal({ ...b, isNew: false })}
+                                className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100"
+                                title="Edit Berita Acara"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setConfirmDelete({
+                                    label: `Hapus Berita Acara "${b.kegiatan}" untuk ${b.staffNama}?`,
+                                    onConfirm: async () => {
+                                      await deleteBeritaAcara(b.id);
+                                      onFeedback('ok', 'Berita Acara dihapus.');
+                                      await loadData();
+                                    },
+                                  })
+                                }
+                                className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50"
+                                title="Hapus Berita Acara"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        );
+      })()}
 
       {/* SUBTAB 9: TANGGAL PENTING, PENGUMUMAN & RIWAYAT */}
       {subtab === 'agenda_riwayat' && (
@@ -3227,6 +3398,153 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
           </div>
         );
       })()}
+
+      {/* Berita Acara Modal */}
+      {baModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden text-xs">
+            <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between">
+              <h3 className="font-bold text-sm">{baModal.isNew ? 'Tambah Berita Acara' : 'Edit Berita Acara'}</h3>
+              <button type="button" onClick={() => setBaModal(null)}>
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setSaving(true);
+                try {
+                  await saveBeritaAcara(baModal, baModal.isNew);
+                  setBaModal(null);
+                  onFeedback('ok', 'Berita Acara berhasil disimpan.');
+                  await loadData();
+                } catch (err) {
+                  onFeedback('err', err instanceof Error ? err.message : 'Gagal menyimpan Berita Acara.');
+                } finally {
+                  setSaving(false);
+                }
+              }}
+              className="p-5 space-y-3 overflow-y-auto"
+            >
+              <div>
+                <label className="block font-bold mb-1">Pegawai Terkait *</label>
+                <select
+                  required
+                  value={baModal.staffId || ''}
+                  onChange={(e) => setBaModal({ ...baModal, staffId: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                >
+                  <option value="">-- Pilih Pegawai --</option>
+                  {activeStaff.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.namaLengkap} ({s.jabatan || '-'})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Tanggal Berita Acara *</label>
+                <input
+                  type="date"
+                  required
+                  value={baModal.tanggal || ''}
+                  onChange={(e) => setBaModal({ ...baModal, tanggal: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Kegiatan / Perihal *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Contoh: Pemanggilan SP 1 / Perpanjangan Kontrak Kerja / Pemecatan"
+                  value={baModal.kegiatan || ''}
+                  onChange={(e) => setBaModal({ ...baModal, kegiatan: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Keterangan Tambahan</label>
+                <textarea
+                  rows={2}
+                  placeholder="Ringkasan atau catatan berita acara (opsional)"
+                  value={baModal.keterangan || ''}
+                  onChange={(e) => setBaModal({ ...baModal, keterangan: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="block font-bold">Berkas Berita Acara (Upload PDF / Foto atau Link)</label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-50 text-[#093275] border border-blue-200 hover:bg-blue-100 font-semibold cursor-pointer">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{uploadingBaFile ? 'Mengunggah...' : 'Upload Berkas'}</span>
+                    <input
+                      type="file"
+                      accept=".pdf,image/png,image/jpeg,image/webp"
+                      className="hidden"
+                      disabled={uploadingBaFile || saving}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        setUploadingBaFile(true);
+                        try {
+                          const url = await uploadStaffDocument(file, 'kinerja');
+                          setBaModal((prev) => (prev ? { ...prev, berkasUrl: url } : prev));
+                          onFeedback('ok', 'Berkas berita acara berhasil diunggah.');
+                        } catch (err) {
+                          onFeedback('err', err instanceof Error ? err.message : 'Gagal mengunggah berkas.');
+                        } finally {
+                          setUploadingBaFile(false);
+                        }
+                      }}
+                    />
+                  </label>
+                  {normalizeSafeDocUrl(baModal.berkasUrl) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDocPreview({
+                          title: baModal.kegiatan || 'Berkas Berita Acara',
+                          url: normalizeSafeDocUrl(baModal.berkasUrl),
+                        })
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-[#093275] hover:bg-slate-50 font-semibold"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      Pratinjau
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="text"
+                  placeholder="Atau tempel link berkas (https://...)"
+                  value={baModal.berkasUrl || ''}
+                  onChange={(e) => setBaModal({ ...baModal, berkasUrl: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setBaModal(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 font-semibold"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving || uploadingBaFile}
+                  className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold hover:bg-[#062152] disabled:opacity-50"
+                >
+                  {saving ? 'Menyimpan...' : 'Simpan Berita Acara'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Delete Confirmation Modal */}
       {confirmDelete && (

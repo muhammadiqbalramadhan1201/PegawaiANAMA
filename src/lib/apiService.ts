@@ -5,6 +5,7 @@ import type {
   AttendancePublicSummary,
   AttendanceRecord,
   AuditLog,
+  BeritaAcaraRecord,
   CutiRequest,
   FreelanceStudentAttendance,
   GeofenceLocation,
@@ -919,6 +920,22 @@ export async function listKinerjaNotifications(): Promise<KinerjaNotificationIte
 
 export async function markKinerjaNotificationRead(id?: string): Promise<void> {
   await apiPost('/api/kinerja/notifications/read', id ? { id } : {});
+}
+
+// Berita Acara
+export async function listBeritaAcara(all = false): Promise<BeritaAcaraRecord[]> {
+  return apiGet(`/api/kinerja/berita-acara${all ? '?scope=all' : ''}`);
+}
+
+export async function saveBeritaAcara(
+  item: Partial<BeritaAcaraRecord>,
+  isNew: boolean
+): Promise<{ id: string }> {
+  return apiPost('/api/kinerja/berita-acara', { item, isNew });
+}
+
+export async function deleteBeritaAcara(id: string): Promise<void> {
+  await apiDelete(`/api/kinerja/berita-acara/${encodeURIComponent(id)}`);
 }
 
 // ============================================================

@@ -631,6 +631,20 @@ export const SCHEMA_STATEMENTS: string[] = [
     updatedAt TEXT NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS idx_push_staff ON pushSubscriptions(staffId)`,
+  `CREATE TABLE IF NOT EXISTS beritaAcara (
+    id TEXT PRIMARY KEY,
+    staffId TEXT NOT NULL,
+    staffNama TEXT NOT NULL,
+    staffJabatan TEXT NOT NULL DEFAULT '',
+    tanggal TEXT NOT NULL,
+    kegiatan TEXT NOT NULL,
+    keterangan TEXT NOT NULL DEFAULT '',
+    berkasUrl TEXT NOT NULL DEFAULT '',
+    createdBy TEXT NOT NULL DEFAULT '',
+    createdAt TEXT NOT NULL,
+    updatedAt TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_ba_staff ON beritaAcara(staffId)`,
 ];
 
 let schemaBootstrapped = false;

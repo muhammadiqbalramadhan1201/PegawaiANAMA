@@ -1,5 +1,6 @@
 import type { DbAdapter } from './db';
 import type {
+  BeritaAcaraRecord,
   DayKey,
   KinerjaAccessEntry,
   KinerjaHistoryItem,
@@ -377,6 +378,22 @@ function mapRapotEvalRow(row: Record<string, unknown>): RapotEvaluation {
     finalizedBy: String(row.finalizedBy || ''),
     evaluatorId: String(row.evaluatorId || ''),
     evaluatorName: String(row.evaluatorName || ''),
+    createdAt: String(row.createdAt || ''),
+    updatedAt: String(row.updatedAt || ''),
+  };
+}
+
+function mapBeritaAcaraRow(row: Record<string, unknown>): BeritaAcaraRecord {
+  return {
+    id: String(row.id),
+    staffId: String(row.staffId || ''),
+    staffNama: String(row.staffNama || ''),
+    staffJabatan: String(row.staffJabatan || ''),
+    tanggal: String(row.tanggal || ''),
+    kegiatan: String(row.kegiatan || ''),
+    keterangan: String(row.keterangan || ''),
+    berkasUrl: normalizeSafeDocUrl(String(row.berkasUrl || '')),
+    createdBy: String(row.createdBy || ''),
     createdAt: String(row.createdAt || ''),
     updatedAt: String(row.updatedAt || ''),
   };
@@ -2770,6 +2787,138 @@ export async function handleKinerjaApiRequest(
     if (!isAdmin) return errRes('Hanya Administrator yang dapat menghapus Pengumuman.', 403);
     const id = sanitizeId(path.slice('/api/kinerja/pengumuman/'.length));
     await db.prepare('DELETE FROM pengumuman WHERE id = ?').bind(id).run();
+    return jsonRes({ ok: true });
+  }
+
+  // ==================== BERITA ACARA ====================
+  if (method === 'GET' && path === '/api/kinerja/berita-acara') {
+    if (isAdmin && url.searchParams.get('scope') === 'all') {
+      const res = await db
+        .prepare('SELECT * FROM beritaAcara ORDER BY tanggal DESC, createdAt DESC')
+        .all<Record<string, unknown>>();
+      return jsonRes(res.results.map(mapBeritaAcaraRow));
+    }
+    const res = await db
+      .prepare('SELECT * FROM beritaAcara WHERE staffId = ? ORDER BY tanggal DESC, createdAt DESC')
+      .bind(currentStaff.id)
+      .all<Record<string, unknown>>();
+    return jsonRes(res.results.map(mapBeritaAcaraRow));
+  }
+
+  if (method === 'POST' && path === '/api/kinerja/berita-acara') {
+    if (!isAdmin) return errRes('Hanya Administrator yang dapat mengelola Berita Acara.', 403);
+    const body = await readJsonBody<{ item?: Partial<BeritaAcaraRecord>; isNew?: boolean }>(request);
+    const it = body.item || {};
+    const targetStaffId = String(it.staffId || '').trim();
+    const tanggal = String(it.tanggal || '').trim();
+    const kegiatan = String(it.kegiatan || '').trim();
+    const keterangan = String(it.keterangan || '').trim();
+    const rawBerkasUrl = String(it.berkasUrl || '').trim();
+    const safeBerkasUrl = rawBerkasUrl ? normalizeSafeDocUrl(rawBerkasUrl) : '';
+
+    if (!targetStaffId) return errRes('Pegawai wajib dipilih.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal)) return errRes('Format tanggal wajib YYYY-MM-DD.');
+    if (!kegiatan) return errRes('Nama kegiatan / jenis berita acara wajib diisi.');
+    if (rawBerkasUrl && !safeBerkasUrl) return errRes('URL atau berkas tidak valid/tidak aman.');
+
+    const targetStaff = await db
+      .prepare('SELECT id, namaLengkap, jabatan FROM staff WHERE id = ? LIMIT 1')
+      .bind(targetStaffId)
+      .first<{ id: string; namaLengkap: string; jabatan?: string }>();
+    if (!targetStaff) return errRes('Pegawai tidak ditemukan.', 404);
+
+    const id = sanitizeId(String(it.id || generateId('ba')));
+    const nowIso = new Date().toISOString();
+
+    if (body.isNew) {
+      await db
+        .prepare(
+          'INSERT INTO beritaAcara (id, staffId, staffNama, staffJabatan, tanggal, kegiatan, keterangan, berkasUrl, createdBy, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        )
+        .bind(
+          id,
+          targetStaff.id,
+          targetStaff.namaLengkap,
+          String(targetStaff.jabatan || ''),
+          tanggal,
+          kegiatan.slice(0, 200),
+          keterangan.slice(0, 800),
+          safeBerkasUrl.slice(0, 500),
+          currentStaff.id,
+          nowIso,
+          nowIso
+        )
+        .run();
+    } else {
+      const existing = await db
+        .prepare('SELECT id FROM beritaAcara WHERE id = ? LIMIT 1')
+        .bind(id)
+        .first<{ id: string }>();
+      if (!existing) return errRes('Data Berita Acara tidak ditemukan.', 404);
+      await db
+        .prepare(
+          'UPDATE beritaAcara SET staffId = ?, staffNama = ?, staffJabatan = ?, tanggal = ?, kegiatan = ?, keterangan = ?, berkasUrl = ?, updatedAt = ? WHERE id = ?'
+        )
+        .bind(
+          targetStaff.id,
+          targetStaff.namaLengkap,
+          String(targetStaff.jabatan || ''),
+          tanggal,
+          kegiatan.slice(0, 200),
+          keterangan.slice(0, 800),
+          safeBerkasUrl.slice(0, 500),
+          nowIso,
+          id
+        )
+        .run();
+    }
+
+    await addKinerjaHistory(db, {
+      entityType: 'berita_acara',
+      entityId: id,
+      staffId: targetStaff.id,
+      actor: currentStaff,
+      action: body.isNew ? 'Menambahkan Berita Acara' : 'Memperbarui Berita Acara',
+      toStatus: tanggal,
+      note: kegiatan,
+    });
+
+    await addKinerjaNotification(db, {
+      staffId: targetStaff.id,
+      title: `Berita Acara: ${kegiatan}`.slice(0, 120),
+      message: `Tanggal ${tanggal}${keterangan ? ` · ${keterangan}` : ''}`.slice(0, 400),
+      type: 'INFO',
+      targetMenu: 'kinerja',
+    });
+
+    await sendWebPushToStaffIds(db, env, [targetStaff.id], {
+      title: `Berita Acara: ${kegiatan}`,
+      body: `Tanggal ${tanggal}${keterangan ? ` · ${keterangan}` : ''}`,
+      tag: `ba-${id}`,
+      menu: 'kinerja',
+    }).catch(() => {});
+
+    return jsonRes({ ok: true, id });
+  }
+
+  if (method === 'DELETE' && path.startsWith('/api/kinerja/berita-acara/')) {
+    if (!isAdmin) return errRes('Hanya Administrator yang dapat menghapus Berita Acara.', 403);
+    const id = sanitizeId(path.slice('/api/kinerja/berita-acara/'.length));
+    const existing = await db
+      .prepare('SELECT staffId, kegiatan FROM beritaAcara WHERE id = ? LIMIT 1')
+      .bind(id)
+      .first<{ staffId: string; kegiatan: string }>();
+    await db.prepare('DELETE FROM beritaAcara WHERE id = ?').bind(id).run();
+    if (existing) {
+      await addKinerjaHistory(db, {
+        entityType: 'berita_acara',
+        entityId: id,
+        staffId: existing.staffId,
+        actor: currentStaff,
+        action: 'Menghapus Berita Acara',
+        note: existing.kegiatan,
+      });
+    }
     return jsonRes({ ok: true });
   }
 

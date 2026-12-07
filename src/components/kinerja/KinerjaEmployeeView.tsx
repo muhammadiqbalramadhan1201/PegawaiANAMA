@@ -13,8 +13,8 @@ import {
   ExternalLink,
   Eye,
   FileSpreadsheet,
+  FileText,
   FolderKanban,
-  History,
   Info,
   Lock,
   Plus,
@@ -34,7 +34,7 @@ import {
   evaluateKpiRecord,
   getDashboardSummary,
   getMyKinerjaAccess,
-  listKinerjaHistory,
+  listBeritaAcara,
   listKinerjaPeriods,
   listKontrolLogs,
   listKontrolTemplates,
@@ -68,8 +68,8 @@ import {
   normalizeSafeDocUrl,
 } from '../../lib/utils';
 import type {
+  BeritaAcaraRecord,
   KinerjaAccessEntry,
-  KinerjaHistoryItem,
   KinerjaPeriod,
   KinerjaPeriodModule,
   KontrolKerjaLog,
@@ -101,6 +101,7 @@ export type KinerjaEmployeeSubtab =
   | 'lpj'
   | 'rab'
   | 'rapot_kinerja'
+  | 'berita_acara'
   | 'pelihat';
 
 type PelihatModuleKey = 'jurnal' | 'kontrol' | 'kpi' | 'proker' | 'lpj' | 'rab';
@@ -111,6 +112,8 @@ interface KinerjaEmployeeViewProps {
   directory: StaffDirectoryEntry[];
   journals: TeachingJournal[];
   initialSubtab?: KinerjaEmployeeSubtab;
+  standaloneModule?: 'kontrol_kerja' | 'jurnal_mengajar' | null;
+  onOpenKontrolKerja?: () => void;
   journalYearFilter: string;
   onChangeJournalYearFilter: (year: string) => void;
   onOpenNewJournal: () => void;
@@ -185,6 +188,8 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
   directory,
   journals,
   initialSubtab,
+  standaloneModule = null,
+  onOpenKontrolKerja,
   journalYearFilter,
   onChangeJournalYearFilter,
   onOpenNewJournal,
@@ -209,9 +214,8 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
   const [myLpjs, setMyLpjs] = useState<LpjRecord[]>([]);
   const [rabAccounts, setRabAccounts] = useState<RabAccount[]>([]);
   const [myRabs, setMyRabs] = useState<RabRecord[]>([]);
-  const [historyList, setHistoryList] = useState<KinerjaHistoryItem[]>([]);
+  const [beritaAcaraList, setBeritaAcaraList] = useState<BeritaAcaraRecord[]>([]);
   const [dashboardSummary, setDashboardSummary] = useState<DashboardSummaryResponse | null>(null);
-  const [showHistory, setShowHistory] = useState(false);
 
   // Pelihat read-only datasets & filters
   const [pelihatJournals, setPelihatJournals] = useState<TeachingJournal[]>([]);
@@ -330,7 +334,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
   const loadAllKinerja = useCallback(async () => {
     setLoading(true);
     try {
-      const [accRes, prdRes, tplRes, logRes, kpiRes, pkRes, lpjRes, accListRes, rabRes, histRes, dashSumRes] = await Promise.all([
+      const [accRes, prdRes, tplRes, logRes, kpiRes, pkRes, lpjRes, accListRes, rabRes, baRes, dashSumRes] = await Promise.all([
         getMyKinerjaAccess(),
         listKinerjaPeriods(false),
         listKontrolTemplates(false),
@@ -340,7 +344,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
         listLpjRecords(false),
         listRabAccounts(false),
         listRabRecords(false),
-        listKinerjaHistory(false),
+        listBeritaAcara(false).catch(() => [] as BeritaAcaraRecord[]),
         getDashboardSummary().catch(() => null),
       ]);
       setAccess(accRes.access);
@@ -353,7 +357,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       setMyLpjs(lpjRes);
       setRabAccounts(accListRes);
       setMyRabs(rabRes);
-      setHistoryList(histRes);
+      setBeritaAcaraList(baRes);
       setDashboardSummary(dashSumRes);
 
       const [pKpis, pJrn, pTpl, pLogs, pKpiAll, pProgs, pLpjs, pRabs] = await Promise.all([
@@ -411,20 +415,11 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
 
   const visibleTabs = useMemo(() => {
     if (!access) return [] as { key: KinerjaEmployeeSubtab; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }[];
-    const todayIso = now.isoDate;
-    const pendingKkCount = kontrolTemplates.filter((t) => {
-      const pKey = getKontrolPeriodKey(t.frekuensi, todayIso);
-      const log = kontrolLogs.find((l) => l.templateId === t.id && l.periodKey === pKey);
-      return !log || log.status !== 'Selesai';
-    }).length;
     const pendingPenilaianCount = penilaiKpis.filter(
       (k) => k.realisasi && (k.statusPenilaian === 'Belum dinilai' || k.statusPenilaian === 'Perlu revisi')
     ).length;
 
     const moduleTabs: { key: KinerjaEmployeeSubtab; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }[] = [];
-    if (access.jurnalMengajar) moduleTabs.push({ key: 'jurnal_mengajar', label: 'Jurnal Mengajar', icon: BookOpen });
-    if (access.kontrolKerja)
-      moduleTabs.push({ key: 'kontrol_kerja', label: 'Kontrol Kerja', icon: ClipboardCheck, badge: pendingKkCount });
     if (access.kpi) moduleTabs.push({ key: 'kpi', label: 'KPI', icon: Target });
     if (isPenilai)
       moduleTabs.push({ key: 'penilaian_kpi', label: 'Penilaian KPI', icon: UserCheck, badge: pendingPenilaianCount });
@@ -432,6 +427,12 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
     if (access.lpj) moduleTabs.push({ key: 'lpj', label: 'LPJ', icon: FileSpreadsheet });
     if (access.rab) moduleTabs.push({ key: 'rab', label: 'RAB', icon: DollarSign });
     if (access.rapotKinerja) moduleTabs.push({ key: 'rapot_kinerja', label: 'Rapot Kinerja', icon: Award });
+    moduleTabs.push({
+      key: 'berita_acara',
+      label: 'Berita Acara',
+      icon: FileText,
+      badge: beritaAcaraList.length > 0 ? beritaAcaraList.length : undefined,
+    });
     if (pelihatModules.length > 0)
       moduleTabs.push({ key: 'pelihat', label: 'Pelihat Data', icon: Eye, badge: pelihatModules.length });
 
@@ -442,16 +443,19 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       ...moduleTabs,
     ];
     return allTabs;
-  }, [access, isPenilai, kontrolTemplates, kontrolLogs, penilaiKpis, pelihatModules, dashboardSummary, now.isoDate]);
+  }, [access, isPenilai, penilaiKpis, beritaAcaraList.length, pelihatModules, dashboardSummary]);
 
   useEffect(() => {
+    if (standaloneModule) return;
     if (visibleTabs.length === 0) return;
     if (initialSubtab && visibleTabs.some((t) => t.key === initialSubtab)) {
       setSubtab(initialSubtab);
     } else if (!visibleTabs.some((t) => t.key === subtab)) {
       setSubtab(visibleTabs[0].key);
     }
-  }, [initialSubtab, visibleTabs, subtab]);
+  }, [standaloneModule, initialSubtab, visibleTabs, subtab]);
+
+  const effectiveSubtab: KinerjaEmployeeSubtab = standaloneModule || subtab;
 
   const notifyChanged = async () => {
     await loadAllKinerja();
@@ -716,7 +720,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
     );
   }
 
-  if (visibleTabs.length === 0) {
+  if (!standaloneModule && visibleTabs.length === 0) {
     return (
       <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-2">
         <Lock className="w-8 h-8 text-slate-400 mx-auto" />
@@ -728,62 +732,88 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
     );
   }
 
+  if (standaloneModule === 'kontrol_kerja' && access && !access.kontrolKerja) {
+    return (
+      <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-2">
+        <Lock className="w-8 h-8 text-slate-400 mx-auto" />
+        <h3 className="font-bold text-sm text-[#1F2937]">Menu Kontrol Kerja Belum Diaktifkan</h3>
+        <p className="text-xs text-[#6B7280]">
+          Hubungi Administrator untuk mengaktifkan akses Kontrol Kerja untuk akun Anda.
+        </p>
+      </div>
+    );
+  }
+
+  if (standaloneModule === 'jurnal_mengajar' && access && !access.jurnalMengajar) {
+    return (
+      <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-2">
+        <Lock className="w-8 h-8 text-slate-400 mx-auto" />
+        <h3 className="font-bold text-sm text-[#1F2937]">Menu Jurnal Mengajar Belum Diaktifkan</h3>
+        <p className="text-xs text-[#6B7280]">
+          Hubungi Administrator untuk mengaktifkan akses Jurnal Mengajar untuk akun Anda.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
-      {/* Submenu Selector Pill Bar */}
-      <section className="print:hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-3 space-y-2">
-        <div className="flex items-center justify-between gap-2 px-1">
-          <div>
-            <h2 className="text-sm sm:text-base font-extrabold text-[#093275]">KINERJA PEGAWAI</h2>
-            <p className="text-[11px] text-[#6B7280]">
-              Pusat target kerja, kontrol tugas, pelaporan, RAB, dan evaluasi kinerja
-            </p>
+      {/* Submenu Selector Pill Bar (only in Menu Kinerja) */}
+      {!standaloneModule && (
+        <section className="print:hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-3 space-y-2">
+          <div className="flex items-center justify-between gap-2 px-1">
+            <div>
+              <h2 className="text-sm sm:text-base font-extrabold text-[#093275]">KINERJA PEGAWAI</h2>
+              <p className="text-[11px] text-[#6B7280]">
+                Pusat target kerja, pelaporan, RAB, berita acara, dan evaluasi kinerja
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadAllKinerja()}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-[#1F2937] hover:bg-slate-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Muat Ulang
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => void loadAllKinerja()}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-[#1F2937] hover:bg-slate-50"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Muat Ulang
-          </button>
-        </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-          {visibleTabs.map((t) => {
-            const Icon = t.icon;
-            const active = subtab === t.key;
-            return (
-              <button
-                key={t.key}
-                type="button"
-                onClick={() => setSubtab(t.key)}
-                className={`px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1.5 transition-colors shrink-0 ${
-                  active
-                    ? 'bg-[#093275] text-white shadow-sm'
-                    : 'bg-slate-50 text-[#374151] hover:bg-blue-50 hover:text-[#093275] border border-slate-200'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{t.label}</span>
-                {t.badge !== undefined && t.badge > 0 && (
-                  <span
-                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none ${
-                      active ? 'bg-white text-[#093275]' : 'bg-red-600 text-white'
-                    }`}
-                  >
-                    {t.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </section>
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+            {visibleTabs.map((t) => {
+              const Icon = t.icon;
+              const active = effectiveSubtab === t.key;
+              return (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => setSubtab(t.key)}
+                  className={`px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1.5 transition-colors shrink-0 ${
+                    active
+                      ? 'bg-[#093275] text-white shadow-sm'
+                      : 'bg-slate-50 text-[#374151] hover:bg-blue-50 hover:text-[#093275] border border-slate-200'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{t.label}</span>
+                  {t.badge !== undefined && t.badge > 0 && (
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none ${
+                        active ? 'bg-white text-[#093275]' : 'bg-red-600 text-white'
+                      }`}
+                    >
+                      {t.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* 0. INFORMASI & KETERANGAN KINERJA (Menu Pertama) */}
-      {subtab === 'informasi' && (
+      {effectiveSubtab === 'informasi' && (
         <section className="print:hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
           <div className="flex items-center gap-2">
             <Info className="w-4 h-4 text-[#093275]" />
@@ -804,7 +834,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                 {access?.kontrolKerja && (
                   <button
                     type="button"
-                    onClick={() => setSubtab('kontrol_kerja')}
+                    onClick={() => (onOpenKontrolKerja ? onOpenKontrolKerja() : setSubtab('kontrol_kerja'))}
                     className="p-3 rounded-xl bg-[#F7F9FC] border border-slate-200 hover:border-[#093275] text-left transition-colors"
                   >
                     <span className="text-[10px] font-semibold text-[#6B7280] block">Kontrol Kerja Hari Ini</span>
@@ -964,7 +994,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       )}
 
       {/* 1. JURNAL MENGAJAR (Compact Table) */}
-      {subtab === 'jurnal_mengajar' && (
+      {effectiveSubtab === 'jurnal_mengajar' && (
         <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
@@ -1058,7 +1088,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       )}
 
       {/* 2. KONTROL KERJA */}
-      {subtab === 'kontrol_kerja' && (
+      {effectiveSubtab === 'kontrol_kerja' && (
         <section className="space-y-4">
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -1277,7 +1307,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       )}
 
       {/* 3. KPI SAYA */}
-      {subtab === 'kpi' && (
+      {effectiveSubtab === 'kpi' && (
         <section className="space-y-4">
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
             <div>
@@ -1419,7 +1449,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       )}
 
       {/* 4. PENILAIAN KPI (Khusus Pegawai Verifikator / Penilai KPI) */}
-      {subtab === 'penilaian_kpi' && isPenilai && (
+      {effectiveSubtab === 'penilaian_kpi' && isPenilai && (
         <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
@@ -1527,7 +1557,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       )}
 
       {/* 5. PROGRAM KERJA */}
-      {subtab === 'program_kerja' && (
+      {effectiveSubtab === 'program_kerja' && (
         <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
@@ -1668,7 +1698,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       )}
 
       {/* 6. LPJ */}
-      {subtab === 'lpj' && (
+      {effectiveSubtab === 'lpj' && (
         <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
@@ -1840,7 +1870,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       )}
 
       {/* 7. RAB */}
-      {subtab === 'rab' && (
+      {effectiveSubtab === 'rab' && (
         <section className="space-y-4">
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -2024,7 +2054,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       )}
 
       {/* 8. RAPOT KINERJA */}
-      {subtab === 'rapot_kinerja' && (
+      {effectiveSubtab === 'rapot_kinerja' && (
         <KinerjaRapotView
           schoolName={school.namaSekolah}
           currentStaffId={staff.id}
@@ -2034,8 +2064,82 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
         />
       )}
 
+      {/* 8B. BERITA ACARA */}
+      {effectiveSubtab === 'berita_acara' && (
+        <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-bold text-[#1F2937] inline-flex items-center gap-2">
+                <FileText className="w-4 h-4 text-[#093275]" />
+                Berita Acara
+              </h3>
+              <p className="text-xs text-[#6B7280]">
+                Catatan resmi dari Administrator (misal pemanggilan SP 1, perpanjangan kontrak kerja, pemecatan, atau berita acara lainnya).
+              </p>
+            </div>
+          </div>
+
+          {beritaAcaraList.length === 0 ? (
+            <div className="p-8 text-center text-xs text-[#6B7280] bg-slate-50 rounded-xl border border-slate-200">
+              Belum ada catatan Berita Acara untuk Anda.
+            </div>
+          ) : (
+            <div className="overflow-x-auto border border-slate-200 rounded-xl">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-[#0A3A82] text-white">
+                  <tr>
+                    <th className="py-2.5 px-3 w-12 text-center">No</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">Tgl</th>
+                    <th className="py-2.5 px-3">Kegiatan</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap text-center">Berkas</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {beritaAcaraList.map((b, idx) => {
+                    const safeUrl = normalizeSafeDocUrl(b.berkasUrl);
+                    return (
+                      <tr key={b.id} className="hover:bg-slate-50 align-top">
+                        <td className="py-2.5 px-3 text-center font-mono-tabular font-semibold text-[#4B5563]">
+                          {idx + 1}
+                        </td>
+                        <td className="py-2.5 px-3 font-mono-tabular whitespace-nowrap text-[#1F2937]">
+                          {formatTanggalID(b.tanggal)}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <p className="font-bold text-[#1F2937]">{b.kegiatan}</p>
+                          {b.keterangan && <p className="text-[11px] text-[#6B7280] mt-0.5">{b.keterangan}</p>}
+                        </td>
+                        <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                          {safeUrl ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDocPreview({
+                                  title: `Berkas Berita Acara — ${b.kegiatan} (${formatTanggalID(b.tanggal)})`,
+                                  url: safeUrl,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-50 text-[#093275] hover:bg-blue-100 font-semibold text-[11px]"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                              Lihat Berkas
+                            </button>
+                          ) : (
+                            <span className="text-[#9CA3AF]">-</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
       {/* 9. MODE PELIHAT DATA (READ-ONLY) */}
-      {subtab === 'pelihat' && pelihatModules.length > 0 && (() => {
+      {effectiveSubtab === 'pelihat' && pelihatModules.length > 0 && (() => {
         const q = pelihatSearch.trim().toLowerCase();
         const pelihatTargetIds = access?.pelihatTargetStaffIds || [];
         const pelihatTargetSet = pelihatTargetIds.length > 0 ? new Set(pelihatTargetIds) : null;
@@ -2483,47 +2587,6 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
           </section>
         );
       })()}
-
-      {/* Riwayat Aktivitas Kinerja (Collapsible) */}
-      <section className="print:hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
-        <button
-          type="button"
-          onClick={() => setShowHistory((v) => !v)}
-          className="w-full flex items-center justify-between text-xs font-bold text-[#1F2937]"
-        >
-          <span className="inline-flex items-center gap-2">
-            <History className="w-4 h-4 text-[#093275]" />
-            Riwayat Aktivitas &amp; Perubahan Status Kinerja ({historyList.length})
-          </span>
-          <span className="text-[#093275]">{showHistory ? 'Tutup' : 'Tampilkan'}</span>
-        </button>
-        {showHistory && (
-          <div className="mt-3 space-y-2 max-h-72 overflow-y-auto text-xs">
-            {historyList.length === 0 ? (
-              <p className="text-[#6B7280]">Belum ada riwayat aktivitas kinerja.</p>
-            ) : (
-              historyList.slice(0, 40).map((h) => (
-                <div key={h.id} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap justify-between gap-2">
-                  <div>
-                    <span className="font-bold text-[#093275] uppercase text-[10px] mr-1.5">{h.entityType}</span>
-                    <span className="font-semibold text-[#1F2937]">{h.action}</span>
-                    {(h.fromStatus || h.toStatus) && (
-                      <span className="text-[#6B7280] ml-1.5">
-                        ({h.fromStatus || '-'} → {h.toStatus || '-'})
-                      </span>
-                    )}
-                    {h.note && <p className="text-[#4B5563] mt-0.5">{h.note}</p>}
-                  </div>
-                  <div className="text-right text-[10px] text-[#6B7280]">
-                    <p>{h.actorName}</p>
-                    <p>{h.createdAt ? h.createdAt.slice(0, 16).replace('T', ' ') : ''}</p>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        )}
-      </section>
 
       {/* --- MODALS --- */}
 
