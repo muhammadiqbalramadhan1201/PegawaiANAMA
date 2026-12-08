@@ -71,6 +71,12 @@ import {
   formatKontrolScheduleSummary,
   parseKontrolScheduleTokens,
 } from '../../lib/kontrolSchedule';
+import {
+  DEFAULT_CHECKLIST_NEGATIF,
+  DEFAULT_CHECKLIST_POSITIF,
+  parseKontrolChecklistItem,
+  serializeKontrolChecklistItem,
+} from '../../lib/kontrolChecklist';
 import type {
   BeritaAcaraRecord,
   DayKey,
@@ -245,7 +251,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
     id?: string;
     nama: string;
     deskripsi: string;
-    checklistText: string;
+    checklistRows: Array<{ kegiatan: string; positifLabel: string; negatifLabel: string }>;
     assignedStaffIds: string[];
     frekuensi: KontrolKerjaFrekuensi;
     hariPelaksanaan: string[];
@@ -259,6 +265,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
     programKerjaId: string;
     statusAktif: 'Aktif' | 'Tidak Aktif';
   } | null>(null);
+  const [kkTemplateDetail, setKkTemplateDetail] = useState<KontrolKerjaTemplate | null>(null);
 
   const [kpiModal, setKpiModal] = useState<Partial<KpiRecord> & { isNew: boolean } | null>(null);
   const [kpiEvalModal, setKpiEvalModal] = useState<{
@@ -292,6 +299,8 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   } | null>(null);
   const [rabDetailStaffId, setRabDetailStaffId] = useState<string | null>(null);
   const [kkDetailStaffId, setKkDetailStaffId] = useState<string | null>(null);
+  const [kkDetailSelectedTplId, setKkDetailSelectedTplId] = useState<string>('ALL');
+  const [kkExpandedLogId, setKkExpandedLogId] = useState<string | null>(null);
   const [baModal, setBaModal] = useState<(Partial<BeritaAcaraRecord> & { isNew: boolean }) | null>(null);
   const [baSigInspect, setBaSigInspect] = useState<BeritaAcaraRecord | null>(null);
   const [uploadingBaFile, setUploadingBaFile] = useState(false);
@@ -301,6 +310,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   useRegisterBackOverlay(Boolean(periodModal), () => setPeriodModal(null));
   useRegisterBackOverlay(Boolean(reopenPeriodTarget), () => setReopenPeriodTarget(null));
   useRegisterBackOverlay(Boolean(tplModal), () => setTplModal(null));
+  useRegisterBackOverlay(Boolean(kkTemplateDetail), () => setKkTemplateDetail(null));
   useRegisterBackOverlay(Boolean(kpiModal), () => setKpiModal(null));
   useRegisterBackOverlay(Boolean(kpiEvalModal), () => setKpiEvalModal(null));
   useRegisterBackOverlay(Boolean(reviewModal), () => setReviewModal(null));
@@ -464,10 +474,13 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   const handleSaveTemplateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!tplModal) return;
-    const checklist = tplModal.checklistText
-      .split('\n')
-      .map((s) => s.trim())
+    const checklist = tplModal.checklistRows
+      .map((row) => serializeKontrolChecklistItem(row))
       .filter(Boolean);
+    if (checklist.length === 0) {
+      onFeedback('err', 'Minimal isi satu baris kegiatan pada daftar checklist.');
+      return;
+    }
     const parsedSched = parseKontrolScheduleTokens(tplModal.hariPelaksanaan);
     if (
       (tplModal.frekuensi === 'Pekanan' ||
@@ -1204,7 +1217,13 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                     isNew: true,
                     nama: '',
                     deskripsi: '',
-                    checklistText: '',
+                    checklistRows: [
+                      {
+                        kegiatan: '',
+                        positifLabel: DEFAULT_CHECKLIST_POSITIF,
+                        negatifLabel: DEFAULT_CHECKLIST_NEGATIF,
+                      },
+                    ],
                     assignedStaffIds: [],
                     frekuensi: 'Harian',
                     hariPelaksanaan: [],
@@ -1230,79 +1249,32 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
               kontrolTemplates.length === 0 ? (
                 <p className="text-xs text-[#6B7280] py-4 text-center">Belum ada daftar Kontrol Kerja.</p>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs pt-2 border-t border-slate-100">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs pt-2 border-t border-slate-100">
                   {kontrolTemplates.map((tpl) => (
-                    <div key={tpl.id} className="p-3.5 rounded-xl border border-slate-200 space-y-2">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <span className="font-bold text-sm text-[#1F2937]">{tpl.nama}</span>
-                          <p className="text-[11px] text-[#6B7280]">
-                            {formatKontrolScheduleSummary(tpl)} · Pukul {tpl.jamMulai}–{tpl.jamAkhir} WIB ·{' '}
-                            {tpl.assignedStaffIds.length} pegawai
-                          </p>
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() => setKkTemplateDetail(tpl)}
+                      className="text-left p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-blue-50/70 hover:border-[#093275]/40 transition-all flex items-center justify-between gap-2.5 group"
+                    >
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-bold text-sm text-[#1F2937] group-hover:text-[#093275] truncate">
+                            {tpl.nama}
+                          </span>
+                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${getStatusBadgeClass(tpl.statusAktif)}`}>
+                            {tpl.statusAktif}
+                          </span>
                         </div>
-                        <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(tpl.statusAktif)}`}>
-                          {tpl.statusAktif}
-                        </span>
+                        <p className="text-[11px] text-[#6B7280] truncate">
+                          {formatKontrolScheduleSummary(tpl)} · {tpl.jamMulai}–{tpl.jamAkhir} WIB
+                        </p>
+                        <p className="text-[11px] font-semibold text-[#093275]">
+                          {tpl.checklist.length} kegiatan · {tpl.assignedStaffIds.length} pegawai
+                        </p>
                       </div>
-                      {tpl.deskripsi && <p className="text-[#4B5563]">{tpl.deskripsi}</p>}
-                      <ul className="list-disc list-inside text-[11px] text-[#374151] space-y-0.5">
-                        {tpl.checklist.map((item, idx) => (
-                          <li key={idx}>{item}</li>
-                        ))}
-                      </ul>
-                      <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                        <span className="text-[10px] text-[#6B7280]">
-                          {tpl.wajibCatatan ? 'Wajib Catatan' : 'Catatan Opsional'} ·{' '}
-                          {tpl.wajibDokumentasi ? 'Wajib Dokumentasi' : 'Dokumentasi Opsional'}
-                        </span>
-                        <div className="space-x-1">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setTplModal({
-                                isNew: false,
-                                id: tpl.id,
-                                nama: tpl.nama,
-                                deskripsi: tpl.deskripsi,
-                                checklistText: tpl.checklist.join('\n'),
-                                assignedStaffIds: tpl.assignedStaffIds,
-                                frekuensi: tpl.frekuensi,
-                                hariPelaksanaan: tpl.hariPelaksanaan,
-                                tanggalKhususMulai: tpl.tanggalKhususMulai,
-                                tanggalKhususAkhir: tpl.tanggalKhususAkhir,
-                                jamMulai: tpl.jamMulai,
-                                jamAkhir: tpl.jamAkhir,
-                                wajibCatatan: tpl.wajibCatatan,
-                                wajibDokumentasi: tpl.wajibDokumentasi,
-                                kpiId: tpl.kpiId,
-                                programKerjaId: tpl.programKerjaId,
-                                statusAktif: tpl.statusAktif,
-                              })
-                            }
-                            className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setConfirmDelete({
-                                label: `Hapus Kontrol Kerja "${tpl.nama}" beserta riwayatnya?`,
-                                onConfirm: async () => {
-                                  await deleteKontrolTemplate(tpl.id);
-                                  onFeedback('ok', 'Kontrol Kerja dihapus.');
-                                  await loadData();
-                                },
-                              })
-                            }
-                            className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
+                      <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#093275] shrink-0" />
+                    </button>
                   ))}
                 </div>
               )
@@ -1477,7 +1449,11 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                               <td className="py-2.5 px-3 text-right">
                                 <button
                                   type="button"
-                                  onClick={() => setKkDetailStaffId(row.staffId)}
+                                  onClick={() => {
+                                    setKkDetailStaffId(row.staffId);
+                                    setKkDetailSelectedTplId('ALL');
+                                    setKkExpandedLogId(null);
+                                  }}
                                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#093275] hover:bg-[#062152] text-white font-semibold"
                                 >
                                   <Eye className="w-3.5 h-3.5" />
@@ -2484,16 +2460,121 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                   className="w-full px-3 py-2 rounded-xl border border-slate-300"
                 />
               </div>
-              <div>
-                <label className="block font-bold mb-1">Daftar Checklist Kegiatan (satu kegiatan per baris) *</label>
-                <textarea
-                  rows={4}
-                  required
-                  placeholder={'Kamar tidur bersih.\nKamar mandi bersih.\nBarang santri tertata.\nLantai bersih.\nSampah sudah dibuang.'}
-                  value={tplModal.checklistText}
-                  onChange={(e) => setTplModal({ ...tplModal, checklistText: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
-                />
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block font-bold">Daftar Kegiatan &amp; Checklist *</label>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setTplModal({
+                        ...tplModal,
+                        checklistRows: [
+                          ...tplModal.checklistRows,
+                          {
+                            kegiatan: '',
+                            positifLabel: DEFAULT_CHECKLIST_POSITIF,
+                            negatifLabel: DEFAULT_CHECKLIST_NEGATIF,
+                          },
+                        ],
+                      })
+                    }
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-[#093275] font-bold text-[11px] hover:bg-blue-100"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Tambah Baris
+                  </button>
+                </div>
+                <div className="border border-slate-200 rounded-xl overflow-hidden">
+                  <div className="grid grid-cols-[28px_1fr_1fr_32px] bg-[#0A3A82] text-white text-[11px] font-bold px-2.5 py-2 gap-2">
+                    <span className="text-center">No</span>
+                    <span>Kegiatan</span>
+                    <span>Checklist</span>
+                    <span className="text-center"></span>
+                  </div>
+                  <div className="divide-y divide-slate-100 max-h-56 overflow-y-auto bg-white">
+                    {tplModal.checklistRows.map((row, idx) => (
+                      <div
+                        key={idx}
+                        className="grid grid-cols-1 sm:grid-cols-[28px_1fr_1fr_32px] items-center gap-2 px-2.5 py-2"
+                      >
+                        <span className="hidden sm:block text-center font-mono-tabular text-[#6B7280] font-semibold">
+                          {idx + 1}
+                        </span>
+                        <input
+                          type="text"
+                          required={idx === 0}
+                          placeholder={`Kegiatan ${idx + 1} (misal: Kamar tidur bersih)`}
+                          value={row.kegiatan}
+                          onChange={(e) => {
+                            const next = [...tplModal.checklistRows];
+                            next[idx] = { ...next[idx], kegiatan: e.target.value };
+                            setTplModal({ ...tplModal, checklistRows: next });
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              setTplModal({
+                                ...tplModal,
+                                checklistRows: [
+                                  ...tplModal.checklistRows,
+                                  {
+                                    kegiatan: '',
+                                    positifLabel: row.positifLabel || DEFAULT_CHECKLIST_POSITIF,
+                                    negatifLabel: row.negatifLabel || DEFAULT_CHECKLIST_NEGATIF,
+                                  },
+                                ],
+                              });
+                            }
+                          }}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
+                        />
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="text"
+                            value={row.positifLabel}
+                            onChange={(e) => {
+                              const next = [...tplModal.checklistRows];
+                              next[idx] = { ...next[idx], positifLabel: e.target.value };
+                              setTplModal({ ...tplModal, checklistRows: next });
+                            }}
+                            placeholder="Terlaksana"
+                            className="w-1/2 px-2 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 text-emerald-900 font-semibold text-[11px] text-center"
+                          />
+                          <span className="text-slate-400 font-bold">|</span>
+                          <input
+                            type="text"
+                            value={row.negatifLabel}
+                            onChange={(e) => {
+                              const next = [...tplModal.checklistRows];
+                              next[idx] = { ...next[idx], negatifLabel: e.target.value };
+                              setTplModal({ ...tplModal, checklistRows: next });
+                            }}
+                            placeholder="Tidak Terlaksana"
+                            className="w-1/2 px-2 py-1.5 rounded-lg border border-rose-200 bg-rose-50/70 text-rose-900 font-semibold text-[11px] text-center"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          disabled={tplModal.checklistRows.length <= 1}
+                          onClick={() => {
+                            if (tplModal.checklistRows.length <= 1) return;
+                            setTplModal({
+                              ...tplModal,
+                              checklistRows: tplModal.checklistRows.filter((_, rIdx) => rIdx !== idx),
+                            });
+                          }}
+                          className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 disabled:opacity-30 justify-self-end sm:justify-self-center"
+                          title="Hapus baris"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <p className="text-[11px] text-[#6B7280]">
+                  Contoh: Kamar tidur bersih : Terlaksana | Tidak Terlaksana. Tekan Enter untuk menambah baris cepat.
+                </p>
               </div>
               <div>
                 <label className="block font-bold mb-1">Pegawai Penanggung Jawab *</label>
@@ -4086,6 +4167,178 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
         </div>
       )}
 
+      {/* Kontrol Kerja Template Detail Modal */}
+      {kkTemplateDetail && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 sm:p-5">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden text-xs">
+            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between gap-3 shrink-0">
+              <div>
+                <h3 className="font-bold text-sm sm:text-base">{kkTemplateDetail.nama}</h3>
+                <p className="text-[11px] text-blue-100 mt-0.5">
+                  {formatKontrolScheduleSummary(kkTemplateDetail)} · Pukul {kkTemplateDetail.jamMulai}–{kkTemplateDetail.jamAkhir} WIB
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setKkTemplateDetail(null)}
+                className="p-1.5 rounded-lg hover:bg-white/15 text-white"
+                title="Kembali"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(kkTemplateDetail.statusAktif)}`}>
+                  {kkTemplateDetail.statusAktif}
+                </span>
+                <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-[#374151] font-semibold text-[11px]">
+                  {kkTemplateDetail.wajibCatatan ? 'Wajib Catatan' : 'Catatan Opsional'}
+                </span>
+                <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-[#374151] font-semibold text-[11px]">
+                  {kkTemplateDetail.wajibDokumentasi ? 'Wajib Dokumentasi' : 'Dokumentasi Opsional'}
+                </span>
+              </div>
+
+              {kkTemplateDetail.deskripsi && (
+                <div className="p-3 rounded-xl bg-blue-50 border border-blue-100 text-[#1F2937]">
+                  {kkTemplateDetail.deskripsi}
+                </div>
+              )}
+
+              <div>
+                <p className="font-bold text-[#093275] mb-1.5">
+                  Daftar Lengkap Kegiatan &amp; Checklist ({kkTemplateDetail.checklist.length} item):
+                </p>
+                <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-[#0A3A82] text-white">
+                      <tr>
+                        <th className="py-2 px-3 w-12 text-center">No</th>
+                        <th className="py-2 px-3">Kegiatan</th>
+                        <th className="py-2 px-3">Checklist</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {kkTemplateDetail.checklist.map((raw, idx) => {
+                        const parsed = parseKontrolChecklistItem(raw);
+                        return (
+                          <tr key={idx} className="hover:bg-slate-50">
+                            <td className="py-2 px-3 text-center font-mono-tabular text-[#6B7280]">{idx + 1}</td>
+                            <td className="py-2 px-3 font-semibold text-[#1F2937]">{parsed.kegiatan}</td>
+                            <td className="py-2 px-3">
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold">
+                                <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                  {parsed.positifLabel}
+                                </span>
+                                <span className="text-slate-400">|</span>
+                                <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">
+                                  {parsed.negatifLabel}
+                                </span>
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div>
+                <p className="font-bold text-[#093275] mb-1.5">
+                  Pegawai Penanggung Jawab ({kkTemplateDetail.assignedStaffIds.length}):
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {kkTemplateDetail.assignedStaffIds.map((sid) => {
+                    const st = staffById.get(sid);
+                    return (
+                      <span
+                        key={sid}
+                        className="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-[#1F2937] text-[11px] font-semibold"
+                      >
+                        {st?.namaLengkap || sid}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <div className="px-5 py-3 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const tpl = kkTemplateDetail;
+                    setKkTemplateDetail(null);
+                    setTplModal({
+                      isNew: false,
+                      id: tpl.id,
+                      nama: tpl.nama,
+                      deskripsi: tpl.deskripsi,
+                      checklistRows:
+                        tpl.checklist.length > 0
+                          ? tpl.checklist.map(parseKontrolChecklistItem)
+                          : [
+                              {
+                                kegiatan: '',
+                                positifLabel: DEFAULT_CHECKLIST_POSITIF,
+                                negatifLabel: DEFAULT_CHECKLIST_NEGATIF,
+                              },
+                            ],
+                      assignedStaffIds: tpl.assignedStaffIds,
+                      frekuensi: tpl.frekuensi,
+                      hariPelaksanaan: tpl.hariPelaksanaan,
+                      tanggalKhususMulai: tpl.tanggalKhususMulai,
+                      tanggalKhususAkhir: tpl.tanggalKhususAkhir,
+                      jamMulai: tpl.jamMulai,
+                      jamAkhir: tpl.jamAkhir,
+                      wajibCatatan: tpl.wajibCatatan,
+                      wajibDokumentasi: tpl.wajibDokumentasi,
+                      kpiId: tpl.kpiId,
+                      programKerjaId: tpl.programKerjaId,
+                      statusAktif: tpl.statusAktif,
+                    });
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white font-semibold"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  Edit Form Kontrol
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const tpl = kkTemplateDetail;
+                    setKkTemplateDetail(null);
+                    setConfirmDelete({
+                      label: `Hapus Kontrol Kerja "${tpl.nama}" beserta riwayatnya?`,
+                      onConfirm: async () => {
+                        await deleteKontrolTemplate(tpl.id);
+                        onFeedback('ok', 'Kontrol Kerja dihapus.');
+                        await loadData();
+                      },
+                    });
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 font-semibold"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Hapus
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setKkTemplateDetail(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 bg-white font-semibold text-[#374151] hover:bg-slate-100"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Kontrol Kerja Monthly Detail Modal */}
       {kkDetailStaffId && (() => {
         const targetStaff = staffList.find((s) => s.id === kkDetailStaffId);
@@ -4097,6 +4350,62 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
           .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
         const staffName = targetStaff?.namaLengkap || staffLogs[0]?.staffNama || kkDetailStaffId;
 
+        const tplButtonMap = new Map<string, KontrolKerjaTemplate>();
+        for (const t of assignedTpls) tplButtonMap.set(t.id, t);
+        for (const l of staffLogs) {
+          if (!tplButtonMap.has(l.templateId)) {
+            const found = kontrolTemplates.find((t) => t.id === l.templateId);
+            if (found) tplButtonMap.set(found.id, found);
+          }
+        }
+        const relevantTpls = Array.from(tplButtonMap.values());
+        const filteredStaffLogs =
+          kkDetailSelectedTplId === 'ALL'
+            ? staffLogs
+            : staffLogs.filter((l) => l.templateId === kkDetailSelectedTplId);
+
+        const renderLogChecklistDetail = (log: KontrolKerjaLog, tpl?: KontrolKerjaTemplate) => {
+          const items = tpl?.checklist || log.checkedItems.map((_, idx) => `Kegiatan ${idx + 1}`);
+          return (
+            <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
+              <table className="w-full text-[11px] text-left">
+                <thead className="bg-slate-100 text-[#374151] border-b border-slate-200">
+                  <tr>
+                    <th className="py-1.5 px-2.5 w-10 text-center">No</th>
+                    <th className="py-1.5 px-2.5">Kegiatan</th>
+                    <th className="py-1.5 px-2.5 w-36 text-center">Isian Pegawai</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {items.map((raw, idx) => {
+                    const parsed = parseKontrolChecklistItem(raw);
+                    const checked = Boolean(log.checkedItems[idx]);
+                    return (
+                      <tr key={idx}>
+                        <td className="py-1.5 px-2.5 text-center font-mono-tabular text-[#6B7280]">{idx + 1}</td>
+                        <td className="py-1.5 px-2.5 font-medium text-[#1F2937]">{parsed.kegiatan}</td>
+                        <td className="py-1.5 px-2.5 text-center">
+                          {checked ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
+                              <CheckCircle2 className="w-3 h-3" />
+                              {parsed.positifLabel}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 font-bold">
+                              <X className="w-3 h-3" />
+                              {parsed.negatifLabel}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          );
+        };
+
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 sm:p-5">
             <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden text-xs">
@@ -4106,7 +4415,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                     Rekap Kontrol Kerja — {staffName}
                   </h3>
                   <p className="text-[11px] text-blue-100 mt-0.5">
-                    Bulan {monthLabel} · {assignedTpls.length} tugas ditugaskan · {staffLogs.length} catatan pengisian
+                    Bulan {monthLabel} · {relevantTpls.length} tugas kontrol kerja · {staffLogs.length} catatan pengisian
                   </p>
                 </div>
                 <button
@@ -4120,87 +4429,130 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
               </div>
 
               <div className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1">
-                {assignedTpls.length > 0 && (
-                  <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-1">
-                    <p className="font-bold text-[#093275]">Tugas Kontrol Kerja yang Ditugaskan:</p>
-                    <div className="flex flex-wrap gap-2">
-                      {assignedTpls.map((t) => (
-                        <span
+                <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2">
+                  <p className="font-bold text-[#093275]">Pilih Kontrol Kerja untuk Cek Isian Pegawai:</p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setKkDetailSelectedTplId('ALL');
+                        setKkExpandedLogId(null);
+                      }}
+                      className={`px-3 py-1.5 rounded-xl border font-semibold text-[11px] transition-colors ${
+                        kkDetailSelectedTplId === 'ALL'
+                          ? 'bg-[#093275] text-white border-[#093275]'
+                          : 'bg-white text-[#1F2937] border-slate-200 hover:bg-blue-50'
+                      }`}
+                    >
+                      Semua Kontrol Kerja ({staffLogs.length})
+                    </button>
+                    {relevantTpls.map((t) => {
+                      const tplLogs = staffLogs.filter((l) => l.templateId === t.id);
+                      const active = kkDetailSelectedTplId === t.id;
+                      return (
+                        <button
                           key={t.id}
-                          className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[#1F2937] font-semibold text-[11px]"
+                          type="button"
+                          onClick={() => {
+                            setKkDetailSelectedTplId(t.id);
+                            setKkExpandedLogId(tplLogs[0]?.id || null);
+                          }}
+                          className={`px-3 py-1.5 rounded-xl border text-left transition-colors ${
+                            active
+                              ? 'bg-[#093275] text-white border-[#093275]'
+                              : 'bg-white text-[#1F2937] border-slate-200 hover:bg-blue-50'
+                          }`}
                         >
-                          {t.nama} ({formatKontrolScheduleSummary(t)} · {t.jamMulai}–{t.jamAkhir} WIB)
-                        </span>
-                      ))}
-                    </div>
+                          <span className="font-bold text-[11px] block">
+                            {t.nama} ({tplLogs.length} isian)
+                          </span>
+                          <span className={`text-[10px] block ${active ? 'text-blue-100' : 'text-[#6B7280]'}`}>
+                            {formatKontrolScheduleSummary(t)} · {t.jamMulai}–{t.jamAkhir} WIB
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
-                )}
+                </div>
 
-                {staffLogs.length === 0 ? (
+                {filteredStaffLogs.length === 0 ? (
                   <div className="py-8 text-center text-[#6B7280] bg-slate-50 rounded-xl border border-slate-200">
-                    Pegawai ini belum mengisi Kontrol Kerja pada bulan {monthLabel}.
+                    Pegawai ini belum mengisi{' '}
+                    {kkDetailSelectedTplId === 'ALL'
+                      ? 'Kontrol Kerja'
+                      : tplButtonMap.get(kkDetailSelectedTplId)?.nama || 'Kontrol Kerja ini'}{' '}
+                    pada bulan {monthLabel}.
                   </div>
                 ) : (
-                  <div className="overflow-x-auto border border-slate-200 rounded-xl">
-                    <table className="w-full text-xs text-left">
-                      <thead className="bg-[#0A3A82] text-white">
-                        <tr>
-                          <th className="py-2.5 px-3">Tanggal</th>
-                          <th className="py-2.5 px-3">Kontrol Kerja</th>
-                          <th className="py-2.5 px-3 text-right">Capaian</th>
-                          <th className="py-2.5 px-3">Status</th>
-                          <th className="py-2.5 px-3">Catatan &amp; Dokumentasi</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {staffLogs.map((l) => {
-                          const tpl = kontrolTemplates.find((t) => t.id === l.templateId);
-                          const safeDoc = normalizeSafeDocUrl(l.dokumentasiUrl);
-                          return (
-                            <tr key={l.id} className="hover:bg-slate-50">
-                              <td className="py-2.5 px-3 tabular-nums whitespace-nowrap">
-                                {formatTanggalID(l.tanggal)}
-                                <span className="block text-[10px] text-[#6B7280]">{l.submittedAt}</span>
-                              </td>
-                              <td className="py-2.5 px-3 font-semibold text-[#1F2937]">
-                                {tpl?.nama || l.templateId}
-                              </td>
-                              <td className="py-2.5 px-3 text-right font-bold tabular-nums">
-                                {l.completedItems}/{l.totalItems} ({l.persentase}%)
-                              </td>
-                              <td className="py-2.5 px-3 whitespace-nowrap">
+                  <div className="space-y-3">
+                    {filteredStaffLogs.map((l) => {
+                      const tpl = kontrolTemplates.find((t) => t.id === l.templateId);
+                      const safeDoc = normalizeSafeDocUrl(l.dokumentasiUrl);
+                      const isExpanded = kkDetailSelectedTplId !== 'ALL' || kkExpandedLogId === l.id;
+                      return (
+                        <div key={l.id} className="rounded-xl border border-slate-200 overflow-hidden bg-slate-50/40">
+                          <div className="p-3 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div className="space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-bold text-xs text-[#1F2937]">
+                                  {tpl?.nama || l.templateId}
+                                </span>
                                 <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(l.status)}`}>
                                   {l.status}
                                 </span>
                                 {l.isTerlambat && (
-                                  <span className="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
                                     Terlambat
                                   </span>
                                 )}
-                              </td>
-                              <td className="py-2.5 px-3 max-w-xs">
-                                <p className="text-[#374151]">{l.catatan || '-'}</p>
-                                {safeDoc && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setDocPreview({
-                                        url: safeDoc,
+                              </div>
+                              <p className="text-[11px] text-[#6B7280] tabular-nums">
+                                {formatTanggalID(l.tanggal)} · Submit {l.submittedAt} · Capaian{' '}
+                                <strong className="text-[#093275]">
+                                  {l.completedItems}/{l.totalItems} ({l.persentase}%)
+                                </strong>
+                              </p>
+                              {l.catatan && (
+                                <p className="text-[11px] text-[#374151]">Catatan: {l.catatan}</p>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                              {safeDoc && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDocPreview({
+                                      url: safeDoc,
                                         title: `Dokumentasi Kontrol Kerja — ${staffName} (${tpl?.nama || l.templateId})`,
                                       })
                                     }
-                                    className="inline-flex items-center gap-1 text-[#093275] font-semibold hover:underline mt-0.5"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-[#093275] font-semibold hover:bg-blue-100 text-[11px]"
                                   >
                                     <ExternalLink className="w-3 h-3" />
-                                    Lihat Dokumentasi
+                                    Dokumentasi
                                   </button>
                                 )}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
+                              {kkDetailSelectedTplId === 'ALL' && (
+                                <button
+                                  type="button"
+                                  onClick={() => setKkExpandedLogId(isExpanded ? null : l.id)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#093275] hover:bg-[#062152] text-white font-semibold text-[11px]"
+                                >
+                                  <Eye className="w-3 h-3" />
+                                  {isExpanded ? 'Tutup Isian' : 'Cek Isian'}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {isExpanded && (
+                            <div className="p-3 border-t border-slate-200 bg-slate-50">
+                              {renderLogChecklistDetail(l, tpl)}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>

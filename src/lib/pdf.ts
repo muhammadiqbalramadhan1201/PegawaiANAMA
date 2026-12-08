@@ -863,7 +863,7 @@ export async function downloadSlipGajiPdf(
   doc.save(`Slip_Gaji_${payroll.nama.replace(/\s+/g, '_')}_${payroll.periodeLabel.replace(/\s+/g, '_')}.pdf`);
 }
 
-export function downloadTtdGajiRecapPdf(
+export async function downloadTtdGajiRecapPdf(
   schoolName: string,
   periodTitle: string,
   rows: Array<{ payroll: PayrollRecord; signature?: PayrollSignature }>
@@ -871,19 +871,54 @@ export function downloadTtdGajiRecapPdf(
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   addHeader(doc, schoolName, `REKAP TANDA TANGAN GAJI — ${periodTitle.toUpperCase()}`, `${rows.length} Pegawai`);
 
+  const resolvedSigs = await Promise.all(
+    rows.map(async (r) => {
+      if (!r.payroll.isSigned) return null;
+      const rawUrl = r.signature?.signatureDataUrl || r.signature?.signatureStoragePath || '';
+      if (!rawUrl) return null;
+      return fetchImageAsDataUrl(rawUrl);
+    })
+  );
+
   autoTable(doc, {
     startY: 30,
-    head: [['No', 'Nama Pegawai', 'Periode', 'Total Mukafaah', 'Status TTD', 'Tgl & Waktu TTD']],
+    head: [['No', 'Nama Pegawai', 'Periode', 'Total Mukafaah', 'Status TTD', 'Tanda Tangan', 'Tgl & Waktu TTD']],
     body: rows.map((r, i) => [
       String(i + 1),
       r.payroll.nama,
       r.payroll.periodeLabel,
       formatRupiah(r.payroll.totalMukafaah),
       r.payroll.isSigned ? 'Sudah TTD' : 'Belum TTD',
+      resolvedSigs[i] ? '' : '-',
       r.signature?.signedAt || r.payroll.signedAt || '-',
     ]),
-    styles: { fontSize: 8.5 },
+    styles: { fontSize: 8 },
+    bodyStyles: { minCellHeight: 14, valign: 'middle' },
+    columnStyles: {
+      0: { cellWidth: 9 },
+      3: { halign: 'right' },
+      5: { cellWidth: 32, halign: 'center' },
+    },
     headStyles: { fillColor: [10, 58, 130], textColor: 255 },
+    didDrawCell: (data) => {
+      if (data.section === 'body' && data.column.index === 5) {
+        const sig = resolvedSigs[data.row.index];
+        if (sig) {
+          try {
+            const pad = 1.5;
+            const maxW = Math.max(4, data.cell.width - pad * 2);
+            const maxH = Math.max(4, data.cell.height - pad * 2);
+            const imgW = Math.min(maxW, 26);
+            const imgH = Math.min(maxH, 11);
+            const x = data.cell.x + (data.cell.width - imgW) / 2;
+            const y = data.cell.y + (data.cell.height - imgH) / 2;
+            doc.addImage(sig.dataUrl, sig.format, x, y, imgW, imgH);
+          } catch {
+            // ignore invalid signature image
+          }
+        }
+      }
+    },
   });
 
   const safeSlug = periodTitle.replace(/[^a-zA-Z0-9_-]+/g, '_');

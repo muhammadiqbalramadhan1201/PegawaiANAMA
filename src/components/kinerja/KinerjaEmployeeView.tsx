@@ -93,6 +93,7 @@ import {
   isKontrolScheduledForDate,
   isPeriodWritable,
 } from './KinerjaPeriodUtils';
+import { parseKontrolChecklistItem } from '../../lib/kontrolChecklist';
 import { KinerjaRapotView } from './KinerjaRapotView';
 import { DokumentasiModal, type DokumentasiPreviewItem } from '../DokumentasiModal';
 import { SignaturePadModal } from '../SignaturePadModal';
@@ -256,6 +257,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
     template: KontrolKerjaTemplate;
     periodKey: string;
     checkedItems: boolean[];
+    itemSelections: Array<'yes' | 'no' | null>;
     catatan: string;
     dokumentasiUrl: string;
     locked: boolean;
@@ -1410,6 +1412,9 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                               checkedItems: log
                                 ? tpl.checklist.map((_, i) => Boolean(log.checkedItems[i]))
                                 : tpl.checklist.map(() => false),
+                              itemSelections: log
+                                ? tpl.checklist.map((_, i) => (log.checkedItems[i] ? 'yes' : 'no'))
+                                : tpl.checklist.map(() => null),
                               catatan: log?.catatan || '',
                               dokumentasiUrl: log?.dokumentasiUrl || '',
                               locked: Boolean(log),
@@ -2866,33 +2871,73 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
               )}
 
               <div className="space-y-2">
-                <p className="font-bold text-[#1F2937]">Daftar Checklist Tugas:</p>
-                {kkModal.template.checklist.map((item, idx) => (
-                  <label
-                    key={`${idx}_${item}`}
-                    className={`flex items-start gap-2.5 p-2.5 rounded-xl border ${
-                      kkModal.locked ? 'cursor-not-allowed opacity-90' : 'cursor-pointer'
-                    } ${
-                      kkModal.checkedItems[idx] ? 'bg-emerald-50 border-emerald-200' : 'bg-slate-50 border-slate-200'
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      disabled={kkModal.locked}
-                      checked={Boolean(kkModal.checkedItems[idx])}
-                      onChange={(e) => {
-                        if (kkModal.locked) return;
-                        const next = [...kkModal.checkedItems];
-                        next[idx] = e.target.checked;
-                        setKkModal({ ...kkModal, checkedItems: next });
-                      }}
-                      className="mt-0.5 rounded"
-                    />
-                    <span className={kkModal.checkedItems[idx] ? 'line-through text-emerald-900 font-medium' : 'text-[#1F2937]'}>
-                      {item}
-                    </span>
-                  </label>
-                ))}
+                <p className="font-bold text-[#1F2937]">Daftar Kegiatan &amp; Checklist:</p>
+                <div className="border border-slate-200 rounded-xl overflow-hidden">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-[#0A3A82] text-white">
+                      <tr>
+                        <th className="py-2 px-3 w-10 text-center">No</th>
+                        <th className="py-2 px-3">Kegiatan</th>
+                        <th className="py-2 px-3 text-center">Checklist</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 bg-white">
+                      {kkModal.template.checklist.map((raw, idx) => {
+                        const parsed = parseKontrolChecklistItem(raw);
+                        const sel = kkModal.itemSelections[idx] ?? (kkModal.locked ? (kkModal.checkedItems[idx] ? 'yes' : 'no') : null);
+                        return (
+                          <tr key={`${idx}_${raw}`} className="hover:bg-slate-50/70">
+                            <td className="py-2.5 px-3 text-center font-mono-tabular text-[#6B7280]">{idx + 1}</td>
+                            <td className="py-2.5 px-3 font-medium text-[#1F2937]">{parsed.kegiatan}</td>
+                            <td className="py-2.5 px-3">
+                              <div className="flex flex-wrap items-center justify-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={kkModal.locked}
+                                  onClick={() => {
+                                    if (kkModal.locked) return;
+                                    const nextChecked = [...kkModal.checkedItems];
+                                    const nextSel = [...kkModal.itemSelections];
+                                    nextChecked[idx] = true;
+                                    nextSel[idx] = 'yes';
+                                    setKkModal({ ...kkModal, checkedItems: nextChecked, itemSelections: nextSel });
+                                  }}
+                                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
+                                    sel === 'yes'
+                                      ? 'bg-emerald-600 text-white border-emerald-600'
+                                      : 'bg-white text-slate-600 border-slate-200 hover:bg-emerald-50'
+                                  } ${kkModal.locked ? 'cursor-not-allowed' : ''}`}
+                                >
+                                  {parsed.positifLabel}
+                                </button>
+                                <span className="text-slate-300 font-bold">|</span>
+                                <button
+                                  type="button"
+                                  disabled={kkModal.locked}
+                                  onClick={() => {
+                                    if (kkModal.locked) return;
+                                    const nextChecked = [...kkModal.checkedItems];
+                                    const nextSel = [...kkModal.itemSelections];
+                                    nextChecked[idx] = false;
+                                    nextSel[idx] = 'no';
+                                    setKkModal({ ...kkModal, checkedItems: nextChecked, itemSelections: nextSel });
+                                  }}
+                                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
+                                    sel === 'no'
+                                      ? 'bg-rose-600 text-white border-rose-600'
+                                      : 'bg-white text-slate-600 border-slate-200 hover:bg-rose-50'
+                                  } ${kkModal.locked ? 'cursor-not-allowed' : ''}`}
+                                >
+                                  {parsed.negatifLabel}
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
 
               <div>

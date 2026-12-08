@@ -116,7 +116,7 @@ export const AdminTtdGaji: React.FC<AdminTtdGajiProps> = ({
           <button
             type="button"
             disabled={rows.length === 0}
-            onClick={() => downloadTtdGajiRecapPdf(schoolName, `TA ${tahunAjaran}`, rows)}
+            onClick={() => void downloadTtdGajiRecapPdf(schoolName, `TA ${tahunAjaran}`, rows)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0A3A82] text-white text-xs font-semibold hover:bg-[#062454] disabled:opacity-50"
           >
             <Download className="w-3.5 h-3.5" />
@@ -169,7 +169,7 @@ export const AdminTtdGaji: React.FC<AdminTtdGajiProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() => downloadTtdGajiRecapPdf(schoolName, g.label, g.rows)}
+                        onClick={() => void downloadTtdGajiRecapPdf(schoolName, g.label, g.rows)}
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-[#0A3A82] font-semibold"
                         title={`Unduh PDF ${g.label}`}
                       >
@@ -198,7 +198,7 @@ export const AdminTtdGaji: React.FC<AdminTtdGajiProps> = ({
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
-                  onClick={() => downloadTtdGajiRecapPdf(schoolName, activeMonth.label, activeMonth.rows)}
+                  onClick={() => void downloadTtdGajiRecapPdf(schoolName, activeMonth.label, activeMonth.rows)}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-semibold"
                 >
                   <Download className="w-3.5 h-3.5" />
