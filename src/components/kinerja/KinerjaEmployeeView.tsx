@@ -3062,7 +3062,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                   <strong>Bobot:</strong> {kpiInputModal.kpi.bobot}%
                 </p>
                 {kpiInputModal.kpi.petunjukPengisian && (
-                  <p className="text-[#093275]"><strong>Petunjuk:</strong> {kpiInputModal.kpi.petunjukPengisian}</p>
+                  <p className="text-[#093275]"><strong>Catatan:</strong> {kpiInputModal.kpi.petunjukPengisian}</p>
                 )}
               </div>
 

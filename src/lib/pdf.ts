@@ -995,165 +995,457 @@ export function downloadActivityReportPdf(
   doc.save(`Laporan_Kegiatan_${activity.namaKegiatan.replace(/\s+/g, '_')}.pdf`);
 }
 
-function getPdfPredikatLabel(score: number): string {
-  if (score >= 90) return 'A (Sangat Baik)';
-  if (score >= 75) return 'B (Baik)';
-  if (score >= 60) return 'C (Cukup)';
-  return 'D (Perlu Pembinaan)';
+function getPdfPredikatInfo(score: number): {
+  huruf: string;
+  label: string;
+  bg: [number, number, number];
+  border: [number, number, number];
+  text: [number, number, number];
+} {
+  if (score >= 90) {
+    return {
+      huruf: 'A',
+      label: 'Sangat Baik',
+      bg: [236, 253, 245],
+      border: [167, 243, 208],
+      text: [6, 95, 70],
+    };
+  }
+  if (score >= 75) {
+    return {
+      huruf: 'B',
+      label: 'Baik',
+      bg: [239, 246, 255],
+      border: [191, 219, 254],
+      text: [9, 50, 117],
+    };
+  }
+  if (score >= 60) {
+    return {
+      huruf: 'C',
+      label: 'Cukup',
+      bg: [255, 251, 235],
+      border: [253, 230, 138],
+      text: [146, 64, 14],
+    };
+  }
+  return {
+    huruf: 'D',
+    label: 'Perlu Pembinaan',
+    bg: [254, 242, 242],
+    border: [254, 202, 202],
+    text: [153, 27, 27],
+  };
 }
 
-export function downloadRapotKinerjaPdf(schoolName: string, bundle: RapotBundle) {
+export async function downloadRapotKinerjaPdf(
+  schoolName: string,
+  bundle: RapotBundle,
+  evalOverride?: {
+    kelebihan: string;
+    perluDitingkatkan: string;
+    catatanEvaluator: string;
+    rekomendasi: string;
+  }
+) {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageW = doc.internal.pageSize.getWidth();
+  const marginX = 14;
+  const contentW = pageW - marginX * 2; // 182mm
   const ev = bundle.evaluation;
-  const predikatLabel = getPdfPredikatLabel(bundle.kpiNilaiAkhir);
-  addHeader(
-    doc,
-    schoolName,
-    `RAPOT EVALUASI KINERJA PEGAWAI — ${ev.periodeLabel.toUpperCase()}`,
-    ev.isFinalized ? `FINAL · ${ev.finalizedAt}` : `DRAFT (${ev.statusEvaluasi})`
+  const effectiveEval = evalOverride || {
+    kelebihan: ev.kelebihan || '',
+    perluDitingkatkan: ev.perluDitingkatkan || '',
+    catatanEvaluator: ev.catatanEvaluator || '',
+    rekomendasi: ev.rekomendasi || '',
+  };
+  const predikat = getPdfPredikatInfo(bundle.kpiNilaiAkhir);
+  const now = getJakartaDateParts();
+
+  // Header Kop Resmi Rapot (matching app UI)
+  let y = 13;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(9, 50, 117);
+  doc.text((schoolName || 'APP PEGAWAI').toUpperCase(), marginX, y);
+
+  y += 5.5;
+  doc.setFontSize(13.5);
+  doc.setTextColor(17, 24, 39);
+  doc.text('RAPOT EVALUASI KINERJA PEGAWAI', marginX, y);
+
+  y += 4.8;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(75, 85, 99);
+  doc.text(
+    `Periode ${ev.jenisPeriode}: ${ev.periodeLabel} (${formatTanggalID(ev.startDate)} – ${formatTanggalID(ev.endDate)})`,
+    marginX,
+    y
   );
 
-  let y = 30;
-  doc.setFontSize(9.5);
+  // Status Badge on right side of Kop
+  const statusText = ev.isFinalized
+    ? `FINAL · ${ev.finalizedAt}`
+    : `STATUS: ${ev.statusEvaluasi.toUpperCase()}`;
   doc.setFont('helvetica', 'bold');
-  doc.text('A. IDENTITAS PEGAWAI & PREDIKAT KINERJA', 14, y);
+  doc.setFontSize(7.5);
+  const badgeW = Math.min(64, doc.getTextWidth(statusText) + 7);
+  const badgeX = pageW - marginX - badgeW;
+  const badgeY = 14;
+  if (ev.isFinalized) {
+    doc.setFillColor(236, 253, 245);
+    doc.setDrawColor(167, 243, 208);
+    doc.setTextColor(4, 120, 87);
+  } else {
+    doc.setFillColor(241, 245, 249);
+    doc.setDrawColor(203, 213, 225);
+    doc.setTextColor(51, 65, 85);
+  }
+  doc.roundedRect(badgeX, badgeY, badgeW, 6.5, 1.5, 1.5, 'FD');
+  doc.text(statusText, badgeX + badgeW / 2, badgeY + 4.3, { align: 'center' });
+
+  y += 3.5;
+  doc.setDrawColor(9, 50, 117);
+  doc.setLineWidth(0.7);
+  doc.line(marginX, y, pageW - marginX, y);
+  doc.setLineWidth(0.2);
+
+  // A. Identitas Pegawai & Predikat Kinerja
+  y += 6.5;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(9, 50, 117);
+  doc.text('A. IDENTITAS PEGAWAI & PREDIKAT KINERJA', marginX, y);
+
+  y += 2.5;
+  const leftCardW = 124;
+  const photoW = 21;
+  const tableStartX = marginX + photoW;
+  const gapW = 4;
+  const rightCardX = marginX + leftCardW + gapW;
+  const rightCardW = contentW - leftCardW - gapW; // 54mm
+
   autoTable(doc, {
-    startY: y + 2,
+    startY: y,
+    margin: { left: tableStartX },
+    tableWidth: leftCardW - photoW,
     body: [
-      ['Nama Pegawai', bundle.staff.namaLengkap, 'Jabatan', bundle.staff.jabatan],
-      ['NIY / Unit Kerja', `${bundle.staff.niy || '-'} / ${bundle.staff.jenisPegawai}`, 'Periode Penilaian', `${ev.jenisPeriode} · ${ev.periodeLabel}`],
-      [
-        'Rentang Data',
-        `${formatTanggalID(ev.startDate)} s/d ${formatTanggalID(ev.endDate)}`,
-        'Nilai Akhir / Predikat',
-        `${bundle.kpiNilaiAkhir} — ${predikatLabel}`,
-      ],
-      [
-        'Evaluator',
-        ev.evaluatorName || '-',
-        'Status Rapot',
-        ev.isFinalized ? `Final (${ev.finalizedBy})` : ev.statusEvaluasi,
-      ],
+      ['Nama Pegawai', bundle.staff.namaLengkap, 'NIY', bundle.staff.niy || '-'],
+      ['Jabatan', bundle.staff.jabatan, 'Unit / Jenis', bundle.staff.jenisPegawai],
+      ['Periode', ev.periodeLabel, 'Verifikator / Penilai', ev.evaluatorName || '-'],
     ],
     theme: 'grid',
-    styles: { fontSize: 8.5, cellPadding: 2 },
-    columnStyles: { 0: { fontStyle: 'bold', cellWidth: 34 }, 2: { fontStyle: 'bold', cellWidth: 38 } },
+    styles: {
+      fontSize: 7.4,
+      cellPadding: 2,
+      textColor: [17, 24, 39],
+      lineColor: [203, 213, 225],
+      lineWidth: 0.2,
+      valign: 'middle',
+    },
+    columnStyles: {
+      0: { fillColor: [248, 250, 252], fontStyle: 'bold', textColor: [75, 85, 99], cellWidth: 23 },
+      1: { fontStyle: 'bold', cellWidth: 32 },
+      2: { fillColor: [248, 250, 252], fontStyle: 'bold', textColor: [75, 85, 99], cellWidth: 24 },
+      3: { cellWidth: 24 },
+    },
   });
 
-  y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || 65) + 6;
+  const tableEndY = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || y + 24;
+  const cardH = Math.max(22, tableEndY - y);
+
+  // Photo box on far left matching left identity card height
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(203, 213, 225);
+  doc.rect(marginX, y, photoW, cardH, 'FD');
+
+  const photoAsset = bundle.staff.fotoProfilUrl ? await fetchImageAsDataUrl(bundle.staff.fotoProfilUrl) : null;
+  if (photoAsset) {
+    try {
+      const pad = 1;
+      doc.addImage(photoAsset.dataUrl, photoAsset.format, marginX + pad, y + pad, photoW - pad * 2, cardH - pad * 2);
+    } catch {
+      const initials = bundle.staff.namaLengkap
+        .split(' ')
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((w) => w[0]?.toUpperCase() || '')
+        .join('');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11);
+      doc.setTextColor(148, 163, 184);
+      doc.text(initials || '-', marginX + photoW / 2, y + cardH / 2 + 1.5, { align: 'center' });
+    }
+  } else {
+    const initials = bundle.staff.namaLengkap
+      .split(' ')
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase() || '')
+      .join('');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.setTextColor(148, 163, 184);
+    doc.text(initials || '-', marginX + photoW / 2, y + cardH / 2 + 1.5, { align: 'center' });
+  }
+
+  // Right Predikat Kinerja Box
+  doc.setFillColor(...predikat.bg);
+  doc.setDrawColor(...predikat.border);
+  doc.roundedRect(rightCardX, y, rightCardW, cardH, 2, 2, 'FD');
+  doc.setTextColor(...predikat.text);
   doc.setFont('helvetica', 'bold');
-  doc.text(`B. CAPAIAN INDIKATOR KINERJA UTAMA (KPI) — Bobot ${bundle.kpiTotalBobot}%`, 14, y);
+  doc.setFontSize(6.5);
+  doc.text('NILAI AKHIR KPI & PREDIKAT', rightCardX + rightCardW / 2, y + 5, { align: 'center' });
 
-  const kpiRows =
-    bundle.kpis.length === 0
-      ? [['-', 'Belum ada KPI ditetapkan', '-', '-', '-', '-', '-', '-']]
-      : [
-          ...bundle.kpis.map((k, idx) => [
-            String(idx + 1),
-            `${k.namaKpi}\n(${k.sasaran})`,
-            `${k.targetNilai} ${k.satuanTarget}`,
-            k.realisasi || '-',
-            `${k.bobot}%`,
-            k.skor !== null ? String(k.skor) : '-',
-            String(k.nilaiTertimbang),
-            `${k.statusPenilaian}${k.catatanPenilai ? ` — ${k.catatanPenilai}` : ''}`,
-          ]),
-          ['', 'TOTAL CAPAIAN KPI', '', '', `${bundle.kpiTotalBobot}%`, '-', String(bundle.kpiNilaiAkhir), predikatLabel],
-        ];
+  doc.setFontSize(16);
+  doc.text(`${bundle.kpiNilaiAkhir}  (${predikat.huruf})`, rightCardX + rightCardW / 2, y + 12.8, { align: 'center' });
 
-  autoTable(doc, {
-    startY: y + 2,
-    head: [['No', 'Indikator Kinerja (KPI) & Sasaran', 'Target', 'Realisasi', 'Bobot', 'Skor', 'Nilai', 'Status & Catatan']],
-    body: kpiRows,
-    theme: 'grid',
-    styles: { fontSize: 7.5, cellPadding: 1.8 },
-    headStyles: { fillColor: [10, 58, 130], textColor: 255 },
-    columnStyles: { 0: { cellWidth: 8, halign: 'center' }, 4: { halign: 'right' }, 5: { halign: 'right' }, 6: { halign: 'right' } },
-  });
+  doc.setFontSize(8);
+  doc.text(predikat.label, rightCardX + rightCardW / 2, y + 17.5, { align: 'center' });
 
-  y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || 120) + 6;
-  if (y > 235) {
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7);
+  doc.text(`Total Bobot KPI: ${bundle.kpiTotalBobot}%`, rightCardX + rightCardW / 2, y + cardH - 2.3, { align: 'center' });
+
+  // B. Capaian Indikator Kinerja Utama (KPI)
+  y = tableEndY + 7;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(9, 50, 117);
+  doc.text('B. CAPAIAN INDIKATOR KINERJA UTAMA (KPI)', marginX, y);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(107, 114, 128);
+  doc.text('Rumus: Nilai Tertimbang = Skor × Bobot / 100', pageW - marginX, y, { align: 'right' });
+
+  if (bundle.kpis.length === 0) {
+    y += 3;
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(203, 213, 225);
+    doc.roundedRect(marginX, y, contentW, 11, 1.5, 1.5, 'FD');
+    doc.setFontSize(8);
+    doc.setTextColor(107, 114, 128);
+    doc.text('Belum ada KPI aktif yang ditetapkan untuk pegawai ini.', pageW / 2, y + 6.8, { align: 'center' });
+    y += 11;
+  } else {
+    autoTable(doc, {
+      startY: y + 2.5,
+      margin: { left: marginX, right: marginX },
+      head: [['No', 'Indikator Kinerja (KPI) & Sasaran', 'Target', 'Realisasi', 'Bobot', 'Skor', 'Nilai', 'Status & Catatan']],
+      body: bundle.kpis.map((k, idx) => [
+        String(idx + 1),
+        `${k.namaKpi}\n${k.sasaran}`,
+        `${k.targetNilai} ${k.satuanTarget}`,
+        k.realisasi || '-',
+        `${k.bobot}%`,
+        k.skor !== null ? String(k.skor) : '-',
+        String(k.nilaiTertimbang),
+        `${k.statusPenilaian}${k.catatanPenilai ? `\n${k.catatanPenilai}` : ''}`,
+      ]),
+      foot: [[
+        { content: 'TOTAL CAPAIAN KPI', colSpan: 4, styles: { halign: 'right' } },
+        `${bundle.kpiTotalBobot}%`,
+        '-',
+        { content: String(bundle.kpiNilaiAkhir), styles: { textColor: [9, 50, 117] } },
+        { content: `${predikat.huruf} (${predikat.label})`, styles: { textColor: [9, 50, 117] } },
+      ]],
+      showFoot: 'lastPage',
+      theme: 'grid',
+      styles: {
+        fontSize: 7.4,
+        cellPadding: 2,
+        textColor: [17, 24, 39],
+        lineColor: [203, 213, 225],
+        lineWidth: 0.2,
+        valign: 'top',
+      },
+      headStyles: {
+        fillColor: [10, 58, 130],
+        textColor: 255,
+        fontStyle: 'bold',
+      },
+      footStyles: {
+        fillColor: [248, 250, 252],
+        textColor: [17, 24, 39],
+        fontStyle: 'bold',
+      },
+      columnStyles: {
+        0: { cellWidth: 8, halign: 'center' },
+        1: { cellWidth: 46 },
+        2: { cellWidth: 18 },
+        3: { cellWidth: 26 },
+        4: { cellWidth: 13, halign: 'right' },
+        5: { cellWidth: 12, halign: 'right', fontStyle: 'bold' },
+        6: { cellWidth: 14, halign: 'right', fontStyle: 'bold', textColor: [9, 50, 117] },
+        7: { cellWidth: 45 },
+      },
+    });
+    y = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || y + 30;
+  }
+
+  // C. Ringkasan Aspek Kinerja Pendukung
+  y += 7;
+  if (y > 232) {
     doc.addPage();
-    y = 18;
+    y = 16;
   }
   doc.setFont('helvetica', 'bold');
-  doc.text('C. RINGKASAN ASPEK KINERJA PENDUKUNG', 14, y);
+  doc.setFontSize(9);
+  doc.setTextColor(9, 50, 117);
+  doc.text('C. RINGKASAN ASPEK KINERJA PENDUKUNG', marginX, y);
+
   const hadirPct =
     bundle.kehadiran.hariKerja > 0
       ? `${Math.round((bundle.kehadiran.hadir / bundle.kehadiran.hariKerja) * 100)}% Hadir`
       : `${bundle.kehadiran.hadir} Hadir`;
+
   autoTable(doc, {
-    startY: y + 2,
-    head: [['Aspek Kinerja', 'Capaian & Rincian', 'Ringkasan']],
+    startY: y + 2.5,
+    margin: { left: marginX, right: marginX },
+    head: [['Aspek Kinerja', 'Capaian & Rincian', 'Ringkasan / Status']],
     body: [
       [
         '1. Kontrol Kerja Rutin',
-        `Selesai: ${bundle.kontrolKerja.selesai}/${bundle.kontrolKerja.totalTugas} · Belum: ${bundle.kontrolKerja.belumSelesai} · Terlambat: ${bundle.kontrolKerja.terlambat}x`,
-        `${bundle.kontrolKerja.persentase}% Selesai`,
+        `Selesai: ${bundle.kontrolKerja.selesai} dari ${bundle.kontrolKerja.totalTugas} tugas · Belum: ${bundle.kontrolKerja.belumSelesai} · Terlambat: ${bundle.kontrolKerja.terlambat} kali`,
+        { content: `${bundle.kontrolKerja.persentase}% Selesai`, styles: { textColor: [9, 50, 117] } },
       ],
       [
         '2. Program Kerja',
-        `Disetujui: ${bundle.programKerja.disetujui}/${bundle.programKerja.total} program · Belum LPJ: ${bundle.programKerja.belumTerlaksana}`,
-        `${bundle.programKerja.disetujui}/${bundle.programKerja.total} Disetujui`,
+        `Disetujui: ${bundle.programKerja.disetujui} dari ${bundle.programKerja.total} program · Belum LPJ: ${bundle.programKerja.belumTerlaksana}`,
+        { content: `${bundle.programKerja.disetujui}/${bundle.programKerja.total} Disetujui`, styles: { textColor: [9, 50, 117] } },
       ],
       [
-        '3. LPJ Kegiatan',
+        '3. Laporan Pertanggungjawaban (LPJ)',
         `LPJ Disetujui: ${bundle.lpj.disetujui} dari ${bundle.lpj.total} laporan`,
-        `${bundle.lpj.disetujui}/${bundle.lpj.total} Disetujui`,
+        { content: `${bundle.lpj.disetujui}/${bundle.lpj.total} Disetujui`, styles: { textColor: [4, 120, 87] } },
       ],
       [
-        '4. Pengajuan RAB',
+        '4. Rencana Anggaran Biaya (RAB)',
         `${bundle.rab.totalPengajuan} item · Total Diajukan: ${formatRupiah(bundle.rab.totalBiayaDiajukan)}`,
-        `Disetujui ${formatRupiah(bundle.rab.totalBiayaDisetujui)}`,
+        { content: `Disetujui ${formatRupiah(bundle.rab.totalBiayaDisetujui)}`, styles: { textColor: [4, 120, 87] } },
       ],
       [
-        '5. Rekap Kehadiran',
-        `Hari Kerja: ${bundle.kehadiran.hariKerja} · Hadir: ${bundle.kehadiran.hadir} (TW: ${bundle.kehadiran.tepatWaktu}, Telat: ${bundle.kehadiran.terlambat}) · I/S/C: ${bundle.kehadiran.izin}/${bundle.kehadiran.sakit}/${bundle.kehadiran.cuti} · Alpa: ${bundle.kehadiran.tanpaKeterangan}`,
-        hadirPct,
+        '5. Rekap Kehadiran (Absensi)',
+        `Hari Kerja: ${bundle.kehadiran.hariKerja} · Hadir: ${bundle.kehadiran.hadir} (TW: ${bundle.kehadiran.tepatWaktu}, Telat: ${bundle.kehadiran.terlambat}) · Izin/Sakit/Cuti: ${bundle.kehadiran.izin}/${bundle.kehadiran.sakit}/${bundle.kehadiran.cuti} · Alpa: ${bundle.kehadiran.tanpaKeterangan}`,
+        { content: hadirPct, styles: { textColor: [9, 50, 117] } },
       ],
     ],
     theme: 'grid',
-    styles: { fontSize: 8, cellPadding: 2 },
-    headStyles: { fillColor: [241, 245, 249], textColor: [31, 41, 55] },
-    columnStyles: { 0: { fontStyle: 'bold', cellWidth: 42 }, 2: { fontStyle: 'bold', cellWidth: 34, halign: 'right' } },
+    styles: {
+      fontSize: 7.6,
+      cellPadding: 2.1,
+      textColor: [55, 65, 81],
+      lineColor: [203, 213, 225],
+      lineWidth: 0.2,
+      valign: 'middle',
+    },
+    headStyles: { fillColor: [241, 245, 249], textColor: [31, 41, 55], fontStyle: 'bold' },
+    columnStyles: {
+      0: { fontStyle: 'bold', textColor: [17, 24, 39], cellWidth: 46 },
+      1: { cellWidth: 100 },
+      2: { fontStyle: 'bold', cellWidth: 36, halign: 'right' },
+    },
   });
 
-  y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || 180) + 6;
+  // D. Catatan Evaluasi & Rekomendasi Tindak Lanjut
+  y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || 180) + 7;
   if (y > 225) {
     doc.addPage();
-    y = 18;
+    y = 16;
   }
   doc.setFont('helvetica', 'bold');
-  doc.text('D. CATATAN EVALUASI & REKOMENDASI TINDAK LANJUT', 14, y);
+  doc.setFontSize(9);
+  doc.setTextColor(9, 50, 117);
+  doc.text('D. CATATAN EVALUASI & REKOMENDASI TINDAK LANJUT', marginX, y);
+
+  if (ev.evaluatorName) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(75, 85, 99);
+    doc.text(`Verifikator / Penilai: ${ev.evaluatorName}`, pageW - marginX, y, { align: 'right' });
+  }
+
   autoTable(doc, {
-    startY: y + 2,
+    startY: y + 2.5,
+    margin: { left: marginX, right: marginX },
     body: [
-      ['Kelebihan / Capaian Pegawai', ev.kelebihan || '-'],
-      ['Hal yang Perlu Ditingkatkan', ev.perluDitingkatkan || '-'],
-      ['Catatan Evaluator', ev.catatanEvaluator || '-'],
-      ['Rekomendasi Tindak Lanjut', ev.rekomendasi || '-'],
+      ['Kelebihan / Capaian', effectiveEval.kelebihan || '-'],
+      ['Hal Perlu Ditingkatkan', effectiveEval.perluDitingkatkan || '-'],
+      ['Catatan Evaluator', effectiveEval.catatanEvaluator || '-'],
+      ['Rekomendasi Tindak Lanjut', effectiveEval.rekomendasi || '-'],
     ],
     theme: 'grid',
-    styles: { fontSize: 8.5, cellPadding: 2.2 },
-    columnStyles: { 0: { fontStyle: 'bold', cellWidth: 50 } },
+    styles: {
+      fontSize: 7.8,
+      cellPadding: 2.2,
+      textColor: [17, 24, 39],
+      lineColor: [203, 213, 225],
+      lineWidth: 0.2,
+      valign: 'top',
+    },
+    columnStyles: {
+      0: { fillColor: [248, 250, 252], fontStyle: 'bold', textColor: [75, 85, 99], cellWidth: 46 },
+      1: { cellWidth: contentW - 46 },
+    },
   });
 
-  y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || 230) + 10;
-  if (y > 258) {
-    doc.addPage();
-    y = 24;
+  y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || 225) + 4;
+  if (ev.isFinalized) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.8);
+    doc.setTextColor(4, 120, 87);
+    doc.text(`Rapot ini telah difinalisasi oleh ${ev.finalizedBy} pada ${ev.finalizedAt}.`, marginX, y + 2);
+    y += 7;
   }
+
+  // E. Pengesahan / Kolom Tanda Tangan
+  y += 5;
+  if (y > 252) {
+    doc.addPage();
+    y = 20;
+  }
+  doc.setDrawColor(226, 232, 240);
+  doc.line(marginX, y, pageW - marginX, y);
+  y += 6;
+
+  const leftColX = 56;
+  const rightColX = 154;
+
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.text('Pegawai yang Dinilai,', 46, y, { align: 'center' });
-  doc.text('Evaluator / Pimpinan,', 160, y, { align: 'center' });
+  doc.setFontSize(8.2);
+  doc.setTextColor(75, 85, 99);
+  doc.text('Pegawai yang Dinilai,', leftColX, y, { align: 'center' });
+  doc.text(`Dicetak tanggal ${formatTanggalID(now.isoDate)}`, rightColX, y - 0.5, { align: 'center' });
+
   doc.setFont('helvetica', 'bold');
-  doc.text(bundle.staff.namaLengkap, 46, y + 20, { align: 'center' });
-  doc.text(ev.evaluatorName || ev.finalizedBy || '________________________', 160, y + 20, { align: 'center' });
+  doc.setTextColor(17, 24, 39);
+  doc.text('Verifikator / Penilai (Khusus KPI),', rightColX, y + 4.2, { align: 'center' });
+
+  const sigNameY = y + 22;
+  const leftName = bundle.staff.namaLengkap;
+  const rightName = ev.evaluatorName || ev.finalizedBy || '________________________';
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(17, 24, 39);
+  doc.text(leftName, leftColX, sigNameY, { align: 'center' });
+  doc.text(rightName, rightColX, sigNameY, { align: 'center' });
+
+  // Underline matching underline-offset-4 in UI
+  doc.setDrawColor(17, 24, 39);
+  doc.setLineWidth(0.25);
+  const leftW = doc.getTextWidth(leftName);
+  const rightW = doc.getTextWidth(rightName);
+  doc.line(leftColX - leftW / 2, sigNameY + 1, leftColX + leftW / 2, sigNameY + 1);
+  doc.line(rightColX - rightW / 2, sigNameY + 1, rightColX + rightW / 2, sigNameY + 1);
+
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
-  doc.text(bundle.staff.jabatan, 46, y + 24, { align: 'center' });
-  doc.text(schoolName, 160, y + 24, { align: 'center' });
+  doc.setTextColor(107, 114, 128);
+  doc.text(bundle.staff.jabatan, leftColX, sigNameY + 4.8, { align: 'center' });
+  doc.text(schoolName, rightColX, sigNameY + 4.8, { align: 'center' });
 
   doc.save(`Rapot_Kinerja_${bundle.staff.namaLengkap.replace(/\s+/g, '_')}_${ev.periodeKey}.pdf`);
 }

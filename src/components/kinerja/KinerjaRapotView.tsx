@@ -250,7 +250,7 @@ export const KinerjaRapotView: React.FC<KinerjaRapotViewProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => downloadRapotKinerjaPdf(schoolName, bundle)}
+                onClick={() => void downloadRapotKinerjaPdf(schoolName, bundle, evalValues)}
                 className="px-3.5 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold inline-flex items-center gap-1.5"
               >
                 <Download className="w-3.5 h-3.5" />
@@ -341,7 +341,7 @@ export const KinerjaRapotView: React.FC<KinerjaRapotViewProps> = ({
                     <tr>
                       <td className="bg-slate-50 font-semibold text-[#4B5563] px-3 py-2 border-r border-slate-200">Periode</td>
                       <td className="px-3 py-2 font-semibold text-[#093275] border-r border-slate-200">{bundle.evaluation.periodeLabel}</td>
-                      <td className="bg-slate-50 font-semibold text-[#4B5563] px-3 py-2 border-r border-slate-200">Evaluator</td>
+                      <td className="bg-slate-50 font-semibold text-[#4B5563] px-3 py-2 border-r border-slate-200">Verifikator / Penilai</td>
                       <td className="px-3 py-2 text-[#111827]">{bundle.evaluation.evaluatorName || '-'}</td>
                     </tr>
                   </tbody>
@@ -506,7 +506,7 @@ export const KinerjaRapotView: React.FC<KinerjaRapotViewProps> = ({
                 D. Catatan Evaluasi &amp; Rekomendasi Tindak Lanjut
               </h3>
               {bundle.evaluation.evaluatorName && (
-                <span className="text-[11px] text-[#4B5563]">Evaluator: {bundle.evaluation.evaluatorName}</span>
+                <span className="text-[11px] text-[#4B5563]">Verifikator / Penilai: {bundle.evaluation.evaluatorName}</span>
               )}
             </div>
 
@@ -634,7 +634,7 @@ export const KinerjaRapotView: React.FC<KinerjaRapotViewProps> = ({
               <div className="space-y-14">
                 <div>
                   <p className="text-[#4B5563]">Dicetak tanggal {formatTanggalID(now.isoDate)}</p>
-                  <p className="font-semibold text-[#111827]">Evaluator / Pimpinan,</p>
+                  <p className="font-semibold text-[#111827]">Verifikator / Penilai (Khusus KPI),</p>
                 </div>
                 <div>
                   <p className="font-bold text-[#111827] underline underline-offset-4">

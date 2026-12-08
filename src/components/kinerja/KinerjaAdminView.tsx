@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronRight,
   ClipboardCheck,
+  Copy,
   DollarSign,
   Download,
   Edit3,
@@ -306,6 +307,16 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   const [uploadingBaFile, setUploadingBaFile] = useState(false);
   const [docPreview, setDocPreview] = useState<DokumentasiPreviewItem | null>(null);
 
+  const [kpiDetailStaffId, setKpiDetailStaffId] = useState<string | null>(null);
+  const [kpiPullModal, setKpiPullModal] = useState<{
+    targetStaffId: string;
+    periodePenilaian: string;
+    periodId: string;
+    penilaiId: string;
+    search: string;
+    selectedKeys: string[];
+  } | null>(null);
+
   useRegisterBackOverlay(Boolean(confirmDelete), () => setConfirmDelete(null));
   useRegisterBackOverlay(Boolean(periodModal), () => setPeriodModal(null));
   useRegisterBackOverlay(Boolean(reopenPeriodTarget), () => setReopenPeriodTarget(null));
@@ -313,6 +324,8 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   useRegisterBackOverlay(Boolean(kkTemplateDetail), () => setKkTemplateDetail(null));
   useRegisterBackOverlay(Boolean(kpiModal), () => setKpiModal(null));
   useRegisterBackOverlay(Boolean(kpiEvalModal), () => setKpiEvalModal(null));
+  useRegisterBackOverlay(Boolean(kpiDetailStaffId), () => setKpiDetailStaffId(null));
+  useRegisterBackOverlay(Boolean(kpiPullModal), () => setKpiPullModal(null));
   useRegisterBackOverlay(Boolean(reviewModal), () => setReviewModal(null));
   useRegisterBackOverlay(showRabAccountsModal, () => setShowRabAccountsModal(false));
   useRegisterBackOverlay(Boolean(accModal), () => setAccModal(null));
@@ -639,6 +652,98 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
       }),
     [kpis, matchesStaffFilters, filterStatus, filterPeriode]
   );
+
+  const uniqueKpiTemplates = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        key: string;
+        namaKpi: string;
+        sasaran: string;
+        indikator: string;
+        targetNilai: string;
+        satuanTarget: string;
+        bobot: number;
+        petunjukPengisian: string;
+        sampleStaffNama: string;
+        samplePeriode: string;
+        usageCount: number;
+      }
+    >();
+    for (const k of kpis) {
+      const key = [
+        k.namaKpi.trim().toLowerCase(),
+        k.sasaran.trim().toLowerCase(),
+        k.indikator.trim().toLowerCase(),
+        k.targetNilai.trim().toLowerCase(),
+        k.satuanTarget.trim().toLowerCase(),
+      ].join('||');
+      const existing = map.get(key);
+      if (existing) {
+        existing.usageCount += 1;
+      } else {
+        map.set(key, {
+          key,
+          namaKpi: k.namaKpi,
+          sasaran: k.sasaran,
+          indikator: k.indikator,
+          targetNilai: k.targetNilai,
+          satuanTarget: k.satuanTarget,
+          bobot: Number(k.bobot) || 0,
+          petunjukPengisian: k.petunjukPengisian || '',
+          sampleStaffNama: k.staffNama,
+          samplePeriode: k.periodePenilaian,
+          usageCount: 1,
+        });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => a.namaKpi.localeCompare(b.namaKpi));
+  }, [kpis]);
+
+  const kpiByStaff = useMemo(() => {
+    const grouped = new Map<
+      string,
+      {
+        staffId: string;
+        staffNama: string;
+        staffJabatan: string;
+        items: KpiRecord[];
+        totalBobot: number;
+        totalNilaiTertimbang: number;
+        dinilaiCount: number;
+        belumDinilaiCount: number;
+        revisiCount: number;
+        periodes: string[];
+        penilaiNames: string[];
+      }
+    >();
+    for (const k of filteredKpis) {
+      const st = staffById.get(k.staffId);
+      const cur = grouped.get(k.staffId) || {
+        staffId: k.staffId,
+        staffNama: k.staffNama || st?.namaLengkap || '-',
+        staffJabatan: st?.jabatan || '-',
+        items: [],
+        totalBobot: 0,
+        totalNilaiTertimbang: 0,
+        dinilaiCount: 0,
+        belumDinilaiCount: 0,
+        revisiCount: 0,
+        periodes: [],
+        penilaiNames: [],
+      };
+      cur.items.push(k);
+      cur.totalBobot += Number(k.bobot) || 0;
+      cur.totalNilaiTertimbang = Number((cur.totalNilaiTertimbang + (Number(k.nilaiTertimbang) || 0)).toFixed(2));
+      if (k.statusPenilaian === 'Belum dinilai') cur.belumDinilaiCount += 1;
+      else if (k.statusPenilaian === 'Perlu revisi') cur.revisiCount += 1;
+      else cur.dinilaiCount += 1;
+      if (k.periodePenilaian && !cur.periodes.includes(k.periodePenilaian)) cur.periodes.push(k.periodePenilaian);
+      if (k.penilaiNama && !cur.penilaiNames.includes(k.penilaiNama)) cur.penilaiNames.push(k.penilaiNama);
+      grouped.set(k.staffId, cur);
+    }
+    return Array.from(grouped.values()).sort((a, b) => a.staffNama.localeCompare(b.staffNama));
+  }, [filteredKpis, staffById]);
 
   const filteredPrograms = useMemo(
     () =>
@@ -1480,7 +1585,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
             <div>
               <h3 className="text-sm font-bold text-[#1F2937]">Pengelolaan KPI &amp; Penunjukan Penilai</h3>
               <p className="text-xs text-[#6B7280]">
-                Nilai KPI Tertimbang = Skor × Bobot / 100. Pastikan total bobot per pegawai per periode adalah 100%.
+                Daftar dikelompokkan otomatis per nama pegawai. Klik <strong>Lihat KPI</strong> untuk membuka daftar KPI pegawai. Nilai KPI Tertimbang = Skor × Bobot / 100.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -1498,6 +1603,25 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
               </select>
               <button
                 type="button"
+                disabled={uniqueKpiTemplates.length === 0}
+                onClick={() => {
+                  const defaultStaffId = activeStaff[0]?.id || '';
+                  setKpiPullModal({
+                    targetStaffId: defaultStaffId,
+                    periodePenilaian: filterPeriode !== 'ALL' ? filterPeriode : (kpiPeriodeOptions[0] || 'Januari 2027'),
+                    periodId: periods[0]?.id || '',
+                    penilaiId: (defaultStaffId && accessMap[defaultStaffId]?.verifikatorId) || 'ADMIN',
+                    search: '',
+                    selectedKeys: [],
+                  });
+                }}
+                className="px-3.5 py-2 rounded-xl border border-[#093275] text-[#093275] hover:bg-blue-50 disabled:opacity-40 text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <Copy className="w-4 h-4" />
+                Tarik KPI
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   const defaultStaffId = activeStaff[0]?.id || '';
                   setKpiModal({
@@ -1508,7 +1632,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                     targetNilai: '100',
                     satuanTarget: '%',
                     bobot: 25,
-                    periodePenilaian: 'Januari 2027',
+                    periodePenilaian: filterPeriode !== 'ALL' ? filterPeriode : (kpiPeriodeOptions[0] || 'Januari 2027'),
                     periodId: periods[0]?.id || '',
                     staffId: defaultStaffId,
                     penilaiId: (defaultStaffId && accessMap[defaultStaffId]?.verifikatorId) || 'ADMIN',
@@ -1524,106 +1648,96 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
             </div>
           </div>
 
-          {filteredKpis.length === 0 ? (
+          {kpiByStaff.length === 0 ? (
             <p className="text-xs text-[#6B7280] py-6 text-center">Belum ada KPI pada filter ini.</p>
           ) : (
             <div className="overflow-x-auto border border-slate-200 rounded-xl">
               <table className="w-full text-xs text-left">
                 <thead className="bg-[#0A3A82] text-white">
                   <tr>
-                    <th className="py-2.5 px-3">Pegawai &amp; Periode</th>
-                    <th className="py-2.5 px-3">KPI, Sasaran &amp; Indikator</th>
-                    <th className="py-2.5 px-3">Target</th>
-                    <th className="py-2.5 px-3 text-right">Bobot</th>
-                    <th className="py-2.5 px-3">Realisasi &amp; Bukti</th>
-                    <th className="py-2.5 px-3">Penilai &amp; Skor</th>
+                    <th className="py-2.5 px-3">Nama Pegawai</th>
+                    <th className="py-2.5 px-3">Periode &amp; Penilai</th>
+                    <th className="py-2.5 px-3 text-center">Jumlah KPI</th>
+                    <th className="py-2.5 px-3 text-right">Total Bobot</th>
+                    <th className="py-2.5 px-3">Status &amp; Nilai Akhir</th>
                     <th className="py-2.5 px-3 text-right">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredKpis.map((k) => {
-                    const safeDoc = normalizeSafeDocUrl(k.dokumentasiUrl);
+                  {kpiByStaff.map((row) => {
+                    const bobotClass =
+                      row.totalBobot === 100
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : row.totalBobot > 100
+                        ? 'bg-red-50 text-red-700 border-red-200'
+                        : 'bg-amber-50 text-amber-800 border-amber-200';
                     return (
-                      <tr key={k.id} className="hover:bg-slate-50">
+                      <tr key={row.staffId} className="hover:bg-slate-50">
                         <td className="py-2.5 px-3">
-                          <div className="font-semibold text-[#1F2937]">{k.staffNama}</div>
-                          <div className="text-[11px] text-[#093275] font-medium">{k.periodePenilaian}</div>
-                        </td>
-                        <td className="py-2.5 px-3 max-w-xs">
-                          <div className="font-bold text-[#1F2937]">{k.namaKpi}</div>
-                          <div className="text-[11px] text-[#4B5563]">Sasaran: {k.sasaran}</div>
-                          <div className="text-[11px] text-[#6B7280]">Indikator: {k.indikator}</div>
-                        </td>
-                        <td className="py-2.5 px-3 tabular-nums">
-                          {k.targetNilai} {k.satuanTarget}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-bold tabular-nums">{k.bobot}%</td>
-                        <td className="py-2.5 px-3 max-w-xs">
-                          <div className="font-semibold text-[#1F2937]">{k.realisasi || '-'}</div>
-                          {k.catatanPegawai && <p className="text-[11px] text-[#6B7280]">{k.catatanPegawai}</p>}
-                          {safeDoc && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setDocPreview({
-                                  url: safeDoc,
-                                  title: `Bukti KPI — ${k.staffNama} (${k.namaKpi})`,
-                                })
-                              }
-                              className="text-[#093275] font-semibold hover:underline inline-flex items-center gap-1 mt-0.5"
-                            >
-                              <ExternalLink className="w-3 h-3" /> Bukti
-                            </button>
-                          )}
+                          <div className="font-bold text-[#1F2937]">{row.staffNama}</div>
+                          <div className="text-[11px] text-[#6B7280]">{row.staffJabatan}</div>
                         </td>
                         <td className="py-2.5 px-3">
-                          <div className="text-[11px] text-[#6B7280]">Penilai: {k.penilaiNama}</div>
-                          <span className={`inline-block mt-0.5 px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(k.statusPenilaian)}`}>
-                            {k.statusPenilaian}
-                          </span>
-                          {k.skor !== null && (
-                            <div className="text-[11px] font-bold text-[#093275] mt-0.5 tabular-nums">
-                              Skor: {k.skor} (Tertimbang: {k.nilaiTertimbang})
+                          <div className="flex flex-wrap gap-1">
+                            {row.periodes.map((p) => (
+                              <span key={p} className="px-2 py-0.5 rounded-md bg-blue-50 text-[#093275] font-semibold text-[10px]">
+                                {p}
+                              </span>
+                            ))}
+                          </div>
+                          {row.penilaiNames.length > 0 && (
+                            <div className="text-[11px] text-[#6B7280] mt-0.5">
+                              Penilai: {row.penilaiNames.join(', ')}
                             </div>
                           )}
                         </td>
-                        <td className="py-2.5 px-3 text-right whitespace-nowrap space-x-1">
+                        <td className="py-2.5 px-3 text-center">
+                          <span className="inline-block px-2.5 py-0.5 rounded-full bg-slate-100 text-[#1F2937] font-bold tabular-nums">
+                            {row.items.length} KPI
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 text-right">
+                          <span className={`inline-block px-2.5 py-0.5 rounded-lg border font-extrabold tabular-nums ${bobotClass}`}>
+                            {row.totalBobot}%
+                          </span>
+                          <div className="text-[10px] text-[#6B7280] mt-0.5">
+                            {row.totalBobot === 100
+                              ? 'Total bobot pas 100%'
+                              : row.totalBobot > 100
+                              ? 'Melebihi 100%'
+                              : `Sisa ${100 - row.totalBobot}% lagi`}
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <div className="flex flex-wrap gap-1 text-[10px] font-bold">
+                            {row.dinilaiCount > 0 && (
+                              <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700">
+                                {row.dinilaiCount} Dinilai
+                              </span>
+                            )}
+                            {row.belumDinilaiCount > 0 && (
+                              <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">
+                                {row.belumDinilaiCount} Belum
+                              </span>
+                            )}
+                            {row.revisiCount > 0 && (
+                              <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800">
+                                {row.revisiCount} Revisi
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] font-bold text-[#093275] mt-1 tabular-nums">
+                            Nilai Akhir: {row.totalNilaiTertimbang}
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
                           <button
                             type="button"
-                            onClick={() =>
-                              setKpiEvalModal({
-                                kpi: k,
-                                statusPenilaian: k.statusPenilaian,
-                                skor: k.skor !== null ? String(k.skor) : '',
-                                catatanPenilai: k.catatanPenilai || '',
-                              })
-                            }
-                            className="px-2.5 py-1 rounded-lg bg-[#093275] text-white font-semibold hover:bg-[#062152]"
+                            onClick={() => setKpiDetailStaffId(row.staffId)}
+                            className="px-3 py-1.5 rounded-lg bg-[#093275] hover:bg-[#062152] text-white font-semibold inline-flex items-center gap-1.5"
                           >
-                            Nilai
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setKpiModal({ ...k, isNew: false })}
-                            className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setConfirmDelete({
-                                label: `Hapus KPI "${k.namaKpi}" milik ${k.staffNama}?`,
-                                onConfirm: async () => {
-                                  await deleteKpiRecord(k.id);
-                                  onFeedback('ok', 'KPI dihapus.');
-                                  await loadData();
-                                },
-                              })
-                            }
-                            className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Eye className="w-3.5 h-3.5" />
+                            Lihat KPI
                           </button>
                         </td>
                       </tr>
@@ -2980,6 +3094,38 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
               <button type="button" onClick={() => setKpiModal(null)}><X className="w-5 h-5" /></button>
             </div>
             <form onSubmit={handleSaveKpiSubmit} className="p-5 space-y-3 overflow-y-auto text-xs">
+              {kpiModal.isNew && uniqueKpiTemplates.length > 0 && (
+                <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200 space-y-1.5">
+                  <label className="block font-bold text-[#093275]">
+                    Tarik dari KPI yang Sudah Pernah Dibuat (Opsional)
+                  </label>
+                  <select
+                    defaultValue=""
+                    onChange={(e) => {
+                      const tpl = uniqueKpiTemplates.find((t) => t.key === e.target.value);
+                      if (!tpl) return;
+                      setKpiModal({
+                        ...kpiModal,
+                        namaKpi: tpl.namaKpi,
+                        sasaran: tpl.sasaran,
+                        indikator: tpl.indikator,
+                        targetNilai: tpl.targetNilai,
+                        satuanTarget: tpl.satuanTarget,
+                        bobot: tpl.bobot,
+                        petunjukPengisian: tpl.petunjukPengisian,
+                      });
+                    }}
+                    className="w-full px-3 py-2 rounded-xl border border-blue-200 bg-white font-medium text-[#1F2937]"
+                  >
+                    <option value="">-- Pilih KPI sebelumnya untuk salin otomatis --</option>
+                    {uniqueKpiTemplates.map((t) => (
+                      <option key={t.key} value={t.key}>
+                        {t.namaKpi} · Target {t.targetNilai} {t.satuanTarget} ({t.bobot}%)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div>
                 <label className="block font-bold mb-1">Pegawai Penerima KPI *</label>
                 <select
@@ -3094,7 +3240,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                 </div>
               </div>
               <div>
-                <label className="block font-bold mb-1">Petunjuk Pengisian</label>
+                <label className="block font-bold mb-1">Catatan</label>
                 <textarea
                   rows={2}
                   value={kpiModal.petunjukPengisian || ''}
@@ -3981,6 +4127,512 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                   Tutup
                 </button>
               </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* KPI Detail Modal per Pegawai */}
+      {kpiDetailStaffId && (() => {
+        const staffObj = staffById.get(kpiDetailStaffId);
+        const filteredItems = filteredKpis.filter((k) => k.staffId === kpiDetailStaffId);
+        const allStaffItems = kpis.filter((k) => k.staffId === kpiDetailStaffId);
+        const displayItems = filteredItems.length > 0 ? filteredItems : allStaffItems;
+        const staffName = displayItems[0]?.staffNama || staffObj?.namaLengkap || 'Pegawai';
+        const staffJabatan = staffObj?.jabatan || '-';
+        const totalBobot = displayItems.reduce((sum, k) => sum + (Number(k.bobot) || 0), 0);
+        const totalNilaiTertimbang = Number(
+          displayItems.reduce((sum, k) => sum + (Number(k.nilaiTertimbang) || 0), 0).toFixed(2)
+        );
+        const bobotBadgeClass =
+          totalBobot === 100
+            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+            : totalBobot > 100
+            ? 'bg-red-50 border-red-200 text-red-800'
+            : 'bg-amber-50 border-amber-200 text-amber-800';
+
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 sm:p-4"
+            onClick={() => setKpiDetailStaffId(null)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden text-xs"
+            >
+              <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-bold text-sm sm:text-base">Daftar KPI Pegawai — {staffName}</h3>
+                  <p className="text-[11px] text-blue-100">
+                    {staffJabatan} · {displayItems.length} KPI · Total Bobot {totalBobot}%
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setKpiDetailStaffId(null)}
+                  className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <span className="text-[#6B7280] block">Jumlah KPI</span>
+                    <strong className="text-base text-[#1F2937] tabular-nums">{displayItems.length} KPI</strong>
+                  </div>
+                  <div className={`p-3 rounded-xl border ${bobotBadgeClass}`}>
+                    <span className="block opacity-80">Total Bobot KPI</span>
+                    <strong className="text-base tabular-nums">{totalBobot}%</strong>
+                    <span className="text-[10px] block mt-0.5">
+                      {totalBobot === 100
+                        ? 'Pas 100%'
+                        : totalBobot > 100
+                        ? 'Melebihi 100%'
+                        : `Kurang ${100 - totalBobot}% dari 100%`}
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-blue-50 border border-blue-200">
+                    <span className="text-[#093275] block">Total Nilai Akhir KPI</span>
+                    <strong className="text-base text-[#093275] tabular-nums">{totalNilaiTertimbang}</strong>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  {uniqueKpiTemplates.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setKpiPullModal({
+                          targetStaffId: kpiDetailStaffId,
+                          periodePenilaian:
+                            filterPeriode !== 'ALL'
+                              ? filterPeriode
+                              : displayItems[0]?.periodePenilaian || kpiPeriodeOptions[0] || 'Januari 2027',
+                          periodId: periods[0]?.id || '',
+                          penilaiId: accessMap[kpiDetailStaffId]?.verifikatorId || 'ADMIN',
+                          search: '',
+                          selectedKeys: [],
+                        })
+                      }
+                      className="px-3 py-1.5 rounded-xl border border-[#093275] text-[#093275] hover:bg-blue-50 font-bold inline-flex items-center gap-1.5"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      Tarik KPI Sebelumnya
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setKpiModal({
+                        isNew: true,
+                        namaKpi: '',
+                        sasaran: '',
+                        indikator: '',
+                        targetNilai: '100',
+                        satuanTarget: '%',
+                        bobot: Math.max(0, Math.min(100, 100 - totalBobot)) || 25,
+                        periodePenilaian:
+                          filterPeriode !== 'ALL'
+                            ? filterPeriode
+                            : displayItems[0]?.periodePenilaian || kpiPeriodeOptions[0] || 'Januari 2027',
+                        periodId: periods[0]?.id || '',
+                        staffId: kpiDetailStaffId,
+                        penilaiId: accessMap[kpiDetailStaffId]?.verifikatorId || 'ADMIN',
+                        petunjukPengisian: '',
+                        statusAktif: 'Aktif',
+                      })
+                    }
+                    className="px-3 py-1.5 rounded-xl bg-[#093275] hover:bg-[#062152] text-white font-bold inline-flex items-center gap-1.5"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Tambah KPI Pegawai Ini
+                  </button>
+                </div>
+
+                {displayItems.length === 0 ? (
+                  <p className="text-center text-[#6B7280] py-8">Belum ada KPI untuk pegawai ini.</p>
+                ) : (
+                  <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-[#0A3A82] text-white">
+                        <tr>
+                          <th className="py-2.5 px-3">Periode</th>
+                          <th className="py-2.5 px-3">KPI, Sasaran &amp; Indikator</th>
+                          <th className="py-2.5 px-3">Target</th>
+                          <th className="py-2.5 px-3 text-right">Bobot</th>
+                          <th className="py-2.5 px-3">Realisasi &amp; Bukti</th>
+                          <th className="py-2.5 px-3">Penilai &amp; Skor</th>
+                          <th className="py-2.5 px-3 text-right">Aksi</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {displayItems.map((k) => {
+                          const safeDoc = normalizeSafeDocUrl(k.dokumentasiUrl);
+                          return (
+                            <tr key={k.id} className="hover:bg-slate-50 align-top">
+                              <td className="py-2.5 px-3 whitespace-nowrap">
+                                <span className="px-2 py-0.5 rounded-md bg-blue-50 text-[#093275] font-semibold text-[11px]">
+                                  {k.periodePenilaian}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-3 max-w-xs">
+                                <div className="font-bold text-[#1F2937]">{k.namaKpi}</div>
+                                <div className="text-[11px] text-[#4B5563]">Sasaran: {k.sasaran}</div>
+                                <div className="text-[11px] text-[#6B7280]">Indikator: {k.indikator}</div>
+                                {k.petunjukPengisian && (
+                                  <div className="text-[11px] text-[#093275] mt-0.5">Catatan: {k.petunjukPengisian}</div>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-3 tabular-nums whitespace-nowrap">
+                                {k.targetNilai} {k.satuanTarget}
+                              </td>
+                              <td className="py-2.5 px-3 text-right font-bold tabular-nums">{k.bobot}%</td>
+                              <td className="py-2.5 px-3 max-w-xs">
+                                <div className="font-semibold text-[#1F2937]">{k.realisasi || '-'}</div>
+                                {k.catatanPegawai && <p className="text-[11px] text-[#6B7280]">{k.catatanPegawai}</p>}
+                                {safeDoc && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setDocPreview({
+                                        url: safeDoc,
+                                        title: `Bukti KPI — ${k.staffNama} (${k.namaKpi})`,
+                                      })
+                                    }
+                                    className="text-[#093275] font-semibold hover:underline inline-flex items-center gap-1 mt-0.5"
+                                  >
+                                    <ExternalLink className="w-3 h-3" /> Bukti
+                                  </button>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <div className="text-[11px] text-[#6B7280]">Penilai: {k.penilaiNama}</div>
+                                <span className={`inline-block mt-0.5 px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(k.statusPenilaian)}`}>
+                                  {k.statusPenilaian}
+                                </span>
+                                {k.skor !== null && (
+                                  <div className="text-[11px] font-bold text-[#093275] mt-0.5 tabular-nums">
+                                    Skor: {k.skor} (Tertimbang: {k.nilaiTertimbang})
+                                  </div>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-3 text-right whitespace-nowrap space-x-1">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setKpiEvalModal({
+                                      kpi: k,
+                                      statusPenilaian: k.statusPenilaian,
+                                      skor: k.skor !== null ? String(k.skor) : '',
+                                      catatanPenilai: k.catatanPenilai || '',
+                                    })
+                                  }
+                                  className="px-2.5 py-1 rounded-lg bg-[#093275] text-white font-semibold hover:bg-[#062152]"
+                                >
+                                  Nilai
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setKpiModal({ ...k, isNew: false })}
+                                  className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setConfirmDelete({
+                                      label: `Hapus KPI "${k.namaKpi}" milik ${k.staffNama}?`,
+                                      onConfirm: async () => {
+                                        await deleteKpiRecord(k.id);
+                                        onFeedback('ok', 'KPI dihapus.');
+                                        await loadData();
+                                      },
+                                    })
+                                  }
+                                  className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                      <tfoot className="bg-slate-50 border-t-2 border-slate-200 font-bold text-[#1F2937]">
+                        <tr>
+                          <td colSpan={3} className="py-2.5 px-3 text-right">TOTAL BOBOT &amp; NILAI KPI</td>
+                          <td className="py-2.5 px-3 text-right tabular-nums">{totalBobot}%</td>
+                          <td colSpan={3} className="py-2.5 px-3 text-[#093275] tabular-nums">
+                            Total Nilai Tertimbang: {totalNilaiTertimbang}
+                          </td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              <div className="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setKpiDetailStaffId(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white font-semibold text-[#374151] hover:bg-slate-100"
+                >
+                  Tutup
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Tarik KPI Sebelumnya Modal */}
+      {kpiPullModal && (() => {
+        const searchQ = kpiPullModal.search.trim().toLowerCase();
+        const visibleTemplates = uniqueKpiTemplates.filter((t) => {
+          if (!searchQ) return true;
+          return (
+            t.namaKpi.toLowerCase().includes(searchQ) ||
+            t.sasaran.toLowerCase().includes(searchQ) ||
+            t.indikator.toLowerCase().includes(searchQ)
+          );
+        });
+        const selectedTemplates = uniqueKpiTemplates.filter((t) => kpiPullModal.selectedKeys.includes(t.key));
+        const selectedBobot = selectedTemplates.reduce((sum, t) => sum + t.bobot, 0);
+        const existingStaffBobot = kpis
+          .filter(
+            (k) =>
+              k.staffId === kpiPullModal.targetStaffId &&
+              k.periodePenilaian.trim().toLowerCase() === kpiPullModal.periodePenilaian.trim().toLowerCase()
+          )
+          .reduce((sum, k) => sum + (Number(k.bobot) || 0), 0);
+
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 sm:p-4"
+            onClick={() => setKpiPullModal(null)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden text-xs"
+            >
+              <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between">
+                <div>
+                  <h3 className="font-bold text-sm">Tarik KPI yang Sudah Pernah Dibuat</h3>
+                  <p className="text-[11px] text-blue-100">
+                    Pilih satu atau beberapa KPI yang sudah ada untuk diterapkan ke pegawai dan periode tertentu.
+                  </p>
+                </div>
+                <button type="button" onClick={() => setKpiPullModal(null)}>
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!kpiPullModal.targetStaffId || !kpiPullModal.periodePenilaian.trim()) {
+                    onFeedback('err', 'Pegawai tujuan dan periode penilaian wajib diisi.');
+                    return;
+                  }
+                  if (selectedTemplates.length === 0) {
+                    onFeedback('err', 'Pilih minimal satu KPI untuk ditarik.');
+                    return;
+                  }
+                  setSaving(true);
+                  try {
+                    for (const tpl of selectedTemplates) {
+                      await saveKpiRecord(
+                        {
+                          namaKpi: tpl.namaKpi,
+                          sasaran: tpl.sasaran,
+                          indikator: tpl.indikator,
+                          targetNilai: tpl.targetNilai,
+                          satuanTarget: tpl.satuanTarget,
+                          bobot: tpl.bobot,
+                          periodePenilaian: kpiPullModal.periodePenilaian.trim(),
+                          periodId: kpiPullModal.periodId,
+                          staffId: kpiPullModal.targetStaffId,
+                          penilaiId: kpiPullModal.penilaiId || 'ADMIN',
+                          petunjukPengisian: tpl.petunjukPengisian,
+                          statusAktif: 'Aktif',
+                        },
+                        true
+                      );
+                    }
+                    setKpiPullModal(null);
+                    onFeedback('ok', `${selectedTemplates.length} KPI berhasil ditarik untuk pegawai terpilih.`);
+                    await loadData();
+                  } catch (err) {
+                    onFeedback('err', err instanceof Error ? err.message : 'Gagal menarik KPI.');
+                  } finally {
+                    setSaving(false);
+                  }
+                }}
+                className="p-5 space-y-3 overflow-y-auto flex-1"
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="block font-bold mb-1">Pegawai Tujuan *</label>
+                    <select
+                      required
+                      value={kpiPullModal.targetStaffId}
+                      onChange={(e) => {
+                        const nextStaffId = e.target.value;
+                        setKpiPullModal({
+                          ...kpiPullModal,
+                          targetStaffId: nextStaffId,
+                          penilaiId: accessMap[nextStaffId]?.verifikatorId || 'ADMIN',
+                        });
+                      }}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                    >
+                      {activeStaff.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.namaLengkap} ({s.jabatan})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-bold mb-1">Periode Penilaian *</label>
+                    <input
+                      type="text"
+                      required
+                      value={kpiPullModal.periodePenilaian}
+                      onChange={(e) => setKpiPullModal({ ...kpiPullModal, periodePenilaian: e.target.value })}
+                      placeholder="Misal: Januari 2027"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold mb-1">Penilai yang Ditunjuk</label>
+                    <select
+                      value={kpiPullModal.penilaiId}
+                      onChange={(e) => setKpiPullModal({ ...kpiPullModal, penilaiId: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                    >
+                      <option value="ADMIN">Administrator</option>
+                      {activeStaff
+                        .filter((s) => s.id !== kpiPullModal.targetStaffId)
+                        .map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.namaLengkap}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                  <div className="relative flex-1 min-w-[200px]">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={kpiPullModal.search}
+                      onChange={(e) => setKpiPullModal({ ...kpiPullModal, search: e.target.value })}
+                      placeholder="Cari nama KPI, sasaran, atau indikator..."
+                      className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-300 bg-white"
+                    />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setKpiPullModal({
+                          ...kpiPullModal,
+                          selectedKeys: Array.from(new Set([...kpiPullModal.selectedKeys, ...visibleTemplates.map((t) => t.key)])),
+                        })
+                      }
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold hover:bg-slate-100"
+                    >
+                      Pilih Semua
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setKpiPullModal({ ...kpiPullModal, selectedKeys: [] })}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold hover:bg-slate-100"
+                    >
+                      Kosongkan
+                    </button>
+                  </div>
+                </div>
+
+                <div className="border border-slate-200 rounded-xl max-h-64 overflow-y-auto divide-y divide-slate-100">
+                  {visibleTemplates.length === 0 ? (
+                    <p className="text-center text-[#6B7280] py-6">Tidak ada KPI yang cocok dengan pencarian.</p>
+                  ) : (
+                    visibleTemplates.map((t) => {
+                      const checked = kpiPullModal.selectedKeys.includes(t.key);
+                      return (
+                        <label
+                          key={t.key}
+                          className={`flex items-start gap-3 p-3 cursor-pointer hover:bg-slate-50 ${checked ? 'bg-blue-50/60' : ''}`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) => {
+                              const next = e.target.checked
+                                ? [...kpiPullModal.selectedKeys, t.key]
+                                : kpiPullModal.selectedKeys.filter((k) => k !== t.key);
+                              setKpiPullModal({ ...kpiPullModal, selectedKeys: next });
+                            }}
+                            className="mt-1 rounded border-slate-300 text-[#093275]"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-bold text-[#1F2937]">{t.namaKpi}</span>
+                              <span className="px-2 py-0.5 rounded-md bg-blue-50 text-[#093275] font-bold tabular-nums">
+                                Bobot {t.bobot}% · Target {t.targetNilai} {t.satuanTarget}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-[#4B5563] mt-0.5">Sasaran: {t.sasaran}</p>
+                            <p className="text-[11px] text-[#6B7280]">Indikator: {t.indikator}</p>
+                            {t.petunjukPengisian && (
+                              <p className="text-[11px] text-[#093275] mt-0.5">Catatan: {t.petunjukPengisian}</p>
+                            )}
+                          </div>
+                        </label>
+                      );
+                    })
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5">
+                  <div className="text-[11px] text-[#4B5563] space-y-0.5">
+                    <div>
+                      Dipilih: <strong>{selectedTemplates.length} KPI</strong> (Bobot dipilih: <strong>{selectedBobot}%</strong>)
+                    </div>
+                    <div>
+                      Bobot KPI pegawai pada periode ini: <strong>{existingStaffBobot}%</strong> → Total proyeksi:{' '}
+                      <strong className={existingStaffBobot + selectedBobot === 100 ? 'text-emerald-700' : 'text-[#093275]'}>
+                        {existingStaffBobot + selectedBobot}%
+                      </strong>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setKpiPullModal(null)}
+                      className="px-4 py-2 rounded-xl border border-slate-200 bg-white font-semibold"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={saving || selectedTemplates.length === 0}
+                      className="px-4 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white font-bold disabled:opacity-50 inline-flex items-center gap-1.5"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      {saving ? 'Menarik KPI...' : `Tarik ${selectedTemplates.length} KPI Terpilih`}
+                    </button>
+                  </div>
+                </div>
+              </form>
             </div>
           </div>
         );

@@ -2297,7 +2297,7 @@ export async function handleKinerjaApiRequest(
     const jadwal = safeParse<WeeklySchedule>(staffRow.jadwalKerjaJson, createDefaultSchedule());
 
     const rapotId = sanitizeId(`${targetStaffId}_${jenisPeriode}_${periodeKey}`);
-    const [evalRow, kpiRes, tplRes, kkLogRes, progRes, lpjRes, rabRes, attRes, izinRes, cutiRes] = await Promise.all([
+    const [evalRow, kpiRes, tplRes, kkLogRes, progRes, lpjRes, rabRes, attRes, izinRes, cutiRes, accessRow, kpiModRow] = await Promise.all([
       db.prepare('SELECT * FROM rapotEvaluations WHERE id = ? LIMIT 1').bind(rapotId).first<Record<string, unknown>>(),
       db.prepare("SELECT * FROM kpis WHERE staffId = ? AND statusAktif = 'Aktif' ORDER BY namaKpi ASC").bind(targetStaffId).all<Record<string, unknown>>(),
       db.prepare("SELECT * FROM kontrolKerjaTemplates WHERE statusAktif = 'Aktif'").all<Record<string, unknown>>(),
@@ -2308,6 +2308,8 @@ export async function handleKinerjaApiRequest(
       db.prepare('SELECT tanggal, statusMasuk FROM attendance WHERE staffId = ? AND tanggal >= ? AND tanggal <= ?').bind(targetStaffId, startDate, endDate).all<{ tanggal: string; statusMasuk: string }>(),
       db.prepare("SELECT tanggal, jenisIzin, status FROM izinRequests WHERE staffId = ? AND status = 'DISETUJUI' AND tanggal >= ? AND tanggal <= ?").bind(targetStaffId, startDate, endDate).all<{ tanggal: string; jenisIzin: string }>(),
       db.prepare("SELECT tanggalMulai, tanggalBerakhir FROM cutiRequests WHERE staffId = ? AND statusAkhir = 'DISETUJUI'").bind(targetStaffId).all<{ tanggalMulai: string; tanggalBerakhir: string }>(),
+      db.prepare('SELECT verifikatorId FROM kinerjaAccess WHERE staffId = ? LIMIT 1').bind(targetStaffId).first<{ verifikatorId: string }>(),
+      db.prepare("SELECT verifikatorDefaultId FROM kinerjaModuleConfig WHERE modul = 'kpi' LIMIT 1").first<{ verifikatorDefaultId: string }>(),
     ]);
 
     const evaluation: RapotEvaluation = evalRow
@@ -2336,6 +2338,27 @@ export async function handleKinerjaApiRequest(
         };
 
     const kpis = kpiRes.results.map(mapKpiRow);
+    const kpiEvaluator = kpis.find(
+      (k) => k.penilaiId && k.penilaiId !== 'ADMIN' && k.penilaiNama && k.penilaiNama !== 'Administrator'
+    );
+    const candidateVerifikatorId =
+      (accessRow?.verifikatorId && accessRow.verifikatorId !== 'ADMIN' ? String(accessRow.verifikatorId) : '') ||
+      (kpiModRow?.verifikatorDefaultId && kpiModRow.verifikatorDefaultId !== 'ADMIN' ? String(kpiModRow.verifikatorDefaultId) : '') ||
+      (kpiEvaluator?.penilaiId || '');
+    if (candidateVerifikatorId) {
+      const verRow = await db
+        .prepare('SELECT id, namaLengkap FROM staff WHERE id = ? LIMIT 1')
+        .bind(candidateVerifikatorId)
+        .first<{ id: string; namaLengkap: string }>();
+      if (verRow) {
+        evaluation.evaluatorId = verRow.id;
+        evaluation.evaluatorName = verRow.namaLengkap;
+      } else if (kpiEvaluator?.penilaiNama) {
+        evaluation.evaluatorId = kpiEvaluator.penilaiId;
+        evaluation.evaluatorName = kpiEvaluator.penilaiNama;
+      }
+    }
+
     const kpiTotalBobot = kpis.reduce((acc, k) => acc + (Number(k.bobot) || 0), 0);
     const kpiNilaiAkhir = Number(kpis.reduce((acc, k) => acc + (Number(k.nilaiTertimbang) || 0), 0).toFixed(2));
 
