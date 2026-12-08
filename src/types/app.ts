@@ -729,6 +729,13 @@ export interface RapotBundle {
     cuti: number;
     tanpaKeterangan: number;
   };
+  kegiatan?: {
+    total: number;
+    hadir: number;
+    izin: number;
+    belumRespon: number;
+    persentase: number;
+  };
 }
 
 export interface TanggalPentingItem {

@@ -983,6 +983,19 @@ export async function handleKinerjaApiRequest(
       const allowedSet = new Set(perm.targetStaffIds);
       return jsonRes(all.filter((t) => t.assignedStaffIds.some((sid) => allowedSet.has(sid))));
     }
+    if (scope === 'penilai') {
+      const [kpiAllRes, verifTargets] = await Promise.all([
+        db.prepare("SELECT * FROM kpis WHERE statusAktif = 'Aktif' AND staffId != ?").bind(currentStaff.id).all<Record<string, unknown>>(),
+        getVerifikatorTargetStaffIds(db, currentStaff.id),
+      ]);
+      const penilaiKpiIds = new Set(
+        kpiAllRes.results
+          .map(mapKpiRow)
+          .filter((k) => k.penilaiId === currentStaff.id || (verifTargets.has(k.staffId) && (!k.penilaiId || k.penilaiId === 'ADMIN')))
+          .map((k) => k.id)
+      );
+      return jsonRes(all.filter((t) => Boolean(t.kpiId) && penilaiKpiIds.has(t.kpiId)));
+    }
     return jsonRes(all.filter((t) => t.statusAktif === 'Aktif' && t.assignedStaffIds.includes(currentStaff.id)));
   }
 
@@ -1093,6 +1106,27 @@ export async function handleKinerjaApiRequest(
       const allowedSet = new Set(targetIds);
       return jsonRes(rows.filter((l) => allowedSet.has(l.staffId)));
     }
+    if (scope === 'penilai') {
+      const [kpiAllRes, verifTargets, tplAllRes, logAllRes] = await Promise.all([
+        db.prepare("SELECT * FROM kpis WHERE statusAktif = 'Aktif' AND staffId != ?").bind(currentStaff.id).all<Record<string, unknown>>(),
+        getVerifikatorTargetStaffIds(db, currentStaff.id),
+        db.prepare('SELECT id, kpiId FROM kontrolKerjaTemplates').all<{ id: string; kpiId: string }>(),
+        db.prepare('SELECT * FROM kontrolKerjaLogs ORDER BY tanggal DESC, updatedAt DESC').all<Record<string, unknown>>(),
+      ]);
+      const matchedKpis = kpiAllRes.results
+        .map(mapKpiRow)
+        .filter((k) => k.penilaiId === currentStaff.id || (verifTargets.has(k.staffId) && (!k.penilaiId || k.penilaiId === 'ADMIN')));
+      const penilaiKpiIds = new Set(matchedKpis.map((k) => k.id));
+      const penilaiStaffIds = new Set(matchedKpis.map((k) => k.staffId));
+      const linkedTplIds = new Set(
+        tplAllRes.results.filter((t) => t.kpiId && penilaiKpiIds.has(String(t.kpiId))).map((t) => String(t.id))
+      );
+      return jsonRes(
+        logAllRes.results
+          .map(mapLogRow)
+          .filter((l) => linkedTplIds.has(l.templateId) && penilaiStaffIds.has(l.staffId))
+      );
+    }
     const res = await db
       .prepare('SELECT * FROM kontrolKerjaLogs WHERE staffId = ? ORDER BY tanggal DESC, updatedAt DESC')
       .bind(currentStaff.id)
@@ -1192,6 +1226,106 @@ export async function handleKinerjaApiRequest(
     });
 
     return jsonRes({ ok: true, id: logId, persentase, status, isTerlambat: Boolean(isTerlambat) });
+  }
+
+  if (method === 'PUT' && path.startsWith('/api/kinerja/kontrol-kerja/logs/')) {
+    if (!isAdmin) return errRes('Akses khusus Administrator.', 403);
+    const id = sanitizeId(path.slice('/api/kinerja/kontrol-kerja/logs/'.length));
+    const existingRow = await db.prepare('SELECT * FROM kontrolKerjaLogs WHERE id = ? LIMIT 1').bind(id).first<Record<string, unknown>>();
+    if (!existingRow) return errRes('Catatan Kontrol Kerja tidak ditemukan.', 404);
+    const existingLog = mapLogRow(existingRow);
+
+    const tplRow = await db.prepare('SELECT * FROM kontrolKerjaTemplates WHERE id = ? LIMIT 1').bind(existingLog.templateId).first<Record<string, unknown>>();
+    const tpl = tplRow ? mapTemplateRow(tplRow) : null;
+
+    const body = await readJsonBody<{
+      tanggal?: string;
+      checkedItems?: boolean[];
+      catatan?: string;
+      dokumentasiUrl?: string;
+      isTerlambat?: boolean;
+      status?: 'Selesai' | 'Sudah Diisi' | 'Belum Selesai';
+    }>(request);
+
+    const tanggal = /^\d{4}-\d{2}-\d{2}$/.test(String(body.tanggal || ''))
+      ? String(body.tanggal)
+      : existingLog.tanggal;
+    const totalItems = tpl ? tpl.checklist.length : Math.max(existingLog.totalItems, existingLog.checkedItems.length);
+    const rawChecked = Array.isArray(body.checkedItems) ? body.checkedItems : existingLog.checkedItems;
+    const checkedItems = Array.from({ length: totalItems }, (_, i) => Boolean(rawChecked[i]));
+    const completedItems = checkedItems.filter(Boolean).length;
+    const persentase = totalItems > 0 ? Math.round((completedItems / totalItems) * 100) : 0;
+    const allDone = totalItems > 0 && completedItems === totalItems;
+    const status =
+      body.status === 'Selesai' || body.status === 'Sudah Diisi' || body.status === 'Belum Selesai'
+        ? body.status
+        : allDone
+        ? 'Selesai'
+        : 'Sudah Diisi';
+    const catatan = typeof body.catatan === 'string' ? body.catatan.trim().slice(0, 600) : existingLog.catatan;
+    const rawDoc = typeof body.dokumentasiUrl === 'string' ? body.dokumentasiUrl.trim() : existingLog.dokumentasiUrl;
+    const safeDocUrl = rawDoc ? normalizeSafeDocUrl(rawDoc) : '';
+    if (rawDoc && !safeDocUrl) {
+      return errRes('Tautan dokumentasi harus menggunakan URL http/https yang valid.');
+    }
+    const isTerlambat = typeof body.isTerlambat === 'boolean' ? (body.isTerlambat ? 1 : 0) : existingLog.isTerlambat ? 1 : 0;
+    const nowIso = new Date().toISOString();
+
+    await db
+      .prepare(
+        `UPDATE kontrolKerjaLogs SET
+          tanggal = ?, checkedItemsJson = ?, totalItems = ?, completedItems = ?, persentase = ?,
+          catatan = ?, dokumentasiUrl = ?, status = ?, isTerlambat = ?, updatedAt = ?
+         WHERE id = ?`
+      )
+      .bind(
+        tanggal,
+        JSON.stringify(checkedItems),
+        totalItems,
+        completedItems,
+        persentase,
+        catatan,
+        safeDocUrl,
+        status,
+        isTerlambat,
+        nowIso,
+        id
+      )
+      .run();
+
+    await addKinerjaHistory(db, {
+      entityType: 'kontrol_kerja',
+      entityId: id,
+      staffId: existingLog.staffId,
+      actor: currentStaff,
+      action: 'UPDATE',
+      fromStatus: existingLog.status,
+      toStatus: status,
+      note: `Admin memperbarui catatan kontrol kerja (${completedItems}/${totalItems}, ${persentase}%)`,
+    });
+
+    return jsonRes({ ok: true, id });
+  }
+
+  if (method === 'DELETE' && path.startsWith('/api/kinerja/kontrol-kerja/logs/')) {
+    if (!isAdmin) return errRes('Akses khusus Administrator.', 403);
+    const id = sanitizeId(path.slice('/api/kinerja/kontrol-kerja/logs/'.length));
+    const existingRow = await db.prepare('SELECT * FROM kontrolKerjaLogs WHERE id = ? LIMIT 1').bind(id).first<Record<string, unknown>>();
+    if (!existingRow) return errRes('Catatan Kontrol Kerja tidak ditemukan.', 404);
+    const existingLog = mapLogRow(existingRow);
+
+    await db.prepare('DELETE FROM kontrolKerjaLogs WHERE id = ?').bind(id).run();
+    await addKinerjaHistory(db, {
+      entityType: 'kontrol_kerja',
+      entityId: id,
+      staffId: existingLog.staffId,
+      actor: currentStaff,
+      action: 'DELETE',
+      fromStatus: existingLog.status,
+      note: `Admin menghapus catatan kontrol kerja tanggal ${existingLog.tanggal}`,
+    });
+
+    return jsonRes({ ok: true });
   }
 
   // ==========================================================
@@ -2297,7 +2431,7 @@ export async function handleKinerjaApiRequest(
     const jadwal = safeParse<WeeklySchedule>(staffRow.jadwalKerjaJson, createDefaultSchedule());
 
     const rapotId = sanitizeId(`${targetStaffId}_${jenisPeriode}_${periodeKey}`);
-    const [evalRow, kpiRes, tplRes, kkLogRes, progRes, lpjRes, rabRes, attRes, izinRes, cutiRes, accessRow, kpiModRow] = await Promise.all([
+    const [evalRow, kpiRes, tplRes, kkLogRes, progRes, lpjRes, rabRes, attRes, izinRes, cutiRes, accessRow, kpiModRow, actRes, actActionsRes] = await Promise.all([
       db.prepare('SELECT * FROM rapotEvaluations WHERE id = ? LIMIT 1').bind(rapotId).first<Record<string, unknown>>(),
       db.prepare("SELECT * FROM kpis WHERE staffId = ? AND statusAktif = 'Aktif' ORDER BY namaKpi ASC").bind(targetStaffId).all<Record<string, unknown>>(),
       db.prepare("SELECT * FROM kontrolKerjaTemplates WHERE statusAktif = 'Aktif'").all<Record<string, unknown>>(),
@@ -2310,6 +2444,8 @@ export async function handleKinerjaApiRequest(
       db.prepare("SELECT tanggalMulai, tanggalBerakhir FROM cutiRequests WHERE staffId = ? AND statusAkhir = 'DISETUJUI'").bind(targetStaffId).all<{ tanggalMulai: string; tanggalBerakhir: string }>(),
       db.prepare('SELECT verifikatorId FROM kinerjaAccess WHERE staffId = ? LIMIT 1').bind(targetStaffId).first<{ verifikatorId: string }>(),
       db.prepare("SELECT verifikatorDefaultId FROM kinerjaModuleConfig WHERE modul = 'kpi' LIMIT 1").first<{ verifikatorDefaultId: string }>(),
+      db.prepare('SELECT id, targetStaffIdsJson, targetStaffUidsJson FROM activities WHERE tanggal >= ? AND tanggal <= ?').bind(startDate, endDate).all<{ id: string; targetStaffIdsJson: string; targetStaffUidsJson: string }>(),
+      db.prepare('SELECT activityId, tipeAksi FROM activityActions WHERE staffId = ?').bind(targetStaffId).all<{ activityId: string; tipeAksi: string }>(),
     ]);
 
     const evaluation: RapotEvaluation = evalRow
@@ -2436,6 +2572,25 @@ export async function handleKinerjaApiRequest(
       }
     }
 
+    const staffUid = String(staffRow.uid || '');
+    const actActionById = new Map(actActionsRes.results.map((a) => [String(a.activityId), String(a.tipeAksi || '')]));
+    const assignedActivities = actRes.results.filter((a) => {
+      const ids = safeParse<string[]>(a.targetStaffIdsJson, []);
+      const uids = safeParse<string[]>(a.targetStaffUidsJson, []);
+      return ids.includes(targetStaffId) || (staffUid !== '' && uids.includes(staffUid));
+    });
+    let kegiatanHadir = 0;
+    let kegiatanIzin = 0;
+    let kegiatanBelumRespon = 0;
+    for (const act of assignedActivities) {
+      const aksi = actActionById.get(String(act.id));
+      if (aksi === 'TTD') kegiatanHadir++;
+      else if (aksi === 'IZIN') kegiatanIzin++;
+      else kegiatanBelumRespon++;
+    }
+    const kegiatanTotal = assignedActivities.length;
+    const kegiatanPersentase = kegiatanTotal > 0 ? Math.round((kegiatanHadir / kegiatanTotal) * 100) : 0;
+
     const bundle: RapotBundle = {
       evaluation,
       staff: {
@@ -2483,6 +2638,13 @@ export async function handleKinerjaApiRequest(
         sakit,
         cuti,
         tanpaKeterangan,
+      },
+      kegiatan: {
+        total: kegiatanTotal,
+        hadir: kegiatanHadir,
+        izin: kegiatanIzin,
+        belumRespon: kegiatanBelumRespon,
+        persentase: kegiatanPersentase,
       },
     };
 

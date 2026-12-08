@@ -64,18 +64,18 @@ export function downloadRekapAbsensiPdf(params: {
     startY: 28,
     head,
     body,
-    styles: { fontSize: 6.5, cellPadding: 1.2, halign: 'center' },
+    styles: { fontSize: 5.2, cellPadding: 0.8, halign: 'center', valign: 'top' },
     columnStyles: {
-      0: { cellWidth: 7 },
-      1: { cellWidth: 36, halign: 'left' },
+      0: { cellWidth: 6 },
+      1: { cellWidth: 34, halign: 'left', fontSize: 6.5 },
     },
-    headStyles: { fillColor: [10, 58, 130], textColor: 255 },
-    margin: { left: 8, right: 8 },
+    headStyles: { fillColor: [10, 58, 130], textColor: 255, fontSize: 6.2 },
+    margin: { left: 6, right: 6 },
   });
 
   const finalY = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || 180;
   doc.setFontSize(8);
-  doc.text('Keterangan: H = Tepat Waktu | T = Terlambat | I = Izin | C = Cuti | A = Alpa | - = Libur', 10, finalY + 7);
+  doc.text('Keterangan: H = Tepat Waktu | T = Terlambat | HL = Masuk Hari Libur | I = Izin | C = Cuti | A = Alpa | - = Libur', 10, finalY + 7);
   doc.save(`Rekap_Absensi_${bulanNama}_${params.tahun}.pdf`);
 }
 
@@ -1331,6 +1331,17 @@ export async function downloadRapotKinerjaPdf(
         '5. Rekap Kehadiran (Absensi)',
         `Hari Kerja: ${bundle.kehadiran.hariKerja} · Hadir: ${bundle.kehadiran.hadir} (TW: ${bundle.kehadiran.tepatWaktu}, Telat: ${bundle.kehadiran.terlambat}) · Izin/Sakit/Cuti: ${bundle.kehadiran.izin}/${bundle.kehadiran.sakit}/${bundle.kehadiran.cuti} · Alpa: ${bundle.kehadiran.tanpaKeterangan}`,
         { content: hadirPct, styles: { textColor: [9, 50, 117] } },
+      ],
+      [
+        '6. Keaktifan Mengikuti Kegiatan',
+        `Hadir (TTD): ${bundle.kegiatan?.hadir ?? 0} dari ${bundle.kegiatan?.total ?? 0} kegiatan · Izin: ${bundle.kegiatan?.izin ?? 0} · Belum Respon: ${bundle.kegiatan?.belumRespon ?? 0}`,
+        {
+          content:
+            (bundle.kegiatan?.total ?? 0) > 0
+              ? `${bundle.kegiatan?.persentase ?? 0}% (${bundle.kegiatan?.hadir ?? 0}/${bundle.kegiatan?.total ?? 0})`
+              : '0 Kegiatan',
+          styles: { textColor: [9, 50, 117] },
+        },
       ],
     ],
     theme: 'grid',

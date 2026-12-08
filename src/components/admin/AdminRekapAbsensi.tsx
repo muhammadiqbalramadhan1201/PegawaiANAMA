@@ -48,11 +48,12 @@ export const AdminRekapAbsensi: React.FC<AdminRekapAbsensiProps> = ({
         const att = attendanceList.find((a) => a.staffId === s.id && a.tanggal === d);
         if (att) {
           totalHadir++;
-          const code = att.statusMasuk === 'Terlambat' ? 'T' : 'H';
+          const isHolidayIn = att.statusMasuk === 'Masuk Hari Libur' || Boolean(att.alasanMasukLibur);
+          const code = att.statusMasuk === 'Terlambat' ? 'T' : isHolidayIn ? 'HL' : 'H';
           return {
             code,
-            checkIn: code === 'H' ? formatJamDot(att.jamCheckIn) : '',
-            checkOut: code === 'H' ? formatJamDot(att.jamCheckOut) : '',
+            checkIn: formatJamDot(att.jamCheckIn),
+            checkOut: formatJamDot(att.jamCheckOut),
           };
         }
         const cuti = cutiList.find(
@@ -74,10 +75,17 @@ export const AdminRekapAbsensi: React.FC<AdminRekapAbsensiProps> = ({
 
   const codeClass = (c: string) => {
     if (c === 'H') return 'bg-emerald-50 text-emerald-700 font-bold';
+    if (c === 'HL') return 'bg-teal-50 text-teal-700 font-bold';
     if (c === 'T') return 'bg-amber-50 text-amber-700 font-bold';
     if (c === 'I' || c === 'C') return 'bg-blue-50 text-blue-700 font-bold';
     if (c === 'A') return 'bg-red-50 text-red-700 font-bold';
     return 'text-slate-400';
+  };
+
+  const timeTextClass = (c: string) => {
+    if (c === 'T') return 'text-amber-700';
+    if (c === 'HL') return 'text-teal-700';
+    return 'text-emerald-700';
   };
 
   return (
@@ -133,7 +141,11 @@ export const AdminRekapAbsensi: React.FC<AdminRekapAbsensiProps> = ({
                 rows: rows.map((r) => ({
                   nama: r.staff.namaLengkap,
                   jabatan: r.staff.jabatan,
-                  codes: r.cells.map((c) => c.code),
+                  codes: r.cells.map((c) =>
+                    c.code === 'H' || c.code === 'T' || c.code === 'HL'
+                      ? `${c.code}\n${c.checkIn}\n${c.checkOut}`
+                      : c.code
+                  ),
                   totalHadir: r.totalHadir,
                 })),
               })
@@ -169,8 +181,8 @@ export const AdminRekapAbsensi: React.FC<AdminRekapAbsensiProps> = ({
                   <td key={idx} className={`py-1.5 px-1 font-mono-tabular align-top ${codeClass(cell.code)}`}>
                     <div className="flex flex-col items-center leading-tight">
                       <span>{cell.code}</span>
-                      {cell.code === 'H' && (
-                        <div className="mt-0.5 text-[9px] font-normal text-emerald-700 leading-[1.15]">
+                      {(cell.code === 'H' || cell.code === 'T' || cell.code === 'HL') && (
+                        <div className={`mt-0.5 text-[9px] font-normal leading-[1.15] ${timeTextClass(cell.code)}`}>
                           <div>{cell.checkIn}</div>
                           <div>{cell.checkOut}</div>
                         </div>
@@ -186,8 +198,8 @@ export const AdminRekapAbsensi: React.FC<AdminRekapAbsensiProps> = ({
       </div>
 
       <p className="text-[11px] text-[#6B7280]">
-        Kode: <strong>H</strong> = Hadir Tepat Waktu · <strong>T</strong> = Terlambat · <strong>I</strong> = Izin ·{' '}
-        <strong>C</strong> = Cuti · <strong>A</strong> = Alpa · <strong>-</strong> = Libur sesuai jadwal kerja
+        Kode: <strong>H</strong> = Hadir Tepat Waktu · <strong>T</strong> = Terlambat · <strong>HL</strong> = Masuk Hari Libur ·{' '}
+        <strong>I</strong> = Izin · <strong>C</strong> = Cuti · <strong>A</strong> = Alpa · <strong>-</strong> = Libur sesuai jadwal kerja
       </p>
     </div>
   );

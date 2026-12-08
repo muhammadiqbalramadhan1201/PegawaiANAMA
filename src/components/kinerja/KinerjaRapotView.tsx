@@ -494,6 +494,18 @@ export const KinerjaRapotView: React.FC<KinerjaRapotViewProps> = ({
                         : `${bundle.kehadiran.hadir} Hadir`}
                     </td>
                   </tr>
+                  <tr>
+                    <td className="py-2 px-3 font-bold text-[#111827]">6. Keaktifan Mengikuti Kegiatan</td>
+                    <td className="py-2 px-3 text-[#374151]">
+                      Hadir (TTD): <strong>{bundle.kegiatan?.hadir ?? 0}</strong> dari <strong>{bundle.kegiatan?.total ?? 0}</strong> kegiatan · Izin:{' '}
+                      {bundle.kegiatan?.izin ?? 0} · Belum Respon: {bundle.kegiatan?.belumRespon ?? 0}
+                    </td>
+                    <td className="py-2 px-3 text-right font-bold text-[#093275] tabular-nums">
+                      {(bundle.kegiatan?.total ?? 0) > 0
+                        ? `${bundle.kegiatan?.persentase ?? 0}% (${bundle.kegiatan?.hadir ?? 0}/${bundle.kegiatan?.total ?? 0})`
+                        : '0 Kegiatan'}
+                    </td>
+                  </tr>
                 </tbody>
               </table>
             </div>

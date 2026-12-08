@@ -35,6 +35,7 @@ import {
 import {
   deleteBeritaAcara,
   deleteKinerjaPeriod,
+  deleteKontrolLog,
   deleteKontrolTemplate,
   deleteKpiRecord,
   deleteTanggalPenting,
@@ -64,6 +65,7 @@ import {
   saveKpiRecord,
   saveRabAccount,
   saveTanggalPenting,
+  updateKontrolLog,
   uploadStaffDocument,
 } from '../../lib/apiService';
 import { formatRupiah, formatTanggalID, formatTanggalRentangID, getJakartaDateParts, getStatusBadgeClass, HARI_LIST, NAMA_BULAN, normalizeSafeDocUrl } from '../../lib/utils';
@@ -316,6 +318,15 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
     search: string;
     selectedKeys: string[];
   } | null>(null);
+  const [kkLogEditModal, setKkLogEditModal] = useState<{
+    log: KontrolKerjaLog;
+    tpl?: KontrolKerjaTemplate;
+    tanggal: string;
+    checkedItems: boolean[];
+    catatan: string;
+    dokumentasiUrl: string;
+    isTerlambat: boolean;
+  } | null>(null);
 
   useRegisterBackOverlay(Boolean(confirmDelete), () => setConfirmDelete(null));
   useRegisterBackOverlay(Boolean(periodModal), () => setPeriodModal(null));
@@ -326,6 +337,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   useRegisterBackOverlay(Boolean(kpiEvalModal), () => setKpiEvalModal(null));
   useRegisterBackOverlay(Boolean(kpiDetailStaffId), () => setKpiDetailStaffId(null));
   useRegisterBackOverlay(Boolean(kpiPullModal), () => setKpiPullModal(null));
+  useRegisterBackOverlay(Boolean(kkLogEditModal), () => setKkLogEditModal(null));
   useRegisterBackOverlay(Boolean(reviewModal), () => setReviewModal(null));
   useRegisterBackOverlay(showRabAccountsModal, () => setShowRabAccountsModal(false));
   useRegisterBackOverlay(Boolean(accModal), () => setAccModal(null));
@@ -3087,7 +3099,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
 
       {/* KPI Create/Edit Modal */}
       {kpiModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
             <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between">
               <h3 className="font-bold text-sm">{kpiModal.isNew ? 'Tetapkan KPI Pegawai' : 'Edit KPI Pegawai'}</h3>
@@ -3260,19 +3272,60 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
       )}
 
       {/* KPI Evaluation Modal */}
-      {kpiEvalModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden text-xs">
-            <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between">
+      {kpiEvalModal && (() => {
+        const linkedTpls = kontrolTemplates.filter((t) => t.kpiId === kpiEvalModal.kpi.id);
+        const linkedTplIds = new Set(linkedTpls.map((t) => t.id));
+        const linkedLogs = kontrolLogs
+          .filter((l) => linkedTplIds.has(l.templateId) && l.staffId === kpiEvalModal.kpi.staffId)
+          .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
+        const avgPct =
+          linkedLogs.length > 0
+            ? Math.round(linkedLogs.reduce((acc, l) => acc + (Number(l.persentase) || 0), 0) / linkedLogs.length)
+            : 0;
+        const doneItems = linkedLogs.reduce((acc, l) => acc + (Number(l.completedItems) || 0), 0);
+        const totalItems = linkedLogs.reduce((acc, l) => acc + (Number(l.totalItems) || 0), 0);
+
+        return (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
+          <div className={`bg-white rounded-2xl shadow-xl border border-slate-200 w-full ${linkedTpls.length > 0 ? 'max-w-2xl' : 'max-w-md'} max-h-[90vh] flex flex-col overflow-hidden text-xs`}>
+            <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between shrink-0">
               <h3 className="font-bold text-sm">Penilaian KPI Pegawai</h3>
               <button type="button" onClick={() => setKpiEvalModal(null)}><X className="w-5 h-5" /></button>
             </div>
-            <form onSubmit={handleSaveKpiEval} className="p-5 space-y-3">
+            <form onSubmit={handleSaveKpiEval} className="p-5 space-y-3 overflow-y-auto">
               <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-1">
                 <p className="font-bold text-[#1F2937]">{kpiEvalModal.kpi.namaKpi}</p>
                 <p className="text-[#6B7280]">{kpiEvalModal.kpi.staffNama} · Target: {kpiEvalModal.kpi.targetNilai} {kpiEvalModal.kpi.satuanTarget} (Bobot {kpiEvalModal.kpi.bobot}%)</p>
                 <p><strong>Realisasi Pegawai:</strong> {kpiEvalModal.kpi.realisasi || 'Belum diisi'}</p>
               </div>
+              {linkedTpls.length > 0 && (
+                <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-[#093275]">Kontrol Kerja Terhubung ({linkedTpls.length} form)</span>
+                    <span className="px-2 py-0.5 rounded-md bg-white border border-blue-200 font-bold text-[#093275] tabular-nums">
+                      {linkedLogs.length} pengisian · Rata-rata {avgPct}% ({doneItems}/{totalItems} item)
+                    </span>
+                  </div>
+                  <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                    {linkedTpls.map((t) => {
+                      const tLogs = linkedLogs.filter((l) => l.templateId === t.id);
+                      return (
+                        <div key={t.id} className="bg-white rounded-lg border border-blue-100 px-2.5 py-1.5 text-[11px]">
+                          <div className="font-bold text-[#1F2937] flex justify-between gap-2">
+                            <span>{t.nama}</span>
+                            <span className="text-[#093275]">{tLogs.length} pengisian</span>
+                          </div>
+                          {tLogs.slice(0, 3).map((l) => (
+                            <div key={l.id} className="text-[#4B5563] mt-0.5">
+                              • {formatTanggalID(l.tanggal)}: {l.completedItems}/{l.totalItems} ({l.persentase}%) · {l.status}
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               <div>
                 <label className="block font-bold mb-1">Status Pencapaian *</label>
                 <select
@@ -3317,7 +3370,8 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
             </form>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Review Decision Modal (Program Kerja / LPJ / RAB) */}
       {reviewModal && (
@@ -4412,7 +4466,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
 
         return (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 sm:p-4"
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-3 sm:p-4"
             onClick={() => setKpiPullModal(null)}
           >
             <div
@@ -4787,7 +4841,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
 
       {/* Delete Confirmation Modal */}
       {confirmDelete && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-4">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-4">
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm p-5 space-y-3 text-xs">
             <div className="flex items-center gap-2 text-red-700 font-bold text-sm">
               <AlertTriangle className="w-5 h-5" />
@@ -5184,16 +5238,54 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                                     Dokumentasi
                                   </button>
                                 )}
-                              {kkDetailSelectedTplId === 'ALL' && (
+                                {kkDetailSelectedTplId === 'ALL' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setKkExpandedLogId(isExpanded ? null : l.id)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#093275] hover:bg-[#062152] text-white font-semibold text-[11px]"
+                                  >
+                                    <Eye className="w-3 h-3" />
+                                    {isExpanded ? 'Tutup Isian' : 'Cek Isian'}
+                                  </button>
+                                )}
                                 <button
                                   type="button"
-                                  onClick={() => setKkExpandedLogId(isExpanded ? null : l.id)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#093275] hover:bg-[#062152] text-white font-semibold text-[11px]"
+                                  onClick={() => {
+                                    const itemCount = tpl ? tpl.checklist.length : Math.max(l.totalItems, l.checkedItems.length);
+                                    setKkLogEditModal({
+                                      log: l,
+                                      tpl,
+                                      tanggal: l.tanggal,
+                                      checkedItems: Array.from({ length: itemCount }, (_, i) => Boolean(l.checkedItems[i])),
+                                      catatan: l.catatan || '',
+                                      dokumentasiUrl: l.dokumentasiUrl || '',
+                                      isTerlambat: Boolean(l.isTerlambat),
+                                    });
+                                  }}
+                                  title="Edit Isian Kontrol Kerja"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-[#1F2937] font-semibold text-[11px]"
                                 >
-                                  <Eye className="w-3 h-3" />
-                                  {isExpanded ? 'Tutup Isian' : 'Cek Isian'}
+                                  <Edit3 className="w-3 h-3" />
+                                  Edit
                                 </button>
-                              )}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setConfirmDelete({
+                                      label: `Hapus isian Kontrol Kerja "${tpl?.nama || l.templateId}" milik ${staffName} tanggal ${formatTanggalID(l.tanggal)}?`,
+                                      onConfirm: async () => {
+                                        await deleteKontrolLog(l.id);
+                                        onFeedback('ok', 'Catatan Kontrol Kerja berhasil dihapus.');
+                                        await loadData();
+                                      },
+                                    })
+                                  }
+                                  title="Hapus Isian Kontrol Kerja"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 bg-white hover:bg-red-50 text-red-600 font-semibold text-[11px]"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                  Hapus
+                                </button>
                             </div>
                           </div>
 
@@ -5222,6 +5314,173 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
           </div>
         );
       })()}
+
+      {/* Edit Kontrol Kerja Log Modal */}
+      {kkLogEditModal && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-3 sm:p-4"
+          onClick={() => setKkLogEditModal(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden text-xs"
+          >
+            <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between shrink-0">
+              <div>
+                <h3 className="font-bold text-sm">Edit Isian Kontrol Kerja</h3>
+                <p className="text-[11px] text-blue-100">
+                  {kkLogEditModal.log.staffNama} · {kkLogEditModal.tpl?.nama || kkLogEditModal.log.templateId}
+                </p>
+              </div>
+              <button type="button" onClick={() => setKkLogEditModal(null)}>
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setSaving(true);
+                try {
+                  await updateKontrolLog(kkLogEditModal.log.id, {
+                    tanggal: kkLogEditModal.tanggal,
+                    checkedItems: kkLogEditModal.checkedItems,
+                    catatan: kkLogEditModal.catatan,
+                    dokumentasiUrl: kkLogEditModal.dokumentasiUrl,
+                    isTerlambat: kkLogEditModal.isTerlambat,
+                  });
+                  setKkLogEditModal(null);
+                  onFeedback('ok', 'Catatan Kontrol Kerja berhasil diperbarui.');
+                  await loadData();
+                } catch (err) {
+                  onFeedback('err', err instanceof Error ? err.message : 'Gagal memperbarui catatan Kontrol Kerja.');
+                } finally {
+                  setSaving(false);
+                }
+              }}
+              className="p-5 space-y-3 overflow-y-auto flex-1"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold mb-1">Tanggal Pengisian</label>
+                  <input
+                    type="date"
+                    required
+                    value={kkLogEditModal.tanggal}
+                    onChange={(e) => setKkLogEditModal({ ...kkLogEditModal, tanggal: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                  />
+                </div>
+                <div className="flex items-end pb-1">
+                  <label className="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 w-full cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={kkLogEditModal.isTerlambat}
+                      onChange={(e) => setKkLogEditModal({ ...kkLogEditModal, isTerlambat: e.target.checked })}
+                    />
+                    <span className="font-semibold text-[#374151]">Tandai Terlambat</span>
+                  </label>
+                </div>
+              </div>
+
+              <div className="border border-slate-200 rounded-xl overflow-hidden">
+                <table className="w-full text-[11px] text-left">
+                  <thead className="bg-slate-100 text-[#374151] border-b border-slate-200">
+                    <tr>
+                      <th className="py-2 px-2.5 w-8 text-center">No</th>
+                      <th className="py-2 px-2.5">Kegiatan</th>
+                      <th className="py-2 px-2.5 text-center w-52">Checklist</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {kkLogEditModal.checkedItems.map((checked, idx) => {
+                      const raw = kkLogEditModal.tpl?.checklist[idx] || `Kegiatan ${idx + 1}`;
+                      const parsed = parseKontrolChecklistItem(raw);
+                      return (
+                        <tr key={idx}>
+                          <td className="py-2 px-2.5 text-center font-mono-tabular text-[#6B7280]">{idx + 1}</td>
+                          <td className="py-2 px-2.5 font-medium text-[#1F2937]">{parsed.kegiatan}</td>
+                          <td className="py-2 px-2.5">
+                            <div className="grid grid-cols-2 gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next = [...kkLogEditModal.checkedItems];
+                                  next[idx] = true;
+                                  setKkLogEditModal({ ...kkLogEditModal, checkedItems: next });
+                                }}
+                                className={`px-2 py-1 rounded-lg border font-bold text-[10px] ${
+                                  checked
+                                    ? 'bg-emerald-600 text-white border-emerald-600'
+                                    : 'bg-white text-[#4B5563] border-slate-200 hover:bg-emerald-50'
+                                }`}
+                              >
+                                {parsed.positifLabel}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next = [...kkLogEditModal.checkedItems];
+                                  next[idx] = false;
+                                  setKkLogEditModal({ ...kkLogEditModal, checkedItems: next });
+                                }}
+                                className={`px-2 py-1 rounded-lg border font-bold text-[10px] ${
+                                  !checked
+                                    ? 'bg-rose-600 text-white border-rose-600'
+                                    : 'bg-white text-[#4B5563] border-slate-200 hover:bg-rose-50'
+                                }`}
+                              >
+                                {parsed.negatifLabel}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div>
+                <label className="block font-bold mb-1">Catatan</label>
+                <textarea
+                  rows={2}
+                  value={kkLogEditModal.catatan}
+                  onChange={(e) => setKkLogEditModal({ ...kkLogEditModal, catatan: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold mb-1">Tautan Dokumentasi (Opsional)</label>
+                <input
+                  type="text"
+                  value={kkLogEditModal.dokumentasiUrl}
+                  onChange={(e) => setKkLogEditModal({ ...kkLogEditModal, dokumentasiUrl: e.target.value })}
+                  placeholder="https://..."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setKkLogEditModal(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 font-semibold"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="px-4 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white font-bold"
+                >
+                  {saving ? 'Menyimpan...' : 'Simpan Perubahan'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Berita Acara Signature Inspect Modal */}
       {baSigInspect && (

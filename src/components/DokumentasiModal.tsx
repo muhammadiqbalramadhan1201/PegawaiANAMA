@@ -139,7 +139,7 @@ export const DokumentasiModal: React.FC<DokumentasiModalProps> = ({ doc, onClose
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/65 p-3 sm:p-4"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/65 p-3 sm:p-4"
       onClick={onClose}
     >
       <div

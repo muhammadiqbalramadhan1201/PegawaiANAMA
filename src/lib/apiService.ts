@@ -727,6 +727,14 @@ export async function listPelihatKontrolLogs(): Promise<KontrolKerjaLog[]> {
   return apiGet('/api/kinerja/kontrol-kerja/logs?scope=pelihat');
 }
 
+export async function listPenilaiKontrolTemplates(): Promise<KontrolKerjaTemplate[]> {
+  return apiGet('/api/kinerja/kontrol-kerja/templates?scope=penilai');
+}
+
+export async function listPenilaiKontrolLogs(): Promise<KontrolKerjaLog[]> {
+  return apiGet('/api/kinerja/kontrol-kerja/logs?scope=penilai');
+}
+
 export async function submitKontrolLog(params: {
   templateId: string;
   periodKey: string;
@@ -735,6 +743,24 @@ export async function submitKontrolLog(params: {
   dokumentasiUrl: string;
 }): Promise<{ id: string; persentase: number; status: string; isTerlambat: boolean }> {
   return apiPost('/api/kinerja/kontrol-kerja/logs', params);
+}
+
+export async function updateKontrolLog(
+  id: string,
+  params: {
+    tanggal?: string;
+    checkedItems: boolean[];
+    catatan: string;
+    dokumentasiUrl: string;
+    isTerlambat?: boolean;
+    status?: 'Selesai' | 'Sudah Diisi' | 'Belum Selesai';
+  }
+): Promise<void> {
+  await apiPut(`/api/kinerja/kontrol-kerja/logs/${encodeURIComponent(id)}`, params);
+}
+
+export async function deleteKontrolLog(id: string): Promise<void> {
+  await apiDelete(`/api/kinerja/kontrol-kerja/logs/${encodeURIComponent(id)}`);
 }
 
 // KPI
