@@ -215,7 +215,7 @@ function mapLogRow(row: Record<string, unknown>): KontrolKerjaLog {
     persentase: Number(row.persentase || 0),
     catatan: String(row.catatan || ''),
     dokumentasiUrl: String(row.dokumentasiUrl || ''),
-    status: row.status === 'Selesai' ? 'Selesai' : 'Belum Selesai',
+    status: row.status === 'Selesai' ? 'Selesai' : 'Sudah Diisi',
     isTerlambat: Boolean(row.isTerlambat),
     submittedAt: String(row.submittedAt || ''),
     createdAt: String(row.createdAt || ''),
@@ -1145,7 +1145,7 @@ export async function handleKinerjaApiRequest(
     }
 
     const isTerlambat = tpl.jamAkhir && nowInfo.hhmm > tpl.jamAkhir ? 1 : 0;
-    const status = allDone ? 'Selesai' : 'Belum Selesai';
+    const status = allDone ? 'Selesai' : 'Sudah Diisi';
     const submittedAt = `${nowInfo.formattedDate} ${nowInfo.hhmm}`;
     const nowIso = new Date().toISOString();
 
@@ -1183,7 +1183,7 @@ export async function handleKinerjaApiRequest(
       entityId: logId,
       staffId: currentStaff.id,
       actor: currentStaff,
-      action: status === 'Selesai' ? 'SUBMIT' : 'UPDATE',
+      action: 'SUBMIT',
       toStatus: status,
       note: `${tpl.nama}: ${completedItems}/${totalItems} selesai (${persentase}%)${isTerlambat ? ' [Terlambat]' : ''}`,
     });
@@ -2338,7 +2338,7 @@ export async function handleKinerjaApiRequest(
 
     const assignedTemplates = tplRes.results.map(mapTemplateRow).filter((t) => t.assignedStaffIds.includes(targetStaffId));
     const kkLogs = kkLogRes.results.map(mapLogRow);
-    const selesaiCount = kkLogs.filter((l) => l.status === 'Selesai').length;
+    const selesaiCount = kkLogs.filter((l) => l.status === 'Selesai' || l.status === 'Sudah Diisi').length;
     const terlambatCount = kkLogs.filter((l) => l.isTerlambat).length;
     const totalTugas = Math.max(assignedTemplates.length, kkLogs.length);
     const belumSelesai = Math.max(0, totalTugas - selesaiCount);
@@ -3029,7 +3029,7 @@ export async function handleKinerjaApiRequest(
     const myTemplates = allTemplates.filter((t) => t.assignedStaffIds.includes(currentStaff.id));
     const todayLogs = logRes.results.map(mapLogRow);
     const myTodayLogMap = new Map(todayLogs.filter((l) => l.staffId === currentStaff.id).map((l) => [l.templateId, l]));
-    const myPendingKontrol = myTemplates.filter((t) => myTodayLogMap.get(t.id)?.status !== 'Selesai');
+    const myPendingKontrol = myTemplates.filter((t) => !myTodayLogMap.has(t.id));
 
     const myKpis = kpiRes.results.map(mapKpiRow).filter((k) => k.staffId === currentStaff.id);
     const myProgs = progRes.results.map(mapProgramRow).filter((p) => p.staffId === currentStaff.id);
@@ -3084,7 +3084,7 @@ export async function handleKinerjaApiRequest(
 
       let totalAssignedPairs = 0;
       let totalDonePairs = 0;
-      const doneSet = new Set(todayLogs.filter((l) => l.status === 'Selesai').map((l) => `${l.templateId}_${l.staffId}`));
+      const doneSet = new Set(todayLogs.map((l) => `${l.templateId}_${l.staffId}`));
       for (const t of allTemplates) {
         for (const sid of t.assignedStaffIds) {
           totalAssignedPairs++;

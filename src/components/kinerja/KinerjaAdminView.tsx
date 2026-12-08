@@ -1387,7 +1387,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                       </thead>
                       <tbody className="divide-y divide-slate-100">
                         {groupedKkStaff.map((row, idx) => {
-                          const completedCount = row.logs.filter((l) => l.status === 'Selesai').length;
+                          const completedCount = row.logs.filter((l) => l.status === 'Selesai' || l.status === 'Sudah Diisi').length;
                           const avgPct =
                             row.logs.length > 0
                               ? Math.round(row.logs.reduce((acc, l) => acc + (Number(l.persentase) || 0), 0) / row.logs.length)

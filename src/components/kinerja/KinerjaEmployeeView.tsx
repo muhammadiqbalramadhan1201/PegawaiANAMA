@@ -927,9 +927,9 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                       <span className="text-[10px] font-semibold text-[#6B7280] block">Kontrol Kerja Hari Ini</span>
                       <strong className="text-sm font-extrabold text-[#093275]">
                         {dashboardSummary.mySummary.kontrolPendingToday > 0
-                          ? `${dashboardSummary.mySummary.kontrolPendingToday} Belum Selesai`
+                          ? `${dashboardSummary.mySummary.kontrolPendingToday} Belum Diisi`
                           : dashboardSummary.mySummary.kontrolTotalToday > 0
-                          ? 'Selesai Semua'
+                          ? 'Sudah Diisi Semua'
                           : 'Tidak Ada'}
                       </strong>
                     </button>
@@ -1264,7 +1264,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                         : 'bg-slate-50 text-[#374151] border-slate-200'
                     }`}
                   >
-                    {f === 'ALL' ? 'Semua' : f === 'PENDING' ? 'Belum Selesai' : 'Selesai'}
+                    {f === 'ALL' ? 'Semua' : f === 'PENDING' ? 'Belum Diisi' : 'Sudah Diisi'}
                   </button>
                 ))}
               </div>
@@ -1283,12 +1283,14 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                     return { tpl, periodKey, log };
                   })
                   .filter(({ log }) => {
-                    if (kkFilter === 'PENDING') return !log || log.status !== 'Selesai';
-                    if (kkFilter === 'DONE') return log?.status === 'Selesai';
+                    if (kkFilter === 'PENDING') return !log;
+                    if (kkFilter === 'DONE') return Boolean(log);
                     return true;
                   })
                   .map(({ tpl, periodKey, log }) => {
+                    const isSubmitted = Boolean(log);
                     const isDone = log?.status === 'Selesai';
+                    const statusLabel = !log ? 'Belum Diisi' : isDone ? 'Selesai' : 'Sudah Diisi';
                     const pct = log ? log.persentase : 0;
                     const linkedKpi = tpl.kpiId ? myKpis.find((k) => k.id === tpl.kpiId) : null;
                     const linkedProker = tpl.programKerjaId ? myPrograms.find((p) => p.id === tpl.programKerjaId) : null;
@@ -1296,7 +1298,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                       <div
                         key={tpl.id}
                         className={`rounded-2xl border p-4 space-y-3 ${
-                          isDone ? 'border-emerald-200 bg-emerald-50/40' : 'border-slate-200 bg-white'
+                          isSubmitted ? 'border-emerald-200 bg-emerald-50/40' : 'border-slate-200 bg-white'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
@@ -1306,10 +1308,10 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                           </div>
                           <span
                             className={`px-2 py-0.5 rounded-lg text-[10px] font-bold shrink-0 ${getStatusBadgeClass(
-                              isDone ? 'Selesai' : 'Belum Selesai'
+                              statusLabel
                             )}`}
                           >
-                            {isDone ? 'Selesai' : 'Belum Selesai'}
+                            {statusLabel}
                           </span>
                         </div>
 
@@ -1345,7 +1347,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                           </div>
                           <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
                             <div
-                              className={`h-full transition-all ${isDone ? 'bg-emerald-600' : 'bg-[#093275]'}`}
+                              className={`h-full transition-all ${isSubmitted ? 'bg-emerald-600' : 'bg-[#093275]'}`}
                               style={{ width: `${pct}%` }}
                             />
                           </div>

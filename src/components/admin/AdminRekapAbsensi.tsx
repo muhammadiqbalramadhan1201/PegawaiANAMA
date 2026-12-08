@@ -34,30 +34,41 @@ export const AdminRekapAbsensi: React.FC<AdminRekapAbsensiProps> = ({
 
   const dates = useMemo(() => getAttendancePeriodDates(bulan, tahun), [bulan, tahun]);
 
+  const formatJamDot = (raw?: string): string => {
+    const v = String(raw || '').trim();
+    if (!v) return '-';
+    return v.slice(0, 5).replace(':', '.');
+  };
+
   const rows = useMemo(() => {
     const activeStaff = staffList.filter((s) => s.statusPegawai === 'Aktif');
     return activeStaff.map((s) => {
       let totalHadir = 0;
-      const codes = dates.map((d) => {
+      const cells = dates.map((d) => {
         const att = attendanceList.find((a) => a.staffId === s.id && a.tanggal === d);
         if (att) {
           totalHadir++;
-          return att.statusMasuk === 'Terlambat' ? 'T' : 'H';
+          const code = att.statusMasuk === 'Terlambat' ? 'T' : 'H';
+          return {
+            code,
+            checkIn: code === 'H' ? formatJamDot(att.jamCheckIn) : '',
+            checkOut: code === 'H' ? formatJamDot(att.jamCheckOut) : '',
+          };
         }
         const cuti = cutiList.find(
           (c) => c.staffId === s.id && c.statusAkhir === 'DISETUJUI' && c.tanggalMulai <= d && c.tanggalBerakhir >= d
         );
-        if (cuti) return 'C';
+        if (cuti) return { code: 'C', checkIn: '', checkOut: '' };
         const izin = izinList.find((i) => i.staffId === s.id && i.status === 'DISETUJUI' && i.tanggal === d);
-        if (izin) return 'I';
+        if (izin) return { code: 'I', checkIn: '', checkOut: '' };
 
         const dayKey = getDayKeyFromIsoDate(d);
         const sched = s.jadwalKerja?.[dayKey];
-        if (!sched || !sched.jamMasuk || !sched.jamPulang) return '-';
-        if (d > now.isoDate) return '-';
-        return 'A';
+        if (!sched || !sched.jamMasuk || !sched.jamPulang) return { code: '-', checkIn: '', checkOut: '' };
+        if (d > now.isoDate) return { code: '-', checkIn: '', checkOut: '' };
+        return { code: 'A', checkIn: '', checkOut: '' };
       });
-      return { staff: s, codes, totalHadir };
+      return { staff: s, cells, totalHadir };
     });
   }, [staffList, dates, attendanceList, cutiList, izinList, now.isoDate]);
 
@@ -122,7 +133,7 @@ export const AdminRekapAbsensi: React.FC<AdminRekapAbsensiProps> = ({
                 rows: rows.map((r) => ({
                   nama: r.staff.namaLengkap,
                   jabatan: r.staff.jabatan,
-                  codes: r.codes,
+                  codes: r.cells.map((c) => c.code),
                   totalHadir: r.totalHadir,
                 })),
               })
@@ -141,7 +152,7 @@ export const AdminRekapAbsensi: React.FC<AdminRekapAbsensiProps> = ({
             <tr>
               <th className="py-2 px-2 text-left sticky left-0 bg-[#0A3A82] z-10 min-w-[150px]">Nama Pegawai</th>
               {dates.map((d) => (
-                <th key={d} className="py-2 px-1.5 font-mono-tabular min-w-[26px]">
+                <th key={d} className="py-2 px-1 font-mono-tabular min-w-[34px]">
                   {d.slice(8, 10)}
                 </th>
               ))}
@@ -154,9 +165,17 @@ export const AdminRekapAbsensi: React.FC<AdminRekapAbsensiProps> = ({
                 <td className="py-2 px-2 text-left font-semibold text-[#1F2937] sticky left-0 bg-white border-r border-slate-200">
                   {r.staff.namaLengkap}
                 </td>
-                {r.codes.map((c, idx) => (
-                  <td key={idx} className={`py-2 px-1 font-mono-tabular ${codeClass(c)}`}>
-                    {c}
+                {r.cells.map((cell, idx) => (
+                  <td key={idx} className={`py-1.5 px-1 font-mono-tabular align-top ${codeClass(cell.code)}`}>
+                    <div className="flex flex-col items-center leading-tight">
+                      <span>{cell.code}</span>
+                      {cell.code === 'H' && (
+                        <div className="mt-0.5 text-[9px] font-normal text-emerald-700 leading-[1.15]">
+                          <div>{cell.checkIn}</div>
+                          <div>{cell.checkOut}</div>
+                        </div>
+                      )}
+                    </div>
                   </td>
                 ))}
                 <td className="py-2 px-2.5 font-bold font-mono-tabular text-[#0A3A82]">{r.totalHadir}</td>

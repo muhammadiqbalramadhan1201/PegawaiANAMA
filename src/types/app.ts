@@ -511,7 +511,7 @@ export interface KontrolKerjaLog {
   persentase: number;
   catatan: string;
   dokumentasiUrl: string;
-  status: 'Belum Selesai' | 'Selesai';
+  status: 'Belum Selesai' | 'Sudah Diisi' | 'Selesai';
   isTerlambat: boolean;
   submittedAt: string;
   createdAt?: string;

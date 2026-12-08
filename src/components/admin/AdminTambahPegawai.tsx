@@ -10,7 +10,6 @@ import {
   Edit3,
   Eye,
   EyeOff,
-  FileUp,
   KeyRound,
   LogIn,
   MessageCircle,
@@ -446,22 +445,17 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
 
   const handleUploadDoc = async (
     file: File | undefined,
-    field: 'dokumenSpkUrl' | 'dokumenPedomanUrl' | 'dokumenPendukungUrl' | 'fotoProfilUrl'
+    field: 'fotoProfilUrl'
   ) => {
     if (!file) return;
     setUploadingField(field);
     try {
-      const folder = field === 'fotoProfilUrl' ? 'profile_photo' : `staff_${form.id}`;
+      const folder = 'profile_photo';
       const url = await uploadStaffDocument(file, folder);
       setForm((prev) => ({ ...prev, [field]: url }));
-      onFeedback(
-        'ok',
-        field === 'fotoProfilUrl'
-          ? `Foto profil ${file.name} berhasil diunggah (terkompres).`
-          : `Dokumen ${file.name} berhasil diunggah.`
-      );
+      onFeedback('ok', `Foto profil ${file.name} berhasil diunggah (terkompres).`);
     } catch (err) {
-      onFeedback('err', err instanceof Error ? err.message : 'Gagal mengunggah dokumen.');
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal mengunggah foto profil.');
     } finally {
       setUploadingField(null);
     }
@@ -925,12 +919,12 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
             </div>
           </div>
 
-          {/* Section C: Data Kontrak & Dokumen */}
+          {/* Section C: Data Kontrak Pegawai */}
           <div className="space-y-3 border-t border-slate-100 pt-4">
             <h5 className="text-xs font-bold uppercase tracking-wider text-[#0A3A82] bg-blue-50 px-3 py-1.5 rounded-lg inline-block">
-              C. Data Kontrak & Dokumen Pegawai
+              C. Data Kontrak Pegawai
             </h5>
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-[#1F2937] mb-1">Tanggal Mulai Bekerja</label>
                 <input
@@ -949,50 +943,11 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
                 />
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#1F2937] mb-1">Status Kontrak</label>
-                <input
-                  type="text"
-                  value={form.statusKontrak}
-                  onChange={(e) => setForm({ ...form, statusKontrak: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                  placeholder="Kontrak 1 / Tetap"
-                />
-              </div>
               <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] space-y-0.5">
                 <div>Masa Kerja: <span className="font-bold text-[#1F2937]">{contractSummary.masaKerja}</span></div>
                 <div>Durasi Kontrak: <span className="font-bold text-[#1F2937]">{contractSummary.durasiKontrak}</span></div>
                 <div>Sisa Kontrak: <span className="font-bold text-[#0A3A82]">{contractSummary.sisaKontrak}</span></div>
               </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              {[
-                { key: 'dokumenSpkUrl' as const, label: 'Dokumen SPK / SK' },
-                { key: 'dokumenPedomanUrl' as const, label: 'Pedoman Kerja' },
-                { key: 'dokumenPendukungUrl' as const, label: 'Dokumen Pendukung Lain' },
-              ].map((docItem) => (
-                <div key={docItem.key} className="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
-                  <label className="block text-xs font-semibold text-[#1F2937]">{docItem.label}</label>
-                  <input
-                    type="text"
-                    value={form[docItem.key]}
-                    onChange={(e) => setForm({ ...form, [docItem.key]: e.target.value })}
-                    placeholder="URL dokumen atau unggah file..."
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-[11px] bg-white"
-                  />
-                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-[11px] font-semibold cursor-pointer">
-                    <FileUp className="w-3.5 h-3.5 text-[#0A3A82]" />
-                    {uploadingField === docItem.key ? 'Mengunggah...' : 'Unggah File'}
-                    <input
-                      type="file"
-                      className="hidden"
-                      accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
-                      onChange={(e) => void handleUploadDoc(e.target.files?.[0], docItem.key)}
-                    />
-                  </label>
-                </div>
-              ))}
             </div>
           </div>
 
@@ -1584,41 +1539,6 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                   })}
                 </div>
               </div>
-
-              {(viewProfile.dokumenSpkUrl || viewProfile.dokumenPedomanUrl || viewProfile.dokumenPendukungUrl) && (
-                <div className="flex flex-wrap gap-2 pt-2">
-                  {viewProfile.dokumenSpkUrl && (
-                    <a
-                      href={viewProfile.dokumenSpkUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="px-3 py-1.5 rounded-lg bg-blue-50 text-[#0A3A82] font-semibold underline"
-                    >
-                      Buka Dokumen SPK
-                    </a>
-                  )}
-                  {viewProfile.dokumenPedomanUrl && (
-                    <a
-                      href={viewProfile.dokumenPedomanUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="px-3 py-1.5 rounded-lg bg-blue-50 text-[#0A3A82] font-semibold underline"
-                    >
-                      Buka Pedoman
-                    </a>
-                  )}
-                  {viewProfile.dokumenPendukungUrl && (
-                    <a
-                      href={viewProfile.dokumenPendukungUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="px-3 py-1.5 rounded-lg bg-blue-50 text-[#0A3A82] font-semibold underline"
-                    >
-                      Dokumen Pendukung
-                    </a>
-                  )}
-                </div>
-              )}
             </div>
           </div>
         </div>

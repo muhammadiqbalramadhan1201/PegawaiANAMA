@@ -305,6 +305,7 @@ export function getStatusBadgeClass(status: string): string {
     s === 'dipublikasikan' ||
     s === 'tercapai' ||
     s === 'selesai' ||
+    s.includes('sudah diisi') ||
     s === 'sedang dibuka'
   ) {
     return 'bg-emerald-50 text-emerald-700 border border-emerald-200';
