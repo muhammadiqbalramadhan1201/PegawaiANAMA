@@ -6,6 +6,8 @@ import {
   Calendar,
   CalendarClock,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   ClipboardCheck,
   DollarSign,
   Download,
@@ -64,8 +66,14 @@ import {
   uploadStaffDocument,
 } from '../../lib/apiService';
 import { formatRupiah, formatTanggalID, formatTanggalRentangID, getJakartaDateParts, getStatusBadgeClass, HARI_LIST, NAMA_BULAN, normalizeSafeDocUrl } from '../../lib/utils';
+import {
+  buildKontrolScheduleTokens,
+  formatKontrolScheduleSummary,
+  parseKontrolScheduleTokens,
+} from '../../lib/kontrolSchedule';
 import type {
   BeritaAcaraRecord,
+  DayKey,
   KinerjaAccessEntry,
   KinerjaHistoryItem,
   KinerjaModuleConfig,
@@ -222,6 +230,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   const [filterAccountId, setFilterAccountId] = useState('ALL');
   const [filterKkMonth, setFilterKkMonth] = useState(now.month);
   const [filterKkYear, setFilterKkYear] = useState(now.year);
+  const [showKontrolTemplatesList, setShowKontrolTemplatesList] = useState(false);
 
   // Confirm delete modal
   const [confirmDelete, setConfirmDelete] = useState<{ label: string; onConfirm: () => Promise<void> } | null>(null);
@@ -459,6 +468,26 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
       .split('\n')
       .map((s) => s.trim())
       .filter(Boolean);
+    const parsedSched = parseKontrolScheduleTokens(tplModal.hariPelaksanaan);
+    if (
+      (tplModal.frekuensi === 'Pekanan' ||
+        tplModal.frekuensi === 'Beberapa Kali Sepekan' ||
+        tplModal.frekuensi === 'Dua Pekanan') &&
+      parsedSched.days.length === 0
+    ) {
+      onFeedback('err', 'Pilih minimal satu hari pelaksanaan untuk jadwal mingguan.');
+      return;
+    }
+    if (tplModal.frekuensi === 'Periode Khusus') {
+      if (!tplModal.tanggalKhususMulai || !tplModal.tanggalKhususAkhir) {
+        onFeedback('err', 'Tanggal mulai dan tanggal selesai khusus wajib diisi.');
+        return;
+      }
+      if (tplModal.tanggalKhususMulai > tplModal.tanggalKhususAkhir) {
+        onFeedback('err', 'Tanggal mulai tidak boleh melewati tanggal selesai khusus.');
+        return;
+      }
+    }
     setSaving(true);
     try {
       await saveKontrolTemplate(
@@ -1150,12 +1179,24 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
         <div className="space-y-4">
           <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-bold text-[#1F2937]">Daftar Pengaturan Kontrol Kerja Rutin</h3>
-                <p className="text-xs text-[#6B7280]">
-                  Bukti pelaksanaan tugas rutin berbasis checklist. Dapat dikaitkan ke KPI atau Program Kerja secara opsional.
-                </p>
-              </div>
+              <button
+                type="button"
+                onClick={() => setShowKontrolTemplatesList((prev) => !prev)}
+                className="flex items-center gap-2 text-left group"
+              >
+                <span className="p-1.5 rounded-lg bg-slate-100 text-[#093275] group-hover:bg-blue-50 transition-colors">
+                  {showKontrolTemplatesList ? (
+                    <ChevronDown className="w-4 h-4" />
+                  ) : (
+                    <ChevronRight className="w-4 h-4" />
+                  )}
+                </span>
+                <div>
+                  <h3 className="text-sm font-bold text-[#1F2937] group-hover:text-[#093275] transition-colors">
+                    Daftar Pengaturan Kontrol Kerja Rutin ({kontrolTemplates.length})
+                  </h3>
+                </div>
+              </button>
               <button
                 type="button"
                 onClick={() =>
@@ -1166,7 +1207,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                     checklistText: '',
                     assignedStaffIds: [],
                     frekuensi: 'Harian',
-                    hariPelaksanaan: ['senin', 'selasa', 'rabu', 'kamis', 'jumat'],
+                    hariPelaksanaan: [],
                     tanggalKhususMulai: '',
                     tanggalKhususAkhir: '',
                     jamMulai: '19:00',
@@ -1178,90 +1219,93 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                     statusAktif: 'Aktif',
                   })
                 }
-                className="px-3.5 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold inline-flex items-center gap-1.5"
+                className="px-3.5 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold inline-flex items-center gap-1.5 self-start sm:self-auto"
               >
                 <Plus className="w-4 h-4" />
                 Tambah Kontrol Kerja
               </button>
             </div>
 
-            {kontrolTemplates.length === 0 ? (
-              <p className="text-xs text-[#6B7280] py-6 text-center">Belum ada daftar Kontrol Kerja.</p>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                {kontrolTemplates.map((tpl) => (
-                  <div key={tpl.id} className="p-3.5 rounded-xl border border-slate-200 space-y-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <span className="font-bold text-sm text-[#1F2937]">{tpl.nama}</span>
-                        <p className="text-[11px] text-[#6B7280]">
-                          {tpl.frekuensi} · Pukul {tpl.jamMulai}–{tpl.jamAkhir} WIB · {tpl.assignedStaffIds.length} pegawai
-                        </p>
+            {showKontrolTemplatesList && (
+              kontrolTemplates.length === 0 ? (
+                <p className="text-xs text-[#6B7280] py-4 text-center">Belum ada daftar Kontrol Kerja.</p>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs pt-2 border-t border-slate-100">
+                  {kontrolTemplates.map((tpl) => (
+                    <div key={tpl.id} className="p-3.5 rounded-xl border border-slate-200 space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <span className="font-bold text-sm text-[#1F2937]">{tpl.nama}</span>
+                          <p className="text-[11px] text-[#6B7280]">
+                            {formatKontrolScheduleSummary(tpl)} · Pukul {tpl.jamMulai}–{tpl.jamAkhir} WIB ·{' '}
+                            {tpl.assignedStaffIds.length} pegawai
+                          </p>
+                        </div>
+                        <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(tpl.statusAktif)}`}>
+                          {tpl.statusAktif}
+                        </span>
                       </div>
-                      <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(tpl.statusAktif)}`}>
-                        {tpl.statusAktif}
-                      </span>
-                    </div>
-                    {tpl.deskripsi && <p className="text-[#4B5563]">{tpl.deskripsi}</p>}
-                    <ul className="list-disc list-inside text-[11px] text-[#374151] space-y-0.5">
-                      {tpl.checklist.map((item, idx) => (
-                        <li key={idx}>{item}</li>
-                      ))}
-                    </ul>
-                    <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                      <span className="text-[10px] text-[#6B7280]">
-                        {tpl.wajibCatatan ? 'Wajib Catatan' : 'Catatan Opsional'} ·{' '}
-                        {tpl.wajibDokumentasi ? 'Wajib Dokumentasi' : 'Dokumentasi Opsional'}
-                      </span>
-                      <div className="space-x-1">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setTplModal({
-                              isNew: false,
-                              id: tpl.id,
-                              nama: tpl.nama,
-                              deskripsi: tpl.deskripsi,
-                              checklistText: tpl.checklist.join('\n'),
-                              assignedStaffIds: tpl.assignedStaffIds,
-                              frekuensi: tpl.frekuensi,
-                              hariPelaksanaan: tpl.hariPelaksanaan,
-                              tanggalKhususMulai: tpl.tanggalKhususMulai,
-                              tanggalKhususAkhir: tpl.tanggalKhususAkhir,
-                              jamMulai: tpl.jamMulai,
-                              jamAkhir: tpl.jamAkhir,
-                              wajibCatatan: tpl.wajibCatatan,
-                              wajibDokumentasi: tpl.wajibDokumentasi,
-                              kpiId: tpl.kpiId,
-                              programKerjaId: tpl.programKerjaId,
-                              statusAktif: tpl.statusAktif,
-                            })
-                          }
-                          className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setConfirmDelete({
-                              label: `Hapus Kontrol Kerja "${tpl.nama}" beserta riwayatnya?`,
-                              onConfirm: async () => {
-                                await deleteKontrolTemplate(tpl.id);
-                                onFeedback('ok', 'Kontrol Kerja dihapus.');
-                                await loadData();
-                              },
-                            })
-                          }
-                          className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                      {tpl.deskripsi && <p className="text-[#4B5563]">{tpl.deskripsi}</p>}
+                      <ul className="list-disc list-inside text-[11px] text-[#374151] space-y-0.5">
+                        {tpl.checklist.map((item, idx) => (
+                          <li key={idx}>{item}</li>
+                        ))}
+                      </ul>
+                      <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                        <span className="text-[10px] text-[#6B7280]">
+                          {tpl.wajibCatatan ? 'Wajib Catatan' : 'Catatan Opsional'} ·{' '}
+                          {tpl.wajibDokumentasi ? 'Wajib Dokumentasi' : 'Dokumentasi Opsional'}
+                        </span>
+                        <div className="space-x-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setTplModal({
+                                isNew: false,
+                                id: tpl.id,
+                                nama: tpl.nama,
+                                deskripsi: tpl.deskripsi,
+                                checklistText: tpl.checklist.join('\n'),
+                                assignedStaffIds: tpl.assignedStaffIds,
+                                frekuensi: tpl.frekuensi,
+                                hariPelaksanaan: tpl.hariPelaksanaan,
+                                tanggalKhususMulai: tpl.tanggalKhususMulai,
+                                tanggalKhususAkhir: tpl.tanggalKhususAkhir,
+                                jamMulai: tpl.jamMulai,
+                                jamAkhir: tpl.jamAkhir,
+                                wajibCatatan: tpl.wajibCatatan,
+                                wajibDokumentasi: tpl.wajibDokumentasi,
+                                kpiId: tpl.kpiId,
+                                programKerjaId: tpl.programKerjaId,
+                                statusAktif: tpl.statusAktif,
+                              })
+                            }
+                            className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmDelete({
+                                label: `Hapus Kontrol Kerja "${tpl.nama}" beserta riwayatnya?`,
+                                onConfirm: async () => {
+                                  await deleteKontrolTemplate(tpl.id);
+                                  onFeedback('ok', 'Kontrol Kerja dihapus.');
+                                  await loadData();
+                                },
+                              })
+                            }
+                            className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )
             )}
           </section>
 
@@ -1406,7 +1450,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                                   <div className="space-y-0.5">
                                     {row.templates.map((t) => (
                                       <p key={t.id} className="text-[11px] font-semibold text-[#093275]">
-                                        • {t.nama} ({t.frekuensi})
+                                        • {t.nama} ({formatKontrolScheduleSummary(t)})
                                       </p>
                                     ))}
                                   </div>
@@ -2479,14 +2523,53 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                   <label className="block font-bold mb-1">Frekuensi</label>
                   <select
                     value={tplModal.frekuensi}
-                    onChange={(e) => setTplModal({ ...tplModal, frekuensi: e.target.value as KontrolKerjaFrekuensi })}
+                    onChange={(e) => {
+                      const nextFreq = e.target.value as KontrolKerjaFrekuensi;
+                      const parsed = parseKontrolScheduleTokens(tplModal.hariPelaksanaan);
+                      let nextTokens = tplModal.hariPelaksanaan;
+                      if (nextFreq === 'Pekanan' || nextFreq === 'Beberapa Kali Sepekan' || nextFreq === 'Dua Pekanan') {
+                        const days = parsed.days.length > 0 ? parsed.days : (['senin'] as DayKey[]);
+                        nextTokens = buildKontrolScheduleTokens({ days, weeks: [], doms: [], months: [] });
+                      } else if (nextFreq === 'Bulanan') {
+                        const weeks = parsed.weeks.length > 0 ? parsed.weeks : parsed.doms.length > 0 ? [] : ['1'];
+                        nextTokens = buildKontrolScheduleTokens({
+                          days: parsed.doms.length > 0 ? [] : parsed.days,
+                          weeks,
+                          doms: parsed.doms,
+                          months: [],
+                        });
+                      } else if (nextFreq === 'Triwulan' || nextFreq === 'Semester' || nextFreq === 'Tahunan') {
+                        const defaultMonths =
+                          nextFreq === 'Triwulan' ? [1, 4, 7, 10] : nextFreq === 'Semester' ? [1, 7] : [1];
+                        const months = parsed.months.length > 0 ? parsed.months : defaultMonths;
+                        const weeks = parsed.weeks.length > 0 || parsed.doms.length > 0 ? parsed.weeks : ['1'];
+                        nextTokens = buildKontrolScheduleTokens({
+                          days: parsed.days,
+                          weeks,
+                          doms: parsed.doms,
+                          months,
+                        });
+                      } else {
+                        nextTokens = buildKontrolScheduleTokens({
+                          days: parsed.days,
+                          weeks: [],
+                          doms: [],
+                          months: [],
+                        });
+                      }
+                      setTplModal({ ...tplModal, frekuensi: nextFreq, hariPelaksanaan: nextTokens });
+                    }}
                     className="w-full px-2.5 py-2 rounded-xl border border-slate-300"
                   >
-                    <option value="Harian">Setiap hari</option>
-                    <option value="Pekanan">Setiap pekan</option>
+                    <option value="Harian">Setiap hari (Harian)</option>
+                    <option value="Pekanan">Ulangi setiap minggu (Pilih hari, bisa &gt; 1)</option>
                     <option value="Beberapa Kali Sepekan">Beberapa kali dalam sepekan</option>
-                    <option value="Bulanan">Setiap bulan</option>
-                    <option value="Periode Khusus">Periode khusus</option>
+                    <option value="Dua Pekanan">Ulangi setiap 2 pekan sekali</option>
+                    <option value="Bulanan">Ulangi setiap bulan (Pekan ke- / Tanggal)</option>
+                    <option value="Triwulan">Ulangi setiap 3 bulan (Triwulan)</option>
+                    <option value="Semester">Ulangi setiap 6 bulan (Semester)</option>
+                    <option value="Tahunan">Ulangi setiap tahun (Tahunan)</option>
+                    <option value="Periode Khusus">Periode khusus (Rentang tanggal)</option>
                   </select>
                 </div>
                 <div>
@@ -2508,6 +2591,250 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                   />
                 </div>
               </div>
+
+              {/* Detailed Frequency Scheduler */}
+              {(() => {
+                const parsed = parseKontrolScheduleTokens(tplModal.hariPelaksanaan);
+                const updateParsed = (patch: Partial<typeof parsed>) => {
+                  const next = { ...parsed, ...patch };
+                  setTplModal({
+                    ...tplModal,
+                    hariPelaksanaan: buildKontrolScheduleTokens(next),
+                  });
+                };
+                const toggleDay = (d: DayKey) => {
+                  const nextDays = parsed.days.includes(d)
+                    ? parsed.days.filter((x) => x !== d)
+                    : [...parsed.days, d];
+                  updateParsed({ days: nextDays });
+                };
+                const toggleWeek = (w: string) => {
+                  const nextWeeks = parsed.weeks.includes(w)
+                    ? parsed.weeks.filter((x) => x !== w)
+                    : [...parsed.weeks, w];
+                  updateParsed({ weeks: nextWeeks, doms: [] });
+                };
+                const toggleDom = (dom: number) => {
+                  const nextDoms = parsed.doms.includes(dom)
+                    ? parsed.doms.filter((x) => x !== dom)
+                    : [...parsed.doms, dom];
+                  updateParsed({ doms: nextDoms, weeks: [], days: [] });
+                };
+                const toggleMonth = (m: number) => {
+                  const nextMonths = parsed.months.includes(m)
+                    ? parsed.months.filter((x) => x !== m)
+                    : [...parsed.months, m];
+                  updateParsed({ months: nextMonths });
+                };
+                const isMonthlyType =
+                  tplModal.frekuensi === 'Bulanan' ||
+                  tplModal.frekuensi === 'Triwulan' ||
+                  tplModal.frekuensi === 'Semester' ||
+                  tplModal.frekuensi === 'Tahunan';
+                const monthlyUseDom = parsed.doms.length > 0;
+
+                return (
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-[#093275]">Pengaturan Jadwal Frekuensi</span>
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-blue-100 text-[#093275]">
+                        {formatKontrolScheduleSummary(tplModal)}
+                      </span>
+                    </div>
+
+                    {tplModal.frekuensi === 'Periode Khusus' && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div>
+                          <label className="block font-semibold text-[11px] mb-1">Tanggal Mulai Khusus *</label>
+                          <input
+                            type="date"
+                            value={tplModal.tanggalKhususMulai}
+                            onChange={(e) => setTplModal({ ...tplModal, tanggalKhususMulai: e.target.value })}
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-semibold text-[11px] mb-1">Tanggal Selesai Khusus *</label>
+                          <input
+                            type="date"
+                            value={tplModal.tanggalKhususAkhir}
+                            onChange={(e) => setTplModal({ ...tplModal, tanggalKhususAkhir: e.target.value })}
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {(tplModal.frekuensi === 'Triwulan' ||
+                      tplModal.frekuensi === 'Semester' ||
+                      tplModal.frekuensi === 'Tahunan') && (
+                      <div className="space-y-1">
+                        <p className="font-semibold text-[11px] text-[#374151]">
+                          Pilih Bulan Pelaksanaan (bisa lebih dari 1 bulan):
+                        </p>
+                        <div className="flex flex-wrap gap-1">
+                          {NAMA_BULAN.map((namaBln, idx) => {
+                            const mNum = idx + 1;
+                            const active = parsed.months.includes(mNum);
+                            return (
+                              <button
+                                key={mNum}
+                                type="button"
+                                onClick={() => toggleMonth(mNum)}
+                                className={`px-2 py-1 rounded-lg border text-[10px] font-semibold transition-colors ${
+                                  active
+                                    ? 'bg-[#093275] text-white border-[#093275]'
+                                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                                }`}
+                              >
+                                {namaBln.slice(0, 3)}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {isMonthlyType && (
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => updateParsed({ doms: [], weeks: parsed.weeks.length > 0 ? parsed.weeks : ['1'] })}
+                            className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold ${
+                              !monthlyUseDom
+                                ? 'bg-[#093275] text-white border-[#093275]'
+                                : 'bg-white text-slate-700 border-slate-200'
+                            }`}
+                          >
+                            Berdasarkan Pekan ke- &amp; Hari
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateParsed({ weeks: [], days: [], doms: parsed.doms.length > 0 ? parsed.doms : [1] })}
+                            className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold ${
+                              monthlyUseDom
+                                ? 'bg-[#093275] text-white border-[#093275]'
+                                : 'bg-white text-slate-700 border-slate-200'
+                            }`}
+                          >
+                            Berdasarkan Tanggal (1–31)
+                          </button>
+                        </div>
+
+                        {!monthlyUseDom ? (
+                          <div className="space-y-1.5">
+                            <p className="font-semibold text-[11px] text-[#374151]">
+                              Ulangi pada Pekan ke- (bisa pilih lebih dari 1):
+                            </p>
+                            <div className="flex flex-wrap gap-1.5">
+                              {[
+                                { code: '1', label: 'Pekan ke-1' },
+                                { code: '2', label: 'Pekan ke-2' },
+                                { code: '3', label: 'Pekan ke-3' },
+                                { code: '4', label: 'Pekan ke-4' },
+                                { code: 'last', label: 'Pekan Terakhir' },
+                              ].map((wk) => {
+                                const active = parsed.weeks.includes(wk.code);
+                                return (
+                                  <button
+                                    key={wk.code}
+                                    type="button"
+                                    onClick={() => toggleWeek(wk.code)}
+                                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold ${
+                                      active
+                                        ? 'bg-[#093275] text-white border-[#093275]'
+                                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                                    }`}
+                                  >
+                                    {wk.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-1.5">
+                            <p className="font-semibold text-[11px] text-[#374151]">
+                              Ulangi setiap Tanggal (bisa pilih lebih dari 1):
+                            </p>
+                            <div className="grid grid-cols-7 sm:grid-cols-11 gap-1">
+                              {Array.from({ length: 31 }, (_, i) => i + 1).map((dom) => {
+                                const active = parsed.doms.includes(dom);
+                                return (
+                                  <button
+                                    key={dom}
+                                    type="button"
+                                    onClick={() => toggleDom(dom)}
+                                    className={`py-1 rounded-lg border text-[10px] font-bold tabular-nums ${
+                                      active
+                                        ? 'bg-[#093275] text-white border-[#093275]'
+                                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                                    }`}
+                                  >
+                                    {dom}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {(!isMonthlyType || !monthlyUseDom) && (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="font-semibold text-[11px] text-[#374151]">
+                            {tplModal.frekuensi === 'Harian' || tplModal.frekuensi === 'Periode Khusus'
+                              ? 'Berlaku pada Hari (kosongkan = semua hari):'
+                              : isMonthlyType
+                              ? 'Pada Hari (opsional, bisa pilih > 1 hari):'
+                              : 'Ulangi setiap Hari (bisa pilih lebih dari 1 hari):'}
+                          </p>
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => updateParsed({ days: HARI_LIST.map((h) => h.key) })}
+                              className="text-[10px] font-semibold text-[#093275] hover:underline"
+                            >
+                              Semua Hari
+                            </button>
+                            {parsed.days.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => updateParsed({ days: [] })}
+                                className="text-[10px] font-semibold text-slate-500 hover:underline"
+                              >
+                                Reset
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {HARI_LIST.map((h) => {
+                            const active = parsed.days.includes(h.key);
+                            return (
+                              <button
+                                key={h.key}
+                                type="button"
+                                onClick={() => toggleDay(h.key)}
+                                className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors ${
+                                  active
+                                    ? 'bg-[#093275] text-white border-[#093275]'
+                                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                                }`}
+                              >
+                                {h.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
               <div className="flex flex-wrap gap-4">
                 <label className="inline-flex items-center gap-2 cursor-pointer">
                   <input
@@ -3802,7 +4129,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                           key={t.id}
                           className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[#1F2937] font-semibold text-[11px]"
                         >
-                          {t.nama} ({t.frekuensi} · {t.jamMulai}–{t.jamAkhir} WIB)
+                          {t.nama} ({formatKontrolScheduleSummary(t)} · {t.jamMulai}–{t.jamAkhir} WIB)
                         </span>
                       ))}
                     </div>

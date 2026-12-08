@@ -1,5 +1,13 @@
 import type { KinerjaPeriod, KinerjaPeriodModule, KontrolKerjaFrekuensi, RapotJenisPeriode } from '../../types/app';
 import { getJakartaDateParts, NAMA_BULAN } from '../../lib/utils';
+import { getKontrolPeriodKeyForTemplate } from '../../lib/kontrolSchedule';
+
+export {
+  buildKontrolScheduleTokens,
+  formatKontrolScheduleSummary,
+  isKontrolScheduledForDate,
+  parseKontrolScheduleTokens,
+} from '../../lib/kontrolSchedule';
 
 export function getActivePeriodForModule(periods: KinerjaPeriod[], modul: KinerjaPeriodModule): KinerjaPeriod | null {
   const matching = periods.filter((p) => p.modul.includes(modul));
@@ -13,20 +21,12 @@ export function isPeriodWritable(period: KinerjaPeriod | null): boolean {
   return period.computedStatus === 'Sedang Dibuka' || period.computedStatus === 'Hampir Ditutup';
 }
 
-export function getKontrolPeriodKey(frekuensi: KontrolKerjaFrekuensi, isoDate = getJakartaDateParts().isoDate): string {
-  if (frekuensi === 'Bulanan') {
-    return isoDate.slice(0, 7);
-  }
-  if (frekuensi === 'Pekanan') {
-    const [y, m, d] = isoDate.split('-').map(Number);
-    const dt = new Date(Date.UTC(y, m - 1, d));
-    const dayNum = dt.getUTCDay() || 7;
-    dt.setUTCDate(dt.getUTCDate() + 4 - dayNum);
-    const yearStart = new Date(Date.UTC(dt.getUTCFullYear(), 0, 1));
-    const weekNo = Math.ceil(((dt.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
-    return `${dt.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
-  }
-  return isoDate;
+export function getKontrolPeriodKey(
+  frekuensi: KontrolKerjaFrekuensi,
+  isoDate = getJakartaDateParts().isoDate,
+  hariPelaksanaan: string[] = []
+): string {
+  return getKontrolPeriodKeyForTemplate(frekuensi, isoDate, hariPelaksanaan);
 }
 
 export function buildRapotPeriodPresets(jenis: RapotJenisPeriode, year: number, subIndex: number): {

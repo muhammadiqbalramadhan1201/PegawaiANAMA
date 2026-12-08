@@ -424,9 +424,14 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
       {/* Inspect Participants & Signatures Modal */}
       {inspectActivity && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden">
             <div className="bg-gradient-to-r from-[#0A3A82] to-[#062454] text-white px-5 py-4 flex items-center justify-between">
-              <h3 className="font-bold text-base">Daftar Peserta — {inspectActivity.namaKegiatan}</h3>
+              <div>
+                <h3 className="font-bold text-base">Daftar Peserta &amp; TTD — {inspectActivity.namaKegiatan}</h3>
+                <p className="text-[11px] text-blue-100 mt-0.5">
+                  {formatTanggalID(inspectActivity.tanggal)} · {inspectActivity.jamMulai}–{inspectActivity.jamSelesai} WIB
+                </p>
+              </div>
               <button type="button" onClick={() => setInspectActivity(null)}>
                 <X className="w-5 h-5" />
               </button>
@@ -434,34 +439,50 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
             <div className="p-4 overflow-y-auto text-xs space-y-2">
               {staffList
                 .filter((s) => inspectActivity.targetStaffIds.includes(s.id))
-                .map((s) => {
+                .map((s, idx) => {
                   const act = activityActions.find(
                     (a) => a.activityId === inspectActivity.id && a.staffId === s.id
                   );
                   const status = act ? act.tipeAksi : 'BELUM';
+                  const sigUrl =
+                    act?.tipeAksi === 'TTD' ? act.signatureDataUrl || act.signatureStoragePath || '' : '';
                   return (
                     <div
                       key={s.id}
-                      className="p-3 rounded-xl border border-slate-200 flex items-center justify-between gap-2"
+                      className="p-3 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
-                      <div>
-                        <p className="font-bold text-[#1F2937]">{s.namaLengkap}</p>
+                      <div className="min-w-0">
+                        <p className="font-bold text-[#1F2937]">
+                          {idx + 1}. {s.namaLengkap}
+                        </p>
                         <p className="text-[#6B7280]">
-                          {s.jenisPegawai} {act?.alasanIzin ? `· Alasan: ${act.alasanIzin}` : ''}
+                          {s.jenisPegawai}
+                          {act?.actedAt ? ` · ${act.actedAt}` : ''}
+                          {act?.alasanIzin ? ` · Alasan: ${act.alasanIzin}` : ''}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-3 shrink-0">
                         <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(status)}`}>
                           {status}
                         </span>
-                        {act?.tipeAksi === 'TTD' && (act.signatureDataUrl || act.signatureStoragePath) && (
+                        {sigUrl ? (
                           <button
                             type="button"
-                            onClick={() => setInspectSigUrl(act.signatureDataUrl || act.signatureStoragePath || null)}
-                            className="px-2 py-1 rounded-lg border border-slate-200 font-semibold hover:bg-slate-50"
+                            onClick={() => setInspectSigUrl(sigUrl)}
+                            title="Perbesar tanda tangan"
+                            className="bg-white border border-slate-200 rounded-lg p-1 hover:ring-2 hover:ring-[#0A3A82] transition-shadow"
                           >
-                            Lihat TTD
+                            <img
+                              src={sigUrl}
+                              alt={`TTD ${s.namaLengkap}`}
+                              referrerPolicy="no-referrer"
+                              className="h-11 w-28 object-contain"
+                            />
                           </button>
+                        ) : (
+                          <span className="text-[11px] text-[#6B7280] w-28 text-center">
+                            {status === 'IZIN' ? 'Izin' : 'Belum TTD'}
+                          </span>
                         )}
                       </div>
                     </div>

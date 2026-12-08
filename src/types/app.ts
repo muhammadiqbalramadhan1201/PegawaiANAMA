@@ -473,7 +473,11 @@ export type KontrolKerjaFrekuensi =
   | 'Harian'
   | 'Pekanan'
   | 'Beberapa Kali Sepekan'
+  | 'Dua Pekanan'
   | 'Bulanan'
+  | 'Triwulan'
+  | 'Semester'
+  | 'Tahunan'
   | 'Periode Khusus';
 
 export interface KontrolKerjaTemplate {

@@ -629,18 +629,6 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     } catch {
       // ignore storage quota errors
     }
-    for (const n of unreadPeriodNotifs) {
-      void markKinerjaNotificationRead(n.id).catch(() => {});
-    }
-    if (unreadPeriodNotifs.length > 0 && dashboardSummary) {
-      const readIds = new Set(unreadPeriodNotifs.map((n) => n.id));
-      setDashboardSummary({
-        ...dashboardSummary,
-        notifications: dashboardSummary.notifications.map((n) =>
-          readIds.has(n.id) ? { ...n, isRead: true } : n
-        ),
-      });
-    }
     setKinerjaResetKey((k) => k + 1);
     navigateTab('kinerja');
   };
@@ -780,7 +768,9 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   const kontrolPendingCount = dashboardSummary?.mySummary?.kontrolPendingToday || 0;
   const kinerjaBadgeCount = useMemo(() => {
     if (!dashboardSummary) return 0;
-    const unreadNotif = dashboardSummary.notifications.filter((n) => !n.isRead).length;
+    const unreadNotif = dashboardSummary.notifications.filter(
+      (n) => !n.isRead && n.targetMenu !== 'tanggal_penting' && n.targetMenu !== 'kegiatan'
+    ).length;
     const extraOpenPeriod = Math.max(0, unseenOpenPeriods.length - unreadPeriodNotifs.length);
     return unreadNotif + extraOpenPeriod;
   }, [dashboardSummary, unseenOpenPeriods.length, unreadPeriodNotifs.length]);

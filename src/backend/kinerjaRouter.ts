@@ -29,6 +29,7 @@ import type {
   WorkflowStatus,
 } from '../types/app';
 import { createDefaultSchedule, generateId, normalizeSafeDocUrl, sanitizeId, sanitizeSafeUrl } from '../lib/utils';
+import { getKontrolPeriodKeyForTemplate, isKontrolScheduledForDate } from '../lib/kontrolSchedule';
 import { sendWebPushToStaffIds, type VapidEnv } from './webPush';
 
 const DEFAULT_MODULES: { modul: KinerjaSubmenuKey; label: string }[] = [
@@ -943,11 +944,13 @@ export async function handleKinerjaApiRequest(
       .bind(JSON.stringify(Array.from(list)), new Date().toISOString(), id)
       .run();
     if (body.reopen !== false) {
+      const modList = safeParse<string[]>(row.modulJson, []);
       await addKinerjaNotification(db, {
         staffId: targetStaffId,
         title: 'Akses Pengisian Dibuka Kembali',
-        message: `Admin membuka kembali akses pengisian untuk periode ${String(row.namaPeriode)}.`,
+        message: `Admin membuka kembali akses pengisian ${modList.join(', ').toUpperCase()} untuk periode ${String(row.namaPeriode)}.`,
         type: 'PERIOD_OPEN',
+        targetMenu: modList.length === 1 ? modList[0] : 'kinerja',
       });
     }
     return jsonRes({ ok: true });
@@ -3026,7 +3029,7 @@ export async function handleKinerjaApiRequest(
     ] = await Promise.all([
       db.prepare('SELECT * FROM kinerjaPeriods ORDER BY tanggalMulai ASC').all<Record<string, unknown>>(),
       db.prepare("SELECT * FROM kontrolKerjaTemplates WHERE statusAktif = 'Aktif'").all<Record<string, unknown>>(),
-      db.prepare('SELECT * FROM kontrolKerjaLogs WHERE tanggal = ?').bind(nowInfo.isoDate).all<Record<string, unknown>>(),
+      db.prepare('SELECT * FROM kontrolKerjaLogs ORDER BY updatedAt DESC').all<Record<string, unknown>>(),
       db.prepare("SELECT * FROM kpis WHERE statusAktif = 'Aktif'").all<Record<string, unknown>>(),
       db.prepare('SELECT * FROM programKerja').all<Record<string, unknown>>(),
       db.prepare('SELECT * FROM lpjRecords').all<Record<string, unknown>>(),
@@ -3041,10 +3044,17 @@ export async function handleKinerjaApiRequest(
     const periods = periodsRes.results.map((r) => mapPeriodRow(r, currentStaff.id, nowInfo));
     const myPeriods = periods.filter((p) => p.targetStaffIds.length === 0 || p.targetStaffIds.includes(currentStaff.id));
     const allTemplates = tplRes.results.map(mapTemplateRow);
-    const myTemplates = allTemplates.filter((t) => t.assignedStaffIds.includes(currentStaff.id));
-    const todayLogs = logRes.results.map(mapLogRow);
-    const myTodayLogMap = new Map(todayLogs.filter((l) => l.staffId === currentStaff.id).map((l) => [l.templateId, l]));
-    const myPendingKontrol = myTemplates.filter((t) => !myTodayLogMap.has(t.id));
+    const allLogs = logRes.results.map(mapLogRow);
+    const logKeysSet = new Set(allLogs.map((l) => `${l.templateId}_${l.staffId}_${l.periodKey}`));
+    const myTemplatesToday = allTemplates.filter(
+      (t) =>
+        t.assignedStaffIds.includes(currentStaff.id) &&
+        isKontrolScheduledForDate(t, nowInfo.isoDate, nowInfo.dayKey)
+    );
+    const myPendingKontrol = myTemplatesToday.filter((t) => {
+      const pKey = getKontrolPeriodKeyForTemplate(t.frekuensi, nowInfo.isoDate, t.hariPelaksanaan);
+      return !logKeysSet.has(`${t.id}_${currentStaff.id}_${pKey}`);
+    });
 
     const allKpis = kpiRes.results.map(mapKpiRow);
     const myKpis = allKpis.filter((k) => k.staffId === currentStaff.id);
@@ -3122,11 +3132,12 @@ export async function handleKinerjaApiRequest(
 
       let totalAssignedPairs = 0;
       let totalDonePairs = 0;
-      const doneSet = new Set(todayLogs.map((l) => `${l.templateId}_${l.staffId}`));
       for (const t of allTemplates) {
+        if (!isKontrolScheduledForDate(t, nowInfo.isoDate, nowInfo.dayKey)) continue;
+        const pKey = getKontrolPeriodKeyForTemplate(t.frekuensi, nowInfo.isoDate, t.hariPelaksanaan);
         for (const sid of t.assignedStaffIds) {
           totalAssignedPairs++;
-          if (doneSet.has(`${t.id}_${sid}`)) totalDonePairs++;
+          if (logKeysSet.has(`${t.id}_${sid}_${pKey}`)) totalDonePairs++;
         }
       }
 
@@ -3148,7 +3159,7 @@ export async function handleKinerjaApiRequest(
       periods: myPeriods,
       notifications,
       mySummary: {
-        kontrolTotalToday: myTemplates.length,
+        kontrolTotalToday: myTemplatesToday.length,
         kontrolPendingToday: myPendingKontrol.length,
         kpiTotal: myKpis.length,
         kpiFilled: myKpis.filter((k) => Boolean(k.realisasi)).length,

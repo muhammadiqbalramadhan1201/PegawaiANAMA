@@ -911,19 +911,50 @@ export function downloadActivityReportPdf(
 
   autoTable(doc, {
     startY: 36,
-    head: [['No', 'Nama Pegawai', 'Jenis Pegawai', 'Status', 'Keterangan / Waktu']],
+    head: [['No', 'Nama Pegawai', 'Jenis Pegawai', 'Status', 'Keterangan / Waktu', 'Tanda Tangan']],
     body: targetStaff.map((s, i) => {
       const act = actionMap.get(s.id);
+      const sigUrl =
+        act?.tipeAksi === 'TTD' ? act.signatureDataUrl || act.signatureStoragePath || '' : '';
       return [
         String(i + 1),
         s.namaLengkap,
         s.jenisPegawai,
         act ? act.tipeAksi : 'BELUM',
         act ? (act.tipeAksi === 'IZIN' ? `${act.alasanIzin || '-'} (${act.actedAt})` : `TTD (${act.actedAt})`) : '-',
+        sigUrl && sigUrl.startsWith('data:image/') ? '' : '-',
       ];
     }),
     styles: { fontSize: 8.5 },
+    bodyStyles: { minCellHeight: 14, valign: 'middle' },
+    columnStyles: {
+      0: { cellWidth: 10 },
+      5: { cellWidth: 34, halign: 'center' },
+    },
     headStyles: { fillColor: [10, 58, 130], textColor: 255 },
+    didDrawCell: (data) => {
+      if (data.section === 'body' && data.column.index === 5) {
+        const s = targetStaff[data.row.index];
+        const act = s ? actionMap.get(s.id) : undefined;
+        const sigUrl =
+          act?.tipeAksi === 'TTD' ? act.signatureDataUrl || act.signatureStoragePath || '' : '';
+        if (sigUrl && sigUrl.startsWith('data:image/')) {
+          try {
+            const format = sigUrl.includes('image/jpeg') ? 'JPEG' : 'PNG';
+            const pad = 1.5;
+            const maxW = Math.max(4, data.cell.width - pad * 2);
+            const maxH = Math.max(4, data.cell.height - pad * 2);
+            const imgW = Math.min(maxW, 28);
+            const imgH = Math.min(maxH, 11);
+            const x = data.cell.x + (data.cell.width - imgW) / 2;
+            const y = data.cell.y + (data.cell.height - imgH) / 2;
+            doc.addImage(sigUrl, format, x, y, imgW, imgH);
+          } catch {
+            // ignore invalid signature image
+          }
+        }
+      }
+    },
   });
 
   doc.save(`Laporan_Kegiatan_${activity.namaKegiatan.replace(/\s+/g, '_')}.pdf`);

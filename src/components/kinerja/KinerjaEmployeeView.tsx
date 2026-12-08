@@ -3,7 +3,6 @@ import {
   AlertTriangle,
   ArrowLeft,
   Award,
-  Bell,
   BookOpen,
   CheckCircle2,
   ClipboardCheck,
@@ -87,7 +86,13 @@ import type {
   TeachingJournal,
   WorkflowStatus,
 } from '../../types/app';
-import { getActivePeriodForModule, getKontrolPeriodKey, isPeriodWritable } from './KinerjaPeriodUtils';
+import {
+  formatKontrolScheduleSummary,
+  getActivePeriodForModule,
+  getKontrolPeriodKey,
+  isKontrolScheduledForDate,
+  isPeriodWritable,
+} from './KinerjaPeriodUtils';
 import { KinerjaRapotView } from './KinerjaRapotView';
 import { DokumentasiModal, type DokumentasiPreviewItem } from '../DokumentasiModal';
 import { SignaturePadModal } from '../SignaturePadModal';
@@ -434,6 +439,69 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
     }
   }, [pelihatModules, pelihatModule]);
 
+  const getNotifSubtabs = useCallback((n: { targetMenu?: string; title?: string; message?: string }): KinerjaEmployeeSubtab[] => {
+    const tm = String(n.targetMenu || '').toLowerCase();
+    if (tm === 'kpi' || tm === 'program_kerja' || tm === 'lpj' || tm === 'rab' || tm === 'rapot_kinerja' || tm === 'berita_acara') {
+      return [tm as KinerjaEmployeeSubtab];
+    }
+    const text = `${n.title || ''} ${n.message || ''}`.toLowerCase();
+    const matched: KinerjaEmployeeSubtab[] = [];
+    if (text.includes('program_kerja') || text.includes('program kerja') || text.includes('proker')) {
+      matched.push('program_kerja');
+    }
+    if (text.includes('lpj')) matched.push('lpj');
+    if (text.includes('rab')) matched.push('rab');
+    if (text.includes('rapot')) matched.push('rapot_kinerja');
+    if (text.includes('berita acara')) matched.push('berita_acara');
+    if (text.includes('kpi')) matched.push('kpi');
+    return matched;
+  }, []);
+
+  const notifIdsBySubtab = useMemo(() => {
+    const map: Record<string, string[]> = {
+      kpi: [],
+      program_kerja: [],
+      lpj: [],
+      rab: [],
+      rapot_kinerja: [],
+      berita_acara: [],
+    };
+    const unread = (dashboardSummary?.notifications || []).filter(
+      (n) => !n.isRead && n.targetMenu !== 'tanggal_penting' && n.targetMenu !== 'kegiatan'
+    );
+    for (const n of unread) {
+      const targets = getNotifSubtabs(n);
+      for (const t of targets) {
+        if (!map[t]) map[t] = [];
+        map[t].push(n.id);
+      }
+    }
+    return map;
+  }, [dashboardSummary?.notifications, getNotifSubtabs]);
+
+  const openModuleSubtab = useCallback(
+    (targetKey: KinerjaEmployeeSubtab) => {
+      setSubtab(targetKey);
+      const idsToMark = notifIdsBySubtab[targetKey] || [];
+      if (idsToMark.length > 0) {
+        const idSet = new Set(idsToMark);
+        setDashboardSummary((prev) =>
+          prev
+            ? {
+                ...prev,
+                notifications: prev.notifications.map((n) => (idSet.has(n.id) ? { ...n, isRead: true } : n)),
+              }
+            : prev
+        );
+        void Promise.all(idsToMark.map((nid) => markKinerjaNotificationRead(nid).catch(() => {}))).then(() => {
+          if (onDataChanged) void onDataChanged();
+        });
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [notifIdsBySubtab, onDataChanged]
+  );
+
   const visibleTabs = useMemo(() => {
     if (!access)
       return [] as {
@@ -452,56 +520,67 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       badge?: number;
     }[] = [];
     if (access.kpi) {
+      const notifCount = notifIdsBySubtab.kpi?.length || 0;
       moduleTabs.push({
         key: 'kpi',
         label: 'KPI',
         subtitle: myKpis.length > 0 ? `${myKpis.length} indikator target` : 'Target & realisasi',
         icon: Target,
+        badge: notifCount > 0 ? notifCount : undefined,
       });
     }
     if (access.programKerja) {
+      const notifCount = notifIdsBySubtab.program_kerja?.length || 0;
       moduleTabs.push({
         key: 'program_kerja',
         label: 'Program Kerja',
         subtitle: myPrograms.length > 0 ? `${myPrograms.length} program kerja` : 'Rencana kegiatan',
         icon: FolderKanban,
+        badge: notifCount > 0 ? notifCount : undefined,
       });
     }
     if (access.lpj) {
+      const notifCount = notifIdsBySubtab.lpj?.length || 0;
       moduleTabs.push({
         key: 'lpj',
         label: 'LPJ',
         subtitle: myLpjs.length > 0 ? `${myLpjs.length} laporan LPJ` : 'Pertanggungjawaban',
         icon: FileSpreadsheet,
+        badge: notifCount > 0 ? notifCount : undefined,
       });
     }
     if (access.rab) {
+      const notifCount = notifIdsBySubtab.rab?.length || 0;
       moduleTabs.push({
         key: 'rab',
         label: 'RAB',
         subtitle: myRabs.length > 0 ? `${myRabs.length} item anggaran` : 'Pengajuan biaya',
         icon: DollarSign,
+        badge: notifCount > 0 ? notifCount : undefined,
       });
     }
     if (access.rapotKinerja) {
+      const notifCount = notifIdsBySubtab.rapot_kinerja?.length || 0;
       moduleTabs.push({
         key: 'rapot_kinerja',
         label: 'Rapot Kinerja',
         subtitle: 'Evaluasi & rapot',
         icon: Award,
+        badge: notifCount > 0 ? notifCount : undefined,
       });
     }
     const seenBaSet = new Set(seenBaKeys);
     const unseenBaCount = beritaAcaraList.filter(
       (b) => !seenBaSet.has(`${b.id}:${b.updatedAt || b.createdAt || b.tanggal}`)
     ).length;
+    const baNotifCount = Math.max(unseenBaCount, notifIdsBySubtab.berita_acara?.length || 0);
 
     moduleTabs.push({
       key: 'berita_acara',
       label: 'Berita Acara',
       subtitle: beritaAcaraList.length > 0 ? `${beritaAcaraList.length} catatan` : 'Catatan resmi',
       icon: FileText,
-      badge: unseenBaCount > 0 ? unseenBaCount : undefined,
+      badge: baNotifCount > 0 ? baNotifCount : undefined,
     });
 
     return moduleTabs;
@@ -513,6 +592,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
     myRabs.length,
     beritaAcaraList,
     seenBaKeys,
+    notifIdsBySubtab,
   ]);
 
   useEffect(() => {
@@ -1012,7 +1092,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                                 visibleTabs.some((vt) => vt.key === targetSubtab) && (
                                   <button
                                     type="button"
-                                    onClick={() => setSubtab(targetSubtab)}
+                                    onClick={() => openModuleSubtab(targetSubtab)}
                                     className="px-2.5 py-1 rounded-lg bg-[#093275] text-white text-[11px] font-semibold hover:bg-[#062152]"
                                   >
                                     Buka
@@ -1025,54 +1105,6 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                     </div>
                   )}
                 </div>
-
-                {/* Unread Kinerja Notifications */}
-                {dashboardSummary.notifications.filter((n) => !n.isRead).length > 0 && (
-                  <div className="space-y-2 border-t border-slate-100 pt-3">
-                    <div className="flex items-center justify-between">
-                      <p className="text-xs font-bold text-[#1F2937] inline-flex items-center gap-1.5">
-                        <Bell className="w-3.5 h-3.5 text-amber-600" />
-                        Pemberitahuan Kinerja Terbaru
-                      </p>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await markKinerjaNotificationRead();
-                          await notifyChanged();
-                        }}
-                        className="text-[11px] font-semibold text-[#093275] hover:underline"
-                      >
-                        Tandai Semua Dibaca
-                      </button>
-                    </div>
-                    <div className="space-y-1.5">
-                      {dashboardSummary.notifications
-                        .filter((n) => !n.isRead)
-                        .slice(0, 8)
-                        .map((n) => (
-                          <div
-                            key={n.id}
-                            className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200 flex items-start justify-between gap-2 text-xs"
-                          >
-                            <div>
-                              <p className="font-bold text-[#1F2937]">{n.title}</p>
-                              <p className="text-[11px] text-[#4B5563]">{n.message}</p>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                await markKinerjaNotificationRead(n.id);
-                                await notifyChanged();
-                              }}
-                              className="text-[10px] font-bold text-[#093275] shrink-0 px-2 py-1 rounded-lg bg-white border border-slate-200"
-                            >
-                              Tutup
-                            </button>
-                          </div>
-                        ))}
-                    </div>
-                  </div>
-                )}
               </div>
             )}
           </section>
@@ -1093,10 +1125,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                   <button
                     key={t.key}
                     type="button"
-                    onClick={() => {
-                      setSubtab(t.key);
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
+                    onClick={() => openModuleSubtab(t.key)}
                     className="relative p-3 rounded-2xl bg-[#093275] hover:bg-[#062152] text-white text-left transition-colors min-h-[48px] shadow-sm"
                   >
                     {t.badge !== undefined && t.badge > 0 && (
@@ -1276,27 +1305,39 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {kontrolTemplates
                   .map((tpl) => {
-                    const periodKey = getKontrolPeriodKey(tpl.frekuensi, now.isoDate);
+                    const periodKey = getKontrolPeriodKey(tpl.frekuensi, now.isoDate, tpl.hariPelaksanaan);
+                    const scheduledToday = isKontrolScheduledForDate(tpl, now.isoDate, now.dayKey);
                     const log = kontrolLogs.find((l) => l.templateId === tpl.id && l.periodKey === periodKey) || null;
-                    return { tpl, periodKey, log };
+                    return { tpl, periodKey, scheduledToday, log };
                   })
-                  .filter(({ log }) => {
-                    if (kkFilter === 'PENDING') return !log;
+                  .filter(({ log, scheduledToday }) => {
+                    if (kkFilter === 'PENDING') return scheduledToday && !log;
                     if (kkFilter === 'DONE') return Boolean(log);
                     return true;
                   })
-                  .map(({ tpl, periodKey, log }) => {
+                  .map(({ tpl, periodKey, scheduledToday, log }) => {
                     const isSubmitted = Boolean(log);
                     const isDone = log?.status === 'Selesai';
-                    const statusLabel = !log ? 'Belum Diisi' : isDone ? 'Selesai' : 'Sudah Diisi';
+                    const statusLabel = !log
+                      ? scheduledToday
+                        ? 'Belum Diisi'
+                        : 'Di Luar Jadwal'
+                      : isDone
+                      ? 'Selesai'
+                      : 'Sudah Diisi';
                     const pct = log ? log.persentase : 0;
                     const linkedKpi = tpl.kpiId ? myKpis.find((k) => k.id === tpl.kpiId) : null;
                     const linkedProker = tpl.programKerjaId ? myPrograms.find((p) => p.id === tpl.programKerjaId) : null;
+                    const scheduleLabel = formatKontrolScheduleSummary(tpl);
                     return (
                       <div
                         key={tpl.id}
                         className={`rounded-2xl border p-4 space-y-3 ${
-                          isSubmitted ? 'border-emerald-200 bg-emerald-50/40' : 'border-slate-200 bg-white'
+                          isSubmitted
+                            ? 'border-emerald-200 bg-emerald-50/40'
+                            : scheduledToday
+                            ? 'border-slate-200 bg-white'
+                            : 'border-slate-200 bg-slate-50/70'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
@@ -1305,16 +1346,18 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                             <p className="text-[11px] text-[#6B7280] mt-0.5">{tpl.deskripsi || 'Checklist tugas rutin'}</p>
                           </div>
                           <span
-                            className={`px-2 py-0.5 rounded-lg text-[10px] font-bold shrink-0 ${getStatusBadgeClass(
-                              statusLabel
-                            )}`}
+                            className={`px-2 py-0.5 rounded-lg text-[10px] font-bold shrink-0 ${
+                              !log && !scheduledToday
+                                ? 'bg-slate-200 text-slate-700'
+                                : getStatusBadgeClass(statusLabel)
+                            }`}
                           >
                             {statusLabel}
                           </span>
                         </div>
 
                         <div className="flex flex-wrap gap-1.5 text-[10px] font-semibold text-[#4B5563]">
-                          <span className="px-2 py-0.5 rounded-md bg-slate-100">Frekuensi: {tpl.frekuensi}</span>
+                          <span className="px-2 py-0.5 rounded-md bg-slate-100">{scheduleLabel}</span>
                           <span className="px-2 py-0.5 rounded-md bg-slate-100 font-mono-tabular">
                             Waktu: {tpl.jamMulai}–{tpl.jamAkhir} WIB
                           </span>
@@ -1359,6 +1402,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
 
                         <button
                           type="button"
+                          disabled={!log && !scheduledToday}
                           onClick={() =>
                             setKkModal({
                               template: tpl,
@@ -1375,6 +1419,8 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                           className={`w-full py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 ${
                             log
                               ? 'bg-slate-100 hover:bg-slate-200 text-[#1F2937] border border-slate-300'
+                              : !scheduledToday
+                              ? 'bg-slate-100 text-slate-500 border border-slate-200 cursor-not-allowed'
                               : 'bg-[#093275] hover:bg-[#062152] text-white'
                           }`}
                         >
@@ -1383,6 +1429,8 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                               <Lock className="w-3.5 h-3.5 text-emerald-700" />
                               Sudah Diisi (Lihat Detail)
                             </>
+                          ) : !scheduledToday ? (
+                            'Tidak Dijadwalkan Hari Ini'
                           ) : (
                             'Isi Checklist Sekarang'
                           )}
