@@ -3010,7 +3010,20 @@ export async function handleKinerjaApiRequest(
   }
 
   if (method === 'GET' && path === '/api/kinerja/dashboard-summary') {
-    const [periodsRes, tplRes, logRes, kpiRes, progRes, lpjRes, rabRes, tgpRes, pgmRes, notifRes] = await Promise.all([
+    const [
+      periodsRes,
+      tplRes,
+      logRes,
+      kpiRes,
+      progRes,
+      lpjRes,
+      rabRes,
+      tgpRes,
+      pgmRes,
+      notifRes,
+      accessRow,
+      verifTargets,
+    ] = await Promise.all([
       db.prepare('SELECT * FROM kinerjaPeriods ORDER BY tanggalMulai ASC').all<Record<string, unknown>>(),
       db.prepare("SELECT * FROM kontrolKerjaTemplates WHERE statusAktif = 'Aktif'").all<Record<string, unknown>>(),
       db.prepare('SELECT * FROM kontrolKerjaLogs WHERE tanggal = ?').bind(nowInfo.isoDate).all<Record<string, unknown>>(),
@@ -3021,6 +3034,8 @@ export async function handleKinerjaApiRequest(
       db.prepare("SELECT * FROM tanggalPenting WHERE statusAktif = 'Aktif' ORDER BY tanggalMulai ASC").all<Record<string, unknown>>(),
       db.prepare("SELECT * FROM pengumuman WHERE statusAktif = 'Aktif' ORDER BY updatedAt DESC").all<Record<string, unknown>>(),
       db.prepare('SELECT * FROM kinerjaNotifications WHERE staffId = ? ORDER BY createdAt DESC LIMIT 20').bind(currentStaff.id).all<Record<string, unknown>>(),
+      db.prepare('SELECT * FROM kinerjaAccess WHERE staffId = ? LIMIT 1').bind(currentStaff.id).first<Record<string, unknown>>(),
+      getVerifikatorTargetStaffIds(db, currentStaff.id),
     ]);
 
     const periods = periodsRes.results.map((r) => mapPeriodRow(r, currentStaff.id, nowInfo));
@@ -3031,10 +3046,34 @@ export async function handleKinerjaApiRequest(
     const myTodayLogMap = new Map(todayLogs.filter((l) => l.staffId === currentStaff.id).map((l) => [l.templateId, l]));
     const myPendingKontrol = myTemplates.filter((t) => !myTodayLogMap.has(t.id));
 
-    const myKpis = kpiRes.results.map(mapKpiRow).filter((k) => k.staffId === currentStaff.id);
+    const allKpis = kpiRes.results.map(mapKpiRow);
+    const myKpis = allKpis.filter((k) => k.staffId === currentStaff.id);
     const myProgs = progRes.results.map(mapProgramRow).filter((p) => p.staffId === currentStaff.id);
     const myLpjs = lpjRes.results.map(mapLpjRow).filter((l) => l.staffId === currentStaff.id);
     const myRabs = rabRes.results.map(mapRabRow).filter((r) => r.staffId === currentStaff.id);
+
+    const access = accessRow ? mapAccessRow(accessRow) : defaultAccessForStaff(currentStaff.id);
+    const penilaiKpis = allKpis.filter(
+      (k) =>
+        k.staffId !== currentStaff.id &&
+        (k.penilaiId === currentStaff.id || (verifTargets.has(k.staffId) && (!k.penilaiId || k.penilaiId === 'ADMIN')))
+    );
+    const isPenilai = access.statusAktif && (penilaiKpis.length > 0 || verifTargets.size > 0);
+    const pendingPenilaianKpiCount = isPenilai
+      ? penilaiKpis.filter(
+          (k) => k.realisasi && (k.statusPenilaian === 'Belum dinilai' || k.statusPenilaian === 'Perlu revisi')
+        ).length
+      : 0;
+    const pelihatModulesCount = access.statusAktif
+      ? [
+          access.pelihatJurnal,
+          access.pelihatKontrol,
+          access.pelihatKpi,
+          access.pelihatProker,
+          access.pelihatLpj,
+          access.pelihatRab,
+        ].filter(Boolean).length
+      : 0;
 
     const tanggalPenting = tgpRes.results
       .map((r) => ({
@@ -3076,7 +3115,6 @@ export async function handleKinerjaApiRequest(
     let adminStats = undefined;
     if (isAdmin) {
       const activeStaffRes = await db.prepare("SELECT id FROM staff WHERE statusPegawai = 'Aktif'").all<{ id: string }>();
-      const allKpis = kpiRes.results.map(mapKpiRow);
       const staffWithUnfilledKpi = new Set(allKpis.filter((k) => !k.realisasi).map((k) => k.staffId)).size;
       const allProgs = progRes.results.map(mapProgramRow);
       const allLpjs = lpjRes.results.map(mapLpjRow);
@@ -3117,6 +3155,11 @@ export async function handleKinerjaApiRequest(
         programCount: myProgs.length,
         lpjCount: myLpjs.length,
         rabCount: myRabs.length,
+      },
+      supervisoryAccess: {
+        isPenilai,
+        pendingPenilaianKpiCount,
+        pelihatModulesCount,
       },
       adminStats,
     });

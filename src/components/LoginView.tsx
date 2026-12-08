@@ -115,7 +115,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
             )}
           </div>
           <h1 className="text-xl font-extrabold tracking-tight">
-            {needsBootstrap ? 'Setup Administrator Awal' : 'PegawaiMAN'}
+            {needsBootstrap ? 'Setup Administrator Awal' : 'dibuat oleh : iqblramdhn.'}
           </h1>
           <p className="text-sm text-blue-100 mt-1 font-medium">{safeSchool.namaSekolah || "Ma'had An-Nama'"}</p>
         </div>
@@ -259,7 +259,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
       </div>
 
       <p className="mt-5 text-xs text-white/90 font-medium text-center drop-shadow-sm">
-        PegawaiMAN · Versi {safeSchool.versiAplikasi || '4.2.0'} · Zona Waktu Asia/Jakarta
+        Versi {safeSchool.versiAplikasi || '4.2.0'}
       </p>
     </div>
   );

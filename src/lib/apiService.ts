@@ -643,6 +643,11 @@ export interface DashboardSummaryResponse {
     lpjCount: number;
     rabCount: number;
   };
+  supervisoryAccess?: {
+    isPenilai: boolean;
+    pendingPenilaianKpiCount: number;
+    pelihatModulesCount: number;
+  };
   adminStats?: {
     activeStaffCount: number;
     unfilledKpiStaffCount: number;

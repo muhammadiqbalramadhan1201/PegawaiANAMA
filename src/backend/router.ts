@@ -893,7 +893,14 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
 
     const nowIso = new Date().toISOString();
     const id = sanitizeId(String(payload.id || generateId('stf')));
-    const isKU = isKepalaUnitJabatan(jabatan) ? 1 : 0;
+    const isKU =
+      typeof payload.isKepalaUnit === 'boolean'
+        ? payload.isKepalaUnit
+          ? 1
+          : 0
+        : isKepalaUnitJabatan(jabatan)
+        ? 1
+        : 0;
     const newPwd = String(body.password || '');
 
     if (isNew) {

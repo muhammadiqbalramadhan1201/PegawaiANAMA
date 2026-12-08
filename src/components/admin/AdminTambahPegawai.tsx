@@ -111,6 +111,7 @@ const INITIAL_FORM = () => ({
   statusPegawai: 'Aktif' as StatusPegawai,
   statusAkun: 'Aktif' as StatusAkun,
   role: 'Pegawai' as StaffRole,
+  isKepalaUnit: false,
   mustChangePassword: true,
   tanggalMulaiBekerja: getJakartaDateParts().isoDate,
   tanggalAkhirKontrak: '',
@@ -301,6 +302,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
       statusPegawai: s.statusPegawai,
       statusAkun: s.statusAkun,
       role: s.role,
+      isKepalaUnit: Boolean(s.isKepalaUnit),
       mustChangePassword: Boolean(s.mustChangePassword),
       tanggalMulaiBekerja: s.tanggalMulaiBekerja || '',
       tanggalAkhirKontrak: s.tanggalAkhirKontrak || '',
@@ -501,6 +503,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
           statusPegawai: form.statusPegawai,
           statusAkun: form.statusAkun,
           role: form.role,
+          isKepalaUnit: Boolean(form.isKepalaUnit),
           mustChangePassword: form.mustChangePassword,
           tanggalMulaiBekerja: form.tanggalMulaiBekerja,
           tanggalAkhirKontrak: form.tanggalAkhirKontrak,
@@ -563,6 +566,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
           statusPegawai: activating ? 'Aktif' : 'Tidak Aktif',
           statusAkun: activating ? 'Aktif' : 'Tidak Aktif',
           role: s.role,
+          isKepalaUnit: Boolean(s.isKepalaUnit),
           mustChangePassword: s.mustChangePassword,
           tanggalMulaiBekerja: s.tanggalMulaiBekerja,
           tanggalAkhirKontrak: s.tanggalAkhirKontrak,
@@ -847,15 +851,17 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                   type="text"
                   required
                   value={form.jabatan}
-                  onChange={(e) => setForm({ ...form, jabatan: e.target.value })}
+                  onChange={(e) => {
+                    const nextJabatan = e.target.value;
+                    setForm((prev) => ({
+                      ...prev,
+                      jabatan: nextJabatan,
+                      isKepalaUnit: isNew ? isKepalaUnitJabatan(nextJabatan) : prev.isKepalaUnit,
+                    }));
+                  }}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
                   placeholder="Guru Tahfidz / Kepala Sekolah"
                 />
-                {isKepalaUnitJabatan(form.jabatan) && (
-                  <p className="text-[10px] text-emerald-700 font-semibold mt-1">
-                    Otomatis aktif sebagai Kepala Unit (Persetujuan Cuti Tahap 1).
-                  </p>
-                )}
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[#1F2937] mb-1">Jenis Pegawai</label>
@@ -881,6 +887,22 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                   <option value="Pegawai">Pegawai</option>
                   <option value="Admin">Administrator</option>
                 </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#1F2937] mb-1">Penunjukan Kepala Unit</label>
+                <select
+                  value={form.isKepalaUnit ? 'YA' : 'TIDAK'}
+                  onChange={(e) => setForm({ ...form, isKepalaUnit: e.target.value === 'YA' })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold"
+                >
+                  <option value="TIDAK">Tidak (Pegawai Biasa)</option>
+                  <option value="YA">Ya (Kepala Unit — ACC Cuti Tahap 1)</option>
+                </select>
+                {form.isKepalaUnit && (
+                  <p className="text-[10px] text-emerald-700 font-semibold mt-1">
+                    Aktif sebagai Kepala Unit (Persetujuan Cuti Tahap 1 &amp; Menu Kepala Unit).
+                  </p>
+                )}
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[#1F2937] mb-1">Status Pegawai</label>

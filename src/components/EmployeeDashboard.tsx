@@ -127,6 +127,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
 }) => {
   const [tab, setTab] = useState<EmpTab>('awal');
   const [tabHistory, setTabHistory] = useState<EmpTab[]>([]);
+  const [kepalaUnitSection, setKepalaUnitSection] = useState<'cuti' | 'penilaian_kpi' | 'pelihat'>('cuti');
   const [kinerjaSubtabActive, setKinerjaSubtabActive] = useState<KinerjaEmployeeSubtab | null>(null);
   const [kinerjaResetKey, setKinerjaResetKey] = useState(0);
   const { overlayCount, closeAllOverlays, setDashboardHandler, setStepBackHandler, goBack } =
@@ -328,6 +329,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         setShowTanggalPentingModal(true);
       } else if (key === 'perizinan') {
         if (staff.isKepalaUnit) {
+          setKepalaUnitSection('cuti');
           navigateTab('kepala_unit');
         } else {
           navigateTab('awal');
@@ -729,6 +731,52 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     () => kepalaUnitQueue.filter((c) => c.statusKepalaUnit === 'MENUNGGU' && c.statusAkhir === 'MENUNGGU').length,
     [kepalaUnitQueue]
   );
+  const isPenilaiKpi = Boolean(dashboardSummary?.supervisoryAccess?.isPenilai);
+  const pendingPenilaianKpiCount = dashboardSummary?.supervisoryAccess?.pendingPenilaianKpiCount || 0;
+  const pelihatModulesCount = dashboardSummary?.supervisoryAccess?.pelihatModulesCount || 0;
+  const hasKepalaUnitAccess = Boolean(staff.isKepalaUnit || isPenilaiKpi || pelihatModulesCount > 0);
+  const kepalaUnitBadgeTotal =
+    (staff.isKepalaUnit ? kepalaUnitPendingCount : 0) + (isPenilaiKpi ? pendingPenilaianKpiCount : 0);
+
+  const kepalaUnitSections = useMemo(() => {
+    const sections: {
+      key: 'cuti' | 'penilaian_kpi' | 'pelihat';
+      label: string;
+      subtitle: string;
+      badge?: number;
+    }[] = [];
+    if (staff.isKepalaUnit) {
+      sections.push({
+        key: 'cuti',
+        label: 'Persetujuan Cuti',
+        subtitle: 'ACC Cuti Tahap 1',
+        badge: kepalaUnitPendingCount,
+      });
+    }
+    if (isPenilaiKpi) {
+      sections.push({
+        key: 'penilaian_kpi',
+        label: 'Verifikator KPI',
+        subtitle: 'Penilaian KPI Pegawai',
+        badge: pendingPenilaianKpiCount,
+      });
+    }
+    if (pelihatModulesCount > 0) {
+      sections.push({
+        key: 'pelihat',
+        label: 'Pelihat Data',
+        subtitle: `${pelihatModulesCount} modul pantauan`,
+      });
+    }
+    return sections;
+  }, [staff.isKepalaUnit, kepalaUnitPendingCount, isPenilaiKpi, pendingPenilaianKpiCount, pelihatModulesCount]);
+
+  const effectiveKuSection: 'cuti' | 'penilaian_kpi' | 'pelihat' = kepalaUnitSections.some(
+    (s) => s.key === kepalaUnitSection
+  )
+    ? kepalaUnitSection
+    : kepalaUnitSections[0]?.key || 'cuti';
+
   const kontrolPendingCount = dashboardSummary?.mySummary?.kontrolPendingToday || 0;
   const kinerjaBadgeCount = useMemo(() => {
     if (!dashboardSummary) return 0;
@@ -1541,22 +1589,100 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
             <section className="bg-white rounded-[24px] shadow-[0_6px_24px_rgba(6,33,82,0.18)] p-4 sm:p-5 space-y-4">
               <h2 className="text-base font-extrabold text-[#111827]">Aktivitas &amp; Kinerja Pegawai</h2>
 
-              {/* 3 Stat Tiles */}
-              <div className="grid grid-cols-3 gap-2.5">
-                <div className="bg-[#F7F9FC] rounded-2xl p-3 text-center border border-slate-100">
-                  <p className="text-2xl font-extrabold text-emerald-700 tabular-nums">{summaryStats.tepatWaktu}</p>
-                  <p className="text-[11px] font-semibold text-[#6B7280] mt-0.5">Tepat Waktu</p>
-                </div>
-                <div className="bg-[#F7F9FC] rounded-2xl p-3 text-center border border-slate-100">
-                  <p className="text-2xl font-extrabold text-red-700 tabular-nums">{summaryStats.terlambat}</p>
-                  <p className="text-[11px] font-semibold text-[#6B7280] mt-0.5">Terlambat</p>
-                </div>
-                <div className="bg-[#F7F9FC] rounded-2xl p-3 text-center border border-slate-100">
-                  <p className="text-2xl font-extrabold text-indigo-700 tabular-nums">{summaryStats.izinCuti}</p>
-                  <p className="text-[11px] font-semibold text-[#6B7280] mt-0.5">Izin / Cuti</p>
-                  <p className="text-[10px] font-medium text-[#6B7280] mt-0.5">Sisa Cuti: {summaryStats.sisaCuti}</p>
-                </div>
-              </div>
+              {/* Left: Vertical Stats (Green, Red, Purple) | Right: Circular Chart */}
+              {(() => {
+                const total = summaryStats.tepatWaktu + summaryStats.terlambat + summaryStats.izinCuti;
+                const radius = 38;
+                const circumference = 2 * Math.PI * radius;
+                const segments = [
+                  { key: 'tepatWaktu', value: summaryStats.tepatWaktu, color: '#16A34A' },
+                  { key: 'terlambat', value: summaryStats.terlambat, color: '#DC2626' },
+                  { key: 'izinCuti', value: summaryStats.izinCuti, color: '#7C3AED' },
+                ].filter((s) => s.value > 0);
+                let cumulativeLen = 0;
+
+                return (
+                  <div className="grid grid-cols-12 gap-3 items-center bg-[#F7F9FC] rounded-2xl p-3 sm:p-4 border border-slate-100">
+                    <div className="col-span-7 space-y-2">
+                      <div className="flex items-center justify-between gap-2 bg-white rounded-xl px-3 py-2 border border-slate-100">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 shrink-0" />
+                          <span className="text-xs font-semibold text-[#1F2937] truncate">Tepat Waktu</span>
+                        </div>
+                        <span className="text-base font-extrabold text-emerald-700 tabular-nums shrink-0">
+                          {summaryStats.tepatWaktu}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 bg-white rounded-xl px-3 py-2 border border-slate-100">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="w-2.5 h-2.5 rounded-full bg-red-600 shrink-0" />
+                          <span className="text-xs font-semibold text-[#1F2937] truncate">Terlambat</span>
+                        </div>
+                        <span className="text-base font-extrabold text-red-700 tabular-nums shrink-0">
+                          {summaryStats.terlambat}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 bg-white rounded-xl px-3 py-2 border border-slate-100">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="w-2.5 h-2.5 rounded-full bg-purple-600 shrink-0" />
+                            <span className="text-xs font-semibold text-[#1F2937] truncate">Izin / Cuti</span>
+                          </div>
+                          <p className="text-[10px] font-medium text-[#6B7280] pl-4.5 mt-0.5">
+                            Sisa Cuti: {summaryStats.sisaCuti}
+                          </p>
+                        </div>
+                        <span className="text-base font-extrabold text-purple-700 tabular-nums shrink-0">
+                          {summaryStats.izinCuti}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="col-span-5 flex flex-col items-center justify-center">
+                      <div className="relative w-28 h-28 sm:w-32 sm:h-32 flex items-center justify-center">
+                        <svg viewBox="0 0 110 110" className="w-full h-full" role="img" aria-label="Grafik Aktivitas Pegawai">
+                          <circle
+                            cx="55"
+                            cy="55"
+                            r={radius}
+                            fill="transparent"
+                            stroke="#E2E8F0"
+                            strokeWidth="18"
+                          />
+                          {total > 0 && (
+                            <g transform="rotate(-90 55 55)">
+                              {segments.map((seg) => {
+                                const segLen = (seg.value / total) * circumference;
+                                const dashOffset = -cumulativeLen;
+                                cumulativeLen += segLen;
+                                return (
+                                  <circle
+                                    key={seg.key}
+                                    cx="55"
+                                    cy="55"
+                                    r={radius}
+                                    fill="transparent"
+                                    stroke={seg.color}
+                                    strokeWidth="18"
+                                    strokeDasharray={`${segLen} ${circumference - segLen}`}
+                                    strokeDashoffset={dashOffset}
+                                  />
+                                );
+                              })}
+                            </g>
+                          )}
+                        </svg>
+                        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                          <span className="text-lg font-extrabold text-[#111827] tabular-nums leading-none">{total}</span>
+                          <span className="text-[10px] font-semibold text-[#6B7280] mt-0.5">Total</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Primary Permit & Profile Action Grid */}
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
@@ -1959,118 +2085,199 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
           />
         )}
 
-        {/* TAB: KEPALA UNIT */}
-        {tab === 'kepala_unit' && staff.isKepalaUnit && (
-          <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
-            <div>
-              <h2 className="text-base font-bold text-[#1F2937]">Menu Kepala Unit — Persetujuan Cuti (Tahap 1)</h2>
-              <p className="text-xs text-[#6B7280]">
-                Pengajuan cuti pegawai yang menunggu persetujuan Anda ({staff.jabatan}) di Tahap 1 sebelum diteruskan ke Administrator (Tahap 2).
-              </p>
-            </div>
-
-            {kepalaUnitQueue.length === 0 ? (
-              <div className="p-8 text-center text-xs text-[#6B7280]">
-                Belum ada pengajuan cuti yang ditujukan kepada Anda.
+        {/* TAB: KEPALA UNIT (ACC Cuti + Verifikator KPI + Pelihat Data) */}
+        {tab === 'kepala_unit' && hasKepalaUnitAccess && (
+          <div className="space-y-4">
+            <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
+              <div>
+                <h2 className="text-base font-bold text-[#1F2937]">Menu Kepala Unit</h2>
+                <p className="text-xs text-[#6B7280]">
+                  Pusat persetujuan cuti, verifikasi/penilaian KPI, dan pemantauan kinerja pegawai sesuai penugasan Anda.
+                </p>
               </div>
-            ) : (
-              <div className="space-y-3">
-                {kepalaUnitQueue.map((c) => {
-                  const isReadyStage1 = c.statusKepalaUnit === 'MENUNGGU' && c.statusAkhir === 'MENUNGGU';
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {kepalaUnitSections.map((sec) => {
+                  const active = effectiveKuSection === sec.key;
                   return (
-                    <div key={c.id} className="rounded-xl border border-slate-200 p-4 space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <p className="font-bold text-sm text-[#1F2937]">{c.nama}</p>
-                          <p className="text-xs text-[#6B7280]">
-                            {c.jenisCuti} · {formatTanggalID(c.tanggalMulai)} s/d {formatTanggalID(c.tanggalBerakhir)} (
-                            {c.jumlahHari} hari)
-                          </p>
-                        </div>
+                    <button
+                      key={sec.key}
+                      type="button"
+                      onClick={() => setKepalaUnitSection(sec.key)}
+                      className={`relative flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border text-left transition-colors ${
+                        active
+                          ? 'bg-[#093275] text-white border-[#093275] shadow-sm'
+                          : 'bg-slate-50 text-[#1F2937] border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <span className="block text-xs font-bold truncate">{sec.label}</span>
                         <span
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${getStatusBadgeClass(
-                            c.statusKepalaUnit
-                          )}`}
+                          className={`block text-[10px] truncate ${
+                            active ? 'text-blue-100/85' : 'text-[#6B7280]'
+                          }`}
                         >
-                          Kepala Unit: {c.statusKepalaUnit}
+                          {sec.subtitle}
                         </span>
                       </div>
-
-                      <div className="text-xs text-[#1F2937] bg-slate-50 rounded-xl p-3 space-y-1">
-                        <p>
-                          <strong>Alasan:</strong> {c.alasan}
-                        </p>
-                        <p>
-                          <strong>Pengganti:</strong> {c.penggantiNama} ({c.penggantiJabatan || '-'}) —{' '}
-                          {c.tugasDilimpahkan}
-                        </p>
-                        <p>
-                          <strong>Tahap 2 (Admin):</strong> {c.statusAdmin}
-                          {c.catatanAdmin ? ` (${c.catatanAdmin})` : ''}
-                        </p>
-                      </div>
-
-                      {isReadyStage1 ? (
-                        <div className="space-y-2">
-                          <input
-                            type="text"
-                            placeholder="Catatan Kepala Unit (opsional)"
-                            value={kuNoteMap[c.id] || ''}
-                            onChange={(e) => setKuNoteMap((prev) => ({ ...prev, [c.id]: e.target.value }))}
-                            className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                          />
-                          <div className="flex items-center gap-2 justify-end">
-                            <button
-                              type="button"
-                              disabled={submitting}
-                              onClick={async () => {
-                                setSubmitting(true);
-                                try {
-                                  await reviewCutiStage2KepalaUnit(c.id, 'DITOLAK', kuNoteMap[c.id] || '');
-                                  setFeedback({ type: 'ok', text: 'Pengajuan cuti ditolak.' });
-                                  await loadAll();
-                                } finally {
-                                  setSubmitting(false);
-                                }
-                              }}
-                              className="px-3.5 py-2 rounded-xl bg-red-600 text-white text-xs font-semibold hover:bg-red-700"
-                            >
-                              Tolak
-                            </button>
-                            <button
-                              type="button"
-                              disabled={submitting}
-                              onClick={async () => {
-                                setSubmitting(true);
-                                try {
-                                  await reviewCutiStage2KepalaUnit(c.id, 'DISETUJUI', kuNoteMap[c.id] || '');
-                                  setFeedback({
-                                    type: 'ok',
-                                    text: 'Tahap 1 disetujui dan diteruskan ke Administrator (Tahap 2).',
-                                  });
-                                  await loadAll();
-                                } finally {
-                                  setSubmitting(false);
-                                }
-                              }}
-                              className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
-                            >
-                              Setujui
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <p className="text-[11px] text-[#6B7280]">
-                          Keputusan Kepala Unit: <strong>{c.statusKepalaUnit}</strong> ({c.kepalaUnitReviewedAt || '-'}) · Status
-                          Akhir: <strong>{c.statusAkhir}</strong>
-                        </p>
+                      {sec.badge !== undefined && sec.badge > 0 && (
+                        <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center shrink-0 tabular-nums">
+                          {sec.badge}
+                        </span>
                       )}
-                    </div>
+                    </button>
                   );
                 })}
               </div>
+            </section>
+
+            {effectiveKuSection === 'cuti' && staff.isKepalaUnit && (
+              <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
+                <div>
+                  <h3 className="text-base font-bold text-[#1F2937]">Persetujuan Cuti (Tahap 1)</h3>
+                  <p className="text-xs text-[#6B7280]">
+                    Pengajuan cuti pegawai yang menunggu persetujuan Anda ({staff.jabatan}) di Tahap 1 sebelum diteruskan ke Administrator (Tahap 2).
+                  </p>
+                </div>
+
+                {kepalaUnitQueue.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-[#6B7280]">
+                    Belum ada pengajuan cuti yang ditujukan kepada Anda.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {kepalaUnitQueue.map((c) => {
+                      const isReadyStage1 = c.statusKepalaUnit === 'MENUNGGU' && c.statusAkhir === 'MENUNGGU';
+                      return (
+                        <div key={c.id} className="rounded-xl border border-slate-200 p-4 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <p className="font-bold text-sm text-[#1F2937]">{c.nama}</p>
+                              <p className="text-xs text-[#6B7280]">
+                                {c.jenisCuti} · {formatTanggalID(c.tanggalMulai)} s/d {formatTanggalID(c.tanggalBerakhir)} (
+                                {c.jumlahHari} hari)
+                              </p>
+                            </div>
+                            <span
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${getStatusBadgeClass(
+                                c.statusKepalaUnit
+                              )}`}
+                            >
+                              Kepala Unit: {c.statusKepalaUnit}
+                            </span>
+                          </div>
+
+                          <div className="text-xs text-[#1F2937] bg-slate-50 rounded-xl p-3 space-y-1">
+                            <p>
+                              <strong>Alasan:</strong> {c.alasan}
+                            </p>
+                            <p>
+                              <strong>Pengganti:</strong> {c.penggantiNama} ({c.penggantiJabatan || '-'}) —{' '}
+                              {c.tugasDilimpahkan}
+                            </p>
+                            <p>
+                              <strong>Tahap 2 (Admin):</strong> {c.statusAdmin}
+                              {c.catatanAdmin ? ` (${c.catatanAdmin})` : ''}
+                            </p>
+                          </div>
+
+                          {isReadyStage1 ? (
+                            <div className="space-y-2">
+                              <input
+                                type="text"
+                                placeholder="Catatan Kepala Unit (opsional)"
+                                value={kuNoteMap[c.id] || ''}
+                                onChange={(e) => setKuNoteMap((prev) => ({ ...prev, [c.id]: e.target.value }))}
+                                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                              />
+                              <div className="flex items-center gap-2 justify-end">
+                                <button
+                                  type="button"
+                                  disabled={submitting}
+                                  onClick={async () => {
+                                    setSubmitting(true);
+                                    try {
+                                      await reviewCutiStage2KepalaUnit(c.id, 'DITOLAK', kuNoteMap[c.id] || '');
+                                      setFeedback({ type: 'ok', text: 'Pengajuan cuti ditolak.' });
+                                      await loadAll();
+                                    } finally {
+                                      setSubmitting(false);
+                                    }
+                                  }}
+                                  className="px-3.5 py-2 rounded-xl bg-red-600 text-white text-xs font-semibold hover:bg-red-700"
+                                >
+                                  Tolak
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={submitting}
+                                  onClick={async () => {
+                                    setSubmitting(true);
+                                    try {
+                                      await reviewCutiStage2KepalaUnit(c.id, 'DISETUJUI', kuNoteMap[c.id] || '');
+                                      setFeedback({
+                                        type: 'ok',
+                                        text: 'Tahap 1 disetujui dan diteruskan ke Administrator (Tahap 2).',
+                                      });
+                                      await loadAll();
+                                    } finally {
+                                      setSubmitting(false);
+                                    }
+                                  }}
+                                  className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
+                                >
+                                  Setujui
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <p className="text-[11px] text-[#6B7280]">
+                              Keputusan Kepala Unit: <strong>{c.statusKepalaUnit}</strong> ({c.kepalaUnitReviewedAt || '-'}) · Status
+                              Akhir: <strong>{c.statusAkhir}</strong>
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
             )}
-          </section>
+
+            {effectiveKuSection === 'penilaian_kpi' && isPenilaiKpi && (
+              <KinerjaEmployeeView
+                staff={staff}
+                school={school}
+                directory={directory}
+                journals={myJournals}
+                standaloneModule="penilaian_kpi"
+                journalYearFilter={journalYearFilter}
+                onChangeJournalYearFilter={setJournalYearFilter}
+                onOpenNewJournal={() => {}}
+                onEditJournal={() => {}}
+                onDeleteJournal={handleDeleteJournal}
+                onFeedback={(type, text) => setFeedback({ type, text })}
+                onDataChanged={loadAll}
+              />
+            )}
+
+            {effectiveKuSection === 'pelihat' && pelihatModulesCount > 0 && (
+              <KinerjaEmployeeView
+                staff={staff}
+                school={school}
+                directory={directory}
+                journals={myJournals}
+                standaloneModule="pelihat"
+                journalYearFilter={journalYearFilter}
+                onChangeJournalYearFilter={setJournalYearFilter}
+                onOpenNewJournal={() => {}}
+                onEditJournal={() => {}}
+                onDeleteJournal={handleDeleteJournal}
+                onFeedback={(type, text) => setFeedback({ type, text })}
+                onDataChanged={loadAll}
+              />
+            )}
+          </div>
         )}
       </main>
 
@@ -2082,8 +2289,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
             { id: 'ttd', label: 'TTD', icon: PenTool, badge: totalTtdBadgeCount },
             { id: 'kegiatan', label: 'Kegiatan', icon: ClipboardList, badge: activityBadgeCount },
             { id: 'kinerja', label: 'Kinerja', icon: Award, badge: kinerjaBadgeCount },
-            ...(staff.isKepalaUnit
-              ? [{ id: 'kepala_unit', label: 'Kepala Unit', icon: FileCheck2, badge: kepalaUnitPendingCount }]
+            ...(hasKepalaUnitAccess
+              ? [{ id: 'kepala_unit', label: 'Kepala Unit', icon: FileCheck2, badge: kepalaUnitBadgeTotal }]
               : []),
           ].map((item) => {
             const Icon = item.icon;

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -25,7 +25,6 @@ import {
   Target,
   Trash2,
   Upload,
-  UserCheck,
   X,
 } from 'lucide-react';
 import {
@@ -115,7 +114,7 @@ interface KinerjaEmployeeViewProps {
   journals: TeachingJournal[];
   initialSubtab?: KinerjaEmployeeSubtab;
   resetMenuKey?: number;
-  standaloneModule?: 'kontrol_kerja' | 'jurnal_mengajar' | null;
+  standaloneModule?: 'kontrol_kerja' | 'jurnal_mengajar' | 'penilaian_kpi' | 'pelihat' | null;
   onSubtabChange?: (subtab: KinerjaEmployeeSubtab | null) => void;
   onOpenKontrolKerja?: () => void;
   journalYearFilter: string;
@@ -350,6 +349,9 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
   useRegisterBackOverlay(Boolean(docPreview), () => setDocPreview(null));
   useRegisterBackOverlay(Boolean(signingBa), () => setSigningBa(null));
 
+  const onFeedbackRef = useRef(onFeedback);
+  onFeedbackRef.current = onFeedback;
+
   const loadAllKinerja = useCallback(async () => {
     setLoading(true);
     try {
@@ -404,11 +406,11 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       setPelihatLpjs(pLpjs);
       setPelihatRabs(pRabs);
     } catch (err) {
-      onFeedback('err', err instanceof Error ? err.message : 'Gagal memuat data modul Kinerja.');
+      onFeedbackRef.current('err', err instanceof Error ? err.message : 'Gagal memuat data modul Kinerja.');
     } finally {
       setLoading(false);
     }
-  }, [onFeedback]);
+  }, []);
 
   useEffect(() => {
     void loadAllKinerja();
@@ -441,9 +443,6 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
         icon: React.ComponentType<{ className?: string }>;
         badge?: number;
       }[];
-    const pendingPenilaianCount = penilaiKpis.filter(
-      (k) => k.realisasi && (k.statusPenilaian === 'Belum dinilai' || k.statusPenilaian === 'Perlu revisi')
-    ).length;
 
     const moduleTabs: {
       key: KinerjaEmployeeSubtab;
@@ -458,18 +457,6 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
         label: 'KPI',
         subtitle: myKpis.length > 0 ? `${myKpis.length} indikator target` : 'Target & realisasi',
         icon: Target,
-      });
-    }
-    if (isPenilai) {
-      moduleTabs.push({
-        key: 'penilaian_kpi',
-        label: 'Penilaian KPI',
-        subtitle:
-          pendingPenilaianCount > 0
-            ? `${pendingPenilaianCount} perlu dinilai`
-            : `${penilaiKpis.length} data penilaian`,
-        icon: UserCheck,
-        badge: pendingPenilaianCount,
       });
     }
     if (access.programKerja) {
@@ -516,29 +503,16 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       icon: FileText,
       badge: unseenBaCount > 0 ? unseenBaCount : undefined,
     });
-    if (pelihatModules.length > 0) {
-      moduleTabs.push({
-        key: 'pelihat',
-        label: 'Pelihat Data',
-        subtitle: `${pelihatModules.length} modul pantauan`,
-        icon: Eye,
-        badge: pelihatModules.length,
-      });
-    }
 
     return moduleTabs;
   }, [
     access,
-    isPenilai,
     myKpis.length,
-    penilaiKpis.length,
-    penilaiKpis,
     myPrograms.length,
     myLpjs.length,
     myRabs.length,
     beritaAcaraList,
     seenBaKeys,
-    pelihatModules,
   ]);
 
   useEffect(() => {
@@ -879,6 +853,30 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
         <h3 className="font-bold text-sm text-[#1F2937]">Menu Jurnal Mengajar Belum Diaktifkan</h3>
         <p className="text-xs text-[#6B7280]">
           Hubungi Administrator untuk mengaktifkan akses Jurnal Mengajar untuk akun Anda.
+        </p>
+      </div>
+    );
+  }
+
+  if (standaloneModule === 'penilaian_kpi' && access && !isPenilai) {
+    return (
+      <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-2">
+        <Lock className="w-8 h-8 text-slate-400 mx-auto" />
+        <h3 className="font-bold text-sm text-[#1F2937]">Akses Verifikator KPI Belum Aktif</h3>
+        <p className="text-xs text-[#6B7280]">
+          Anda belum ditunjuk sebagai Verifikator / Penilai KPI pegawai lain.
+        </p>
+      </div>
+    );
+  }
+
+  if (standaloneModule === 'pelihat' && access && pelihatModules.length === 0) {
+    return (
+      <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-2">
+        <Lock className="w-8 h-8 text-slate-400 mx-auto" />
+        <h3 className="font-bold text-sm text-[#1F2937]">Akses Pelihat Data Belum Aktif</h3>
+        <p className="text-xs text-[#6B7280]">
+          Anda belum ditunjuk sebagai Pelihat untuk modul Jurnal, Kontrol Kerja, KPI, Proker, LPJ, maupun RAB.
         </p>
       </div>
     );
