@@ -95,6 +95,7 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
   const [menu, setMenu] = useState<AdminMenu>('status_harian');
   const [menuHistory, setMenuHistory] = useState<AdminMenu[]>([]);
   const [kinerjaInitialSubtab, setKinerjaInitialSubtab] = useState<KinerjaAdminSubtab>('akses_periode');
+  const [kegiatanInitialTab, setKegiatanInitialTab] = useState<'kegiatan' | 'tanggal_penting'>('kegiatan');
   const { overlayCount, closeAllOverlays, setDashboardHandler, setStepBackHandler, goBack } =
     useBackNavigationContext();
   const [loading, setLoading] = useState(true);
@@ -178,12 +179,13 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
     if (key === 'payroll' || key === 'penggajian') {
       navigateMenu('penggajian');
     } else if (key === 'kegiatan') {
+      setKegiatanInitialTab('kegiatan');
       navigateMenu('kegiatan');
     } else if (key === 'kinerja') {
       navigateMenu('kinerja');
     } else if (key === 'tanggal_penting') {
-      setKinerjaInitialSubtab('agenda_riwayat');
-      navigateMenu('kinerja');
+      setKegiatanInitialTab('tanggal_penting');
+      navigateMenu('kegiatan');
     } else {
       navigateMenu('status_harian');
     }
@@ -371,7 +373,12 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
                 <button
                   key={item.key}
                   type="button"
-                  onClick={() => navigateMenu(item.key)}
+                  onClick={() => {
+                    if (item.key === 'kegiatan') {
+                      setKegiatanInitialTab('kegiatan');
+                    }
+                    navigateMenu(item.key);
+                  }}
                   className={`px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 transition-colors relative ${
                     active ? 'bg-white text-[#093275] shadow-sm' : 'text-blue-100 hover:bg-white/10'
                   }`}
@@ -443,8 +450,8 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      setKinerjaInitialSubtab('agenda_riwayat');
-                      navigateMenu('kinerja');
+                      setKegiatanInitialTab('tanggal_penting');
+                      navigateMenu('kegiatan');
                     }}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-[#093275] hover:bg-blue-50"
                   >
@@ -622,6 +629,7 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
             staffList={staffList}
             activities={activities}
             activityActions={activityActions}
+            initialTab={kegiatanInitialTab}
             onRefresh={loadAllData}
             onFeedback={handleFeedback}
           />
@@ -663,7 +671,12 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
             <button
               key={item.key}
               type="button"
-              onClick={() => navigateMenu(item.key)}
+              onClick={() => {
+                if (item.key === 'kegiatan') {
+                  setKegiatanInitialTab('kegiatan');
+                }
+                navigateMenu(item.key);
+              }}
               className={`min-w-[72px] flex-1 h-full flex flex-col items-center justify-center py-1 px-1.5 rounded-xl text-[10px] font-semibold relative transition-colors ${
                 active ? 'bg-[#062152] text-white shadow-inner' : 'text-blue-100/90 hover:bg-white/10 hover:text-white'
               }`}

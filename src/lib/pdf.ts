@@ -11,7 +11,7 @@ import type {
   StaffDirectoryEntry,
   StaffProfile,
 } from '../types/app';
-import { formatRibuan, formatRupiah, formatTanggalID, getJakartaDateParts, NAMA_BULAN } from './utils';
+import { formatRibuan, formatRupiah, formatTanggalID, formatTanggalRentangID, getJakartaDateParts, NAMA_BULAN } from './utils';
 
 function addHeader(doc: jsPDF, schoolName: string, title: string, subtitle?: string) {
   doc.setFillColor(10, 58, 130);
@@ -936,7 +936,7 @@ export function downloadActivityReportPdf(
     doc,
     schoolName,
     `LAPORAN KEGIATAN: ${activity.namaKegiatan}`,
-    `${formatTanggalID(activity.tanggal)} · ${activity.jamMulai}-${activity.jamSelesai}`
+    `${formatTanggalRentangID(activity.tanggal, activity.tanggalSelesai)} · ${activity.jamMulai}-${activity.jamSelesai}`
   );
 
   doc.setFontSize(9.5);

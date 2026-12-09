@@ -598,6 +598,7 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
               namaKegiatan: r.namaKegiatan,
               lokasi: r.lokasi,
               tanggal: r.tanggal,
+              tanggalSelesai: r.tanggal,
               bulan: dtParts[1] || getJakartaDateParts().month,
               tahun: dtParts[0] || getJakartaDateParts().year,
               jamMulai: r.jamMulai || '08:00',

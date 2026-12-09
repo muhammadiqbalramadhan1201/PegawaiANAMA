@@ -221,6 +221,7 @@ export const SCHEMA_STATEMENTS: string[] = [
     namaKegiatan TEXT NOT NULL,
     lokasi TEXT NOT NULL,
     tanggal TEXT NOT NULL,
+    tanggalSelesai TEXT NOT NULL DEFAULT '',
     bulan INTEGER NOT NULL,
     tahun INTEGER NOT NULL,
     jamMulai TEXT NOT NULL,
@@ -733,6 +734,9 @@ export async function ensureSchema(db: DbAdapter): Promise<void> {
     }
     if (!actColSet.has('tampilDiTanggalPenting')) {
       await db.prepare('ALTER TABLE activities ADD COLUMN tampilDiTanggalPenting INTEGER NOT NULL DEFAULT 0').run();
+    }
+    if (!actColSet.has('tanggalSelesai')) {
+      await db.prepare("ALTER TABLE activities ADD COLUMN tanggalSelesai TEXT NOT NULL DEFAULT ''").run();
     }
     const tgpCols = await db.prepare('PRAGMA table_info(tanggalPenting)').all<{ name: string }>();
     if (!tgpCols.results.some((c) => c.name === 'activityId')) {

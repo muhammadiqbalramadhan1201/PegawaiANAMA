@@ -2202,7 +2202,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                           </div>
 
                           <p className="text-xs font-semibold text-[#093275] font-mono-tabular">
-                            {formatTanggalHariID(act.tanggal)} · {act.jamMulai}–{act.jamSelesai} WIB
+                            {formatTanggalRentangHariID(act.tanggal, act.tanggalSelesai)} · {act.jamMulai}–{act.jamSelesai} WIB
                           </p>
 
                           <div className="flex flex-wrap items-center gap-2 text-xs text-[#4B5563]">
@@ -3990,7 +3990,11 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
       <SignaturePadModal
         open={Boolean(signingActivity)}
         title="Tanda Tangan Kehadiran Kegiatan"
-        subtitle={signingActivity ? `${signingActivity.namaKegiatan} · ${formatTanggalID(signingActivity.tanggal)}` : ''}
+        subtitle={
+          signingActivity
+            ? `${signingActivity.namaKegiatan} · ${formatTanggalRentangID(signingActivity.tanggal, signingActivity.tanggalSelesai)}`
+            : ''
+        }
         noteLabel="Saran / Masukan Kegiatan (Opsional)"
         notePlaceholder="Tulis saran atau masukan Anda untuk kegiatan ini..."
         noteValue={activitySaran}
@@ -4409,7 +4413,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   <div className="min-w-0">
                     <h3 className="font-bold text-sm sm:text-base truncate">Status Harian Aktivitas Pegawai</h3>
                     <p className="text-[11px] text-blue-100 truncate">
-                      Pantauan aktivitas harian pegawai secara real-time
+                      Pantauan aktivitas harian · Ketuk nama atau foto untuk membuka biodata pegawai
                     </p>
                   </div>
                 </div>
@@ -4458,36 +4462,99 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                       </div>
 
                       <div className="divide-y divide-slate-100">
-                        {group.items.map((ev) => (
-                          <div key={ev.id} className="p-3.5 hover:bg-slate-50/70 transition-colors">
-                            <div className="flex items-start justify-between gap-3">
-                              <div className="flex items-start gap-2.5 min-w-0">
-                                <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
-                                  {sanitizeSafeUrl(ev.fotoProfilUrl) ? (
-                                    <img
-                                      src={sanitizeSafeUrl(ev.fotoProfilUrl)!}
-                                      alt={ev.staffNama}
-                                      className="w-full h-full object-cover"
-                                    />
+                        {group.items.map((ev) => {
+                          const matchedStaff =
+                            directory.find(
+                              (d) => d.id === ev.staffId || (ev.staffNama && d.namaLengkap === ev.staffNama)
+                            ) ||
+                            (ev.staffId === staff.id
+                              ? {
+                                  id: staff.id,
+                                  uid: staff.uid,
+                                  username: staff.username,
+                                  namaLengkap: staff.namaLengkap,
+                                  email: staff.email,
+                                  noWa: staff.noWa,
+                                  niy: staff.niy,
+                                  tempatLahir: staff.tempatLahir,
+                                  tanggalLahir: staff.tanggalLahir,
+                                  alamatRumah: staff.alamatRumah,
+                                  pendidikanTerakhir: staff.pendidikanTerakhir,
+                                  jabatan: staff.jabatan,
+                                  jenisPegawai: staff.jenisPegawai,
+                                  statusPegawai: staff.statusPegawai,
+                                  statusAkun: staff.statusAkun,
+                                  isKepalaUnit: staff.isKepalaUnit,
+                                  tanggalMulaiBekerja: staff.tanggalMulaiBekerja,
+                                  tanggalAkhirKontrak: staff.tanggalAkhirKontrak,
+                                  statusKontrak: staff.statusKontrak,
+                                  fotoProfilUrl: staff.fotoProfilUrl,
+                                  jadwalKerja: staff.jadwalKerja,
+                                }
+                              : null);
+
+                          return (
+                            <div key={ev.id} className="p-3.5 hover:bg-slate-50/70 transition-colors">
+                              <div className="flex items-start justify-between gap-3">
+                                <div className="flex items-start gap-2.5 min-w-0">
+                                  {matchedStaff ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => setSelectedColleagueProfile(matchedStaff)}
+                                      title={`Lihat biodata ${ev.staffNama}`}
+                                      className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 hover:border-[#093275] hover:ring-2 hover:ring-[#093275]/20 flex items-center justify-center overflow-hidden shrink-0 transition-all"
+                                    >
+                                      {sanitizeSafeUrl(ev.fotoProfilUrl) ? (
+                                        <img
+                                          src={sanitizeSafeUrl(ev.fotoProfilUrl)!}
+                                          alt={ev.staffNama}
+                                          referrerPolicy="no-referrer"
+                                          className="w-full h-full object-cover"
+                                        />
+                                      ) : (
+                                        <User className="w-4 h-4 text-slate-400" />
+                                      )}
+                                    </button>
                                   ) : (
-                                    <User className="w-4 h-4 text-slate-400" />
+                                    <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
+                                      {sanitizeSafeUrl(ev.fotoProfilUrl) ? (
+                                        <img
+                                          src={sanitizeSafeUrl(ev.fotoProfilUrl)!}
+                                          alt={ev.staffNama}
+                                          referrerPolicy="no-referrer"
+                                          className="w-full h-full object-cover"
+                                        />
+                                      ) : (
+                                        <User className="w-4 h-4 text-slate-400" />
+                                      )}
+                                    </div>
                                   )}
-                                </div>
-                                <div className="min-w-0 space-y-0.5">
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    {renderFeedIcon(ev.iconKind)}
-                                    <p className="text-xs text-[#1F2937] leading-snug">
-                                      <strong className="font-bold text-[#093275]">{ev.staffNama}</strong>{' '}
-                                      <span className="font-semibold text-[#111827]">{ev.actionTitle}</span>
-                                    </p>
+                                  <div className="min-w-0 space-y-0.5">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      {renderFeedIcon(ev.iconKind)}
+                                      <p className="text-xs text-[#1F2937] leading-snug">
+                                        {matchedStaff ? (
+                                          <button
+                                            type="button"
+                                            onClick={() => setSelectedColleagueProfile(matchedStaff)}
+                                            title={`Lihat biodata ${ev.staffNama}`}
+                                            className="font-bold text-[#093275] hover:underline text-left"
+                                          >
+                                            {ev.staffNama}
+                                          </button>
+                                        ) : (
+                                          <strong className="font-bold text-[#093275]">{ev.staffNama}</strong>
+                                        )}{' '}
+                                        <span className="font-semibold text-[#111827]">{ev.actionTitle}</span>
+                                      </p>
+                                    </div>
+                                    {ev.detailText && (
+                                      <p className="text-[11px] text-[#6B7280] leading-relaxed pl-9">
+                                        {ev.detailText}
+                                      </p>
+                                    )}
                                   </div>
-                                  {ev.detailText && (
-                                    <p className="text-[11px] text-[#6B7280] leading-relaxed pl-9">
-                                      {ev.detailText}
-                                    </p>
-                                  )}
                                 </div>
-                              </div>
 
                               <div className="flex flex-col items-end gap-1 shrink-0 text-right">
                                 <span className="text-[11px] font-bold font-mono-tabular text-[#1F2937]">
@@ -4503,7 +4570,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                               </div>
                             </div>
                           </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </div>
                   ))

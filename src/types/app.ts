@@ -272,6 +272,7 @@ export interface Activity {
   fotoUrl?: string;
   tampilDiTanggalPenting?: boolean;
   tanggal: string;
+  tanggalSelesai?: string;
   bulan: number;
   tahun: number;
   jamMulai: string;

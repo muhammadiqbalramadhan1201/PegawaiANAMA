@@ -56,6 +56,7 @@ import {
   computePayrollTotal,
   createDefaultSchedule,
   formatTanggalID,
+  formatTanggalRentangID,
   generateId,
   haversineDistanceMeters,
   isKepalaUnitJabatan,
@@ -349,6 +350,7 @@ function mapActivityRow(row: Record<string, unknown>): Activity {
     fotoUrl: String(row.fotoUrl || ''),
     tampilDiTanggalPenting: Boolean(row.tampilDiTanggalPenting),
     tanggal: String(row.tanggal),
+    tanggalSelesai: String(row.tanggalSelesai || row.tanggal || ''),
     bulan: Number(row.bulan),
     tahun: Number(row.tahun),
     jamMulai: String(row.jamMulai),
@@ -2950,7 +2952,15 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       return errorResponse('URL foto kegiatan tidak valid.');
     }
     const tampilDiTanggalPenting = act.tampilDiTanggalPenting ? 1 : 0;
-    const tanggal = String(act.tanggal || '');
+    const tanggal = String(act.tanggal || '').trim();
+    const rawTanggalSelesai = String(act.tanggalSelesai || '').trim();
+    const tanggalSelesai = rawTanggalSelesai || tanggal;
+    if (!tanggal) {
+      return errorResponse('Tanggal mulai kegiatan wajib diisi.');
+    }
+    if (tanggalSelesai < tanggal) {
+      return errorResponse('Tanggal selesai kegiatan tidak boleh lebih awal dari tanggal mulai.');
+    }
     const jamMulai = String(act.jamMulai || '08:00');
     const jamSelesai = String(act.jamSelesai || '10:00');
     const targetIds = Array.isArray(act.targetStaffIds)
@@ -2962,9 +2972,9 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         .prepare(
           `INSERT INTO activities (
             id, namaKegiatan, lokasi, lokasiUrl, fotoUrl, tampilDiTanggalPenting,
-            tanggal, bulan, tahun, jamMulai, jamSelesai, tahunAjaran,
+            tanggal, tanggalSelesai, bulan, tahun, jamMulai, jamSelesai, tahunAjaran,
             targetJenisPegawaiJson, targetStaffIdsJson, targetStaffUidsJson, createdAt, updatedAt, createdBy
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .bind(
           id,
@@ -2974,6 +2984,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
           fotoUrl,
           tampilDiTanggalPenting,
           tanggal,
+          tanggalSelesai,
           Number(act.bulan || 1),
           Number(act.tahun || 2026),
           jamMulai,
@@ -2992,7 +3003,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         .prepare(
           `UPDATE activities SET
             namaKegiatan = ?, lokasi = ?, lokasiUrl = ?, fotoUrl = ?, tampilDiTanggalPenting = ?,
-            tanggal = ?, bulan = ?, tahun = ?, jamMulai = ?, jamSelesai = ?,
+            tanggal = ?, tanggalSelesai = ?, bulan = ?, tahun = ?, jamMulai = ?, jamSelesai = ?,
             tahunAjaran = ?, targetJenisPegawaiJson = ?, targetStaffIdsJson = ?, targetStaffUidsJson = ?, updatedAt = ?
            WHERE id = ?`
         )
@@ -3003,6 +3014,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
           fotoUrl,
           tampilDiTanggalPenting,
           tanggal,
+          tanggalSelesai,
           Number(act.bulan || 1),
           Number(act.tahun || 2026),
           jamMulai,
@@ -3032,7 +3044,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
           .bind(
             namaKegiatan.slice(0, 160),
             tanggal,
-            tanggal,
+            tanggalSelesai,
             linkedKet,
             JSON.stringify(targetIds),
             'Aktif',
@@ -3049,7 +3061,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
             sanitizeId(`tgp_act_${id}`),
             namaKegiatan.slice(0, 160),
             tanggal,
-            tanggal,
+            tanggalSelesai,
             linkedKet,
             JSON.stringify(targetIds),
             id,
@@ -3066,7 +3078,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
 
     if (targetIds.length > 0) {
       const actTitle = `${body.isNew ? 'Kegiatan Baru' : 'Update Kegiatan'}: ${namaKegiatan}`.slice(0, 120);
-      const actMsg = `${formatTanggalID(tanggal)} · ${jamMulai}-${jamSelesai} WIB · Lokasi: ${lokasi || '-'}`.slice(0, 400);
+      const actMsg = `${formatTanggalRentangID(tanggal, tanggalSelesai)} · ${jamMulai}-${jamSelesai} WIB · Lokasi: ${lokasi || '-'}`.slice(0, 400);
       await dispatchNotificationEvent(db, env, {
         category: 'kegiatan',
         staffIds: targetIds,

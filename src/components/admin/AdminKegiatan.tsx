@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Calendar,
   Camera,
@@ -14,10 +14,18 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { deleteActivity, saveActivity, uploadStaffDocument } from '../../lib/apiService';
+import {
+  deleteActivity,
+  deleteTanggalPenting,
+  listTanggalPenting,
+  saveActivity,
+  saveTanggalPenting,
+  uploadStaffDocument,
+} from '../../lib/apiService';
 import { downloadActivityReportPdf } from '../../lib/pdf';
 import {
-  formatTanggalID,
+  formatTanggalRentangHariID,
+  formatTanggalRentangID,
   generateId,
   getAcademicYearOptions,
   getCurrentAcademicYear,
@@ -25,7 +33,7 @@ import {
   getStatusBadgeClass,
   parseLocationWithLink,
 } from '../../lib/utils';
-import type { Activity, ActivityAction, JenisPegawai, StaffProfile } from '../../types/app';
+import type { Activity, ActivityAction, JenisPegawai, StaffProfile, TanggalPentingItem } from '../../types/app';
 import { useRegisterBackOverlay } from '../../hooks/useDashboardBackNavigation';
 
 interface AdminKegiatanProps {
@@ -33,6 +41,7 @@ interface AdminKegiatanProps {
   staffList: StaffProfile[];
   activities: Activity[];
   activityActions: ActivityAction[];
+  initialTab?: 'kegiatan' | 'tanggal_penting';
   onRefresh: () => Promise<void>;
   onFeedback: (type: 'ok' | 'err', text: string) => void;
 }
@@ -50,10 +59,12 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
   staffList,
   activities,
   activityActions,
+  initialTab = 'kegiatan',
   onRefresh,
   onFeedback,
 }) => {
   const now = getJakartaDateParts();
+  const [activeTab, setActiveTab] = useState<'kegiatan' | 'tanggal_penting'>(initialTab);
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<Activity | null>(null);
   const [inspectActivity, setInspectActivity] = useState<Activity | null>(null);
@@ -62,10 +73,38 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
   const [saving, setSaving] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
+  // Tanggal Penting state (now managed inside Menu Kegiatan)
+  const [tanggalPentingList, setTanggalPentingList] = useState<TanggalPentingItem[]>([]);
+  const [loadingTgp, setLoadingTgp] = useState(false);
+  const [tgpModal, setTgpModal] = useState<(Partial<TanggalPentingItem> & { isNew: boolean }) | null>(null);
+  const [confirmDeleteTgp, setConfirmDeleteTgp] = useState<TanggalPentingItem | null>(null);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
+
+  const loadTanggalPenting = useCallback(async () => {
+    setLoadingTgp(true);
+    try {
+      const rows = await listTanggalPenting(true);
+      setTanggalPentingList(rows);
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal memuat daftar Tanggal Penting.');
+    } finally {
+      setLoadingTgp(false);
+    }
+  }, [onFeedback]);
+
+  useEffect(() => {
+    void loadTanggalPenting();
+  }, [loadTanggalPenting]);
+
   useRegisterBackOverlay(showForm, () => setShowForm(false));
   useRegisterBackOverlay(Boolean(inspectActivity), () => setInspectActivity(null));
   useRegisterBackOverlay(Boolean(inspectSigUrl), () => setInspectSigUrl(null));
   useRegisterBackOverlay(Boolean(previewFotoUrl), () => setPreviewFotoUrl(null));
+  useRegisterBackOverlay(Boolean(tgpModal), () => setTgpModal(null));
+  useRegisterBackOverlay(Boolean(confirmDeleteTgp), () => setConfirmDeleteTgp(null));
 
   const [namaKegiatan, setNamaKegiatan] = useState('');
   const [lokasi, setLokasi] = useState('');
@@ -73,6 +112,7 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
   const [fotoUrl, setFotoUrl] = useState('');
   const [tampilDiTanggalPenting, setTampilDiTanggalPenting] = useState(true);
   const [tanggal, setTanggal] = useState(now.isoDate);
+  const [tanggalSelesai, setTanggalSelesai] = useState(now.isoDate);
   const [jamMulai, setJamMulai] = useState('08:00');
   const [jamSelesai, setJamSelesai] = useState('11:00');
   const [tahunAjaran, setTahunAjaran] = useState(getCurrentAcademicYear());
@@ -92,6 +132,7 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
     setFotoUrl('');
     setTampilDiTanggalPenting(true);
     setTanggal(now.isoDate);
+    setTanggalSelesai(now.isoDate);
     setJamMulai('08:00');
     setJamSelesai('11:00');
     setTahunAjaran(getCurrentAcademicYear());
@@ -108,6 +149,7 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
     setFotoUrl(act.fotoUrl || '');
     setTampilDiTanggalPenting(act.tampilDiTanggalPenting !== false);
     setTanggal(act.tanggal);
+    setTanggalSelesai(act.tanggalSelesai || act.tanggal);
     setJamMulai(act.jamMulai);
     setJamSelesai(act.jamSelesai);
     setTahunAjaran(act.tahunAjaran);
@@ -149,6 +191,11 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
       onFeedback('err', 'Pilih minimal satu pegawai sasaran kegiatan.');
       return;
     }
+    const endDate = tanggalSelesai || tanggal;
+    if (endDate < tanggal) {
+      onFeedback('err', 'Tanggal selesai tidak boleh lebih awal dari tanggal mulai.');
+      return;
+    }
     setSaving(true);
     try {
       const [y, m] = tanggal.split('-').map(Number);
@@ -165,6 +212,7 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
           fotoUrl: fotoUrl.trim() || undefined,
           tampilDiTanggalPenting,
           tanggal,
+          tanggalSelesai: endDate,
           bulan: m || now.month,
           tahun: y || now.year,
           jamMulai,
@@ -177,7 +225,7 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
         !editing
       );
       setShowForm(false);
-      await onRefresh();
+      await Promise.all([onRefresh(), loadTanggalPenting()]);
       onFeedback('ok', `Kegiatan "${namaKegiatan}" berhasil disimpan.`);
     } catch (err) {
       onFeedback('err', err instanceof Error ? err.message : 'Gagal menyimpan kegiatan.');
@@ -193,192 +241,379 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
         ? `${parsedLoc.label} (${parsedLoc.url})`
         : parsedLoc.url
       : parsedLoc.label;
-    const msg = `Assalamu'alaikum. Undangan Kegiatan: *${act.namaKegiatan}*\nTanggal: ${formatTanggalID(act.tanggal)}\nWaktu: ${act.jamMulai} - ${act.jamSelesai} WIB\nLokasi: ${locLine}\nMohon melakukan konfirmasi kehadiran/TTD di APP PEGAWAI.`;
+    const msg = `Assalamu'alaikum. Undangan Kegiatan: *${act.namaKegiatan}*\nTanggal: ${formatTanggalRentangID(act.tanggal, act.tanggalSelesai)}\nWaktu: ${act.jamMulai} - ${act.jamSelesai} WIB\nLokasi: ${locLine}\nMohon melakukan konfirmasi kehadiran/TTD di APP PEGAWAI.`;
     window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleSaveTanggalPenting = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tgpModal) return;
+    const start = String(tgpModal.tanggalMulai || '').trim();
+    const end = String(tgpModal.tanggalSelesai || start).trim();
+    if (!String(tgpModal.namaKegiatan || '').trim() || !start) {
+      onFeedback('err', 'Nama agenda dan tanggal mulai wajib diisi.');
+      return;
+    }
+    if (end < start) {
+      onFeedback('err', 'Tanggal selesai tidak boleh lebih awal dari tanggal mulai.');
+      return;
+    }
+    setSaving(true);
+    try {
+      await saveTanggalPenting({ ...tgpModal, tanggalSelesai: end }, tgpModal.isNew);
+      setTgpModal(null);
+      await Promise.all([loadTanggalPenting(), onRefresh()]);
+      onFeedback('ok', 'Tanggal Penting berhasil disimpan.');
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal menyimpan Tanggal Penting.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
     <div className="space-y-4">
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-base font-bold text-[#1F2937]">Manajemen Kegiatan Pegawai</h2>
-          <p className="text-xs text-[#6B7280]">
-            Buat kegiatan, unggah foto profil kegiatan, tautan lokasi, hubungkan ke Tanggal Penting, dan pantau TTD/Izin.
-          </p>
+      {/* Header & Section Switcher */}
+      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold text-[#1F2937]">Manajemen Kegiatan &amp; Tanggal Penting</h2>
+            <p className="text-xs text-[#6B7280]">
+              Kelola jadwal kegiatan pegawai (mendukung periode multi-hari), foto profil kegiatan, tautan lokasi, serta agenda Tanggal Penting.
+            </p>
+          </div>
+          {activeTab === 'kegiatan' ? (
+            <button
+              type="button"
+              onClick={openCreate}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0A3A82] text-white text-xs font-bold hover:bg-[#062454] whitespace-nowrap shrink-0 self-start sm:self-auto"
+            >
+              <Plus className="w-4 h-4" />
+              Buat Kegiatan
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() =>
+                setTgpModal({
+                  isNew: true,
+                  namaKegiatan: '',
+                  tanggalMulai: now.isoDate,
+                  tanggalSelesai: now.isoDate,
+                  keterangan: '',
+                  targetStaffIds: [],
+                  statusAktif: 'Aktif',
+                })
+              }
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0A3A82] text-white text-xs font-bold hover:bg-[#062454] whitespace-nowrap shrink-0 self-start sm:self-auto"
+            >
+              <Plus className="w-4 h-4" />
+              Tambah Tanggal Penting
+            </button>
+          )}
         </div>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0A3A82] text-white text-xs font-bold hover:bg-[#062454]"
-        >
-          <Plus className="w-4 h-4" />
-          Buat Kegiatan
-        </button>
+
+        {/* Clean Segmented Sub-Tab Switcher */}
+        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200">
+          <button
+            type="button"
+            onClick={() => setActiveTab('kegiatan')}
+            className={`px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
+              activeTab === 'kegiatan'
+                ? 'bg-[#093275] text-white shadow-sm'
+                : 'text-[#4B5563] hover:text-[#111827]'
+            }`}
+          >
+            Kegiatan Pegawai ({activities.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('tanggal_penting')}
+            className={`px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
+              activeTab === 'tanggal_penting'
+                ? 'bg-[#093275] text-white shadow-sm'
+                : 'text-[#4B5563] hover:text-[#111827]'
+            }`}
+          >
+            Tanggal Penting ({tanggalPentingList.length})
+          </button>
+        </div>
       </div>
 
-      {/* Card Layout matching Slip Gaji TTD card aesthetic */}
-      {activities.length === 0 ? (
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-8 text-center text-xs text-[#6B7280]">
-          Belum ada kegiatan terdaftar.
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {activities.map((act) => {
-            const actsForThis = activityActions.filter((a) => a.activityId === act.id);
-            const ttdCount = actsForThis.filter((a) => a.tipeAksi === 'TTD').length;
-            const izinCount = actsForThis.filter((a) => a.tipeAksi === 'IZIN').length;
-            const saranCount = actsForThis.filter((a) => Boolean(a.saran && a.saran.trim())).length;
-            const targetCount = act.targetStaffIds?.length || 0;
-            const belumCount = Math.max(0, targetCount - actsForThis.length);
-            const targetStaffObjs = staffList.filter((s) => act.targetStaffIds.includes(s.id));
-            const parsedLoc = parseLocationWithLink(act.lokasi, act.lokasiUrl);
+      {/* TAB 1: KEGIATAN PEGAWAI */}
+      {activeTab === 'kegiatan' && (
+        <>
+          {activities.length === 0 ? (
+            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-8 text-center text-xs text-[#6B7280]">
+              Belum ada kegiatan terdaftar.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {activities.map((act) => {
+                const actsForThis = activityActions.filter((a) => a.activityId === act.id);
+                const ttdCount = actsForThis.filter((a) => a.tipeAksi === 'TTD').length;
+                const izinCount = actsForThis.filter((a) => a.tipeAksi === 'IZIN').length;
+                const saranCount = actsForThis.filter((a) => Boolean(a.saran && a.saran.trim())).length;
+                const targetCount = act.targetStaffIds?.length || 0;
+                const belumCount = Math.max(0, targetCount - actsForThis.length);
+                const targetStaffObjs = staffList.filter((s) => act.targetStaffIds.includes(s.id));
+                const parsedLoc = parseLocationWithLink(act.lokasi, act.lokasiUrl);
 
-            return (
-              <div
-                key={act.id}
-                className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
-              >
-                <div className="flex items-start gap-3.5 min-w-0 flex-1">
-                  {act.fotoUrl ? (
-                    <button
-                      type="button"
-                      onClick={() => setPreviewFotoUrl({ url: act.fotoUrl!, title: act.namaKegiatan })}
-                      className="w-20 h-20 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shrink-0 hover:ring-2 hover:ring-[#0A3A82] transition-all"
-                      title="Klik untuk memperbesar foto kegiatan"
-                    >
-                      <img
-                        src={act.fotoUrl}
-                        alt={act.namaKegiatan}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover"
-                      />
-                    </button>
-                  ) : (
-                    <div className="w-20 h-20 rounded-xl border border-slate-200 bg-slate-50 flex flex-col items-center justify-center text-slate-400 shrink-0">
-                      <ImageIcon className="w-6 h-6" />
-                      <span className="text-[9px] mt-1 font-semibold">Tanpa Foto</span>
-                    </div>
-                  )}
-
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-bold text-sm text-[#1F2937]">{act.namaKegiatan}</h3>
-                      <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-semibold">
-                        TA {act.tahunAjaran}
-                      </span>
-                      {act.tampilDiTanggalPenting && (
-                        <span className="px-2 py-0.5 rounded bg-blue-50 text-[#093275] border border-blue-200 text-[10px] font-bold">
-                          Terkoneksi Tanggal Penting
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#4B5563]">
-                      <span className="inline-flex items-center gap-1 font-medium text-[#1F2937]">
-                        <Calendar className="w-3.5 h-3.5 text-[#093275]" />
-                        {formatTanggalID(act.tanggal)}
-                      </span>
-                      <span className="inline-flex items-center gap-1 font-mono-tabular">
-                        <Clock className="w-3.5 h-3.5 text-[#093275]" />
-                        {act.jamMulai}–{act.jamSelesai} WIB
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#374151]">
-                      <MapPin className="w-3.5 h-3.5 text-[#093275] shrink-0" />
-                      {parsedLoc.label && parsedLoc.label !== parsedLoc.url && (
-                        <span>{parsedLoc.label}</span>
-                      )}
-                      {parsedLoc.url && (
-                        <a
-                          href={parsedLoc.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-blue-50 border border-blue-200 text-[#093275] font-semibold text-[11px] hover:bg-blue-100"
+                return (
+                  <div
+                    key={act.id}
+                    className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                  >
+                    <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                      {act.fotoUrl ? (
+                        <button
+                          type="button"
+                          onClick={() => setPreviewFotoUrl({ url: act.fotoUrl!, title: act.namaKegiatan })}
+                          className="w-20 h-20 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shrink-0 hover:ring-2 hover:ring-[#0A3A82] transition-all"
+                          title="Klik untuk memperbesar foto kegiatan"
                         >
-                          <ExternalLink className="w-3 h-3" />
-                          Buka Tautan Lokasi
-                        </a>
+                          <img
+                            src={act.fotoUrl}
+                            alt={act.namaKegiatan}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover"
+                          />
+                        </button>
+                      ) : (
+                        <div className="w-20 h-20 rounded-xl border border-slate-200 bg-slate-50 flex flex-col items-center justify-center text-slate-400 shrink-0">
+                          <ImageIcon className="w-6 h-6" />
+                          <span className="text-[9px] mt-1 font-semibold">Tanpa Foto</span>
+                        </div>
                       )}
+
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="font-bold text-sm text-[#1F2937]">{act.namaKegiatan}</h3>
+                          <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-semibold">
+                            TA {act.tahunAjaran}
+                          </span>
+                          {act.tampilDiTanggalPenting && (
+                            <span className="px-2 py-0.5 rounded bg-blue-50 text-[#093275] border border-blue-200 text-[10px] font-bold">
+                              Terkoneksi Tanggal Penting
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#4B5563]">
+                          <span className="inline-flex items-center gap-1 font-medium text-[#1F2937] tabular-nums">
+                            <Calendar className="w-3.5 h-3.5 text-[#093275] shrink-0" />
+                            {formatTanggalRentangHariID(act.tanggal, act.tanggalSelesai)}
+                          </span>
+                          <span className="inline-flex items-center gap-1 font-mono-tabular">
+                            <Clock className="w-3.5 h-3.5 text-[#093275] shrink-0" />
+                            {act.jamMulai}–{act.jamSelesai} WIB
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-[#374151]">
+                          <MapPin className="w-3.5 h-3.5 text-[#093275] shrink-0" />
+                          {parsedLoc.label && parsedLoc.label !== parsedLoc.url && (
+                            <span className="break-words">{parsedLoc.label}</span>
+                          )}
+                          {parsedLoc.url && (
+                            <a
+                              href={parsedLoc.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-blue-50 border border-blue-200 text-[#093275] font-semibold text-[11px] hover:bg-blue-100"
+                            >
+                              <ExternalLink className="w-3 h-3" />
+                              Buka Tautan Lokasi
+                            </a>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] font-mono-tabular">
+                          <span className="text-[#4B5563]">
+                            Peserta: <strong className="text-[#1F2937]">{targetCount}</strong>
+                          </span>
+                          <span className="text-emerald-700">
+                            TTD: <strong>{ttdCount}</strong>
+                          </span>
+                          <span className="text-blue-700">
+                            Izin: <strong>{izinCount}</strong>
+                          </span>
+                          <span className="text-red-600">
+                            Belum: <strong>{belumCount}</strong>
+                          </span>
+                          {saranCount > 0 && (
+                            <span className="text-[#093275]">
+                              Saran: <strong>{saranCount}</strong>
+                            </span>
+                          )}
+                        </div>
+                      </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] font-mono-tabular">
-                      <span className="text-[#4B5563]">
-                        Peserta: <strong className="text-[#1F2937]">{targetCount}</strong>
-                      </span>
-                      <span className="text-emerald-700">
-                        TTD: <strong>{ttdCount}</strong>
-                      </span>
-                      <span className="text-blue-700">
-                        Izin: <strong>{izinCount}</strong>
-                      </span>
-                      <span className="text-red-600">
-                        Belum: <strong>{belumCount}</strong>
-                      </span>
-                      {saranCount > 0 && (
-                        <span className="text-[#093275]">
-                          Saran: <strong>{saranCount}</strong>
-                        </span>
-                      )}
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-100">
+                      <button
+                        type="button"
+                        onClick={() => setInspectActivity(act)}
+                        className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold hover:bg-slate-50"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        Peserta &amp; TTD
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => shareWhatsApp(act)}
+                        className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs font-semibold hover:bg-emerald-100"
+                        title="Bagikan ke WhatsApp"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        WA
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => downloadActivityReportPdf(schoolName, act, targetStaffObjs, actsForThis)}
+                        className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-[#0A3A82] text-white text-xs font-semibold hover:bg-[#062454]"
+                        title="Unduh Laporan PDF"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        PDF
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openEdit(act)}
+                        className="p-2 rounded-xl border border-slate-200 hover:bg-slate-50"
+                        title="Edit"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await deleteActivity(act.id);
+                          await Promise.all([onRefresh(), loadTanggalPenting()]);
+                          onFeedback('ok', 'Kegiatan dihapus.');
+                        }}
+                        className="p-2 rounded-xl border border-red-200 text-red-600 hover:bg-red-50"
+                        title="Hapus"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5 shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => setInspectActivity(act)}
-                    className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold hover:bg-slate-50"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    Peserta &amp; TTD
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => shareWhatsApp(act)}
-                    className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs font-semibold hover:bg-emerald-100"
-                    title="Bagikan ke WhatsApp"
-                  >
-                    <MessageCircle className="w-3.5 h-3.5" />
-                    WA
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => downloadActivityReportPdf(schoolName, act, targetStaffObjs, actsForThis)}
-                    className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-[#0A3A82] text-white text-xs font-semibold hover:bg-[#062454]"
-                    title="Unduh Laporan PDF"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    PDF
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openEdit(act)}
-                    className="p-2 rounded-xl border border-slate-200 hover:bg-slate-50"
-                    title="Edit"
-                  >
-                    <Edit3 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await deleteActivity(act.id);
-                      await onRefresh();
-                      onFeedback('ok', 'Kegiatan dihapus.');
-                    }}
-                    className="p-2 rounded-xl border border-red-200 text-red-600 hover:bg-red-50"
-                    title="Hapus"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+                );
+              })}
+            </div>
+          )}
+        </>
       )}
 
-      {/* Create / Edit Modal */}
+      {/* TAB 2: TANGGAL PENTING */}
+      {activeTab === 'tanggal_penting' && (
+        <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
+          <div>
+            <h3 className="text-sm font-bold text-[#1F2937]">Daftar Tanggal Penting (Tampil di Dashboard Pegawai)</h3>
+            <p className="text-xs text-[#6B7280]">
+              Berisi agenda manual maupun kegiatan pegawai yang dicentang &ldquo;Hubungkan ke Tanggal Penting Dashboard&rdquo;. Mendukung periode beberapa hari.
+            </p>
+          </div>
+
+          {loadingTgp && tanggalPentingList.length === 0 ? (
+            <div className="p-8 text-center text-xs text-[#6B7280]">Memuat Tanggal Penting...</div>
+          ) : tanggalPentingList.length === 0 ? (
+            <div className="p-8 text-center text-xs text-[#6B7280]">
+              Belum ada Tanggal Penting terdaftar.
+            </div>
+          ) : (
+            <div className="space-y-2.5 text-xs">
+              {tanggalPentingList.map((t) => {
+                const parsedLoc = parseLocationWithLink(t.lokasi || '', t.lokasiUrl);
+                return (
+                  <div
+                    key={t.id}
+                    className="p-3.5 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="flex items-start gap-3 min-w-0 flex-1">
+                      {t.fotoUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setPreviewFotoUrl({ url: t.fotoUrl!, title: t.namaKegiatan })}
+                          className="w-14 h-14 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shrink-0 hover:ring-2 hover:ring-[#093275]"
+                          title="Ketuk untuk perbesar foto"
+                        >
+                          <img
+                            src={t.fotoUrl}
+                            alt={t.namaKegiatan}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover"
+                          />
+                        </button>
+                      )}
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-bold text-sm text-[#1F2937] break-words">{t.namaKegiatan}</span>
+                          <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(t.statusAktif)}`}>
+                            {t.statusAktif}
+                          </span>
+                          {t.activityId && (
+                            <span className="px-2 py-0.5 rounded-lg bg-blue-50 text-[#093275] border border-blue-200 text-[10px] font-bold">
+                              Terkoneksi Kegiatan
+                            </span>
+                          )}
+                        </div>
+                        <p className="font-semibold text-[#093275] font-mono-tabular">
+                          {formatTanggalRentangHariID(t.tanggalMulai, t.tanggalSelesai)}
+                        </p>
+                        {t.keterangan && (
+                          <p className="text-[#4B5563] whitespace-pre-line break-words">{t.keterangan}</p>
+                        )}
+                        {(t.lokasi || t.lokasiUrl) && (
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#374151]">
+                            <MapPin className="w-3.5 h-3.5 text-[#093275] shrink-0" />
+                            {parsedLoc.label && parsedLoc.label !== parsedLoc.url && (
+                              <span className="break-words">{parsedLoc.label}</span>
+                            )}
+                            {parsedLoc.url && (
+                              <a
+                                href={parsedLoc.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-blue-50 border border-blue-200 text-[#093275] font-semibold hover:bg-blue-100"
+                              >
+                                <ExternalLink className="w-3 h-3" />
+                                Buka Lokasi
+                              </a>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+                      <button
+                        type="button"
+                        onClick={() => setTgpModal({ ...t, isNew: false })}
+                        className="p-2 rounded-xl border border-slate-200 hover:bg-slate-100"
+                        title="Edit Tanggal Penting"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteTgp(t)}
+                        className="p-2 rounded-xl border border-red-200 text-red-600 hover:bg-red-50"
+                        title="Hapus Tanggal Penting"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Create / Edit Activity Modal */}
       {showForm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden">
@@ -471,19 +706,40 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <div className="col-span-2 sm:col-span-1">
-                  <label className="block font-bold mb-1">Tanggal *</label>
+              {/* Date Range (Periode Tanggal) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block font-bold mb-1">Tanggal Mulai *</label>
                   <input
                     type="date"
                     value={tanggal}
-                    onChange={(e) => setTanggal(e.target.value)}
-                    className="w-full px-2.5 py-2 rounded-xl border border-slate-300"
+                    onChange={(e) => {
+                      const nextStart = e.target.value;
+                      setTanggal(nextStart);
+                      if (!tanggalSelesai || tanggalSelesai < nextStart) {
+                        setTanggalSelesai(nextStart);
+                      }
+                    }}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
                     required
                   />
                 </div>
                 <div>
-                  <label className="block font-bold mb-1">Mulai *</label>
+                  <label className="block font-bold mb-1">Tanggal Selesai (Periode) *</label>
+                  <input
+                    type="date"
+                    min={tanggal}
+                    value={tanggalSelesai || tanggal}
+                    onChange={(e) => setTanggalSelesai(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block font-bold mb-1">Jam Mulai *</label>
                   <input
                     type="time"
                     value={jamMulai}
@@ -493,7 +749,7 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block font-bold mb-1">Selesai *</label>
+                  <label className="block font-bold mb-1">Jam Selesai *</label>
                   <input
                     type="time"
                     value={jamSelesai}
@@ -528,7 +784,7 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
                 <div>
                   <span className="font-bold text-[#093275] block">Hubungkan ke Tanggal Penting Dashboard</span>
                   <span className="text-[11px] text-[#4B5563]">
-                    Otomatis menyinkronkan kegiatan ini ke daftar Tanggal Penting untuk peserta sasaran.
+                    Otomatis menyinkronkan periode kegiatan ini ke daftar Tanggal Penting untuk peserta sasaran.
                   </span>
                 </div>
               </label>
@@ -593,6 +849,155 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
         </div>
       )}
 
+      {/* Tanggal Penting Create / Edit Modal */}
+      {tgpModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden text-xs">
+            <div className="bg-gradient-to-r from-[#0A3A82] to-[#062454] text-white px-5 py-3.5 flex items-center justify-between">
+              <h3 className="font-bold text-sm">{tgpModal.isNew ? 'Tambah Tanggal Penting' : 'Edit Tanggal Penting'}</h3>
+              <button type="button" onClick={() => setTgpModal(null)}>
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveTanggalPenting} className="p-5 space-y-3">
+              <div>
+                <label className="block font-bold mb-1">Nama Kegiatan / Agenda *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Misal: Rapat Kerja Ma'had"
+                  value={tgpModal.namaKegiatan || ''}
+                  onChange={(e) => setTgpModal({ ...tgpModal, namaKegiatan: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-bold mb-1">Tanggal Mulai *</label>
+                  <input
+                    type="date"
+                    required
+                    value={tgpModal.tanggalMulai || ''}
+                    onChange={(e) => {
+                      const nextStart = e.target.value;
+                      setTgpModal((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              tanggalMulai: nextStart,
+                              tanggalSelesai:
+                                !prev.tanggalSelesai || prev.tanggalSelesai < nextStart
+                                  ? nextStart
+                                  : prev.tanggalSelesai,
+                            }
+                          : null
+                      );
+                    }}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Tanggal Selesai</label>
+                  <input
+                    type="date"
+                    min={tgpModal.tanggalMulai || undefined}
+                    value={tgpModal.tanggalSelesai || tgpModal.tanggalMulai || ''}
+                    onChange={(e) => setTgpModal({ ...tgpModal, tanggalSelesai: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Keterangan / Deskripsi</label>
+                <textarea
+                  rows={2}
+                  value={tgpModal.keterangan || ''}
+                  onChange={(e) => setTgpModal({ ...tgpModal, keterangan: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Status</label>
+                <select
+                  value={tgpModal.statusAktif || 'Aktif'}
+                  onChange={(e) =>
+                    setTgpModal({ ...tgpModal, statusAktif: e.target.value as 'Aktif' | 'Tidak Aktif' })
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                >
+                  <option value="Aktif">Aktif</option>
+                  <option value="Tidak Aktif">Tidak Aktif</option>
+                </select>
+              </div>
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setTgpModal(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 font-semibold"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold disabled:opacity-60"
+                >
+                  {saving ? 'Menyimpan...' : 'Simpan'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm Delete Tanggal Penting Modal */}
+      {confirmDeleteTgp && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-4">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm overflow-hidden text-xs">
+            <div className="bg-red-600 text-white px-5 py-3.5 flex items-center justify-between">
+              <h3 className="font-bold text-sm">Konfirmasi Hapus</h3>
+              <button type="button" onClick={() => setConfirmDeleteTgp(null)}>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4">
+              <p className="text-[#1F2937] leading-relaxed">
+                Hapus Tanggal Penting <strong>{confirmDeleteTgp.namaKegiatan}</strong>?
+              </p>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteTgp(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 font-semibold"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={async () => {
+                    setSaving(true);
+                    try {
+                      await deleteTanggalPenting(confirmDeleteTgp.id);
+                      setConfirmDeleteTgp(null);
+                      await Promise.all([loadTanggalPenting(), onRefresh()]);
+                      onFeedback('ok', 'Tanggal Penting dihapus.');
+                    } catch (err) {
+                      onFeedback('err', err instanceof Error ? err.message : 'Gagal menghapus Tanggal Penting.');
+                    } finally {
+                      setSaving(false);
+                    }
+                  }}
+                  className="px-4 py-2 rounded-xl bg-red-600 text-white font-bold hover:bg-red-700 disabled:opacity-60"
+                >
+                  {saving ? 'Menghapus...' : 'Hapus'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Inspect Participants & Signatures Modal */}
       {inspectActivity && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
@@ -600,8 +1005,9 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
             <div className="bg-gradient-to-r from-[#0A3A82] to-[#062454] text-white px-5 py-4 flex items-center justify-between">
               <div>
                 <h3 className="font-bold text-base">Daftar Peserta &amp; TTD — {inspectActivity.namaKegiatan}</h3>
-                <p className="text-[11px] text-blue-100 mt-0.5">
-                  {formatTanggalID(inspectActivity.tanggal)} · {inspectActivity.jamMulai}–{inspectActivity.jamSelesai} WIB
+                <p className="text-[11px] text-blue-100 mt-0.5 tabular-nums">
+                  {formatTanggalRentangHariID(inspectActivity.tanggal, inspectActivity.tanggalSelesai)} ·{' '}
+                  {inspectActivity.jamMulai}–{inspectActivity.jamSelesai} WIB
                 </p>
               </div>
               <button type="button" onClick={() => setInspectActivity(null)}>
