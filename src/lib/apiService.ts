@@ -166,6 +166,7 @@ export async function getPublicSettings(): Promise<{
   school: SchoolSettings;
   needsBootstrap: boolean;
   hasAdmin: boolean;
+  fonnteConfigured?: boolean;
 }> {
   return apiGet('/api/settings/public');
 }
@@ -191,6 +192,25 @@ export async function loginWithUsernamePassword(username: string, password: stri
   const res = await apiPost<AuthSessionResponse>('/api/auth/login', { username, password });
   setAuthToken(res.token);
   return res;
+}
+
+export async function requestForgotPassword(params: {
+  identifier: string;
+  notifyAdminFallback?: boolean;
+}): Promise<{
+  ok: boolean;
+  delivery: 'whatsapp' | 'manual_admin';
+  message: string;
+}> {
+  return apiPost('/api/auth/forgot-password/request', params);
+}
+
+export async function confirmForgotPassword(params: {
+  identifier: string;
+  otp: string;
+  newPassword: string;
+}): Promise<{ ok: boolean; message: string }> {
+  return apiPost('/api/auth/forgot-password/confirm', params);
 }
 
 export async function getCurrentSession(): Promise<{

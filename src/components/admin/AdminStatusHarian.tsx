@@ -12,6 +12,7 @@ import {
   LogIn,
   LogOut,
   MessageCircle,
+  Paperclip,
   PenTool,
   User,
   X,
@@ -29,6 +30,7 @@ import {
   sanitizeSafeUrl,
 } from '../../lib/utils';
 import { useRegisterBackOverlay } from '../../hooks/useDashboardBackNavigation';
+import { DokumentasiModal, type DokumentasiPreviewItem } from '../DokumentasiModal';
 import type {
   Activity,
   ActivityAction,
@@ -72,6 +74,7 @@ interface ActivityFeedItem {
   timeLabel: string;
   sortKey: number;
   iconKind: 'checkin' | 'checkout' | 'izin' | 'cuti' | 'ttd_kegiatan' | 'ttd_mukafaah' | 'jurnal';
+  attachmentUrl?: string;
   pendingIzin?: IzinRequest;
   pendingCuti?: CutiRequest;
 }
@@ -140,8 +143,10 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [displayLimit, setDisplayLimit] = useState(120);
   const [selectedBiodataStaff, setSelectedBiodataStaff] = useState<StaffProfile | null>(null);
+  const [docPreview, setDocPreview] = useState<DokumentasiPreviewItem | null>(null);
 
   useRegisterBackOverlay(Boolean(selectedBiodataStaff), () => setSelectedBiodataStaff(null));
+  useRegisterBackOverlay(Boolean(docPreview), () => setDocPreview(null));
 
   const now = getJakartaDateParts();
   const todayIso = now.isoDate;
@@ -242,6 +247,7 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
         timeLabel: ts.timeLabel,
         sortKey: ts.sortKey,
         iconKind: 'izin',
+        attachmentUrl: sanitizeSafeUrl(iz.lampiranUrl),
         pendingIzin: isPending ? iz : undefined,
       });
 
@@ -658,6 +664,23 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
                             </p>
                           </div>
                           <p className="text-[11px] text-[#6B7280] leading-relaxed pl-9">{ev.detailText}</p>
+                          {ev.attachmentUrl && (
+                            <div className="pl-9 pt-1">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDocPreview({
+                                    url: ev.attachmentUrl!,
+                                    title: `Lampiran Izin · ${ev.staffNama}`,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[#093275] text-[11px] font-semibold transition-colors"
+                              >
+                                <Paperclip className="w-3.5 h-3.5 shrink-0" />
+                                Lihat Lampiran Bukti
+                              </button>
+                            </div>
+                          )}
                           {ev.extraWarning && (
                             <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 mt-1 ml-9 inline-flex items-center gap-1">
                               <AlertTriangle className="w-3 h-3 shrink-0" />
@@ -939,6 +962,8 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
           </div>
         );
       })()}
+
+      <DokumentasiModal doc={docPreview} onClose={() => setDocPreview(null)} />
     </div>
   );
 };

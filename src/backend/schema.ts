@@ -118,6 +118,7 @@ export const SCHEMA_STATEMENTS: string[] = [
     penggantiNama TEXT NOT NULL,
     tugasDilimpahkan TEXT NOT NULL,
     pernyataanDisetujui INTEGER NOT NULL DEFAULT 1,
+    lampiranUrl TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'MENUNGGU',
     catatanAdmin TEXT NOT NULL DEFAULT '',
     reviewedBy TEXT NOT NULL DEFAULT '',
@@ -126,6 +127,16 @@ export const SCHEMA_STATEMENTS: string[] = [
     updatedAt TEXT NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS idx_izin_staff ON izinRequests(staffId)`,
+  `CREATE TABLE IF NOT EXISTS passwordResetTokens (
+    id TEXT PRIMARY KEY,
+    staffId TEXT NOT NULL,
+    codeHash TEXT NOT NULL,
+    expiresAt INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    usedAt TEXT NOT NULL DEFAULT '',
+    createdAt TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_pwd_reset_staff ON passwordResetTokens(staffId, createdAt)`,
   `CREATE TABLE IF NOT EXISTS cutiRequests (
     id TEXT PRIMARY KEY,
     staffId TEXT NOT NULL,
@@ -745,6 +756,10 @@ export async function ensureSchema(db: DbAdapter): Promise<void> {
     const actActionCols = await db.prepare('PRAGMA table_info(activityActions)').all<{ name: string }>();
     if (!actActionCols.results.some((c) => c.name === 'saran')) {
       await db.prepare("ALTER TABLE activityActions ADD COLUMN saran TEXT NOT NULL DEFAULT ''").run();
+    }
+    const izinCols = await db.prepare('PRAGMA table_info(izinRequests)').all<{ name: string }>();
+    if (!izinCols.results.some((c) => c.name === 'lampiranUrl')) {
+      await db.prepare("ALTER TABLE izinRequests ADD COLUMN lampiranUrl TEXT NOT NULL DEFAULT ''").run();
     }
   } catch {
     // Ignore if already exists

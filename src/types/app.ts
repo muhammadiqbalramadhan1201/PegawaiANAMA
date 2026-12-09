@@ -166,6 +166,7 @@ export interface IzinRequest {
   penggantiNama: string;
   tugasDilimpahkan: string;
   pernyataanDisetujui: boolean;
+  lampiranUrl?: string;
   status: 'MENUNGGU' | 'DISETUJUI' | 'DITOLAK';
   catatanAdmin?: string;
   reviewedBy?: string;

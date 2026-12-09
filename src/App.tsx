@@ -24,6 +24,7 @@ const DEFAULT_SCHOOL: SchoolSettings = {
 function AppContent() {
   const [school, setSchool] = useState<SchoolSettings>(DEFAULT_SCHOOL);
   const [needsBootstrap, setNeedsBootstrap] = useState(false);
+  const [fonnteConfigured, setFonnteConfigured] = useState<boolean | undefined>(undefined);
   const [authLoading, setAuthLoading] = useState(true);
   const [staff, setStaff] = useState<StaffProfile | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -39,6 +40,9 @@ function AppContent() {
       }
       if (typeof pub?.needsBootstrap === 'boolean') {
         setNeedsBootstrap(pub.needsBootstrap);
+      }
+      if (typeof pub?.fonnteConfigured === 'boolean') {
+        setFonnteConfigured(pub.fonnteConfigured);
       }
     } catch {
       // Keep current school defaults if offline momentarily
@@ -129,6 +133,7 @@ function AppContent() {
       <LoginView
         school={school}
         needsBootstrap={needsBootstrap}
+        fonnteConfigured={fonnteConfigured}
         externalError={authError}
         onAuthSuccess={handleAuthSuccess}
       />

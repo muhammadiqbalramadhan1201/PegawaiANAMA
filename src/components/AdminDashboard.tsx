@@ -11,11 +11,13 @@ import {
   ClipboardCheck,
   Database,
   DollarSign,
+  LayoutGrid,
   LogOut,
   PenTool,
   ShieldAlert,
   UserCheck,
   Users,
+  X,
 } from 'lucide-react';
 import {
   getDashboardSummary,
@@ -63,6 +65,7 @@ import {
   BackNavigationProvider,
   useBackNavigationContext,
   useDashboardBackNavigation,
+  useRegisterBackOverlay,
 } from '../hooks/useDashboardBackNavigation';
 
 export type AdminMenu =
@@ -96,8 +99,10 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
   const [menuHistory, setMenuHistory] = useState<AdminMenu[]>([]);
   const [kinerjaInitialSubtab, setKinerjaInitialSubtab] = useState<KinerjaAdminSubtab>('akses_periode');
   const [kegiatanInitialTab, setKegiatanInitialTab] = useState<'kegiatan' | 'tanggal_penting'>('kegiatan');
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
   const { overlayCount, closeAllOverlays, setDashboardHandler, setStepBackHandler, goBack } =
     useBackNavigationContext();
+  useRegisterBackOverlay(showMoreMenu, () => setShowMoreMenu(false));
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -176,7 +181,9 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
     const key = String(rawMenu || '').trim().toLowerCase();
     if (!key) return;
     closeAllOverlays();
-    if (key === 'payroll' || key === 'penggajian') {
+    if (key === 'pegawai') {
+      navigateMenu('pegawai');
+    } else if (key === 'payroll' || key === 'penggajian') {
       navigateMenu('penggajian');
     } else if (key === 'kegiatan') {
       setKegiatanInitialTab('kegiatan');
@@ -186,6 +193,8 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
     } else if (key === 'tanggal_penting') {
       setKegiatanInitialTab('tanggal_penting');
       navigateMenu('kegiatan');
+    } else if (key === 'kontrol_notif') {
+      navigateMenu('kontrol_notif');
     } else {
       navigateMenu('status_harian');
     }
@@ -290,18 +299,57 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
     await onLogout();
   };
 
-  const navItems: { key: AdminMenu; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }[] = [
-    { key: 'status_harian', label: 'Status Harian', icon: ClipboardCheck, badge: pendingCounts.izinCuti },
-    { key: 'pegawai', label: 'Pegawai', icon: Users, badge: pendingCounts.akun },
-    { key: 'rekap_absensi', label: 'Rekap Absensi', icon: CalendarDays },
-    { key: 'resume_absensi', label: 'Resume Absensi', icon: BarChart3 },
-    { key: 'penggajian', label: 'Penggajian', icon: DollarSign },
-    { key: 'ttd_gaji', label: 'TTD Gaji', icon: PenTool },
-    { key: 'kegiatan', label: 'Kegiatan', icon: ActivityIcon },
-    { key: 'kinerja', label: 'Kinerja', icon: Award, badge: pendingCounts.kinerja },
-    { key: 'kontrol_notif', label: 'Kontrol Notif', icon: Bell },
-    { key: 'master_data', label: 'Master Data', icon: Database },
+  type NavItemDef = {
+    key: AdminMenu;
+    label: string;
+    shortLabel: string;
+    icon: React.ComponentType<{ className?: string }>;
+    badge?: number;
+  };
+
+  const navGroups: { title: string; items: NavItemDef[] }[] = [
+    {
+      title: 'Pemantauan & Absensi',
+      items: [
+        { key: 'status_harian', label: 'Status Harian', shortLabel: 'Harian', icon: ClipboardCheck, badge: pendingCounts.izinCuti },
+        { key: 'rekap_absensi', label: 'Rekap Absensi', shortLabel: 'Absensi', icon: CalendarDays },
+        { key: 'resume_absensi', label: 'Resume Absensi', shortLabel: 'Resume', icon: BarChart3 },
+      ],
+    },
+    {
+      title: 'Pegawai & Keuangan',
+      items: [
+        { key: 'pegawai', label: 'Pegawai', shortLabel: 'Pegawai', icon: Users, badge: pendingCounts.akun },
+        { key: 'penggajian', label: 'Penggajian', shortLabel: 'Gaji', icon: DollarSign },
+        { key: 'ttd_gaji', label: 'TTD Gaji', shortLabel: 'TTD Gaji', icon: PenTool },
+      ],
+    },
+    {
+      title: 'Agenda, Kinerja & Sistem',
+      items: [
+        { key: 'kegiatan', label: 'Kegiatan', shortLabel: 'Kegiatan', icon: ActivityIcon },
+        { key: 'kinerja', label: 'Kinerja', shortLabel: 'Kinerja', icon: Award, badge: pendingCounts.kinerja },
+        { key: 'kontrol_notif', label: 'Kontrol Notif', shortLabel: 'Notif', icon: Bell },
+        { key: 'master_data', label: 'Master Data', shortLabel: 'Master', icon: Database },
+      ],
+    },
   ];
+
+  const navItems: NavItemDef[] = navGroups.flatMap((g) => g.items);
+
+  const primaryMobileKeys: AdminMenu[] = ['status_harian', 'pegawai', 'rekap_absensi', 'kinerja'];
+  const primaryMobileItems = primaryMobileKeys
+    .map((key) => navItems.find((item) => item.key === key))
+    .filter((item): item is NavItemDef => Boolean(item));
+  const secondaryMobileItems = navItems.filter((item) => !primaryMobileKeys.includes(item.key));
+
+  const openAdminMenu = (key: AdminMenu) => {
+    setShowMoreMenu(false);
+    if (key === 'kegiatan') {
+      setKegiatanInitialTab('kegiatan');
+    }
+    navigateMenu(key);
+  };
 
   return (
     <div className="min-h-screen bg-app-pattern flex flex-col pb-24 md:pb-8 print:bg-white print:pb-0">
@@ -342,10 +390,10 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => onSwitchToEmployeeView()}
-                className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold flex items-center gap-1.5"
+                className="hidden sm:inline-flex px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold items-center gap-1.5 whitespace-nowrap shrink-0"
               >
                 <UserCheck className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Mode Pegawai</span>
+                <span>Mode Pegawai</span>
               </button>
             )}
             <div className="hidden md:block text-right px-2">
@@ -355,50 +403,61 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
             <button
               type="button"
               onClick={() => void handleLogout()}
-              className="px-3 py-1.5 rounded-xl bg-red-600/90 hover:bg-red-700 text-white text-xs font-semibold flex items-center gap-1.5"
+              className="hidden sm:inline-flex px-3 py-1.5 rounded-xl bg-red-600/90 hover:bg-red-700 text-white text-xs font-semibold items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <LogOut className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Logout</span>
+              <span>Logout</span>
             </button>
-          </div>
-        </div>
-
-        {/* Desktop Menu Bar (8 module tabs + Logout in header = all 9 menus accessible) */}
-        <div className="bg-[#062152]/70 border-t border-white/10">
-          <div className="max-w-7xl mx-auto px-4 flex items-center gap-1 overflow-x-auto no-scrollbar py-1.5">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active = menu === item.key;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => {
-                    if (item.key === 'kegiatan') {
-                      setKegiatanInitialTab('kegiatan');
-                    }
-                    navigateMenu(item.key);
-                  }}
-                  className={`px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 transition-colors relative ${
-                    active ? 'bg-white text-[#093275] shadow-sm' : 'text-blue-100 hover:bg-white/10'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{item.label}</span>
-                  {item.badge !== undefined && item.badge > 0 && (
-                    <span className="ml-0.5 px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-bold leading-none">
-                      {item.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
           </div>
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="max-w-7xl w-full mx-auto px-4 py-4 space-y-4 flex-1 print:max-w-none print:p-0">
+      {/* Desktop Left Sidebar + Main Content Shell */}
+      <div className="max-w-7xl w-full mx-auto px-4 py-4 flex items-start gap-5 flex-1 print:max-w-none print:p-0 print:block">
+        <aside className="print:hidden hidden md:flex flex-col w-64 shrink-0 bg-white rounded-2xl border border-slate-200 shadow-sm p-3 sticky top-20 space-y-4">
+          {navGroups.map((group) => (
+            <div key={group.title} className="space-y-1">
+              <p className="px-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                {group.title}
+              </p>
+              <div className="space-y-0.5">
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const active = menu === item.key;
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => openAdminMenu(item.key)}
+                      className={`w-full min-h-[40px] px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 transition-colors whitespace-nowrap ${
+                        active
+                          ? 'bg-[#093275] text-white shadow-sm'
+                          : 'text-[#1F2937] hover:bg-slate-100 hover:text-[#093275]'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-[#093275]'}`} />
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                      {item.badge !== undefined && item.badge > 0 && (
+                        <span
+                          className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none tabular-nums shrink-0 ${
+                            active ? 'bg-red-500 text-white' : 'bg-red-600 text-white'
+                          }`}
+                        >
+                          {item.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </aside>
+
+        {/* Main Content */}
+        <main className="flex-1 min-w-0 space-y-4 print:w-full print:p-0">
         {feedback && (
           <div
             className={`print:hidden p-3.5 rounded-xl border text-xs font-medium flex items-center gap-2 ${
@@ -660,46 +719,148 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
             onFeedback={handleFeedback}
           />
         )}
-      </main>
+        </main>
+      </div>
 
-      {/* Solid Deep Navy Mobile Sticky Bottom Navigation */}
-      <nav className="print:hidden md:hidden fixed bottom-0 inset-x-0 bg-[#093275] text-white border-t border-[#062152] shadow-[0_-4px_20px_rgba(0,0,0,0.22)] z-30 flex items-center overflow-x-auto no-scrollbar px-1.5 py-1.5 gap-1 h-[68px]">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const active = menu === item.key;
-          return (
-            <button
-              key={item.key}
-              type="button"
-              onClick={() => {
-                if (item.key === 'kegiatan') {
-                  setKegiatanInitialTab('kegiatan');
-                }
-                navigateMenu(item.key);
-              }}
-              className={`min-w-[72px] flex-1 h-full flex flex-col items-center justify-center py-1 px-1.5 rounded-xl text-[10px] font-semibold relative transition-colors ${
-                active ? 'bg-[#062152] text-white shadow-inner' : 'text-blue-100/90 hover:bg-white/10 hover:text-white'
-              }`}
-            >
-              <Icon className="w-4 h-4 mb-0.5" />
-              <span className="truncate max-w-[68px]">{item.label}</span>
-              {item.badge !== undefined && item.badge > 0 && (
-                <span className="absolute top-1 right-2.5 w-4 h-4 rounded-full bg-red-600 text-white text-[9px] font-bold flex items-center justify-center shadow">
-                  {item.badge}
-                </span>
-              )}
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          onClick={() => void handleLogout()}
-          className="min-w-[62px] h-full flex flex-col items-center justify-center py-1 px-1.5 rounded-xl text-[10px] font-semibold text-blue-100/90 hover:bg-red-600/80 hover:text-white transition-colors"
+      {/* Grouped 5-Slot Mobile Bottom Navigation Bar */}
+      {(() => {
+        const isSecondaryActive = secondaryMobileItems.some((item) => item.key === menu);
+        const isMoreActive = showMoreMenu || isSecondaryActive;
+        const secondaryBadgeCount = secondaryMobileItems.reduce((acc, item) => acc + (item.badge || 0), 0);
+
+        return (
+          <nav className="print:hidden md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#093275] text-white border-t border-[#062152] shadow-[0_-4px_20px_rgba(0,0,0,0.22)]">
+            <div className="grid grid-cols-5 items-center h-16 px-1.5 py-1 gap-1">
+              {primaryMobileItems.map((item) => {
+                const Icon = item.icon;
+                const active = !showMoreMenu && menu === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => openAdminMenu(item.key)}
+                    className={`relative h-full min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-1 rounded-xl transition-colors whitespace-nowrap shrink-0 ${
+                      active ? 'bg-[#062152] text-white shadow-inner' : 'text-blue-100/90 hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    <div className="relative">
+                      <Icon className="w-5 h-5" />
+                      {item.badge !== undefined && item.badge > 0 && (
+                        <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center shadow tabular-nums">
+                          {item.badge}
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[11px] font-semibold truncate max-w-full">{item.shortLabel}</span>
+                  </button>
+                );
+              })}
+
+              <button
+                type="button"
+                onClick={() => setShowMoreMenu((prev) => !prev)}
+                className={`relative h-full min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-1 rounded-xl transition-colors whitespace-nowrap shrink-0 ${
+                  isMoreActive
+                    ? 'bg-[#062152] text-white shadow-inner'
+                    : 'text-blue-100/90 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                <div className="relative">
+                  <LayoutGrid className="w-5 h-5" />
+                  {secondaryBadgeCount > 0 && (
+                    <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center shadow tabular-nums">
+                      {secondaryBadgeCount}
+                    </span>
+                  )}
+                </div>
+                <span className="text-[11px] font-semibold">Lainnya</span>
+              </button>
+            </div>
+          </nav>
+        );
+      })()}
+
+      {/* Admin "Menu Lainnya" Bottom Sheet Grid (Mobile) */}
+      {showMoreMenu && (
+        <div
+          className="print:hidden md:hidden fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-[1px]"
+          onClick={() => setShowMoreMenu(false)}
         >
-          <LogOut className="w-4 h-4 mb-0.5" />
-          <span>Logout</span>
-        </button>
-      </nav>
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg bg-white rounded-t-3xl shadow-2xl border border-slate-200 overflow-hidden pb-6"
+          >
+            <div className="w-10 h-1.5 bg-slate-300 rounded-full mx-auto mt-3 mb-1" />
+            <div className="px-5 py-3 border-b border-slate-100 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-[#1F2937]">Menu Admin Lainnya</h3>
+                <p className="text-[11px] text-[#6B7280]">{adminStaff.namaLengkap} · Administrator</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMoreMenu(false)}
+                className="p-2 rounded-xl hover:bg-slate-100 text-slate-500 min-h-[40px] min-w-[40px] flex items-center justify-center"
+                aria-label="Tutup menu"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 grid grid-cols-3 gap-2.5 text-xs">
+              {secondaryMobileItems.map((item) => {
+                const Icon = item.icon;
+                const active = menu === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => openAdminMenu(item.key)}
+                    className={`relative p-3 rounded-2xl border flex flex-col items-center justify-center text-center gap-1.5 min-h-[82px] transition-colors ${
+                      active
+                        ? 'bg-blue-50 border-[#093275] text-[#093275]'
+                        : 'bg-slate-50 border-slate-200 text-[#1F2937] hover:bg-blue-50/50'
+                    }`}
+                  >
+                    {item.badge !== undefined && item.badge > 0 && (
+                      <span className="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                        {item.badge}
+                      </span>
+                    )}
+                    <Icon className="w-5 h-5 text-[#093275]" />
+                    <span className="font-semibold leading-tight">{item.label}</span>
+                  </button>
+                );
+              })}
+
+              {onSwitchToEmployeeView && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    onSwitchToEmployeeView();
+                  }}
+                  className="p-3 rounded-2xl border border-emerald-200 bg-emerald-50/60 text-emerald-800 hover:bg-emerald-50 flex flex-col items-center justify-center text-center gap-1.5 min-h-[82px] transition-colors"
+                >
+                  <UserCheck className="w-5 h-5 text-emerald-700" />
+                  <span className="font-semibold leading-tight">Mode Pegawai</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMoreMenu(false);
+                  void handleLogout();
+                }}
+                className="p-3 rounded-2xl border border-red-200 bg-red-50/60 text-red-700 hover:bg-red-50 flex flex-col items-center justify-center text-center gap-1.5 min-h-[82px] transition-colors"
+              >
+                <LogOut className="w-5 h-5 text-red-600" />
+                <span className="font-semibold leading-tight">Logout</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

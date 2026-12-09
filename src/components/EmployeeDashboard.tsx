@@ -21,10 +21,12 @@ import {
   Home,
   Image as ImageIcon,
   KeyRound,
+  LayoutGrid,
   LogIn,
   LogOut,
   MapPin,
   MessageCircle,
+  Paperclip,
   PenTool,
   RefreshCw,
   Trash2,
@@ -191,6 +193,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   const [activitySaran, setActivitySaran] = useState('');
   const [saranActivityTarget, setSaranActivityTarget] = useState<{ activity: Activity; saran: string } | null>(null);
   const [previewActivityPhoto, setPreviewActivityPhoto] = useState<{ url: string; title: string } | null>(null);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   // Filters
@@ -222,6 +225,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   const [izinAlasan, setIzinAlasan] = useState('');
   const [izinPenggantiId, setIzinPenggantiId] = useState('');
   const [izinTugas, setIzinTugas] = useState('');
+  const [izinLampiranUrl, setIzinLampiranUrl] = useState('');
+  const [uploadingIzinLampiran, setUploadingIzinLampiran] = useState(false);
   const [izinSetuju, setIzinSetuju] = useState(false);
 
   // Cuti form
@@ -281,6 +286,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   useRegisterBackOverlay(showTanggalPentingModal, () => setShowTanggalPentingModal(false));
   useRegisterBackOverlay(showForceCheckOutConfirm, () => setShowForceCheckOutConfirm(false));
   useRegisterBackOverlay(showHolidayCheckInModal, () => setShowHolidayCheckInModal(false));
+  useRegisterBackOverlay(showMoreMenu, () => setShowMoreMenu(false));
   useRegisterBackOverlay(showChangePwd && !Boolean(staff.mustChangePassword), () => setShowChangePwd(false));
 
   const tabRef = useRef<EmpTab>(tab);
@@ -896,6 +902,22 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     }
   };
 
+  const handleUploadIzinLampiran = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingIzinLampiran(true);
+    try {
+      const url = await uploadStaffDocument(file, 'izin_lampiran');
+      setIzinLampiranUrl(url);
+      setFeedback({ type: 'ok', text: 'Lampiran bukti izin berhasil diunggah.' });
+    } catch (err) {
+      setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Gagal mengunggah lampiran izin.' });
+    } finally {
+      setUploadingIzinLampiran(false);
+    }
+  };
+
   const handleSubmitIzin = async (e: React.FormEvent) => {
     e.preventDefault();
     const pengganti = activeColleagues.find((c) => c.id === izinPenggantiId);
@@ -922,10 +944,12 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         penggantiNama: pengganti.namaLengkap,
         tugasDilimpahkan: izinTugas.trim(),
         pernyataanDisetujui: true,
+        lampiranUrl: izinLampiranUrl || undefined,
       });
       setShowIzinModal(false);
       setIzinAlasan('');
       setIzinTugas('');
+      setIzinLampiranUrl('');
       setIzinSetuju(false);
       setFeedback({ type: 'ok', text: 'Pengajuan izin berhasil dikirim dan menunggu persetujuan Administrator.' });
       await loadAll();
@@ -2536,59 +2560,234 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         )}
       </main>
 
-      {/* Solid Deep Navy Bottom Navigation Bar matching reference theme */}
-      <nav className="print:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#093275] text-white border-t border-[#062152] shadow-[0_-4px_20px_rgba(0,0,0,0.22)]">
-        <div className="max-w-4xl mx-auto flex items-center overflow-x-auto no-scrollbar h-[68px] px-1.5 py-1.5 gap-1">
-          {[
-            { id: 'awal', label: 'Awal', icon: Home, badge: 0 },
-            { id: 'ttd', label: 'TTD', icon: PenTool, badge: totalTtdBadgeCount },
-            { id: 'kegiatan', label: 'Kegiatan', icon: ClipboardList, badge: activityBadgeCount },
-            { id: 'kinerja', label: 'Kinerja', icon: Award, badge: kinerjaBadgeCount },
-            ...(hasKepalaUnitAccess
-              ? [{ id: 'kepala_unit', label: 'Kepala Unit', icon: FileCheck2, badge: kepalaUnitBadgeTotal }]
-              : []),
-          ].map((item) => {
-            const Icon = item.icon;
-            const active = tab === item.id;
-            return (
+      {/* Grouped 5-Slot Bottom Navigation Bar */}
+      {(() => {
+        const moreBadgeCount = kontrolPendingCount + newImportantDatesCount + (hasKepalaUnitAccess ? kepalaUnitBadgeTotal : 0);
+        const isMoreTabActive =
+          showMoreMenu || tab === 'kontrol_kerja' || tab === 'jurnal_mengajar' || tab === 'kepala_unit';
+        const primaryTabs = [
+          { id: 'awal', label: 'Awal', icon: Home, badge: 0 },
+          { id: 'ttd', label: 'TTD', icon: PenTool, badge: totalTtdBadgeCount },
+          { id: 'kegiatan', label: 'Kegiatan', icon: ClipboardList, badge: activityBadgeCount },
+          { id: 'kinerja', label: 'Kinerja', icon: Award, badge: kinerjaBadgeCount },
+        ];
+        return (
+          <nav className="print:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#093275] text-white border-t border-[#062152] shadow-[0_-4px_20px_rgba(0,0,0,0.22)]">
+            <div className="max-w-4xl mx-auto grid grid-cols-5 items-center h-16 px-1.5 py-1 gap-1">
+              {primaryTabs.map((item) => {
+                const Icon = item.icon;
+                const active = !showMoreMenu && tab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setShowMoreMenu(false);
+                      if (item.id === 'kegiatan') {
+                        openKegiatanTab();
+                      } else if (item.id === 'kinerja') {
+                        openKinerjaFromAlert();
+                      } else {
+                        navigateTab(item.id as EmpTab);
+                      }
+                    }}
+                    className={`relative h-full min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-1 rounded-xl transition-colors whitespace-nowrap shrink-0 ${
+                      active ? 'bg-[#062152] text-white shadow-inner' : 'text-blue-100/90 hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    <div className="relative">
+                      <Icon className="w-5 h-5" />
+                      {item.badge > 0 && (
+                        <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center shadow tabular-nums">
+                          {item.badge}
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[11px] font-semibold truncate max-w-full">{item.label}</span>
+                  </button>
+                );
+              })}
+
               <button
-                key={item.id}
                 type="button"
-                onClick={() => {
-                  if (item.id === 'kegiatan') {
-                    openKegiatanTab();
-                  } else if (item.id === 'kinerja') {
-                    openKinerjaFromAlert();
-                  } else {
-                    navigateTab(item.id as EmpTab);
-                  }
-                }}
-                className={`relative flex-1 min-w-[64px] h-full flex flex-col items-center justify-center gap-0.5 px-2 rounded-xl transition-colors whitespace-nowrap shrink-0 ${
-                  active ? 'bg-[#062152] text-white shadow-inner' : 'text-blue-100/90 hover:bg-white/10 hover:text-white'
+                onClick={() => setShowMoreMenu((prev) => !prev)}
+                className={`relative h-full min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-1 rounded-xl transition-colors whitespace-nowrap shrink-0 ${
+                  isMoreTabActive
+                    ? 'bg-[#062152] text-white shadow-inner'
+                    : 'text-blue-100/90 hover:bg-white/10 hover:text-white'
                 }`}
               >
                 <div className="relative">
-                  <Icon className="w-5 h-5" />
-                  {item.badge > 0 && (
-                    <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center shadow">
-                      {item.badge}
+                  <LayoutGrid className="w-5 h-5" />
+                  {moreBadgeCount > 0 && (
+                    <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center shadow tabular-nums">
+                      {moreBadgeCount}
                     </span>
                   )}
                 </div>
-                <span className="text-[11px] font-semibold">{item.label}</span>
+                <span className="text-[11px] font-semibold">Lainnya</span>
               </button>
-            );
-          })}
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="flex-1 min-w-[60px] h-full flex flex-col items-center justify-center gap-0.5 px-2 rounded-xl text-blue-100/90 hover:bg-red-600/80 hover:text-white transition-colors whitespace-nowrap shrink-0"
+            </div>
+          </nav>
+        );
+      })()}
+
+      {/* Employee "Menu Lainnya" Bottom Sheet Grid */}
+      {showMoreMenu && (
+        <div
+          className="print:hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-[1px]"
+          onClick={() => setShowMoreMenu(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden pb-6 sm:pb-4"
           >
-            <LogOut className="w-5 h-5" />
-            <span className="text-[11px] font-semibold">Logout</span>
-          </button>
+            <div className="w-10 h-1.5 bg-slate-300 rounded-full mx-auto mt-3 mb-1 sm:hidden" />
+            <div className="px-5 py-3 border-b border-slate-100 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-[#1F2937]">Menu Pegawai Lainnya</h3>
+                <p className="text-[11px] text-[#6B7280]">Akses cepat fitur harian, riwayat, dan akun</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMoreMenu(false)}
+                className="p-2 rounded-xl hover:bg-slate-100 text-slate-500 min-h-[40px] min-w-[40px] flex items-center justify-center"
+                aria-label="Tutup menu"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 grid grid-cols-3 gap-2.5 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMoreMenu(false);
+                  navigateTab('kontrol_kerja');
+                }}
+                className={`relative p-3 rounded-2xl border flex flex-col items-center justify-center text-center gap-1.5 min-h-[82px] transition-colors ${
+                  tab === 'kontrol_kerja'
+                    ? 'bg-blue-50 border-[#093275] text-[#093275]'
+                    : 'bg-slate-50 border-slate-200 text-[#1F2937] hover:bg-blue-50/50'
+                }`}
+              >
+                {kontrolPendingCount > 0 && (
+                  <span className="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                    {kontrolPendingCount}
+                  </span>
+                )}
+                <ClipboardCheck className="w-5 h-5 text-[#093275]" />
+                <span className="font-semibold leading-tight">Kontrol Kerja</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMoreMenu(false);
+                  navigateTab('jurnal_mengajar');
+                }}
+                className={`p-3 rounded-2xl border flex flex-col items-center justify-center text-center gap-1.5 min-h-[82px] transition-colors ${
+                  tab === 'jurnal_mengajar'
+                    ? 'bg-blue-50 border-[#093275] text-[#093275]'
+                    : 'bg-slate-50 border-slate-200 text-[#1F2937] hover:bg-blue-50/50'
+                }`}
+              >
+                <BookOpen className="w-5 h-5 text-[#093275]" />
+                <span className="font-semibold leading-tight">Jurnal Mengajar</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMoreMenu(false);
+                  openTanggalPentingModal();
+                }}
+                className="relative p-3 rounded-2xl border border-slate-200 bg-slate-50 text-[#1F2937] hover:bg-blue-50/50 flex flex-col items-center justify-center text-center gap-1.5 min-h-[82px] transition-colors"
+              >
+                {newImportantDatesCount > 0 && (
+                  <span className="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                    {newImportantDatesCount}
+                  </span>
+                )}
+                <Calendar className="w-5 h-5 text-[#093275]" />
+                <span className="font-semibold leading-tight">Tanggal Penting</span>
+              </button>
+
+              {hasKepalaUnitAccess && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    navigateTab('kepala_unit');
+                  }}
+                  className={`relative p-3 rounded-2xl border flex flex-col items-center justify-center text-center gap-1.5 min-h-[82px] transition-colors ${
+                    tab === 'kepala_unit'
+                      ? 'bg-blue-50 border-[#093275] text-[#093275]'
+                      : 'bg-slate-50 border-slate-200 text-[#1F2937] hover:bg-blue-50/50'
+                  }`}
+                >
+                  {kepalaUnitBadgeTotal > 0 && (
+                    <span className="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                      {kepalaUnitBadgeTotal}
+                    </span>
+                  )}
+                  <FileCheck2 className="w-5 h-5 text-[#093275]" />
+                  <span className="font-semibold leading-tight">Kepala Unit</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMoreMenu(false);
+                  setRiwayatTab('absensi');
+                  setShowRiwayatModal(true);
+                }}
+                className="p-3 rounded-2xl border border-slate-200 bg-slate-50 text-[#1F2937] hover:bg-blue-50/50 flex flex-col items-center justify-center text-center gap-1.5 min-h-[82px] transition-colors"
+              >
+                <Clock className="w-5 h-5 text-emerald-700" />
+                <span className="font-semibold leading-tight">Riwayat &amp; Izin</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMoreMenu(false);
+                  void openStatusFeedModal();
+                }}
+                className="p-3 rounded-2xl border border-slate-200 bg-slate-50 text-[#1F2937] hover:bg-blue-50/50 flex flex-col items-center justify-center text-center gap-1.5 min-h-[82px] transition-colors"
+              >
+                <ActivityIcon className="w-5 h-5 text-emerald-700" />
+                <span className="font-semibold leading-tight">Status Pegawai</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMoreMenu(false);
+                  setShowProfileModal(true);
+                }}
+                className="p-3 rounded-2xl border border-slate-200 bg-slate-50 text-[#1F2937] hover:bg-blue-50/50 flex flex-col items-center justify-center text-center gap-1.5 min-h-[82px] transition-colors"
+              >
+                <User className="w-5 h-5 text-[#093275]" />
+                <span className="font-semibold leading-tight">Profil Saya</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMoreMenu(false);
+                  void handleLogout();
+                }}
+                className="p-3 rounded-2xl border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 flex flex-col items-center justify-center text-center gap-1.5 min-h-[82px] transition-colors"
+              >
+                <LogOut className="w-5 h-5 text-red-600" />
+                <span className="font-bold leading-tight">Logout</span>
+              </button>
+            </div>
+          </div>
         </div>
-      </nav>
+      )}
 
       {/* --- MODALS --- */}
 
@@ -2686,6 +2885,62 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   required
                 />
               </div>
+
+              <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/80 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="font-bold text-[#1F2937] flex items-center gap-1.5">
+                    <Paperclip className="w-3.5 h-3.5 text-[#093275]" />
+                    Lampiran Bukti Pendukung (Opsional)
+                  </label>
+                  {izinLampiranUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setIzinLampiranUrl('')}
+                      className="text-[11px] font-semibold text-red-600 hover:underline"
+                    >
+                      Hapus Lampiran
+                    </button>
+                  )}
+                </div>
+                <p className="text-[11px] text-[#6B7280] leading-relaxed">
+                  Contoh: sertakan foto surat dokter, foto ban bocor, foto berkas pendukung izin, dsb. (JPG/PNG/WEBP atau PDF maks. 500 KB).
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-blue-50 border border-slate-300 text-[#093275] font-semibold cursor-pointer transition-colors">
+                    <Camera className="w-3.5 h-3.5" />
+                    <span>
+                      {uploadingIzinLampiran
+                        ? 'Mengunggah...'
+                        : izinLampiranUrl
+                        ? 'Ganti Foto / Berkas'
+                        : 'Pilih Foto / Berkas'}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,application/pdf"
+                      disabled={uploadingIzinLampiran}
+                      onChange={handleUploadIzinLampiran}
+                      className="hidden"
+                    />
+                  </label>
+                  {sanitizeSafeUrl(izinLampiranUrl) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBaDocPreview({
+                          url: sanitizeSafeUrl(izinLampiranUrl)!,
+                          title: 'Pratinjau Lampiran Izin',
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold hover:bg-emerald-100"
+                    >
+                      <ImageIcon className="w-3.5 h-3.5" />
+                      <span>Lihat Lampiran Terunggah</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
               <label className="flex items-start gap-2 p-3 rounded-xl bg-blue-50 border border-blue-200 cursor-pointer">
                 <input
                   type="checkbox"
@@ -3123,16 +3378,33 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                                 </span>
                               </div>
                               <p className="text-[#6B7280]">{i.alasan}</p>
-                              {i.status === 'DISETUJUI' && (
-                                <button
-                                  type="button"
-                                  onClick={() => downloadSuratIzinPdf(school.namaSekolah, i, directory, staff)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#093275] text-white font-semibold"
-                                >
-                                  <Download className="w-3 h-3" />
-                                  Unduh PDF Izin
-                                </button>
-                              )}
+                              <div className="flex flex-wrap items-center gap-2">
+                                {sanitizeSafeUrl(i.lampiranUrl) && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setBaDocPreview({
+                                        url: sanitizeSafeUrl(i.lampiranUrl)!,
+                                        title: `Lampiran Izin · ${formatTanggalID(i.tanggal)}`,
+                                      })
+                                    }
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-[#093275] font-semibold hover:bg-blue-100"
+                                  >
+                                    <Paperclip className="w-3 h-3" />
+                                    Lihat Lampiran
+                                  </button>
+                                )}
+                                {i.status === 'DISETUJUI' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => downloadSuratIzinPdf(school.namaSekolah, i, directory, staff)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#093275] text-white font-semibold"
+                                  >
+                                    <Download className="w-3 h-3" />
+                                    Unduh PDF Izin
+                                  </button>
+                                )}
+                              </div>
                             </div>
                           ))}
                         </div>

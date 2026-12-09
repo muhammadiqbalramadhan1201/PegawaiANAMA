@@ -1,8 +1,22 @@
 import React, { useState } from 'react';
-import { AlertCircle, Lock, LogIn, ShieldCheck, User } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
+  LogIn,
+  MessageCircle,
+  ShieldCheck,
+  User,
+} from 'lucide-react';
 import {
   bootstrapFirstAdmin,
+  confirmForgotPassword,
   loginWithUsernamePassword,
+  requestForgotPassword,
   type AuthSessionResponse,
 } from '../lib/apiService';
 import type { SchoolSettings } from '../types/app';
@@ -11,6 +25,7 @@ import { PWAInstallButton } from './PWAInstallButton';
 interface LoginViewProps {
   school?: SchoolSettings | null;
   needsBootstrap: boolean;
+  fonnteConfigured?: boolean;
   externalError?: string | null;
   onAuthSuccess: (session: AuthSessionResponse) => void;
 }
@@ -23,24 +38,50 @@ const FALLBACK_SCHOOL: SchoolSettings = {
   versiAplikasi: '4.2.0',
 };
 
+type AuthViewMode = 'login' | 'forgot_request' | 'forgot_confirm';
+
 export const LoginView: React.FC<LoginViewProps> = ({
   school,
   needsBootstrap,
+  fonnteConfigured,
   externalError,
   onAuthSuccess,
 }) => {
   const safeSchool = school || FALLBACK_SCHOOL;
+  const [viewMode, setViewMode] = useState<AuthViewMode>('login');
+
+  // Login & bootstrap state
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showLoginPwd, setShowLoginPwd] = useState(false);
   const [confirmPassword, setConfirmPassword] = useState('');
   const [namaLengkap, setNamaLengkap] = useState('');
   const [namaSekolah, setNamaSekolah] = useState(safeSchool.namaSekolah || "Ma'had An-Nama'");
+
+  // Forgot password state
+  const [resetIdentifier, setResetIdentifier] = useState('');
+  const [resetOtp, setResetOtp] = useState('');
+  const [resetNewPwd, setResetNewPwd] = useState('');
+  const [resetConfirmPwd, setResetConfirmPwd] = useState('');
+  const [showResetNewPwd, setShowResetNewPwd] = useState(false);
+
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
+
+  const switchMode = (nextMode: AuthViewMode) => {
+    setError('');
+    setNotice('');
+    if (nextMode === 'forgot_request' && !resetIdentifier && username.trim()) {
+      setResetIdentifier(username.trim());
+    }
+    setViewMode(nextMode);
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setNotice('');
     const cleanUser = username.trim().toLowerCase();
     if (!cleanUser || !password) {
       setError('Username dan password wajib diisi.');
@@ -61,6 +102,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const handleBootstrap = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setNotice('');
     const cleanUser = username.trim().toLowerCase();
     if (cleanUser.length < 3) {
       setError('Username Administrator minimal 3 karakter.');
@@ -91,6 +133,104 @@ export const LoginView: React.FC<LoginViewProps> = ({
     }
   };
 
+  const handleForgotRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setNotice('');
+    const clean = resetIdentifier.trim();
+    if (clean.length < 3) {
+      setError('Masukkan username, email, atau nomor WhatsApp terdaftar Anda.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await requestForgotPassword({
+        identifier: clean,
+        notifyAdminFallback: true,
+      });
+      setNotice(res.message);
+      if (res.delivery === 'whatsapp') {
+        setResetOtp('');
+        setResetNewPwd('');
+        setResetConfirmPwd('');
+        setViewMode('forgot_confirm');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memproses permintaan reset password.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    setError('');
+    setNotice('');
+    const clean = resetIdentifier.trim();
+    if (clean.length < 3) {
+      setError('Masukkan username, email, atau nomor WhatsApp terdaftar.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await requestForgotPassword({
+        identifier: clean,
+        notifyAdminFallback: true,
+      });
+      setNotice(res.message);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal mengirim ulang OTP.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleForgotConfirm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setNotice('');
+    const cleanId = resetIdentifier.trim();
+    const cleanOtp = resetOtp.replace(/\D/g, '').trim();
+    if (cleanId.length < 3) {
+      setError('Username, email, atau nomor WhatsApp wajib diisi.');
+      return;
+    }
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      setError('Kode OTP harus berupa 6 digit angka.');
+      return;
+    }
+    if (resetNewPwd.length < 4) {
+      setError('Password baru minimal 4 karakter.');
+      return;
+    }
+    if (resetNewPwd !== resetConfirmPwd) {
+      setError('Konfirmasi password baru tidak cocok.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await confirmForgotPassword({
+        identifier: cleanId,
+        otp: cleanOtp,
+        newPassword: resetNewPwd,
+      });
+      if (!cleanId.includes('@') && !/^\+?\d+$/.test(cleanId)) {
+        setUsername(cleanId.toLowerCase());
+      }
+      setPassword('');
+      setResetOtp('');
+      setResetNewPwd('');
+      setResetConfirmPwd('');
+      setViewMode('login');
+      setNotice(res.message);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal mengatur ulang password.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const displayError = error || externalError || '';
 
   return (
@@ -115,7 +255,11 @@ export const LoginView: React.FC<LoginViewProps> = ({
             )}
           </div>
           <h1 className="text-xl font-extrabold tracking-tight">
-            {needsBootstrap ? 'Setup Administrator Awal' : 'APP PegawaiMAN'}
+            {needsBootstrap
+              ? 'Setup Administrator Awal'
+              : viewMode !== 'login'
+              ? 'Pemulihan Password Mandiri'
+              : 'APP PegawaiMAN'}
           </h1>
           <p className="text-sm text-blue-100 mt-1 font-medium">{safeSchool.namaSekolah || "Ma'had An-Nama'"}</p>
         </div>
@@ -125,6 +269,13 @@ export const LoginView: React.FC<LoginViewProps> = ({
             <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 flex items-start gap-2.5 text-xs text-red-700 leading-relaxed">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
               <p className="font-medium">{displayError}</p>
+            </div>
+          )}
+
+          {notice && (
+            <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-start gap-2.5 text-xs text-emerald-800 leading-relaxed">
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+              <p className="font-medium">{notice}</p>
             </div>
           )}
 
@@ -205,6 +356,164 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 {loading ? 'Menyimpan...' : 'Buat Akun Admin & Masuk'}
               </button>
             </form>
+          ) : viewMode === 'forgot_request' ? (
+            <form onSubmit={handleForgotRequest} className="space-y-4">
+              <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-[#093275] leading-relaxed flex items-start gap-2.5">
+                <MessageCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#093275]" />
+                <p>
+                  {fonnteConfigured === false
+                    ? 'Pengiriman OTP WhatsApp otomatis belum diaktifkan. Masukkan akun Anda untuk mengirim permintaan reset password ke notifikasi Administrator.'
+                    : 'Masukkan username, email, atau nomor WhatsApp terdaftar Anda. Kode OTP 6 digit akan dikirim ke WhatsApp Anda (berlaku 10 menit).'}
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#1F2937] mb-1.5">
+                  Username / Email / No. WhatsApp
+                </label>
+                <div className="relative">
+                  <User className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={resetIdentifier}
+                    onChange={(e) => setResetIdentifier(e.target.value)}
+                    placeholder="Misal: ahmad atau 08123456789"
+                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-[#1F2937] focus:outline-none focus:ring-2 focus:ring-[#093275]"
+                    required
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-3 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors disabled:opacity-50 min-h-[44px]"
+              >
+                <KeyRound className="w-4 h-4" />
+                {loading
+                  ? 'Memproses...'
+                  : fonnteConfigured === false
+                  ? 'Kirim Permintaan ke Admin'
+                  : 'Kirim Kode OTP WhatsApp'}
+              </button>
+
+              <div className="flex items-center justify-between gap-2 pt-1 text-xs">
+                <button
+                  type="button"
+                  onClick={() => switchMode('login')}
+                  className="inline-flex items-center gap-1 font-semibold text-[#093275] hover:underline"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  Kembali ke Login
+                </button>
+                {fonnteConfigured !== false && (
+                  <button
+                    type="button"
+                    onClick={() => switchMode('forgot_confirm')}
+                    className="font-semibold text-[#6B7280] hover:text-[#093275] hover:underline"
+                  >
+                    Sudah punya kode OTP?
+                  </button>
+                )}
+              </div>
+            </form>
+          ) : viewMode === 'forgot_confirm' ? (
+            <form onSubmit={handleForgotConfirm} className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-[#1F2937] mb-1">
+                  Username / Email / No. WhatsApp
+                </label>
+                <input
+                  type="text"
+                  value={resetIdentifier}
+                  onChange={(e) => setResetIdentifier(e.target.value)}
+                  placeholder="Akun terdaftar Anda"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-[#1F2937] focus:outline-none focus:ring-2 focus:ring-[#093275]"
+                  required
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold text-[#1F2937]">Kode OTP (6 Digit)</label>
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => void handleResendOtp()}
+                    className="text-[11px] font-semibold text-[#093275] hover:underline disabled:opacity-50"
+                  >
+                    Kirim Ulang OTP
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={resetOtp}
+                  onChange={(e) => setResetOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="Masukkan 6 angka OTP"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono-tabular tracking-widest text-center font-bold text-[#1F2937] focus:outline-none focus:ring-2 focus:ring-[#093275]"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#1F2937] mb-1">
+                  Password Baru (min. 4 karakter)
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type={showResetNewPwd ? 'text' : 'password'}
+                    value={resetNewPwd}
+                    onChange={(e) => setResetNewPwd(e.target.value)}
+                    placeholder="Buat password baru"
+                    autoComplete="new-password"
+                    className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-slate-300 text-sm text-[#1F2937] focus:outline-none focus:ring-2 focus:ring-[#093275]"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowResetNewPwd((v) => !v)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#093275]"
+                    aria-label="Tampilkan password"
+                  >
+                    {showResetNewPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#1F2937] mb-1">Konfirmasi Password Baru</label>
+                <input
+                  type={showResetNewPwd ? 'text' : 'password'}
+                  value={resetConfirmPwd}
+                  onChange={(e) => setResetConfirmPwd(e.target.value)}
+                  placeholder="Ulangi password baru"
+                  autoComplete="new-password"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-[#1F2937] focus:outline-none focus:ring-2 focus:ring-[#093275]"
+                  required
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-3 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors disabled:opacity-50 min-h-[44px]"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                {loading ? 'Menyimpan...' : 'Simpan Password Baru'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => switchMode('login')}
+                className="w-full py-2 text-xs font-semibold text-[#093275] hover:underline inline-flex items-center justify-center gap-1"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Kembali ke Login
+              </button>
+            </form>
           ) : (
             <form onSubmit={handleLogin} className="space-y-4">
               <div>
@@ -224,18 +533,35 @@ export const LoginView: React.FC<LoginViewProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#1F2937] mb-1.5">Password</label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-semibold text-[#1F2937]">Password</label>
+                  <button
+                    type="button"
+                    onClick={() => switchMode('forgot_request')}
+                    className="text-xs font-semibold text-[#093275] hover:underline"
+                  >
+                    Lupa Password?
+                  </button>
+                </div>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
-                    type="password"
+                    type={showLoginPwd ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Masukkan password Anda"
                     autoComplete="current-password"
-                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-[#1F2937] focus:outline-none focus:ring-2 focus:ring-[#093275]"
+                    className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-slate-300 text-sm text-[#1F2937] focus:outline-none focus:ring-2 focus:ring-[#093275]"
                     required
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowLoginPwd((v) => !v)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#093275]"
+                    aria-label="Tampilkan password"
+                  >
+                    {showLoginPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
                 </div>
               </div>
 
@@ -249,7 +575,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
               </button>
 
               <p className="text-[11px] text-[#6B7280] text-center leading-relaxed pt-1">
-                Akun login (username &amp; password) didaftarkan dan dikelola langsung oleh Administrator.
+                Akun login didaftarkan oleh Administrator. Gunakan <strong>Lupa Password?</strong> jika lupa kata sandi.
               </p>
             </form>
           )}

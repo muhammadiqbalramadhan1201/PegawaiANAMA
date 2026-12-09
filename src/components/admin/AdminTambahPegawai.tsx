@@ -13,6 +13,7 @@ import {
   KeyRound,
   LogIn,
   MessageCircle,
+  Paperclip,
   Plus,
   RefreshCw,
   Search,
@@ -72,6 +73,7 @@ import type {
   WeeklySchedule,
 } from '../../types/app';
 import { useRegisterBackOverlay } from '../../hooks/useDashboardBackNavigation';
+import { DokumentasiModal, type DokumentasiPreviewItem } from '../DokumentasiModal';
 
 interface AdminTambahPegawaiProps {
   schoolName?: string;
@@ -205,6 +207,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
   const [confirmDeleteCuti, setConfirmDeleteCuti] = useState<CutiRequest | null>(null);
   const [deletingCuti, setDeletingCuti] = useState(false);
   const [reviewBusyId, setReviewBusyId] = useState<string | null>(null);
+  const [docPreview, setDocPreview] = useState<DokumentasiPreviewItem | null>(null);
   const [confirmDeleteStaff, setConfirmDeleteStaff] = useState<StaffProfile | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [showFormPassword, setShowFormPassword] = useState(false);
@@ -2099,6 +2102,20 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                                     </button>
                                   </>
                                 )}
+                                {sanitizeSafeUrl(i.lampiranUrl) && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setDocPreview({
+                                        url: sanitizeSafeUrl(i.lampiranUrl)!,
+                                        title: `Lampiran Izin · ${i.nama}`,
+                                      })
+                                    }
+                                    className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#093275] hover:bg-blue-100 border border-blue-200 text-[11px] font-semibold inline-flex items-center gap-1"
+                                  >
+                                    <Paperclip className="w-3 h-3" /> Lampiran Bukti
+                                  </button>
+                                )}
                                 {i.status === 'DISETUJUI' && (
                                   <button
                                     type="button"
@@ -2996,6 +3013,8 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
           </form>
         </div>
       )}
+
+      <DokumentasiModal doc={docPreview} onClose={() => setDocPreview(null)} />
     </div>
   );
 };

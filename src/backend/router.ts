@@ -9,6 +9,7 @@ import {
   resolveSessionStaffId,
   revokeAllSessionsForStaff,
   revokeSession,
+  sha256Hex,
   verifyPassword,
 } from './auth';
 import type { DbAdapter } from './db';
@@ -569,10 +570,12 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     const adminRow = await db.prepare("SELECT COUNT(*) AS cnt FROM staff WHERE role = 'Admin'").first<{ cnt: number }>();
     const hasAdmin = Number(adminRow?.cnt || 0) > 0;
     const hasEnvBootstrap = Boolean((env.ADMIN_BOOTSTRAP_PASSWORD || '').trim());
+    const { token: fonnteToken } = await resolveFonnteToken(env, db);
     return jsonResponse({
       school,
       needsBootstrap: !hasAdmin && !hasEnvBootstrap,
       hasAdmin,
+      fonnteConfigured: Boolean(fonnteToken),
     });
   }
 
@@ -761,6 +764,253 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     await revokeSession(db, request);
     return jsonResponse({ ok: true }, 200, {
       'Set-Cookie': buildClearSessionCookie(isHttpsRequest(request)),
+    });
+  }
+
+  // --- Self-Service Forgot Password (OTP via WhatsApp or Admin Request fallback) ---
+  if (method === 'POST' && path === '/api/auth/forgot-password/request') {
+    const body = await readJson<{ identifier?: string; notifyAdminFallback?: boolean }>(request);
+    const rawIdentifier = String(body.identifier || '').trim();
+    if (rawIdentifier.length < 3) {
+      return errorResponse('Masukkan username, email, atau nomor WhatsApp Anda.');
+    }
+
+    const normUser = normalizeUsername(rawIdentifier);
+    const normEmail = rawIdentifier.toLowerCase();
+    const normPhone = normalizeWaPhone(rawIdentifier);
+
+    const activeStaffRes = await db
+      .prepare(
+        `SELECT id, username, namaLengkap, email, noWa, role
+         FROM staff WHERE statusPegawai = 'Aktif' AND statusAkun = 'Aktif'`
+      )
+      .all<{ id: string; username: string; namaLengkap: string; email: string; noWa: string; role: string }>();
+
+    const matched = activeStaffRes.results.find((s) => {
+      if (normUser && s.username.trim().toLowerCase() === normUser) return true;
+      if (normEmail && s.email.trim().toLowerCase() === normEmail) return true;
+      if (normPhone.length >= 8 && normalizeWaPhone(s.noWa) === normPhone) return true;
+      return false;
+    });
+
+    const { token: fonnteToken } = await resolveFonnteToken(env, db);
+
+    if (matched) {
+      const latestReq = await db
+        .prepare('SELECT createdAt FROM passwordResetTokens WHERE staffId = ? ORDER BY createdAt DESC LIMIT 1')
+        .bind(matched.id)
+        .first<{ createdAt: string }>();
+      const latestMs = latestReq?.createdAt ? Date.parse(latestReq.createdAt) : 0;
+      if (latestMs && Date.now() - latestMs < 60_000) {
+        return errorResponse('Mohon tunggu 60 detik sebelum mengirim permintaan ulang.', 429);
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+
+    if (!fonnteToken) {
+      if (matched && body.notifyAdminFallback !== false) {
+        const resetMarkerId = generateId('prst_adm');
+        await db
+          .prepare(
+            'INSERT INTO passwordResetTokens (id, staffId, codeHash, expiresAt, attempts, usedAt, createdAt) VALUES (?, ?, ?, ?, 0, ?, ?)'
+          )
+          .bind(resetMarkerId, matched.id, 'ADMIN_NOTIFY', Date.now() + 300_000, 'ADMIN_NOTIFY', nowIso)
+          .run();
+
+        const adminIds = await resolveAdminStaffIds(db);
+        if (adminIds.length > 0) {
+          const stmts = adminIds.map((aid) =>
+            db
+              .prepare(
+                'INSERT INTO kinerjaNotifications (id, staffId, title, message, type, targetMenu, isRead, createdAt) VALUES (?, ?, ?, ?, ?, ?, 0, ?)'
+              )
+              .bind(
+                generateId('knotif'),
+                aid,
+                'Permintaan Reset Password',
+                `${matched.namaLengkap} (@${matched.username}) mengajukan reset password mandiri dari halaman login.`,
+                'INFO',
+                'pegawai',
+                nowIso
+              )
+          );
+          await db.batch(stmts);
+          await sendWebPushToStaffIds(db, env, adminIds, {
+            title: 'Permintaan Reset Password',
+            body: `${matched.namaLengkap} (@${matched.username}) membutuhkan reset password akun.`,
+            tag: `pwd-reset-${matched.id}`,
+            menu: 'pegawai',
+          }).catch(() => {});
+        }
+        await writeAudit(
+          db,
+          { id: matched.id, username: matched.username, role: matched.role || 'Pegawai' },
+          'REQUEST_PASSWORD_RESET',
+          'staff',
+          matched.id,
+          `Pegawai meminta reset password mandiri (diteruskan ke notifikasi Admin)`
+        );
+      }
+
+      return jsonResponse({
+        ok: true,
+        delivery: 'manual_admin',
+        message:
+          'OTP WhatsApp belum dikonfigurasi pada sistem. Jika akun Anda terdaftar dan aktif, permintaan reset password telah diteruskan ke notifikasi Administrator.',
+      });
+    }
+
+    if (matched) {
+      const targetPhone = normalizeWaPhone(matched.noWa);
+      if (targetPhone.length >= 9) {
+        await db
+          .prepare("UPDATE passwordResetTokens SET usedAt = 'SUPERSEDED' WHERE staffId = ? AND usedAt = ''")
+          .bind(matched.id)
+          .run();
+
+        const randArr = new Uint32Array(1);
+        crypto.getRandomValues(randArr);
+        const otp = String(randArr[0] % 1_000_000).padStart(6, '0');
+        const resetId = generateId('prst');
+        const codeHash = await sha256Hex(`${resetId}:${otp}`);
+        const expiresAt = Date.now() + 10 * 60 * 1000;
+
+        await db
+          .prepare(
+            'INSERT INTO passwordResetTokens (id, staffId, codeHash, expiresAt, attempts, usedAt, createdAt) VALUES (?, ?, ?, ?, 0, ?, ?)'
+          )
+          .bind(resetId, matched.id, codeHash, expiresAt, '', nowIso)
+          .run();
+
+        const otpMsg = [
+          '🔐 *KODE RESET PASSWORD PEGAWAIMAN*',
+          '',
+          `Halo ${matched.namaLengkap},`,
+          `Kode OTP untuk mengatur ulang password akun *@${matched.username}* adalah:`,
+          '',
+          `*${otp}*`,
+          '',
+          'Kode berlaku selama 10 menit. Jangan bagikan kode ini kepada siapa pun.',
+        ].join('\n');
+
+        await sendFonnteWhatsApp(env, db, targetPhone, otpMsg);
+        await writeAudit(
+          db,
+          { id: matched.id, username: matched.username, role: matched.role || 'Pegawai' },
+          'REQUEST_PASSWORD_RESET_OTP',
+          'staff',
+          matched.id,
+          'Mengirim kode OTP reset password mandiri ke WhatsApp pegawai'
+        );
+      }
+    }
+
+    return jsonResponse({
+      ok: true,
+      delivery: 'whatsapp',
+      message:
+        'Jika akun terdaftar, aktif, dan memiliki nomor WhatsApp valid, kode OTP 6 digit telah dikirim ke WhatsApp Anda (berlaku 10 menit).',
+    });
+  }
+
+  if (method === 'POST' && path === '/api/auth/forgot-password/confirm') {
+    const body = await readJson<{ identifier?: string; otp?: string; newPassword?: string }>(request);
+    const rawIdentifier = String(body.identifier || '').trim();
+    const otp = String(body.otp || '').replace(/\D/g, '').trim();
+    const newPassword = String(body.newPassword || '');
+
+    if (rawIdentifier.length < 3) {
+      return errorResponse('Username, email, atau nomor WhatsApp wajib diisi.');
+    }
+    if (!/^\d{6}$/.test(otp)) {
+      return errorResponse('Kode OTP harus berupa 6 digit angka.');
+    }
+    if (newPassword.length < 4 || newPassword.length > 120) {
+      return errorResponse('Password baru minimal 4 karakter.');
+    }
+
+    const normUser = normalizeUsername(rawIdentifier);
+    const normEmail = rawIdentifier.toLowerCase();
+    const normPhone = normalizeWaPhone(rawIdentifier);
+
+    const activeStaffRes = await db
+      .prepare(
+        `SELECT id, username, namaLengkap, email, noWa, role
+         FROM staff WHERE statusPegawai = 'Aktif' AND statusAkun = 'Aktif'`
+      )
+      .all<{ id: string; username: string; namaLengkap: string; email: string; noWa: string; role: string }>();
+
+    const matched = activeStaffRes.results.find((s) => {
+      if (normUser && s.username.trim().toLowerCase() === normUser) return true;
+      if (normEmail && s.email.trim().toLowerCase() === normEmail) return true;
+      if (normPhone.length >= 8 && normalizeWaPhone(s.noWa) === normPhone) return true;
+      return false;
+    });
+
+    if (!matched) {
+      return errorResponse('Kode OTP tidak valid atau sudah kedaluwarsa.', 400);
+    }
+
+    const tok = await db
+      .prepare(
+        "SELECT id, codeHash, expiresAt, attempts FROM passwordResetTokens WHERE staffId = ? AND usedAt = '' ORDER BY createdAt DESC LIMIT 1"
+      )
+      .bind(matched.id)
+      .first<{ id: string; codeHash: string; expiresAt: number; attempts: number }>();
+
+    if (!tok || Number(tok.expiresAt) < Date.now()) {
+      return errorResponse('Kode OTP sudah kedaluwarsa. Silakan minta kode OTP baru.', 400);
+    }
+    if (Number(tok.attempts) >= 5) {
+      return errorResponse('Terlalu banyak percobaan OTP salah. Silakan minta kode OTP baru.', 429);
+    }
+
+    await db
+      .prepare('UPDATE passwordResetTokens SET attempts = attempts + 1 WHERE id = ?')
+      .bind(tok.id)
+      .run();
+
+    const candidateHash = await sha256Hex(`${tok.id}:${otp}`);
+    const expectedHash = String(tok.codeHash || '');
+    let diff = candidateHash.length === expectedHash.length ? 0 : 1;
+    const len = Math.min(candidateHash.length, expectedHash.length);
+    for (let i = 0; i < len; i++) {
+      diff |= candidateHash.charCodeAt(i) ^ expectedHash.charCodeAt(i);
+    }
+    if (diff !== 0) {
+      return errorResponse('Kode OTP salah. Periksa kembali pesan WhatsApp Anda.', 400);
+    }
+
+    const nowIso = new Date().toISOString();
+    const claim = await db
+      .prepare("UPDATE passwordResetTokens SET usedAt = ? WHERE id = ? AND usedAt = ''")
+      .bind(nowIso, tok.id)
+      .run();
+    if (!claim.meta?.changes) {
+      return errorResponse('Kode OTP sudah digunakan. Silakan minta kode OTP baru.', 400);
+    }
+
+    const nextHash = await hashPassword(newPassword);
+    const nextEnc = await encryptStaffPassword(db, newPassword, vaultSecret);
+    await db
+      .prepare('UPDATE staff SET passwordHash = ?, passwordEnc = ?, mustChangePassword = 0, updatedAt = ?, updatedBy = ? WHERE id = ?')
+      .bind(nextHash, nextEnc, nowIso, 'self_reset', matched.id)
+      .run();
+
+    await revokeAllSessionsForStaff(db, matched.id);
+    await writeAudit(
+      db,
+      { id: matched.id, username: matched.username, role: matched.role || 'Pegawai' },
+      'SELF_RESET_PASSWORD',
+      'staff',
+      matched.id,
+      `Pegawai mengatur ulang password secara mandiri melalui OTP WhatsApp`
+    );
+
+    return jsonResponse({
+      ok: true,
+      message: 'Password berhasil diperbarui. Silakan masuk menggunakan password baru Anda.',
     });
   }
 
@@ -2067,6 +2317,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         : await db.prepare(sql).bind(currentStaff.id).all<Record<string, unknown>>();
     const list: IzinRequest[] = res.results.map((r) => ({
       ...(r as unknown as IzinRequest),
+      lampiranUrl: normalizeSafeDocUrl(String(r.lampiranUrl || '')),
       pernyataanDisetujui: Boolean(r.pernyataanDisetujui),
     }));
     return jsonResponse(list);
@@ -2077,14 +2328,15 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     if (!body.tanggal || !body.jenisIzin || !body.alasan || !body.penggantiId || !body.tugasDilimpahkan || !body.pernyataanDisetujui) {
       return errorResponse('Seluruh kolom formulir izin wajib dilengkapi.');
     }
+    const lampiranUrl = normalizeSafeDocUrl(body.lampiranUrl);
     const id = generateId('izn');
     const nowIso = new Date().toISOString();
     await db
       .prepare(
         `INSERT INTO izinRequests (
           id, staffId, staffUid, nama, email, noWa, tanggal, jenisIzin, alasan,
-          penggantiId, penggantiNama, tugasDilimpahkan, pernyataanDisetujui, status, createdAt, updatedAt
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'MENUNGGU', ?, ?)`
+          penggantiId, penggantiNama, tugasDilimpahkan, pernyataanDisetujui, lampiranUrl, status, createdAt, updatedAt
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 'MENUNGGU', ?, ?)`
       )
       .bind(
         id,
@@ -2099,6 +2351,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         String(body.penggantiId),
         String(body.penggantiNama || '').slice(0, 120),
         String(body.tugasDilimpahkan).slice(0, 500),
+        lampiranUrl,
         nowIso,
         nowIso
       )
@@ -2118,6 +2371,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         `Tanggal izin : ${formatTanggalID(String(body.tanggal))}`,
         `Jenis izin : ${body.jenisIzin}`,
         `alasan : ${body.alasan}`,
+        ...(lampiranUrl ? ['Lampiran bukti : Tersedia (lihat di aplikasi)'] : []),
         '',
         'Mohon untuk segera konfirmasi di APP Pegawai - Pesan dari Kepegawaian',
         '',
@@ -2241,15 +2495,19 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     const statusRaw = String(body.status ?? existing.status).trim();
     const status = (['MENUNGGU', 'DISETUJUI', 'DITOLAK'].includes(statusRaw) ? statusRaw : String(existing.status)) as IzinRequest['status'];
     const catatanAdmin = String(body.catatanAdmin ?? existing.catatanAdmin ?? '').trim().slice(0, 300);
+    const lampiranUrl =
+      body.lampiranUrl !== undefined
+        ? normalizeSafeDocUrl(body.lampiranUrl)
+        : normalizeSafeDocUrl(String(existing.lampiranUrl || ''));
     const nowIso = new Date().toISOString();
 
     await db
       .prepare(
         `UPDATE izinRequests SET
-          tanggal = ?, jenisIzin = ?, alasan = ?, tugasDilimpahkan = ?, status = ?, catatanAdmin = ?, updatedAt = ?
+          tanggal = ?, jenisIzin = ?, alasan = ?, tugasDilimpahkan = ?, lampiranUrl = ?, status = ?, catatanAdmin = ?, updatedAt = ?
          WHERE id = ?`
       )
-      .bind(tanggal, jenisIzin, alasan, tugasDilimpahkan, status, catatanAdmin, nowIso, id)
+      .bind(tanggal, jenisIzin, alasan, tugasDilimpahkan, lampiranUrl, status, catatanAdmin, nowIso, id)
       .run();
 
     await writeAudit(db, currentStaff, 'UPDATE_IZIN', 'izinRequests', id, `Ubah izin ${existing.nama} (${tanggal})`);
