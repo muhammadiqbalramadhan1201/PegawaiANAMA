@@ -7,6 +7,8 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import dotenv from 'dotenv';
 import type { DbAdapter, DbStatement } from './src/backend/db';
 import { handleApiRequest } from './src/backend/router';
+import { ensureSchema } from './src/backend/schema';
+import { processDueScheduledNotifications } from './src/backend/notificationControl';
 
 dotenv.config();
 
@@ -180,6 +182,18 @@ async function startServer() {
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`APP PEGAWAI running on http://localhost:${PORT} (SQLite: ${sqlitePath})`);
   });
+
+  setInterval(() => {
+    ensureSchema(dbAdapter)
+      .then(() =>
+        processDueScheduledNotifications(dbAdapter, {
+          VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY,
+          VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY,
+          VAPID_SUBJECT: process.env.VAPID_SUBJECT,
+        })
+      )
+      .catch(() => {});
+  }, 60_000);
 }
 
 startServer().catch((err) => {

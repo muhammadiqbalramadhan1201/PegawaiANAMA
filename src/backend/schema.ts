@@ -649,6 +649,25 @@ export const SCHEMA_STATEMENTS: string[] = [
     updatedAt TEXT NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS idx_ba_staff ON beritaAcara(staffId)`,
+  `CREATE TABLE IF NOT EXISTS scheduledNotifications (
+    id TEXT PRIMARY KEY,
+    category TEXT NOT NULL,
+    title TEXT NOT NULL,
+    message TEXT NOT NULL,
+    targetMenu TEXT NOT NULL DEFAULT 'dashboard',
+    targetStaffIdsJson TEXT NOT NULL DEFAULT '[]',
+    scheduledDate TEXT NOT NULL,
+    scheduledTime TEXT NOT NULL DEFAULT '07:00',
+    scheduledAtUtc TEXT NOT NULL,
+    sendPush INTEGER NOT NULL DEFAULT 1,
+    showInApp INTEGER NOT NULL DEFAULT 1,
+    sourceTag TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'PENDING',
+    sentAt TEXT NOT NULL DEFAULT '',
+    createdBy TEXT NOT NULL DEFAULT '',
+    createdAt TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_sched_notif_status ON scheduledNotifications(status, scheduledAtUtc)`,
 ];
 
 let schemaBootstrapped = false;
@@ -702,6 +721,21 @@ export async function ensureSchema(db: DbAdapter): Promise<void> {
     const kkLogCols = await db.prepare('PRAGMA table_info(kontrolKerjaLogs)').all<{ name: string }>();
     if (!kkLogCols.results.some((c) => c.name === 'itemValuesJson')) {
       await db.prepare("ALTER TABLE kontrolKerjaLogs ADD COLUMN itemValuesJson TEXT NOT NULL DEFAULT '[]'").run();
+    }
+    const actCols = await db.prepare('PRAGMA table_info(activities)').all<{ name: string }>();
+    const actColSet = new Set(actCols.results.map((c) => c.name));
+    if (!actColSet.has('lokasiUrl')) {
+      await db.prepare("ALTER TABLE activities ADD COLUMN lokasiUrl TEXT NOT NULL DEFAULT ''").run();
+    }
+    if (!actColSet.has('fotoUrl')) {
+      await db.prepare("ALTER TABLE activities ADD COLUMN fotoUrl TEXT NOT NULL DEFAULT ''").run();
+    }
+    if (!actColSet.has('tampilDiTanggalPenting')) {
+      await db.prepare('ALTER TABLE activities ADD COLUMN tampilDiTanggalPenting INTEGER NOT NULL DEFAULT 0').run();
+    }
+    const tgpCols = await db.prepare('PRAGMA table_info(tanggalPenting)').all<{ name: string }>();
+    if (!tgpCols.results.some((c) => c.name === 'activityId')) {
+      await db.prepare("ALTER TABLE tanggalPenting ADD COLUMN activityId TEXT NOT NULL DEFAULT ''").run();
     }
   } catch {
     // Ignore if already exists

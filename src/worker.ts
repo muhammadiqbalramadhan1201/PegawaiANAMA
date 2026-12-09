@@ -1,5 +1,7 @@
 import type { DbAdapter } from './backend/db';
 import { handleApiRequest, type AppEnv } from './backend/router';
+import { ensureSchema } from './backend/schema';
+import { processDueScheduledNotifications } from './backend/notificationControl';
 
 interface WorkerEnv extends AppEnv {
   DB?: DbAdapter;
@@ -29,5 +31,14 @@ export default {
     }
 
     return env.ASSETS.fetch(request);
+  },
+
+  async scheduled(_event: unknown, env: WorkerEnv, ctx: { waitUntil: (promise: Promise<unknown>) => void }) {
+    if (!env.DB) return;
+    ctx.waitUntil(
+      ensureSchema(env.DB)
+        .then(() => processDueScheduledNotifications(env.DB!, env, true))
+        .catch(() => {})
+    );
   },
 };

@@ -20,6 +20,14 @@ import {
   sendWebPushToStaffIds,
   type VapidEnv,
 } from './webPush';
+import {
+  dispatchNotificationEvent,
+  getNotificationControls,
+  jakartaDateTimeToUtcIso,
+  mapScheduledNotificationRow,
+  mergeNotificationControls,
+  processDueScheduledNotifications,
+} from './notificationControl';
 import type {
   Activity,
   ActivityAction,
@@ -33,6 +41,7 @@ import type {
   FreelanceStudentAttendance,
   GeofenceLocation,
   IzinRequest,
+  NotificationControlSettings,
   PayrollRecord,
   PayrollSignature,
   ResumeCorrection,
@@ -51,6 +60,7 @@ import {
   haversineDistanceMeters,
   isKepalaUnitJabatan,
   NAMA_BULAN,
+  normalizeSafeDocUrl,
   sanitizeId,
   sanitizeSafeUrl,
 } from '../lib/utils';
@@ -71,6 +81,7 @@ const DEFAULT_SCHOOL: SchoolSettings = {
   logoLoginUrl: '',
   logoHeaderUrl: '',
   versiAplikasi: '4.2.0',
+  runningText: '',
 };
 
 const DEFAULT_WA: WhatsAppSettings = {
@@ -334,6 +345,9 @@ function mapActivityRow(row: Record<string, unknown>): Activity {
     id: String(row.id),
     namaKegiatan: String(row.namaKegiatan),
     lokasi: String(row.lokasi),
+    lokasiUrl: String(row.lokasiUrl || ''),
+    fotoUrl: String(row.fotoUrl || ''),
+    tampilDiTanggalPenting: Boolean(row.tampilDiTanggalPenting),
     tanggal: String(row.tanggal),
     bulan: Number(row.bulan),
     tahun: Number(row.tahun),
@@ -2184,18 +2198,24 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         }
       }
     }
-    await sendWebPushToStaffIds(db, env, [String(existing.staffId)], {
+    await dispatchNotificationEvent(db, env, {
+      category: 'izin_cuti',
+      staffIds: [String(existing.staffId)],
       title: 'Hasil Pengajuan Izin',
-      body: `Pengajuan izin Anda (${String(existing.jenisIzin || '-')}, ${formatTanggalID(String(existing.tanggal || ''))}) telah ${body.decision}.`,
+      message: `Pengajuan izin Anda (${String(existing.jenisIzin || '-')}, ${formatTanggalID(String(existing.tanggal || ''))}) telah ${body.decision}.`,
+      type: body.decision === 'DISETUJUI' ? 'APPROVED' : 'REJECTED',
+      targetMenu: 'absensi',
       tag: `izin-review-${id}`,
-      menu: 'absensi',
     }).catch(() => {});
     if (body.decision === 'DISETUJUI' && existing.penggantiId) {
-      await sendWebPushToStaffIds(db, env, [String(existing.penggantiId)], {
+      await dispatchNotificationEvent(db, env, {
+        category: 'izin_cuti',
+        staffIds: [String(existing.penggantiId)],
         title: 'Pelimpahan Tugas Baru',
-        body: `Anda ditunjuk menggantikan ${String(existing.nama)} pada ${formatTanggalID(String(existing.tanggal || ''))}: ${String(existing.tugasDilimpahkan || '-')}.`,
+        message: `Anda ditunjuk menggantikan ${String(existing.nama)} pada ${formatTanggalID(String(existing.tanggal || ''))}: ${String(existing.tugasDilimpahkan || '-')}.`,
+        type: 'INFO',
+        targetMenu: 'absensi',
         tag: `izin-task-${id}`,
-        menu: 'absensi',
       }).catch(() => {});
     }
 
@@ -2446,18 +2466,24 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       String(existing.tanggalMulai || ''),
       String(existing.tanggalBerakhir || '')
     );
-    await sendWebPushToStaffIds(db, env, [String(existing.staffId)], {
+    await dispatchNotificationEvent(db, env, {
+      category: 'izin_cuti',
+      staffIds: [String(existing.staffId)],
       title: 'Hasil Persetujuan Cuti',
-      body: `Pengajuan cuti Anda (${cutiTanggalLabel}) telah ${body.decision} oleh Admin.`,
+      message: `Pengajuan cuti Anda (${cutiTanggalLabel}) telah ${body.decision} oleh Admin.`,
+      type: body.decision === 'DISETUJUI' ? 'APPROVED' : 'REJECTED',
+      targetMenu: 'absensi',
       tag: `cuti-admin-${id}`,
-      menu: 'absensi',
     }).catch(() => {});
     if (body.decision === 'DISETUJUI' && existing.penggantiId) {
-      await sendWebPushToStaffIds(db, env, [String(existing.penggantiId)], {
+      await dispatchNotificationEvent(db, env, {
+        category: 'izin_cuti',
+        staffIds: [String(existing.penggantiId)],
         title: 'Pelimpahan Tugas Cuti',
-        body: `Anda ditunjuk menggantikan ${String(existing.nama)} (${cutiTanggalLabel}): ${String(existing.tugasDilimpahkan || '-')}.`,
+        message: `Anda ditunjuk menggantikan ${String(existing.nama)} (${cutiTanggalLabel}): ${String(existing.tugasDilimpahkan || '-')}.`,
+        type: 'INFO',
+        targetMenu: 'absensi',
         tag: `cuti-task-${id}`,
-        menu: 'absensi',
       }).catch(() => {});
     }
 
@@ -2556,11 +2582,14 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         menu: 'perizinan',
       }).catch(() => {});
     } else {
-      await sendWebPushToStaffIds(db, env, [String(existing.staffId)], {
+      await dispatchNotificationEvent(db, env, {
+        category: 'izin_cuti',
+        staffIds: [String(existing.staffId)],
         title: 'Pengajuan Cuti Ditolak',
-        body: `Kepala Unit menolak pengajuan cuti Anda.${catatanClean.trim() ? ` Catatan: ${catatanClean.trim()}` : ''}`,
+        message: `Kepala Unit menolak pengajuan cuti Anda.${catatanClean.trim() ? ` Catatan: ${catatanClean.trim()}` : ''}`,
+        type: 'REJECTED',
+        targetMenu: 'absensi',
         tag: `cuti-ku-${id}`,
-        menu: 'absensi',
       }).catch(() => {});
     }
 
@@ -2795,11 +2824,15 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     if (publish) {
       const publishedStaffIds = records.map((r) => sanitizeId(r.staffId)).filter(Boolean);
       const periodeTxt = `${NAMA_BULAN[Number(records[0]?.bulan || 1) - 1] || ''} ${records[0]?.tahun || ''}`.trim();
-      await sendWebPushToStaffIds(db, env, publishedStaffIds, {
+      await dispatchNotificationEvent(db, env, {
+        category: 'slip_gaji',
+        staffIds: publishedStaffIds,
         title: 'Slip Gaji & Mukafaah Terbit',
-        body: `Slip gaji periode ${periodeTxt} sudah dipublikasikan. Silakan buka aplikasi untuk melihat & menandatangani.`,
+        message: `Slip gaji periode ${periodeTxt} sudah dipublikasikan. Silakan buka aplikasi untuk melihat & menandatangani.`,
+        type: 'INFO',
+        targetMenu: 'payroll',
         tag: `payroll-${records[0]?.tahun || ''}-${records[0]?.bulan || ''}`,
-        menu: 'payroll',
+        createdBy: currentStaff.id,
       }).catch(() => {});
     }
 
@@ -2904,28 +2937,51 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     const act = body.activity || {};
     const id = sanitizeId(String(act.id || generateId('act')));
     const nowIso = new Date().toISOString();
+    const namaKegiatan = String(act.namaKegiatan || '').trim().slice(0, 150);
+    const lokasi = String(act.lokasi || '').trim().slice(0, 500);
+    const rawLokasiUrl = String(act.lokasiUrl || '').trim();
+    const lokasiUrl = rawLokasiUrl ? normalizeSafeDocUrl(rawLokasiUrl).slice(0, 500) : '';
+    if (rawLokasiUrl && !lokasiUrl) {
+      return errorResponse('Link lokasi harus berupa URL http/https yang valid.');
+    }
+    const rawFotoUrl = String(act.fotoUrl || '').trim();
+    const fotoUrl = rawFotoUrl ? sanitizeSafeUrl(rawFotoUrl).slice(0, 500) : '';
+    if (rawFotoUrl && !fotoUrl) {
+      return errorResponse('URL foto kegiatan tidak valid.');
+    }
+    const tampilDiTanggalPenting = act.tampilDiTanggalPenting ? 1 : 0;
+    const tanggal = String(act.tanggal || '');
+    const jamMulai = String(act.jamMulai || '08:00');
+    const jamSelesai = String(act.jamSelesai || '10:00');
+    const targetIds = Array.isArray(act.targetStaffIds)
+      ? Array.from(new Set(act.targetStaffIds.map((sid) => sanitizeId(String(sid))).filter(Boolean)))
+      : [];
 
     if (body.isNew) {
       await db
         .prepare(
           `INSERT INTO activities (
-            id, namaKegiatan, lokasi, tanggal, bulan, tahun, jamMulai, jamSelesai, tahunAjaran,
+            id, namaKegiatan, lokasi, lokasiUrl, fotoUrl, tampilDiTanggalPenting,
+            tanggal, bulan, tahun, jamMulai, jamSelesai, tahunAjaran,
             targetJenisPegawaiJson, targetStaffIdsJson, targetStaffUidsJson, createdAt, updatedAt, createdBy
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .bind(
           id,
-          String(act.namaKegiatan || '').slice(0, 150),
-          String(act.lokasi || '').slice(0, 150),
-          String(act.tanggal || ''),
+          namaKegiatan,
+          lokasi,
+          lokasiUrl,
+          fotoUrl,
+          tampilDiTanggalPenting,
+          tanggal,
           Number(act.bulan || 1),
           Number(act.tahun || 2026),
-          String(act.jamMulai || '08:00'),
-          String(act.jamSelesai || '10:00'),
+          jamMulai,
+          jamSelesai,
           String(act.tahunAjaran || ''),
           JSON.stringify(act.targetJenisPegawai || []),
-          JSON.stringify(act.targetStaffIds || []),
-          JSON.stringify(act.targetStaffUids || act.targetStaffIds || []),
+          JSON.stringify(targetIds),
+          JSON.stringify(act.targetStaffUids || targetIds),
           nowIso,
           nowIso,
           currentStaff.id
@@ -2935,47 +2991,92 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       await db
         .prepare(
           `UPDATE activities SET
-            namaKegiatan = ?, lokasi = ?, tanggal = ?, bulan = ?, tahun = ?, jamMulai = ?, jamSelesai = ?,
+            namaKegiatan = ?, lokasi = ?, lokasiUrl = ?, fotoUrl = ?, tampilDiTanggalPenting = ?,
+            tanggal = ?, bulan = ?, tahun = ?, jamMulai = ?, jamSelesai = ?,
             tahunAjaran = ?, targetJenisPegawaiJson = ?, targetStaffIdsJson = ?, targetStaffUidsJson = ?, updatedAt = ?
            WHERE id = ?`
         )
         .bind(
-          String(act.namaKegiatan || '').slice(0, 150),
-          String(act.lokasi || '').slice(0, 150),
-          String(act.tanggal || ''),
+          namaKegiatan,
+          lokasi,
+          lokasiUrl,
+          fotoUrl,
+          tampilDiTanggalPenting,
+          tanggal,
           Number(act.bulan || 1),
           Number(act.tahun || 2026),
-          String(act.jamMulai || '08:00'),
-          String(act.jamSelesai || '10:00'),
+          jamMulai,
+          jamSelesai,
           String(act.tahunAjaran || ''),
           JSON.stringify(act.targetJenisPegawai || []),
-          JSON.stringify(act.targetStaffIds || []),
-          JSON.stringify(act.targetStaffUids || act.targetStaffIds || []),
+          JSON.stringify(targetIds),
+          JSON.stringify(act.targetStaffUids || targetIds),
           nowIso,
           id
         )
         .run();
     }
 
-    const targetIds = Array.isArray(act.targetStaffIds)
-      ? Array.from(new Set(act.targetStaffIds.map((sid) => sanitizeId(String(sid))).filter(Boolean)))
-      : [];
-    if (targetIds.length > 0) {
-      const actTitle = `${body.isNew ? 'Kegiatan Baru' : 'Update Kegiatan'}: ${String(act.namaKegiatan || '')}`.slice(0, 120);
-      const actMsg = `${String(act.tanggal || '')} · ${String(act.jamMulai || '08:00')}-${String(act.jamSelesai || '10:00')} WIB · Lokasi: ${String(act.lokasi || '-')}`.slice(0, 400);
-      const notifStmts = targetIds.slice(0, 200).map((sid) =>
-        db
+    // Sync with Tanggal Penting when connected
+    if (tampilDiTanggalPenting) {
+      const existingLinked = await db
+        .prepare('SELECT id FROM tanggalPenting WHERE activityId = ? LIMIT 1')
+        .bind(id)
+        .first<{ id: string }>();
+      const linkedKet = `Kegiatan · ${jamMulai}–${jamSelesai} WIB · ${lokasi}${lokasiUrl ? ` (${lokasiUrl})` : ''}`.slice(0, 500);
+      if (existingLinked) {
+        await db
           .prepare(
-            'INSERT INTO kinerjaNotifications (id, staffId, title, message, type, targetMenu, isRead, createdAt) VALUES (?, ?, ?, ?, ?, ?, 0, ?)'
+            'UPDATE tanggalPenting SET namaKegiatan = ?, tanggalMulai = ?, tanggalSelesai = ?, keterangan = ?, targetStaffIdsJson = ?, statusAktif = ?, updatedAt = ? WHERE id = ?'
           )
-          .bind(generateId('knotif'), sid, actTitle, actMsg, 'INFO', 'kegiatan', nowIso)
-      );
-      await db.batch(notifStmts);
-      await sendWebPushToStaffIds(db, env, targetIds, {
+          .bind(
+            namaKegiatan.slice(0, 160),
+            tanggal,
+            tanggal,
+            linkedKet,
+            JSON.stringify(targetIds),
+            'Aktif',
+            nowIso,
+            existingLinked.id
+          )
+          .run();
+      } else {
+        await db
+          .prepare(
+            'INSERT INTO tanggalPenting (id, namaKegiatan, tanggalMulai, tanggalSelesai, keterangan, targetStaffIdsJson, activityId, statusAktif, createdAt, updatedAt, createdBy) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          )
+          .bind(
+            sanitizeId(`tgp_act_${id}`),
+            namaKegiatan.slice(0, 160),
+            tanggal,
+            tanggal,
+            linkedKet,
+            JSON.stringify(targetIds),
+            id,
+            'Aktif',
+            nowIso,
+            nowIso,
+            currentStaff.id
+          )
+          .run();
+      }
+    } else {
+      await db.prepare('DELETE FROM tanggalPenting WHERE activityId = ?').bind(id).run();
+    }
+
+    if (targetIds.length > 0) {
+      const actTitle = `${body.isNew ? 'Kegiatan Baru' : 'Update Kegiatan'}: ${namaKegiatan}`.slice(0, 120);
+      const actMsg = `${formatTanggalID(tanggal)} · ${jamMulai}-${jamSelesai} WIB · Lokasi: ${lokasi || '-'}`.slice(0, 400);
+      await dispatchNotificationEvent(db, env, {
+        category: 'kegiatan',
+        staffIds: targetIds,
         title: actTitle,
-        body: actMsg,
+        message: actMsg,
+        type: 'INFO',
+        targetMenu: 'kegiatan',
         tag: `kegiatan-${id}`,
-        menu: 'kegiatan',
+        eventDate: tanggal,
+        createdBy: currentStaff.id,
       }).catch(() => {});
     }
 
@@ -2987,6 +3088,8 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     const id = sanitizeId(path.slice('/api/activities/'.length));
     await db.batch([
       db.prepare('DELETE FROM activityActions WHERE activityId = ?').bind(id),
+      db.prepare('DELETE FROM tanggalPenting WHERE activityId = ?').bind(id),
+      db.prepare("DELETE FROM scheduledNotifications WHERE sourceTag LIKE ? AND status = 'PENDING'").bind(`kegiatan-${id}:%`),
       db.prepare('DELETE FROM activities WHERE id = ?').bind(id),
     ]);
     return jsonResponse({ ok: true });
@@ -3249,6 +3352,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       logoLoginUrl: String(body.logoLoginUrl || '').slice(0, 500),
       logoHeaderUrl: String(body.logoHeaderUrl || '').slice(0, 500),
       versiAplikasi: String(body.versiAplikasi || '4.2.0').slice(0, 20),
+      runningText: String(body.runningText || '').slice(0, 500),
     };
     await db
       .prepare('INSERT OR REPLACE INTO settings (id, dataJson, updatedAt, updatedBy) VALUES (?, ?, ?, ?)')
@@ -3477,6 +3581,183 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
 
     const result = await sendWebPushToStaffIds(db, env, [currentStaff.id], payload);
     return jsonResponse({ ok: result.sent > 0, ...result });
+  }
+
+  // --- Admin Notification Controls & Scheduled Queue ---
+  if (method === 'GET' && path === '/api/settings/notifications') {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    await processDueScheduledNotifications(db, env).catch(() => {});
+    const settings = await getNotificationControls(db);
+    const schedRes = await db
+      .prepare('SELECT * FROM scheduledNotifications ORDER BY scheduledAtUtc DESC LIMIT 80')
+      .all<Record<string, unknown>>();
+    return jsonResponse({
+      settings,
+      scheduled: schedRes.results.map(mapScheduledNotificationRow),
+    });
+  }
+
+  if (method === 'POST' && path === '/api/settings/notifications') {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const body = await readJson<Partial<NotificationControlSettings>>(request);
+    const merged = mergeNotificationControls(body);
+    const nowIso = new Date().toISOString();
+    merged.updatedAt = nowIso;
+    merged.updatedBy = currentStaff.id;
+    await db
+      .prepare('INSERT OR REPLACE INTO settings (id, dataJson, updatedAt, updatedBy) VALUES (?, ?, ?, ?)')
+      .bind('notification_controls', JSON.stringify(merged), nowIso, currentStaff.id)
+      .run();
+    await writeAudit(
+      db,
+      currentStaff,
+      'UPDATE_NOTIFICATION_CONTROLS',
+      'settings',
+      'notification_controls',
+      `Memperbarui kontrol notifikasi pegawai (Master: ${merged.masterEnabled ? 'Aktif' : 'Nonaktif'})`
+    );
+    return jsonResponse({ ok: true, settings: merged });
+  }
+
+  if (method === 'POST' && path === '/api/notifications/scheduled') {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const body = await readJson<{
+      title?: string;
+      message?: string;
+      category?: string;
+      targetMenu?: string;
+      targetStaffIds?: string[];
+      sendNow?: boolean;
+      scheduledDate?: string;
+      scheduledTime?: string;
+      sendPush?: boolean;
+      showInApp?: boolean;
+    }>(request);
+
+    const title = String(body.title || '').trim().slice(0, 120);
+    const message = String(body.message || '').trim().slice(0, 400);
+    if (!title || !message) {
+      return errorResponse('Judul dan isi notifikasi wajib diisi.');
+    }
+
+    const now = getJakartaNow();
+    const targetIds = Array.isArray(body.targetStaffIds)
+      ? Array.from(new Set(body.targetStaffIds.map((id) => sanitizeId(String(id))).filter(Boolean)))
+      : [];
+    const targetMenu = String(body.targetMenu || 'dashboard').slice(0, 40);
+    const category = String(body.category || 'pengumuman').slice(0, 40);
+    const sendPush = body.sendPush !== false;
+    const showInApp = body.showInApp !== false;
+
+    let resolvedStaffIds = targetIds;
+    if (resolvedStaffIds.length === 0) {
+      const activeRes = await db
+        .prepare("SELECT id FROM staff WHERE statusPegawai = 'Aktif' AND statusAkun = 'Aktif'")
+        .all<{ id: string }>();
+      resolvedStaffIds = activeRes.results.map((r) => String(r.id));
+    }
+
+    const id = generateId('snotif');
+    const nowIso = new Date().toISOString();
+
+    if (body.sendNow) {
+      if (showInApp && resolvedStaffIds.length > 0) {
+        const stmts = resolvedStaffIds.slice(0, 250).map((sid) =>
+          db
+            .prepare(
+              'INSERT INTO kinerjaNotifications (id, staffId, title, message, type, targetMenu, isRead, createdAt) VALUES (?, ?, ?, ?, ?, ?, 0, ?)'
+            )
+            .bind(generateId('knotif'), sid, title, message, 'INFO', targetMenu, nowIso)
+        );
+        if (stmts.length > 0) await db.batch(stmts);
+      }
+      let pushResult = { sent: 0, failed: 0, removed: 0 };
+      if (sendPush && resolvedStaffIds.length > 0) {
+        pushResult = await sendWebPushToStaffIds(db, env, resolvedStaffIds, {
+          title,
+          body: message,
+          tag: `custom-${id}`,
+          menu: targetMenu,
+        }).catch(() => ({ sent: 0, failed: 0, removed: 0 }));
+      }
+      await db
+        .prepare(
+          `INSERT INTO scheduledNotifications (
+            id, category, title, message, targetMenu, targetStaffIdsJson,
+            scheduledDate, scheduledTime, scheduledAtUtc, sendPush, showInApp,
+            sourceTag, status, sentAt, createdBy, createdAt
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SENT', ?, ?, ?)`
+        )
+        .bind(
+          id,
+          category,
+          title,
+          message,
+          targetMenu,
+          JSON.stringify(targetIds),
+          now.isoDate,
+          now.hhmm,
+          nowIso,
+          sendPush ? 1 : 0,
+          showInApp ? 1 : 0,
+          `custom-${id}`,
+          nowIso,
+          currentStaff.id,
+          nowIso
+        )
+        .run();
+
+      return jsonResponse({ ok: true, id, sentNow: true, pushResult });
+    }
+
+    const scheduledDate = /^\d{4}-\d{2}-\d{2}$/.test(String(body.scheduledDate || ''))
+      ? String(body.scheduledDate)
+      : now.isoDate;
+    const scheduledTime = /^\d{2}:\d{2}$/.test(String(body.scheduledTime || ''))
+      ? String(body.scheduledTime)
+      : '07:00';
+    const scheduledAtUtc = jakartaDateTimeToUtcIso(scheduledDate, scheduledTime);
+
+    await db
+      .prepare(
+        `INSERT INTO scheduledNotifications (
+          id, category, title, message, targetMenu, targetStaffIdsJson,
+          scheduledDate, scheduledTime, scheduledAtUtc, sendPush, showInApp,
+          sourceTag, status, sentAt, createdBy, createdAt
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', '', ?, ?)`
+      )
+      .bind(
+        id,
+        category,
+        title,
+        message,
+        targetMenu,
+        JSON.stringify(targetIds),
+        scheduledDate,
+        scheduledTime,
+        scheduledAtUtc,
+        sendPush ? 1 : 0,
+        showInApp ? 1 : 0,
+        `custom-${id}`,
+        currentStaff.id,
+        nowIso
+      )
+      .run();
+
+    return jsonResponse({ ok: true, id, scheduledDate, scheduledTime }, 201);
+  }
+
+  if (method === 'POST' && path === '/api/notifications/scheduled/process') {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const result = await processDueScheduledNotifications(db, env, true);
+    return jsonResponse({ ok: true, ...result });
+  }
+
+  if (method === 'DELETE' && path.startsWith('/api/notifications/scheduled/')) {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const id = sanitizeId(path.slice('/api/notifications/scheduled/'.length));
+    await db.prepare('DELETE FROM scheduledNotifications WHERE id = ?').bind(id).run();
+    return jsonResponse({ ok: true });
   }
 
   if (path.startsWith('/api/kinerja/')) {

@@ -28,10 +28,15 @@ import type {
   WeeklySchedule,
   WorkflowStatus,
 } from '../types/app';
-import { createDefaultSchedule, generateId, normalizeSafeDocUrl, sanitizeId, sanitizeSafeUrl } from '../lib/utils';
+import { createDefaultSchedule, formatTanggalID, generateId, normalizeSafeDocUrl, sanitizeId, sanitizeSafeUrl } from '../lib/utils';
 import { getKontrolPeriodKeyForTemplate, isKontrolScheduledForDate } from '../lib/kontrolSchedule';
 import { computeKontrolCompletion } from '../lib/kontrolChecklist';
-import { sendWebPushToStaffIds, type VapidEnv } from './webPush';
+import type { VapidEnv } from './webPush';
+import {
+  dispatchNotificationEvent,
+  getNotificationControls,
+  processDueScheduledNotifications,
+} from './notificationControl';
 
 const DEFAULT_MODULES: { modul: KinerjaSubmenuKey; label: string }[] = [
   { modul: 'jurnal_mengajar', label: 'Jurnal Mengajar' },
@@ -835,28 +840,16 @@ export async function handleKinerjaApiRequest(
           ? targetStaffIds
           : (await db.prepare("SELECT id FROM staff WHERE statusPegawai = 'Aktif'").all<{ id: string }>()).results.map((r) => r.id);
 
-      const notifStmts = staffRows.slice(0, 200).map((sid) =>
-        db
-          .prepare(
-            'INSERT INTO kinerjaNotifications (id, staffId, title, message, type, targetMenu, isRead, createdAt) VALUES (?, ?, ?, ?, ?, ?, 0, ?)'
-          )
-          .bind(
-            generateId('knotif'),
-            sid,
-            `Periode Dibuka: ${namaPeriode}`.slice(0, 120),
-            `Periode pengisian ${modul.join(', ').toUpperCase()} (${tanggalMulai} ${jamMulai} WIB s/d ${tanggalAkhir} ${batasWaktuJam} WIB) telah dijadwalkan.`.slice(0, 400),
-            'PERIOD_OPEN',
-            'kinerja',
-            nowIso
-          )
-      );
-      if (notifStmts.length > 0) await db.batch(notifStmts);
-      await sendWebPushToStaffIds(db, env, staffRows, {
+      await dispatchNotificationEvent(db, env, {
+        category: 'periode_kinerja',
+        staffIds: staffRows,
         title: `Periode Dibuka: ${namaPeriode}`,
-        body: `Periode pengisian ${modul.join(', ').toUpperCase()} (${tanggalMulai} ${jamMulai} s/d ${tanggalAkhir} ${batasWaktuJam} WIB) telah dibuka.`,
+        message: `Periode pengisian ${modul.join(', ').toUpperCase()} (${tanggalMulai} ${jamMulai} WIB s/d ${tanggalAkhir} ${batasWaktuJam} WIB) telah dijadwalkan.`,
+        type: 'PERIOD_OPEN',
+        targetMenu: 'kinerja',
         tag: `periode-${id}`,
-        menu: 'kinerja',
-      }).catch(() => {});
+        createdBy: currentStaff.id,
+      });
     } else {
       await db
         .prepare(
@@ -902,28 +895,16 @@ export async function handleKinerjaApiRequest(
             targetStaffIds.length > 0
               ? targetStaffIds
               : (await db.prepare("SELECT id FROM staff WHERE statusPegawai = 'Aktif'").all<{ id: string }>()).results.map((r) => r.id);
-          const notifStmts = staffRows.slice(0, 200).map((sid) =>
-            db
-              .prepare(
-                'INSERT INTO kinerjaNotifications (id, staffId, title, message, type, targetMenu, isRead, createdAt) VALUES (?, ?, ?, ?, ?, ?, 0, ?)'
-              )
-              .bind(
-                generateId('knotif'),
-                sid,
-                `Periode Dibuka: ${namaPeriode}`.slice(0, 120),
-                `Periode pengisian ${modul.join(', ').toUpperCase()} (${tanggalMulai} ${jamMulai} WIB s/d ${tanggalAkhir} ${batasWaktuJam} WIB) sedang dibuka.`.slice(0, 400),
-                'PERIOD_OPEN',
-                'kinerja',
-                nowIso
-              )
-          );
-          if (notifStmts.length > 0) await db.batch(notifStmts);
-          await sendWebPushToStaffIds(db, env, staffRows, {
+          await dispatchNotificationEvent(db, env, {
+            category: 'periode_kinerja',
+            staffIds: staffRows,
             title: `Periode Dibuka: ${namaPeriode}`,
-            body: `Periode pengisian ${modul.join(', ').toUpperCase()} (${tanggalMulai} ${jamMulai} s/d ${tanggalAkhir} ${batasWaktuJam} WIB) sedang dibuka.`,
+            message: `Periode pengisian ${modul.join(', ').toUpperCase()} (${tanggalMulai} ${jamMulai} WIB s/d ${tanggalAkhir} ${batasWaktuJam} WIB) sedang dibuka.`,
+            type: 'PERIOD_OPEN',
+            targetMenu: 'kinerja',
             tag: `periode-${id}`,
-            menu: 'kinerja',
-          }).catch(() => {});
+            createdBy: currentStaff.id,
+          });
         }
       }
     }
@@ -947,12 +928,15 @@ export async function handleKinerjaApiRequest(
       .run();
     if (body.reopen !== false) {
       const modList = safeParse<string[]>(row.modulJson, []);
-      await addKinerjaNotification(db, {
-        staffId: targetStaffId,
+      await dispatchNotificationEvent(db, env, {
+        category: 'periode_kinerja',
+        staffIds: [targetStaffId],
         title: 'Akses Pengisian Dibuka Kembali',
         message: `Admin membuka kembali akses pengisian ${modList.join(', ').toUpperCase()} untuk periode ${String(row.namaPeriode)}.`,
         type: 'PERIOD_OPEN',
         targetMenu: modList.length === 1 ? modList[0] : 'kinerja',
+        tag: `periode-reopen-${id}-${targetStaffId}`,
+        createdBy: currentStaff.id,
       });
     }
     return jsonRes({ ok: true });
@@ -1438,11 +1422,15 @@ export async function handleKinerjaApiRequest(
         )
         .run();
 
-      await addKinerjaNotification(db, {
-        staffId,
+      await dispatchNotificationEvent(db, env, {
+        category: 'tugas_kinerja',
+        staffIds: [staffId],
         title: `KPI Baru: ${namaKpi}`,
         message: `Admin menetapkan KPI baru untuk periode ${periodePenilaian} (Bobot ${bobot}%).`,
         type: 'INFO',
+        targetMenu: 'kinerja',
+        tag: `kpi-new-${id}`,
+        createdBy: currentStaff.id,
       });
     } else {
       const existing = await db.prepare('SELECT skor FROM kpis WHERE id = ? LIMIT 1').bind(id).first<{ skor: number | null }>();
@@ -1547,11 +1535,15 @@ export async function handleKinerjaApiRequest(
     });
 
     if (kpi.penilaiId && kpi.penilaiId !== 'ADMIN' && kpi.penilaiId !== currentStaff.id) {
-      await addKinerjaNotification(db, {
-        staffId: kpi.penilaiId,
+      await dispatchNotificationEvent(db, env, {
+        category: 'tugas_kinerja',
+        staffIds: [kpi.penilaiId],
         title: `Realisasi KPI Siap Dinilai`,
         message: `${currentStaff.namaLengkap} mengisi realisasi KPI "${kpi.namaKpi}".`,
         type: 'INFO',
+        targetMenu: 'kinerja',
+        tag: `kpi-submit-${id}`,
+        createdBy: currentStaff.id,
       });
     }
 
@@ -1634,14 +1626,18 @@ export async function handleKinerjaApiRequest(
       note: `Skor: ${skorNum ?? '-'} · ${catatanPenilai || 'Penilaian KPI diperbarui'}`,
     });
 
-    await addKinerjaNotification(db, {
-      staffId: kpi.staffId,
+    await dispatchNotificationEvent(db, env, {
+      category: 'tugas_kinerja',
+      staffIds: [kpi.staffId],
       title: statusPenilaian === 'Perlu revisi' ? `KPI Perlu Revisi: ${kpi.namaKpi}` : `Penilaian KPI Selesai: ${kpi.namaKpi}`,
       message:
         statusPenilaian === 'Perlu revisi'
           ? `Penilai (${currentStaff.namaLengkap}) meminta revisi: ${catatanPenilai}`
           : `KPI "${kpi.namaKpi}" dinilai "${statusPenilaian}" dengan skor ${skorNum ?? '-'}.`,
       type: statusPenilaian === 'Perlu revisi' ? 'REVISION' : 'KPI_SCORED',
+      targetMenu: 'kinerja',
+      tag: `kpi-eval-${id}`,
+      createdBy: currentStaff.id,
     });
 
     return jsonRes({ ok: true, nilaiTertimbang });
@@ -1826,11 +1822,15 @@ export async function handleKinerjaApiRequest(
       note: catatanAdmin || `Program Kerja ${decision}`,
     });
 
-    await addKinerjaNotification(db, {
-      staffId: pr.staffId,
+    await dispatchNotificationEvent(db, env, {
+      category: 'tugas_kinerja',
+      staffIds: [pr.staffId],
       title: `Program Kerja ${decision}`,
       message: `Program "${pr.namaProgram}" berstatus ${decision}${catatanAdmin ? `: ${catatanAdmin}` : '.'}`,
       type: decision === 'Disetujui' ? 'APPROVED' : decision === 'Ditolak' ? 'REJECTED' : 'REVISION',
+      targetMenu: 'kinerja',
+      tag: `proker-review-${id}`,
+      createdBy: currentStaff.id,
     });
 
     return jsonRes({ ok: true });
@@ -2056,11 +2056,15 @@ export async function handleKinerjaApiRequest(
       note: catatanAdmin || `LPJ ${decision}`,
     });
 
-    await addKinerjaNotification(db, {
-      staffId: lpj.staffId,
+    await dispatchNotificationEvent(db, env, {
+      category: 'tugas_kinerja',
+      staffIds: [lpj.staffId],
       title: `LPJ ${decision}`,
       message: `LPJ "${lpj.namaKegiatan}" berstatus ${decision}${catatanAdmin ? `: ${catatanAdmin}` : '.'}`,
       type: decision === 'Disetujui' ? 'APPROVED' : decision === 'Ditolak' ? 'REJECTED' : 'REVISION',
+      targetMenu: 'kinerja',
+      tag: `lpj-review-${id}`,
+      createdBy: currentStaff.id,
     });
 
     return jsonRes({ ok: true });
@@ -2387,11 +2391,15 @@ export async function handleKinerjaApiRequest(
       note: catatanAdmin || `RAB ${decision}`,
     });
 
-    await addKinerjaNotification(db, {
-      staffId: rab.staffId,
+    await dispatchNotificationEvent(db, env, {
+      category: 'tugas_kinerja',
+      staffIds: [rab.staffId],
       title: `RAB ${decision}`,
       message: `Pengajuan RAB "${rab.namaBarang}" berstatus ${decision}${catatanAdmin ? `: ${catatanAdmin}` : '.'}`,
       type: decision === 'Disetujui' ? 'APPROVED' : decision === 'Ditolak' ? 'REJECTED' : 'REVISION',
+      targetMenu: 'kinerja',
+      tag: `rab-review-${id}`,
+      createdBy: currentStaff.id,
     });
 
     return jsonRes({ ok: true });
@@ -2787,11 +2795,15 @@ export async function handleKinerjaApiRequest(
     });
 
     if (finalize) {
-      await addKinerjaNotification(db, {
-        staffId,
+      await dispatchNotificationEvent(db, env, {
+        category: 'periode_kinerja',
+        staffIds: [staffId],
         title: `Rapot Kinerja Difinalisasi`,
         message: `Rapot Kinerja periode ${body.periodeLabel || periodeKey} telah difinalisasi dan siap diunduh.`,
         type: 'APPROVED',
+        targetMenu: 'kinerja',
+        tag: `rapot-${rapotId}`,
+        createdBy: currentStaff.id,
       });
     }
 
@@ -2802,19 +2814,38 @@ export async function handleKinerjaApiRequest(
   // 9. DASHBOARD: TANGGAL PENTING, PENGUMUMAN, HISTORY & NOTIF
   // ==========================================================
   if (method === 'GET' && path === '/api/kinerja/tanggal-penting') {
-    const res = await db.prepare('SELECT * FROM tanggalPenting ORDER BY tanggalMulai ASC').all<Record<string, unknown>>();
-    const all: TanggalPentingItem[] = res.results.map((r) => ({
-      id: String(r.id),
-      namaKegiatan: String(r.namaKegiatan),
-      tanggalMulai: String(r.tanggalMulai),
-      tanggalSelesai: String(r.tanggalSelesai || r.tanggalMulai),
-      keterangan: String(r.keterangan || ''),
-      targetStaffIds: safeParse<string[]>(r.targetStaffIdsJson, []),
-      statusAktif: r.statusAktif === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif',
-      createdAt: String(r.createdAt || ''),
-      updatedAt: String(r.updatedAt || ''),
-      createdBy: String(r.createdBy || ''),
-    }));
+    const [res, actRes] = await Promise.all([
+      db.prepare('SELECT * FROM tanggalPenting ORDER BY tanggalMulai ASC').all<Record<string, unknown>>(),
+      db.prepare('SELECT id, lokasi, lokasiUrl, fotoUrl FROM activities').all<Record<string, unknown>>(),
+    ]);
+    const actMap = new Map<string, { lokasi: string; lokasiUrl: string; fotoUrl: string }>();
+    for (const a of actRes.results) {
+      actMap.set(String(a.id), {
+        lokasi: String(a.lokasi || ''),
+        lokasiUrl: normalizeSafeDocUrl(String(a.lokasiUrl || '')),
+        fotoUrl: sanitizeSafeUrl(String(a.fotoUrl || '')),
+      });
+    }
+    const all: TanggalPentingItem[] = res.results.map((r) => {
+      const actId = String(r.activityId || '');
+      const linkedAct = actId ? actMap.get(actId) : undefined;
+      return {
+        id: String(r.id),
+        namaKegiatan: String(r.namaKegiatan),
+        tanggalMulai: String(r.tanggalMulai),
+        tanggalSelesai: String(r.tanggalSelesai || r.tanggalMulai),
+        keterangan: String(r.keterangan || ''),
+        targetStaffIds: safeParse<string[]>(r.targetStaffIdsJson, []),
+        statusAktif: r.statusAktif === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif',
+        activityId: actId || undefined,
+        lokasi: linkedAct?.lokasi || undefined,
+        lokasiUrl: linkedAct?.lokasiUrl || undefined,
+        fotoUrl: linkedAct?.fotoUrl || undefined,
+        createdAt: String(r.createdAt || ''),
+        updatedAt: String(r.updatedAt || ''),
+        createdBy: String(r.createdBy || ''),
+      };
+    });
     if (isAdmin && url.searchParams.get('scope') === 'all') {
       return jsonRes(all);
     }
@@ -2843,11 +2874,12 @@ export async function handleKinerjaApiRequest(
     const id = sanitizeId(String(it.id || generateId('tgp')));
     const nowIso = new Date().toISOString();
     const targets = Array.isArray(it.targetStaffIds) ? it.targetStaffIds : [];
+    const activityId = it.activityId ? sanitizeId(String(it.activityId)) : '';
 
     if (body.isNew) {
       await db
         .prepare(
-          'INSERT INTO tanggalPenting (id, namaKegiatan, tanggalMulai, tanggalSelesai, keterangan, targetStaffIdsJson, statusAktif, createdAt, updatedAt, createdBy) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          'INSERT INTO tanggalPenting (id, namaKegiatan, tanggalMulai, tanggalSelesai, keterangan, targetStaffIdsJson, statusAktif, activityId, createdAt, updatedAt, createdBy) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         )
         .bind(
           id,
@@ -2857,6 +2889,7 @@ export async function handleKinerjaApiRequest(
           String(it.keterangan || '').slice(0, 500),
           JSON.stringify(targets),
           it.statusAktif === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif',
+          activityId,
           nowIso,
           nowIso,
           currentStaff.id
@@ -2865,7 +2898,7 @@ export async function handleKinerjaApiRequest(
     } else {
       await db
         .prepare(
-          'UPDATE tanggalPenting SET namaKegiatan = ?, tanggalMulai = ?, tanggalSelesai = ?, keterangan = ?, targetStaffIdsJson = ?, statusAktif = ?, updatedAt = ? WHERE id = ?'
+          'UPDATE tanggalPenting SET namaKegiatan = ?, tanggalMulai = ?, tanggalSelesai = ?, keterangan = ?, targetStaffIdsJson = ?, statusAktif = ?, activityId = COALESCE(NULLIF(?, \'\'), activityId), updatedAt = ? WHERE id = ?'
         )
         .bind(
           namaKegiatan.slice(0, 160),
@@ -2874,6 +2907,7 @@ export async function handleKinerjaApiRequest(
           String(it.keterangan || '').slice(0, 500),
           JSON.stringify(targets),
           it.statusAktif === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif',
+          activityId,
           nowIso,
           id
         )
@@ -2885,29 +2919,26 @@ export async function handleKinerjaApiRequest(
           ? targets
           : (await db.prepare("SELECT id FROM staff WHERE statusPegawai = 'Aktif'").all<{ id: string }>()).results.map((r) => r.id);
       const ket = String(it.keterangan || '').trim();
-      const dateStr = tanggalSelesai && tanggalSelesai !== tanggalMulai ? `${tanggalMulai} s/d ${tanggalSelesai}` : tanggalMulai;
-      const notifStmts = targetStaffIds.slice(0, 200).map((sid) =>
-        db
-          .prepare(
-            'INSERT INTO kinerjaNotifications (id, staffId, title, message, type, targetMenu, isRead, createdAt) VALUES (?, ?, ?, ?, ?, ?, 0, ?)'
-          )
-          .bind(
-            generateId('knotif'),
-            sid,
-            `${body.isNew ? 'Tanggal Penting Baru' : 'Update Tanggal Penting'}: ${namaKegiatan}`.slice(0, 120),
-            `Jadwal: ${dateStr}${ket ? ` · ${ket}` : ''}`.slice(0, 400),
-            'INFO',
-            'tanggal_penting',
-            nowIso
-          )
-      );
-      if (notifStmts.length > 0) await db.batch(notifStmts);
-      await sendWebPushToStaffIds(db, env, targetStaffIds, {
+      const dateStr =
+        tanggalSelesai && tanggalSelesai !== tanggalMulai
+          ? `${formatTanggalID(tanggalMulai)} s/d ${formatTanggalID(tanggalSelesai)}`
+          : formatTanggalID(tanggalMulai);
+      await dispatchNotificationEvent(db, env, {
+        category: 'tanggal_penting',
+        staffIds: targetStaffIds,
         title: `${body.isNew ? 'Tanggal Penting Baru' : 'Update Tanggal Penting'}: ${namaKegiatan}`,
-        body: `Jadwal: ${dateStr}${ket ? ` · ${ket}` : ''}`,
+        message: `Jadwal: ${dateStr}${ket ? ` · ${ket}` : ''}`,
+        type: 'INFO',
+        targetMenu: 'tanggal_penting',
         tag: `tgp-${id}`,
-        menu: 'tanggal_penting',
-      }).catch(() => {});
+        eventDate: tanggalMulai,
+        createdBy: currentStaff.id,
+      });
+    } else {
+      await db
+        .prepare("DELETE FROM scheduledNotifications WHERE sourceTag LIKE ? AND status = 'PENDING'")
+        .bind(`tgp-${id}:%`)
+        .run();
     }
     return jsonRes({ ok: true, id });
   }
@@ -2916,6 +2947,10 @@ export async function handleKinerjaApiRequest(
     if (!isAdmin) return errRes('Hanya Administrator yang dapat menghapus Tanggal Penting.', 403);
     const id = sanitizeId(path.slice('/api/kinerja/tanggal-penting/'.length));
     await db.prepare('DELETE FROM tanggalPenting WHERE id = ?').bind(id).run();
+    await db
+      .prepare("DELETE FROM scheduledNotifications WHERE sourceTag LIKE ? AND status = 'PENDING'")
+      .bind(`tgp-${id}:%`)
+      .run();
     return jsonRes({ ok: true });
   }
 
@@ -2972,12 +3007,16 @@ export async function handleKinerjaApiRequest(
         targets.length > 0
           ? targets
           : (await db.prepare("SELECT id FROM staff WHERE statusPegawai = 'Aktif'").all<{ id: string }>()).results.map((r) => r.id);
-      await sendWebPushToStaffIds(db, env, targetStaffIds, {
+      await dispatchNotificationEvent(db, env, {
+        category: 'pengumuman',
+        staffIds: targetStaffIds,
         title: `Pengumuman: ${judul}`,
-        body: isi.slice(0, 180),
+        message: isi.slice(0, 320),
+        type: 'INFO',
+        targetMenu: 'dashboard',
         tag: `pgm-${id}`,
-        menu: 'dashboard',
-      }).catch(() => {});
+        createdBy: currentStaff.id,
+      });
     }
     return jsonRes({ ok: true, id });
   }
@@ -3082,20 +3121,16 @@ export async function handleKinerjaApiRequest(
       note: kegiatan,
     });
 
-    await addKinerjaNotification(db, {
-      staffId: targetStaff.id,
-      title: `Berita Acara: ${kegiatan}`.slice(0, 120),
-      message: `Tanggal ${tanggal}${keterangan ? ` · ${keterangan}` : ''}`.slice(0, 400),
-      type: 'INFO',
-      targetMenu: 'kinerja',
-    });
-
-    await sendWebPushToStaffIds(db, env, [targetStaff.id], {
+    await dispatchNotificationEvent(db, env, {
+      category: 'berita_acara',
+      staffIds: [targetStaff.id],
       title: `Berita Acara: ${kegiatan}`,
-      body: `Tanggal ${tanggal}${keterangan ? ` · ${keterangan}` : ''}`,
+      message: `Tanggal ${formatTanggalID(tanggal)}${keterangan ? ` · ${keterangan}` : ''}`,
+      type: 'INFO',
+      targetMenu: 'ttd',
       tag: `ba-${id}`,
-      menu: 'kinerja',
-    }).catch(() => {});
+      createdBy: currentStaff.id,
+    });
 
     return jsonRes({ ok: true, id });
   }
@@ -3206,6 +3241,7 @@ export async function handleKinerjaApiRequest(
   }
 
   if (method === 'GET' && path === '/api/kinerja/dashboard-summary') {
+    await processDueScheduledNotifications(db, env).catch(() => {});
     const [
       periodsRes,
       tplRes,
@@ -3215,10 +3251,12 @@ export async function handleKinerjaApiRequest(
       lpjRes,
       rabRes,
       tgpRes,
+      actRes,
       pgmRes,
       notifRes,
       accessRow,
       verifTargets,
+      notifControls,
     ] = await Promise.all([
       db.prepare('SELECT * FROM kinerjaPeriods ORDER BY tanggalMulai ASC').all<Record<string, unknown>>(),
       db.prepare("SELECT * FROM kontrolKerjaTemplates WHERE statusAktif = 'Aktif'").all<Record<string, unknown>>(),
@@ -3228,11 +3266,22 @@ export async function handleKinerjaApiRequest(
       db.prepare('SELECT * FROM lpjRecords').all<Record<string, unknown>>(),
       db.prepare('SELECT * FROM rabRecords').all<Record<string, unknown>>(),
       db.prepare("SELECT * FROM tanggalPenting WHERE statusAktif = 'Aktif' ORDER BY tanggalMulai ASC").all<Record<string, unknown>>(),
+      db.prepare('SELECT id, lokasi, lokasiUrl, fotoUrl FROM activities').all<Record<string, unknown>>(),
       db.prepare("SELECT * FROM pengumuman WHERE statusAktif = 'Aktif' ORDER BY updatedAt DESC").all<Record<string, unknown>>(),
       db.prepare('SELECT * FROM kinerjaNotifications WHERE staffId = ? ORDER BY createdAt DESC LIMIT 20').bind(currentStaff.id).all<Record<string, unknown>>(),
       db.prepare('SELECT * FROM kinerjaAccess WHERE staffId = ? LIMIT 1').bind(currentStaff.id).first<Record<string, unknown>>(),
       getVerifikatorTargetStaffIds(db, currentStaff.id),
+      getNotificationControls(db),
     ]);
+
+    const actMap = new Map<string, { lokasi: string; lokasiUrl: string; fotoUrl: string }>();
+    for (const a of actRes.results) {
+      actMap.set(String(a.id), {
+        lokasi: String(a.lokasi || ''),
+        lokasiUrl: normalizeSafeDocUrl(String(a.lokasiUrl || '')),
+        fotoUrl: sanitizeSafeUrl(String(a.fotoUrl || '')),
+      });
+    }
 
     const periods = periodsRes.results.map((r) => mapPeriodRow(r, currentStaff.id, nowInfo));
     const myPeriods = periods.filter((p) => p.targetStaffIds.length === 0 || p.targetStaffIds.includes(currentStaff.id));
@@ -3279,17 +3328,25 @@ export async function handleKinerjaApiRequest(
       : 0;
 
     const tanggalPenting = tgpRes.results
-      .map((r) => ({
-        id: String(r.id),
-        namaKegiatan: String(r.namaKegiatan),
-        tanggalMulai: String(r.tanggalMulai),
-        tanggalSelesai: String(r.tanggalSelesai || r.tanggalMulai),
-        keterangan: String(r.keterangan || ''),
-        targetStaffIds: safeParse<string[]>(r.targetStaffIdsJson, []),
-        statusAktif: 'Aktif' as const,
-        createdAt: String(r.createdAt || ''),
-        updatedAt: String(r.updatedAt || ''),
-      }))
+      .map((r) => {
+        const actId = String(r.activityId || '');
+        const linkedAct = actId ? actMap.get(actId) : undefined;
+        return {
+          id: String(r.id),
+          namaKegiatan: String(r.namaKegiatan),
+          tanggalMulai: String(r.tanggalMulai),
+          tanggalSelesai: String(r.tanggalSelesai || r.tanggalMulai),
+          keterangan: String(r.keterangan || ''),
+          targetStaffIds: safeParse<string[]>(r.targetStaffIdsJson, []),
+          statusAktif: 'Aktif' as const,
+          activityId: actId || undefined,
+          lokasi: linkedAct?.lokasi || undefined,
+          lokasiUrl: linkedAct?.lokasiUrl || undefined,
+          fotoUrl: linkedAct?.fotoUrl || undefined,
+          createdAt: String(r.createdAt || ''),
+          updatedAt: String(r.updatedAt || ''),
+        };
+      })
       .filter((t) => isAdmin || t.targetStaffIds.length === 0 || t.targetStaffIds.includes(currentStaff.id));
 
     const pengumuman = pgmRes.results
@@ -3351,6 +3408,7 @@ export async function handleKinerjaApiRequest(
       pengumuman,
       periods: myPeriods,
       notifications,
+      notifControls,
       mySummary: {
         kontrolTotalToday: myTemplatesToday.length,
         kontrolPendingToday: myPendingKontrol.length,

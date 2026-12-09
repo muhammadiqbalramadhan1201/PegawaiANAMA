@@ -37,6 +37,8 @@ import type {
   RapotEvaluation,
   RapotJenisPeriode,
   TanggalPentingItem,
+  NotificationControlSettings,
+  ScheduledNotificationItem,
 } from '../types/app';
 
 // Keep session token exclusively in JS memory (never localStorage/sessionStorage)
@@ -634,6 +636,7 @@ export interface DashboardSummaryResponse {
   pengumuman: PengumumanItem[];
   periods: KinerjaPeriod[];
   notifications: KinerjaNotificationItem[];
+  notifControls?: NotificationControlSettings;
   mySummary: {
     kontrolTotalToday: number;
     kontrolPendingToday: number;
@@ -1018,4 +1021,48 @@ export async function sendTestPushNotification(endpoint?: string): Promise<{
   lastError?: string;
 }> {
   return apiPost('/api/push/test', endpoint ? { endpoint } : {});
+}
+
+// ============================================================
+// NOTIFICATION CONTROL CENTER (ADMIN)
+// ============================================================
+
+export async function getNotificationControlsAdmin(): Promise<{
+  settings: NotificationControlSettings;
+  scheduled: ScheduledNotificationItem[];
+}> {
+  return apiGet('/api/settings/notifications', { noStore: true });
+}
+
+export async function saveNotificationControlsAdmin(
+  settings: NotificationControlSettings
+): Promise<{ ok: boolean; settings: NotificationControlSettings }> {
+  return apiPost('/api/settings/notifications', settings);
+}
+
+export async function createScheduledNotification(payload: {
+  category?: string;
+  title: string;
+  message: string;
+  targetMenu?: string;
+  targetStaffIds?: string[];
+  sendNow?: boolean;
+  scheduledDate?: string;
+  scheduledTime?: string;
+  sendPush?: boolean;
+  showInApp?: boolean;
+}): Promise<{ ok: boolean; id?: string; immediate?: boolean }> {
+  return apiPost('/api/notifications/scheduled', payload);
+}
+
+export async function processScheduledNotificationsNow(): Promise<{
+  ok: boolean;
+  processed: number;
+  sentPushCount: number;
+}> {
+  return apiPost('/api/notifications/scheduled/process', {});
+}
+
+export async function deleteScheduledNotification(id: string): Promise<void> {
+  await apiDelete(`/api/notifications/scheduled/${encodeURIComponent(id)}`);
 }

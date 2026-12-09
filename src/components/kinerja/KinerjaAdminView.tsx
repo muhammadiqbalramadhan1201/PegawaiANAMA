@@ -1098,48 +1098,24 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
             </div>
 
             {/* Global 7 Submenu Activation Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 text-xs">
               {moduleConfigs.map((cfg, idx) => (
-                <div key={cfg.modul} className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-[#1F2937]">{cfg.label}</span>
-                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={cfg.isActive}
-                        onChange={(e) => {
-                          const next = [...moduleConfigs];
-                          next[idx] = { ...cfg, isActive: e.target.checked };
-                          setModuleConfigs(next);
-                        }}
-                      />
-                      <span className={cfg.isActive ? 'text-emerald-700 font-bold' : 'text-red-600 font-bold'}>
-                        {cfg.isActive ? 'Aktif' : 'Nonaktif'}
-                      </span>
-                    </label>
-                  </div>
-                  <input
-                    type="text"
-                    placeholder="Periode default (opsional)"
-                    value={cfg.periodeDefault}
-                    onChange={(e) => {
-                      const next = [...moduleConfigs];
-                      next[idx] = { ...cfg, periodeDefault: e.target.value };
-                      setModuleConfigs(next);
-                    }}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px]"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Batas waktu default (opsional)"
-                    value={cfg.batasWaktuDefault}
-                    onChange={(e) => {
-                      const next = [...moduleConfigs];
-                      next[idx] = { ...cfg, batasWaktuDefault: e.target.value };
-                      setModuleConfigs(next);
-                    }}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px]"
-                  />
+                <div key={cfg.modul} className="p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2">
+                  <span className="font-bold text-[#1F2937] truncate">{cfg.label}</span>
+                  <label className="inline-flex items-center gap-1 cursor-pointer shrink-0">
+                    <input
+                      type="checkbox"
+                      checked={cfg.isActive}
+                      onChange={(e) => {
+                        const next = [...moduleConfigs];
+                        next[idx] = { ...cfg, isActive: e.target.checked };
+                        setModuleConfigs(next);
+                      }}
+                    />
+                    <span className={cfg.isActive ? 'text-emerald-700 font-bold text-[11px]' : 'text-red-600 font-bold text-[11px]'}>
+                      {cfg.isActive ? 'Aktif' : 'Nonaktif'}
+                    </span>
+                  </label>
                 </div>
               ))}
             </div>
@@ -2292,12 +2268,17 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
               <div className="space-y-2 text-xs">
                 {tanggalPenting.map((t) => (
                   <div key={t.id} className="p-3 rounded-xl border border-slate-200 flex items-center justify-between gap-3">
-                    <div>
+                    <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-bold text-sm text-[#1F2937]">{t.namaKegiatan}</span>
                         <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(t.statusAktif)}`}>
                           {t.statusAktif}
                         </span>
+                        {t.activityId && (
+                          <span className="px-2 py-0.5 rounded-lg bg-blue-50 text-[#093275] border border-blue-200 text-[10px] font-bold">
+                            Terkoneksi Kegiatan
+                          </span>
+                        )}
                       </div>
                       <p className="font-semibold text-[#093275] mt-0.5">{formatTanggalRentangID(t.tanggalMulai, t.tanggalSelesai)}</p>
                       {t.keterangan && <p className="text-[#6B7280] mt-0.5">{t.keterangan}</p>}

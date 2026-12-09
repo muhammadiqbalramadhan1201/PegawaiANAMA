@@ -385,3 +385,139 @@ export function formatTanggalRentangHariID(startIso?: string, endIso?: string): 
   return `${formatTanggalHariID(startIso)} s/d ${formatTanggalHariID(endIso)}`;
 }
 
+export function parseLocationWithLink(
+  lokasiRaw?: string,
+  lokasiUrlRaw?: string
+): { label: string; url: string } {
+  const text = String(lokasiRaw || '').trim();
+  const explicitUrl = normalizeSafeDocUrl(lokasiUrlRaw);
+  if (explicitUrl) {
+    return {
+      label: text || explicitUrl,
+      url: explicitUrl,
+    };
+  }
+  const direct = normalizeSafeDocUrl(text);
+  if (direct) {
+    return {
+      label: text,
+      url: direct,
+    };
+  }
+  // Check if text contains an inline http(s) URL
+  const urlMatch = text.match(/https?:\/\/[^\s)]+/i);
+  if (urlMatch) {
+    const extracted = normalizeSafeDocUrl(urlMatch[0]);
+    if (extracted) {
+      const cleanedLabel = text.replace(urlMatch[0], '').replace(/[:\s-]+$/g, '').trim();
+      return {
+        label: cleanedLabel || extracted,
+        url: extracted,
+      };
+    }
+  }
+  return {
+    label: text || '-',
+    url: '',
+  };
+}
+
+function parseHhmmToMinutes(hhmm?: string): number | null {
+  const s = String(hhmm || '').trim();
+  const match = s.match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return null;
+  const h = Number(match[1]);
+  const m = Number(match[2]);
+  if (!Number.isFinite(h) || !Number.isFinite(m) || h < 0 || h > 23 || m < 0 || m > 59) return null;
+  return h * 60 + m;
+}
+
+export function formatMinutesToDurationLabel(totalMinutes: number): string {
+  const safe = Math.max(0, Math.round(totalMinutes));
+  const hours = Math.floor(safe / 60);
+  const mins = safe % 60;
+  if (hours === 0) return `${mins} mnt`;
+  if (mins === 0) return `${hours} jam`;
+  return `${hours} jam ${mins} mnt`;
+}
+
+export function calculatePeriodWorkHours(params: {
+  attendance: Array<{ tanggal: string; jamCheckIn?: string; jamCheckOut?: string }>;
+  jadwalKerja?: WeeklySchedule;
+  periodDateList: string[];
+  todayIso: string;
+  currentHhmm: string;
+}): {
+  workedMinutes: number;
+  targetMinutes: number;
+  percentage: number;
+  hasScheduleTarget: boolean;
+  workedLabel: string;
+  targetLabel: string;
+  completedShiftsCount: number;
+  ongoingToday: boolean;
+  missingCheckOutCount: number;
+  periodRangeLabel: string;
+} {
+  const periodSet = new Set(params.periodDateList);
+  const nowMinutes = parseHhmmToMinutes(params.currentHhmm);
+  let workedMinutes = 0;
+  let completedShiftsCount = 0;
+  let ongoingToday = false;
+  let missingCheckOutCount = 0;
+
+  for (const rec of params.attendance) {
+    if (!periodSet.has(rec.tanggal)) continue;
+    const inMin = parseHhmmToMinutes(rec.jamCheckIn);
+    if (inMin === null) continue;
+    const outMin = parseHhmmToMinutes(rec.jamCheckOut);
+    if (outMin !== null) {
+      if (outMin > inMin) {
+        workedMinutes += outMin - inMin;
+        completedShiftsCount++;
+      }
+    } else if (rec.tanggal === params.todayIso && nowMinutes !== null && nowMinutes > inMin) {
+      workedMinutes += nowMinutes - inMin;
+      ongoingToday = true;
+    } else if (rec.tanggal < params.todayIso) {
+      missingCheckOutCount++;
+    }
+  }
+
+  let targetMinutes = 0;
+  for (const iso of params.periodDateList) {
+    const dk = getDayKeyFromIsoDate(iso);
+    const slot = params.jadwalKerja?.[dk];
+    if (!slot?.jamMasuk || !slot?.jamPulang) continue;
+    const sIn = parseHhmmToMinutes(slot.jamMasuk);
+    const sOut = parseHhmmToMinutes(slot.jamPulang);
+    if (sIn !== null && sOut !== null && sOut > sIn) {
+      targetMinutes += sOut - sIn;
+    }
+  }
+
+  const hasScheduleTarget = targetMinutes > 0;
+  const percentage = hasScheduleTarget
+    ? Math.round((workedMinutes / targetMinutes) * 1000) / 10
+    : workedMinutes > 0
+    ? 100
+    : 0;
+
+  const firstIso = params.periodDateList[0] || '';
+  const lastIso = params.periodDateList[params.periodDateList.length - 1] || '';
+  const periodRangeLabel = firstIso && lastIso ? `${formatTanggalID(firstIso)} s/d ${formatTanggalID(lastIso)}` : '-';
+
+  return {
+    workedMinutes,
+    targetMinutes,
+    percentage,
+    hasScheduleTarget,
+    workedLabel: formatMinutesToDurationLabel(workedMinutes),
+    targetLabel: hasScheduleTarget ? formatMinutesToDurationLabel(targetMinutes) : 'Jadwal Fleksibel',
+    completedShiftsCount,
+    ongoingToday,
+    missingCheckOutCount,
+    periodRangeLabel,
+  };
+}
+

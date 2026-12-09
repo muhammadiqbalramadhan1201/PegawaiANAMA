@@ -174,6 +174,7 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
   const [logoLoginUrl, setLogoLoginUrl] = useState(school.logoLoginUrl);
   const [logoHeaderUrl, setLogoHeaderUrl] = useState(school.logoHeaderUrl);
   const [versiAplikasi, setVersiAplikasi] = useState(school.versiAplikasi || '4.2.0');
+  const [runningText, setRunningText] = useState(school.runningText || '');
   const [waEnabled, setWaEnabled] = useState(waSettings.waEnabled);
   const [waAdminPhone, setWaAdminPhone] = useState(waSettings.waAdminPhone);
   const [waNotifyCuti, setWaNotifyCuti] = useState(waSettings.waNotifyCuti);
@@ -203,6 +204,7 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
     setLogoLoginUrl(school.logoLoginUrl);
     setLogoHeaderUrl(school.logoHeaderUrl);
     setVersiAplikasi(school.versiAplikasi || '4.2.0');
+    setRunningText(school.runningText || '');
   }, [school]);
 
   useEffect(() => {
@@ -261,6 +263,7 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
         logoLoginUrl: logoLoginUrl.trim(),
         logoHeaderUrl: logoHeaderUrl.trim(),
         versiAplikasi: versiAplikasi.trim() || '4.2.0',
+        runningText: runningText.trim(),
       });
       await saveWhatsAppSettings({
         waEnabled,
@@ -699,6 +702,16 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
                   value={versiAplikasi}
                   onChange={(e) => setVersiAplikasi(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono-tabular"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#1F2937] mb-1">Running Text Pengumuman (Tampil di Header Pegawai)</label>
+                <input
+                  type="text"
+                  value={runningText}
+                  onChange={(e) => setRunningText(e.target.value)}
+                  placeholder="Misal: Pengumuman penting: Batas akhir pengisian kinerja tanggal 25."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
                 />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

@@ -18,6 +18,7 @@ import {
   FileCheck2,
   FileText,
   Home,
+  Image as ImageIcon,
   KeyRound,
   LogIn,
   LogOut,
@@ -60,6 +61,7 @@ import {
 } from '../lib/apiService';
 import { downloadSlipGajiPdf, downloadSuratCutiPdf, downloadSuratIzinPdf } from '../lib/pdf';
 import {
+  calculatePeriodWorkHours,
   computeDurationLabel,
   countLeaveDaysBySchedule,
   formatRupiah,
@@ -76,6 +78,7 @@ import {
   HARI_LIST,
   NAMA_BULAN,
   normalizeSafeDocUrl,
+  parseLocationWithLink,
   sanitizeSafeUrl,
 } from '../lib/utils';
 import type {
@@ -85,8 +88,10 @@ import type {
   AttendanceRecord,
   BeritaAcaraRecord,
   CutiRequest,
+  DayKey,
   EmployeeActivityFeedItem,
   IzinRequest,
+  NotificationCategoryKey,
   PayrollRecord,
   PayrollSignature,
   SchoolSettings,
@@ -180,6 +185,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   const [signingActivity, setSigningActivity] = useState<Activity | null>(null);
   const [izinActivityTarget, setIzinActivityTarget] = useState<Activity | null>(null);
   const [activityIzinReason, setActivityIzinReason] = useState('');
+  const [previewActivityPhoto, setPreviewActivityPhoto] = useState<{ url: string; title: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   // Filters
@@ -259,6 +265,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   useRegisterBackOverlay(Boolean(baDocPreview), () => setBaDocPreview(null));
   useRegisterBackOverlay(Boolean(signingActivity), () => setSigningActivity(null));
   useRegisterBackOverlay(Boolean(izinActivityTarget), () => setIzinActivityTarget(null));
+  useRegisterBackOverlay(Boolean(previewActivityPhoto), () => setPreviewActivityPhoto(null));
   useRegisterBackOverlay(showTanggalPentingModal, () => setShowTanggalPentingModal(false));
   useRegisterBackOverlay(showForceCheckOutConfirm, () => setShowForceCheckOutConfirm(false));
   useRegisterBackOverlay(showHolidayCheckInModal, () => setShowHolidayCheckInModal(false));
@@ -660,11 +667,25 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   };
 
   // Period Summary (26th prev month - 25th current month)
-  const periodDates = useMemo(() => {
+  const periodDateList = useMemo(() => {
     const m = clock.day >= 26 ? (clock.month === 12 ? 1 : clock.month + 1) : clock.month;
     const y = clock.day >= 26 && clock.month === 12 ? clock.year + 1 : clock.year;
-    return new Set(getAttendancePeriodDates(m, y));
+    return getAttendancePeriodDates(m, y);
   }, [clock.day, clock.month, clock.year]);
+
+  const periodDates = useMemo(() => new Set(periodDateList), [periodDateList]);
+
+  const workHoursStats = useMemo(
+    () =>
+      calculatePeriodWorkHours({
+        attendance: myAttendance,
+        jadwalKerja: staff.jadwalKerja,
+        periodDateList,
+        todayIso,
+        currentHhmm: clock.hhmm,
+      }),
+    [myAttendance, staff.jadwalKerja, periodDateList, todayIso, clock.hhmm]
+  );
 
   const summaryStats = useMemo(() => {
     let tepatWaktu = 0;
@@ -1175,6 +1196,23 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 {headerClockDotted}
               </p>
             </div>
+
+            {school.runningText && (
+              <div className="pt-2 max-w-xl">
+                <div className="overflow-hidden rounded-xl bg-white/10 border border-white/20 px-3 py-1.5 backdrop-blur-sm">
+                  <div className="flex items-center gap-2">
+                    <span className="px-1.5 py-0.5 rounded bg-amber-400 text-[#093275] text-[10px] font-extrabold shrink-0 uppercase tracking-wide">
+                      Info
+                    </span>
+                    <div className="overflow-hidden whitespace-nowrap w-full">
+                      <p className="inline-block text-xs font-semibold text-blue-50 animate-[marquee_18s_linear_infinite]">
+                        {school.runningText}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Right Profile Logo / Emblem Column (clickable to open own profile) */}
@@ -1245,86 +1283,134 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
           </div>
         )}
 
-        {/* Actionable Notification Box for TTD, Kinerja Periods, Activities & Important Dates */}
-        {(totalTtdBadgeCount > 0 || activityBadgeCount > 0 || periodAlertCount > 0 || newImportantDatesCount > 0) && (
-          <div className="print:hidden bg-white rounded-[22px] shadow-md border border-amber-200 p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <div className="flex items-start gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
-                <Bell className="w-4 h-4" />
-              </div>
-              <div className="text-xs text-[#1F2937] space-y-1">
-                <p className="font-bold">Pemberitahuan Tindak Lanjut</p>
-                <div className="text-[#4B5563] space-y-0.5">
-                  {unsignedPayrollsCount > 0 && (
-                    <p>• {unsignedPayrollsCount} slip gaji belum ditandatangani</p>
-                  )}
-                  {unsignedBeritaAcaraCount > 0 && (
-                    <p>• {unsignedBeritaAcaraCount} berita acara belum ditandatangani</p>
-                  )}
-                  {periodAlertCount > 0 && (
-                    <p>
-                      • Periode pengisian kinerja dibuka:{' '}
-                      <strong>
-                        {unseenOpenPeriods.length > 0
-                          ? unseenOpenPeriods.map((p) => p.namaPeriode).join(', ')
-                          : unreadPeriodNotifs.map((n) => n.title.replace(/^Periode Dibuka:\s*/i, '')).join(', ')}
-                      </strong>
-                    </p>
-                  )}
-                  {activityBadgeCount > 0 && (
-                    <p>
-                      •{' '}
-                      {pendingActivitiesCount > 0 && `${pendingActivitiesCount} kegiatan menunggu konfirmasi`}
-                      {pendingActivitiesCount > 0 && updatedActivitiesCount > 0 && ' · '}
-                      {updatedActivitiesCount > 0 && `${updatedActivitiesCount} pembaruan kegiatan dari Admin`}
-                    </p>
-                  )}
-                  {newImportantDatesCount > 0 && (
-                    <p>• {newImportantDatesCount} tanggal penting baru / diperbarui Admin</p>
-                  )}
+        {/* Actionable Notification Box controlled by Admin Kontrol Notif */}
+        {(() => {
+          const nc = dashboardSummary?.notifControls;
+          const isCatVisible = (catKey: NotificationCategoryKey): boolean => {
+            if (!nc) return catKey !== 'pengingat_absensi';
+            if (!nc.masterEnabled) return false;
+            const rule = nc.categories?.[catKey];
+            if (!rule || !rule.enabled || !rule.showInAppBanner) return false;
+            if (nc.globalActiveDays?.length > 0 && !nc.globalActiveDays.includes(clock.dayKey as DayKey)) {
+              return false;
+            }
+            const inRange = (start: string, end: string) => {
+              if (!start || !end || (start === '00:00' && end === '23:59')) return true;
+              return start <= end ? clock.hhmm >= start && clock.hhmm <= end : clock.hhmm >= start || clock.hhmm <= end;
+            };
+            if (!inRange(nc.globalActiveStartTime, nc.globalActiveEndTime)) return false;
+            if (!inRange(rule.activeStartTime, rule.activeEndTime)) return false;
+            return true;
+          };
+
+          const showSlipGaji = unsignedPayrollsCount > 0 && isCatVisible('slip_gaji');
+          const showBeritaAcara = unsignedBeritaAcaraCount > 0 && isCatVisible('berita_acara');
+          const visibleTtdCount = (showSlipGaji ? unsignedPayrollsCount : 0) + (showBeritaAcara ? unsignedBeritaAcaraCount : 0);
+          const showPeriod = periodAlertCount > 0 && isCatVisible('periode_kinerja');
+          const showActivity = activityBadgeCount > 0 && isCatVisible('kegiatan');
+          const showTgp = newImportantDatesCount > 0 && isCatVisible('tanggal_penting');
+          const showAbsensiCheckInReminder =
+            isCatVisible('pengingat_absensi') &&
+            !isLiburToday &&
+            !todayAttendance &&
+            clock.hhmm >= (nc?.absensiReminderCheckInTime || '06:50');
+          const showAbsensiCheckOutReminder =
+            isCatVisible('pengingat_absensi') &&
+            !isLiburToday &&
+            Boolean(todayAttendance) &&
+            !todayAttendance?.jamCheckOut &&
+            clock.hhmm >= (nc?.absensiReminderCheckOutTime || '15:05');
+
+          const hasAnyNotif =
+            visibleTtdCount > 0 ||
+            showPeriod ||
+            showActivity ||
+            showTgp ||
+            showAbsensiCheckInReminder ||
+            showAbsensiCheckOutReminder;
+
+          if (!hasAnyNotif) return null;
+
+          return (
+            <div className="print:hidden bg-white rounded-[22px] shadow-md border border-amber-200 p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+                  <Bell className="w-4 h-4" />
+                </div>
+                <div className="text-xs text-[#1F2937] space-y-1">
+                  <p className="font-bold">Pemberitahuan Tindak Lanjut</p>
+                  <div className="text-[#4B5563] space-y-0.5">
+                    {showSlipGaji && <p>• {unsignedPayrollsCount} slip gaji belum ditandatangani</p>}
+                    {showBeritaAcara && <p>• {unsignedBeritaAcaraCount} berita acara belum ditandatangani</p>}
+                    {showPeriod && (
+                      <p>
+                        • Periode pengisian kinerja dibuka:{' '}
+                        <strong>
+                          {unseenOpenPeriods.length > 0
+                            ? unseenOpenPeriods.map((p) => p.namaPeriode).join(', ')
+                            : unreadPeriodNotifs.map((n) => n.title.replace(/^Periode Dibuka:\s*/i, '')).join(', ')}
+                        </strong>
+                      </p>
+                    )}
+                    {showActivity && (
+                      <p>
+                        •{' '}
+                        {pendingActivitiesCount > 0 && `${pendingActivitiesCount} kegiatan menunggu konfirmasi`}
+                        {pendingActivitiesCount > 0 && updatedActivitiesCount > 0 && ' · '}
+                        {updatedActivitiesCount > 0 && `${updatedActivitiesCount} pembaruan kegiatan dari Admin`}
+                      </p>
+                    )}
+                    {showTgp && <p>• {newImportantDatesCount} tanggal penting baru / diperbarui Admin</p>}
+                    {showAbsensiCheckInReminder && (
+                      <p>• Pengingat presensi: Anda belum melakukan Check In hari ini</p>
+                    )}
+                    {showAbsensiCheckOutReminder && (
+                      <p>• Pengingat presensi: Jangan lupa melakukan Check Out sebelum pulang</p>
+                    )}
+                  </div>
                 </div>
               </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {visibleTtdCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => navigateTab('ttd')}
+                    className="px-3 py-1.5 rounded-xl bg-[#093275] text-white text-xs font-semibold hover:bg-[#062152]"
+                  >
+                    Buka TTD ({visibleTtdCount})
+                  </button>
+                )}
+                {showPeriod && (
+                  <button
+                    type="button"
+                    onClick={openKinerjaFromAlert}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
+                  >
+                    Buka Kinerja ({periodAlertCount})
+                  </button>
+                )}
+                {showActivity && (
+                  <button
+                    type="button"
+                    onClick={openKegiatanTab}
+                    className="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-semibold hover:bg-amber-700"
+                  >
+                    Buka Kegiatan ({activityBadgeCount})
+                  </button>
+                )}
+                {showTgp && (
+                  <button
+                    type="button"
+                    onClick={openTanggalPentingModal}
+                    className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700"
+                  >
+                    Tanggal Penting ({newImportantDatesCount})
+                  </button>
+                )}
+              </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {totalTtdBadgeCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => navigateTab('ttd')}
-                  className="px-3 py-1.5 rounded-xl bg-[#093275] text-white text-xs font-semibold hover:bg-[#062152]"
-                >
-                  Buka TTD ({totalTtdBadgeCount})
-                </button>
-              )}
-              {periodAlertCount > 0 && (
-                <button
-                  type="button"
-                  onClick={openKinerjaFromAlert}
-                  className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
-                >
-                  Buka Kinerja ({periodAlertCount})
-                </button>
-              )}
-              {activityBadgeCount > 0 && (
-                <button
-                  type="button"
-                  onClick={openKegiatanTab}
-                  className="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-semibold hover:bg-amber-700"
-                >
-                  Buka Kegiatan ({activityBadgeCount})
-                </button>
-              )}
-              {newImportantDatesCount > 0 && (
-                <button
-                  type="button"
-                  onClick={openTanggalPentingModal}
-                  className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700"
-                >
-                  Tanggal Penting ({newImportantDatesCount})
-                </button>
-              )}
-            </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* In-App Back Bar (hidden inside Menu Kinerja subpages where "Kembali ke Menu Kinerja" is shown) */}
         {tab !== 'awal' && !(tab === 'kinerja' && kinerjaSubtabActive !== null) && (() => {
@@ -1674,6 +1760,54 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 );
               })()}
 
+              {/* Informasi Tambahan: Total Jam Kerja Periode 26 - 25 & Persentase */}
+              <div className="bg-[#F7F9FC] rounded-2xl p-3.5 border border-slate-200 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#1F2937]">
+                      <Clock className="w-3.5 h-3.5 text-[#093275]" />
+                      <span>Total Jam Kerja Periode ({workHoursStats.periodRangeLabel})</span>
+                    </div>
+                    <p className="text-[11px] text-[#6B7280] mt-0.5">
+                      {workHoursStats.completedShiftsCount} shift tercatat
+                      {workHoursStats.ongoingToday ? ' (termasuk hari ini berjalan)' : ''}
+                      {workHoursStats.hasScheduleTarget
+                        ? ` · Target jadwal: ${workHoursStats.targetLabel}`
+                        : ' · Belum ada target jadwal kerja'}
+                    </p>
+                  </div>
+                  <div className="text-right tabular-nums">
+                    <span className="text-sm sm:text-base font-extrabold text-[#093275]">
+                      {workHoursStats.workedLabel}
+                    </span>
+                    {workHoursStats.hasScheduleTarget && (
+                      <span className="ml-2 px-2 py-0.5 rounded-lg bg-blue-50 border border-blue-200 text-[#093275] text-xs font-extrabold">
+                        {workHoursStats.percentage}%
+                      </span>
+                    )}
+                  </div>
+                </div>
+                {workHoursStats.hasScheduleTarget && (
+                  <div className="w-full h-2.5 rounded-full bg-slate-200 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        workHoursStats.percentage >= 100
+                          ? 'bg-emerald-600'
+                          : workHoursStats.percentage >= 75
+                          ? 'bg-[#093275]'
+                          : 'bg-amber-500'
+                      }`}
+                      style={{ width: `${Math.min(100, Math.max(0, workHoursStats.percentage))}%` }}
+                    />
+                  </div>
+                )}
+                {workHoursStats.missingCheckOutCount > 0 && (
+                  <p className="text-[10px] text-amber-700 font-medium">
+                    * {workHoursStats.missingCheckOutCount} riwayat absensi tanpa jam Check Out belum terhitung durasinya.
+                  </p>
+                )}
+              </div>
+
               {/* Primary Permit & Profile Action Grid */}
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                 <button
@@ -1800,69 +1934,84 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   Belum ada slip gaji yang dipublikasikan untuk tahun ajaran {payrollYearFilter}.
                 </div>
               ) : (
-                <div className="space-y-3">
-                  {filteredPayrolls.map((p) => {
-                    const sig = payrollSigMap.get(p.id) || null;
-                    return (
-                      <div
-                        key={p.id}
-                        className="rounded-xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                      >
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-bold text-sm text-[#1F2937]">{p.periodeLabel}</span>
-                            <span
-                              className={`px-2 py-0.5 rounded-lg text-[11px] font-bold ${getStatusBadgeClass(
-                                p.isSigned ? 'Sudah TTD' : 'Belum TTD'
-                              )}`}
-                            >
-                              {p.isSigned ? 'Sudah TTD' : 'Belum TTD'}
-                            </span>
-                          </div>
-                          <p className="text-lg font-bold text-[#093275] font-mono-tabular">
-                            {formatRupiah(p.totalMukafaah)}
-                          </p>
-                          {p.isSigned && (
-                            <p className="text-[11px] text-[#6B7280]">Ditandatangani pada {p.signedAt}</p>
-                          )}
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setSelectedPayrollSlip(p)}
-                            className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-[#1F2937] hover:bg-slate-50"
-                          >
-                            Lihat Slip
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void downloadSlipGajiPdf(school.namaSekolah, p, sig, {
-                                schoolLogoUrl: sanitizeSafeUrl(school.logoHeaderUrl) || sanitizeSafeUrl(school.logoLoginUrl) || undefined,
-                                employeeEmail: staff.email,
-                                employeePendidikan: staff.pendidikanTerakhir,
-                              })
-                            }
-                            className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-[#1F2937] hover:bg-slate-50"
-                          >
-                            <Download className="w-3.5 h-3.5" />
-                            PDF
-                          </button>
-                          {!p.isSigned && (
-                            <button
-                              type="button"
-                              onClick={() => setSigningPayroll(p)}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#093275] text-white text-xs font-semibold hover:bg-[#062152]"
-                            >
-                              <PenTool className="w-3.5 h-3.5" />
-                              Tanda Tangan
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left border-collapse border border-slate-300">
+                    <thead className="bg-[#0A3A82] text-white">
+                      <tr>
+                        <th className="py-2.5 px-3 border border-[#062454] font-bold">No</th>
+                        <th className="py-2.5 px-3 border border-[#062454] font-bold">Periode</th>
+                        <th className="py-2.5 px-3 border border-[#062454] font-bold text-right">Total Mukafaah</th>
+                        <th className="py-2.5 px-3 border border-[#062454] font-bold text-center">Status TTD</th>
+                        <th className="py-2.5 px-3 border border-[#062454] font-bold">Waktu TTD</th>
+                        <th className="py-2.5 px-3 border border-[#062454] font-bold text-center">Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredPayrolls.map((p, idx) => {
+                        const sig = payrollSigMap.get(p.id) || null;
+                        return (
+                          <tr key={p.id} className="hover:bg-slate-50">
+                            <td className="py-2.5 px-3 border border-slate-300 font-mono-tabular text-center text-[#6B7280]">
+                              {idx + 1}
+                            </td>
+                            <td className="py-2.5 px-3 border border-slate-300 font-bold text-[#1F2937]">
+                              {p.periodeLabel}
+                            </td>
+                            <td className="py-2.5 px-3 border border-slate-300 text-right font-bold text-[#093275] font-mono-tabular whitespace-nowrap">
+                              {formatRupiah(p.totalMukafaah)}
+                            </td>
+                            <td className="py-2.5 px-3 border border-slate-300 text-center whitespace-nowrap">
+                              <span
+                                className={`inline-block px-2 py-0.5 rounded text-[11px] font-bold ${getStatusBadgeClass(
+                                  p.isSigned ? 'Sudah TTD' : 'Belum TTD'
+                                )}`}
+                              >
+                                {p.isSigned ? 'Sudah TTD' : 'Belum TTD'}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3 border border-slate-300 font-mono-tabular text-[#4B5563] whitespace-nowrap">
+                              {p.isSigned ? p.signedAt || '-' : '-'}
+                            </td>
+                            <td className="py-2.5 px-3 border border-slate-300 text-center whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedPayrollSlip(p)}
+                                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-[#1F2937] hover:bg-slate-100"
+                                >
+                                  Lihat Slip
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void downloadSlipGajiPdf(school.namaSekolah, p, sig, {
+                                      schoolLogoUrl: sanitizeSafeUrl(school.logoHeaderUrl) || sanitizeSafeUrl(school.logoLoginUrl) || undefined,
+                                      employeeEmail: staff.email,
+                                      employeePendidikan: staff.pendidikanTerakhir,
+                                    })
+                                  }
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-[#1F2937] hover:bg-slate-100"
+                                >
+                                  <Download className="w-3.5 h-3.5" />
+                                  PDF
+                                </button>
+                                {!p.isSigned && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setSigningPayroll(p)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#093275] text-white text-xs font-semibold hover:bg-[#062152]"
+                                  >
+                                    <PenTool className="w-3.5 h-3.5" />
+                                    TTD
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               )}
             </section>
@@ -1952,77 +2101,132 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
           </div>
         )}
 
-        {/* TAB: KEGIATAN */}
+        {/* TAB: KEGIATAN (Card Layout like Slip Gaji TTD, with Photo & Clickable Location Link) */}
         {tab === 'kegiatan' && (
           <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
             <div>
               <h2 className="text-base font-bold text-[#1F2937]">Daftar Kegiatan Pegawai</h2>
               <p className="text-xs text-[#6B7280]">
-                Kegiatan yang ditujukan kepada Anda. Lakukan TTD kehadiran atau ajukan izin jika berhalangan.
+                Kegiatan yang ditujukan kepada Anda. Ketuk foto untuk memperbesar, buka tautan lokasi jika tersedia, lalu lakukan TTD kehadiran atau ajukan izin.
               </p>
             </div>
 
             {myActivities.length === 0 ? (
               <div className="p-8 text-center text-xs text-[#6B7280]">Belum ada kegiatan yang ditujukan kepada Anda.</div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-slate-50 text-[#6B7280] border-b border-slate-200">
-                    <tr>
-                      <th className="py-2.5 px-3 font-semibold">Nama Kegiatan</th>
-                      <th className="py-2.5 px-3 font-semibold">Tanggal & Jam</th>
-                      <th className="py-2.5 px-3 font-semibold">Lokasi</th>
-                      <th className="py-2.5 px-3 font-semibold">Status</th>
-                      <th className="py-2.5 px-3 font-semibold text-right">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {myActivities.map((act) => {
-                      const action = activityActionMap.get(act.id);
-                      const statusLabel = action ? action.tipeAksi : 'BELUM';
-                      return (
-                        <tr key={act.id} className="hover:bg-slate-50/70">
-                          <td className="py-3 px-3 font-semibold text-[#1F2937]">{act.namaKegiatan}</td>
-                          <td className="py-3 px-3 font-mono-tabular whitespace-nowrap">
-                            {formatTanggalID(act.tanggal)} · {act.jamMulai}-{act.jamSelesai}
-                          </td>
-                          <td className="py-3 px-3">{act.lokasi}</td>
-                          <td className="py-3 px-3">
+              <div className="space-y-3">
+                {myActivities.map((act) => {
+                  const action = activityActionMap.get(act.id);
+                  const statusLabel = action ? action.tipeAksi : 'BELUM';
+                  const parsedLoc = parseLocationWithLink(act.lokasi, act.lokasiUrl);
+                  return (
+                    <div
+                      key={act.id}
+                      className="rounded-xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5"
+                    >
+                      <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                        {act.fotoUrl ? (
+                          <button
+                            type="button"
+                            onClick={() => setPreviewActivityPhoto({ url: act.fotoUrl!, title: act.namaKegiatan })}
+                            className="w-20 h-20 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shrink-0 hover:ring-2 hover:ring-[#093275] transition-all"
+                            title="Ketuk untuk melihat foto kegiatan"
+                          >
+                            <img
+                              src={act.fotoUrl}
+                              alt={act.namaKegiatan}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover"
+                            />
+                          </button>
+                        ) : (
+                          <div className="w-20 h-20 rounded-xl border border-slate-200 bg-slate-50 flex flex-col items-center justify-center text-slate-400 shrink-0">
+                            <ImageIcon className="w-6 h-6" />
+                            <span className="text-[9px] mt-1 font-semibold">Kegiatan</span>
+                          </div>
+                        )}
+
+                        <div className="space-y-1 min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-bold text-sm text-[#1F2937]">{act.namaKegiatan}</span>
                             <span
-                              className={`inline-block px-2 py-0.5 rounded-lg text-[11px] font-bold ${getStatusBadgeClass(
+                              className={`px-2 py-0.5 rounded-lg text-[11px] font-bold ${getStatusBadgeClass(
                                 statusLabel
                               )}`}
                             >
                               {statusLabel}
                             </span>
-                          </td>
-                          <td className="py-3 px-3 text-right whitespace-nowrap">
-                            {action ? (
-                              <span className="text-[11px] text-[#6B7280]">Tercatat ({action.actedAt})</span>
-                            ) : (
-                              <div className="inline-flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => setSigningActivity(act)}
-                                  className="px-2.5 py-1.5 rounded-lg bg-[#093275] text-white font-semibold hover:bg-[#062152]"
-                                >
-                                  TTD
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setIzinActivityTarget(act)}
-                                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-slate-700 font-semibold hover:bg-slate-100"
-                                >
-                                  Izin
-                                </button>
-                              </div>
+                            {act.tampilDiTanggalPenting && (
+                              <span className="px-2 py-0.5 rounded-lg bg-blue-50 text-[#093275] border border-blue-200 text-[10px] font-bold">
+                                Tanggal Penting
+                              </span>
                             )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                          </div>
+
+                          <p className="text-xs font-semibold text-[#093275] font-mono-tabular">
+                            {formatTanggalHariID(act.tanggal)} · {act.jamMulai}–{act.jamSelesai} WIB
+                          </p>
+
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-[#4B5563]">
+                            <MapPin className="w-3.5 h-3.5 text-[#093275] shrink-0" />
+                            {parsedLoc.label && parsedLoc.label !== parsedLoc.url && (
+                              <span>{parsedLoc.label}</span>
+                            )}
+                            {parsedLoc.url && (
+                              <a
+                                href={parsedLoc.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-[#093275] font-semibold text-[11px] hover:bg-blue-100"
+                              >
+                                <ExternalLink className="w-3 h-3" />
+                                Buka Lokasi
+                              </a>
+                            )}
+                          </div>
+
+                          {action && (
+                            <p className="text-[11px] text-[#6B7280]">
+                              Tercatat pada {action.actedAt}
+                              {action.alasanIzin ? ` · Alasan: ${action.alasanIzin}` : ''}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {act.fotoUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setPreviewActivityPhoto({ url: act.fotoUrl!, title: act.namaKegiatan })}
+                            className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-[#1F2937] hover:bg-slate-50"
+                          >
+                            Lihat Foto
+                          </button>
+                        )}
+                        {!action && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setSigningActivity(act)}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#093275] text-white text-xs font-semibold hover:bg-[#062152]"
+                            >
+                              <PenTool className="w-3.5 h-3.5" />
+                              Tanda Tangan
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setIzinActivityTarget(act)}
+                              className="px-3.5 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-100"
+                            >
+                              Izin
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </section>
@@ -3244,29 +3448,9 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 </div>
               </div>
 
-              {/* Documents */}
-              <div className="flex flex-wrap gap-2">
-                {staff.dokumenSpkUrl && (
-                  <a
-                    href={staff.dokumenSpkUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="px-3 py-1.5 rounded-xl bg-blue-50 text-[#093275] font-semibold border border-blue-200"
-                  >
-                    Buka Dokumen SPK
-                  </a>
-                )}
-                {staff.dokumenPedomanUrl && (
-                  <a
-                    href={staff.dokumenPedomanUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="px-3 py-1.5 rounded-xl bg-blue-50 text-[#093275] font-semibold border border-blue-200"
-                  >
-                    Buka Pedoman Pegawai
-                  </a>
-                )}
-                {staff.dokumenPendukungUrl && (
+              {/* Supporting document (SPK & Pedoman removed per policy) */}
+              {staff.dokumenPendukungUrl && (
+                <div className="flex flex-wrap gap-2">
                   <a
                     href={staff.dokumenPendukungUrl}
                     target="_blank"
@@ -3275,8 +3459,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   >
                     Dokumen Pendukung
                   </a>
-                )}
-              </div>
+                </div>
+              )}
 
               {/* Editable Permitted Fields + Self Profile Photo */}
               <div className="space-y-3 border-t border-slate-200 pt-3">
@@ -3675,23 +3859,65 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               ) : (
                 importantDates.map((item) => {
                   const isToday = item.tanggalMulai <= todayIso && (item.tanggalSelesai || item.tanggalMulai) >= todayIso;
+                  const parsedLoc = parseLocationWithLink(item.lokasi || '', item.lokasiUrl);
                   return (
                     <div
                       key={item.id}
-                      className={`p-3.5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${
+                      className={`p-3.5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs ${
                         isToday ? 'bg-amber-50/80 border-amber-300' : 'bg-[#F7F9FC] border-slate-200'
                       }`}
                     >
-                      <div className="space-y-0.5 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-bold text-[#1F2937]">{item.namaKegiatan}</span>
-                          {isToday && (
-                            <span className="px-2 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-bold">
-                              Hari Ini
-                            </span>
+                      <div className="flex items-start gap-3 min-w-0">
+                        {item.fotoUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setPreviewActivityPhoto({ url: item.fotoUrl!, title: item.namaKegiatan })}
+                            className="w-12 h-12 rounded-xl overflow-hidden border border-slate-200 bg-white shrink-0"
+                            title="Ketuk untuk perbesar foto"
+                          >
+                            <img
+                              src={item.fotoUrl}
+                              alt={item.namaKegiatan}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover"
+                            />
+                          </button>
+                        )}
+                        <div className="space-y-0.5 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-bold text-[#1F2937]">{item.namaKegiatan}</span>
+                            {isToday && (
+                              <span className="px-2 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-bold">
+                                Hari Ini
+                              </span>
+                            )}
+                            {item.activityId && (
+                              <span className="px-2 py-0.5 rounded-md bg-blue-50 text-[#093275] border border-blue-200 text-[10px] font-bold">
+                                Kegiatan Pegawai
+                              </span>
+                            )}
+                          </div>
+                          {item.keterangan && <p className="text-[#4B5563] whitespace-pre-line">{item.keterangan}</p>}
+                          {(item.lokasi || item.lokasiUrl) && (
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#374151] pt-0.5">
+                              <MapPin className="w-3 h-3 text-[#093275]" />
+                              {parsedLoc.label && parsedLoc.label !== parsedLoc.url && (
+                                <span>{parsedLoc.label}</span>
+                              )}
+                              {parsedLoc.url && (
+                                <a
+                                  href={parsedLoc.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 text-[#093275] font-semibold underline"
+                                >
+                                  <ExternalLink className="w-3 h-3" />
+                                  Buka Lokasi
+                                </a>
+                              )}
+                            </div>
                           )}
                         </div>
-                        {item.keterangan && <p className="text-[#4B5563] whitespace-pre-line">{item.keterangan}</p>}
                       </div>
                       <div className="text-left sm:text-right shrink-0">
                         <span className="font-mono-tabular font-bold text-[#093275]">
@@ -4028,6 +4254,32 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
 
       {/* Berita Acara Dokumentasi Modal */}
       <DokumentasiModal doc={baDocPreview} onClose={() => setBaDocPreview(null)} />
+
+      {/* Activity Photo Preview Modal */}
+      {previewActivityPhoto && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4"
+          onClick={() => setPreviewActivityPhoto(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl p-4 max-w-lg w-full space-y-3 shadow-xl"
+          >
+            <div className="flex justify-between items-center gap-2">
+              <strong className="text-sm text-[#1F2937] truncate">{previewActivityPhoto.title}</strong>
+              <button type="button" onClick={() => setPreviewActivityPhoto(null)}>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <img
+              src={previewActivityPhoto.url}
+              alt={previewActivityPhoto.title}
+              referrerPolicy="no-referrer"
+              className="w-full max-h-[70vh] object-contain rounded-xl border border-slate-200 bg-slate-50"
+            />
+          </div>
+        </div>
+      )}
 
       {/* Change Password Modal */}
       <ChangePasswordModal

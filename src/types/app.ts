@@ -268,6 +268,9 @@ export interface Activity {
   id: string;
   namaKegiatan: string;
   lokasi: string;
+  lokasiUrl?: string;
+  fotoUrl?: string;
+  tampilDiTanggalPenting?: boolean;
   tanggal: string;
   bulan: number;
   tahun: number;
@@ -363,6 +366,7 @@ export interface SchoolSettings {
   logoLoginUrl: string;
   logoHeaderUrl: string;
   versiAplikasi: string;
+  runningText?: string;
   updatedAt?: unknown;
   updatedBy?: string;
 }
@@ -746,6 +750,10 @@ export interface TanggalPentingItem {
   tanggalSelesai: string;
   keterangan: string;
   targetStaffIds: string[];
+  activityId?: string;
+  lokasi?: string;
+  lokasiUrl?: string;
+  fotoUrl?: string;
   statusAktif: 'Aktif' | 'Tidak Aktif';
   createdAt?: string;
   updatedAt?: string;
@@ -786,6 +794,63 @@ export interface KinerjaNotificationItem {
   targetMenu: string;
   isRead: boolean;
   createdAt: string;
+}
+
+export type NotificationCategoryKey =
+  | 'slip_gaji'
+  | 'berita_acara'
+  | 'kegiatan'
+  | 'tanggal_penting'
+  | 'pengumuman'
+  | 'izin_cuti'
+  | 'periode_kinerja'
+  | 'tugas_kinerja'
+  | 'pengingat_absensi';
+
+export interface NotificationCategoryRule {
+  key: NotificationCategoryKey;
+  label: string;
+  description: string;
+  enabled: boolean;
+  showInAppBanner: boolean;
+  sendPush: boolean;
+  timingMode: 'LANGSUNG' | 'TERJADWAL';
+  scheduleTime: string; // HH:mm WIB
+  daysBefore: number[]; // e.g., [1, 0] for H-1 and Hari-H; empty = immediate/always
+  activeStartTime: string; // HH:mm WIB
+  activeEndTime: string; // HH:mm WIB
+}
+
+export interface NotificationControlSettings {
+  id: string;
+  masterEnabled: boolean;
+  globalActiveStartTime: string;
+  globalActiveEndTime: string;
+  globalActiveDays: DayKey[];
+  absensiReminderCheckInTime: string;
+  absensiReminderCheckOutTime: string;
+  categories: Record<NotificationCategoryKey, NotificationCategoryRule>;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export interface ScheduledNotificationItem {
+  id: string;
+  category: string;
+  title: string;
+  message: string;
+  targetMenu: string;
+  targetStaffIds: string[];
+  scheduledDate: string;
+  scheduledTime: string;
+  scheduledAtUtc: string;
+  sendPush: boolean;
+  showInApp: boolean;
+  sourceTag?: string;
+  status: 'PENDING' | 'SENT' | 'CANCELLED';
+  sentAt?: string;
+  createdBy?: string;
+  createdAt?: string;
 }
 
 export interface BeritaAcaraRecord {

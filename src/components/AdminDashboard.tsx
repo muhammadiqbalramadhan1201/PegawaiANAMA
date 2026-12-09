@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Award,
   BarChart3,
+  Bell,
   Calendar,
   CalendarDays,
   CheckCircle2,
@@ -47,6 +48,7 @@ import type {
   WhatsAppSettings,
 } from '../types/app';
 import { AdminKegiatan } from './admin/AdminKegiatan';
+import { AdminKontrolNotif } from './admin/AdminKontrolNotif';
 import { AdminMasterData } from './admin/AdminMasterData';
 import { AdminPenggajian } from './admin/AdminPenggajian';
 import { AdminRekapAbsensi } from './admin/AdminRekapAbsensi';
@@ -72,6 +74,7 @@ export type AdminMenu =
   | 'ttd_gaji'
   | 'kegiatan'
   | 'kinerja'
+  | 'kontrol_notif'
   | 'master_data';
 
 interface AdminDashboardProps {
@@ -294,6 +297,7 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
     { key: 'ttd_gaji', label: 'TTD Gaji', icon: PenTool },
     { key: 'kegiatan', label: 'Kegiatan', icon: ActivityIcon },
     { key: 'kinerja', label: 'Kinerja', icon: Award, badge: pendingCounts.kinerja },
+    { key: 'kontrol_notif', label: 'Kontrol Notif', icon: Bell },
     { key: 'master_data', label: 'Master Data', icon: Database },
   ];
 
@@ -632,6 +636,10 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
             initialSubtab={kinerjaInitialSubtab}
             onFeedback={handleFeedback}
           />
+        )}
+
+        {menu === 'kontrol_notif' && (
+          <AdminKontrolNotif staffList={staffList} onFeedback={handleFeedback} />
         )}
 
         {menu === 'master_data' && (
