@@ -739,6 +739,7 @@ export async function submitKontrolLog(params: {
   templateId: string;
   periodKey: string;
   checkedItems: boolean[];
+  itemValues?: Array<number | null>;
   catatan: string;
   dokumentasiUrl: string;
 }): Promise<{ id: string; persentase: number; status: string; isTerlambat: boolean }> {
@@ -750,6 +751,7 @@ export async function updateKontrolLog(
   params: {
     tanggal?: string;
     checkedItems: boolean[];
+    itemValues?: Array<number | null>;
     catatan: string;
     dokumentasiUrl: string;
     isTerlambat?: boolean;

@@ -413,6 +413,7 @@ export const SCHEMA_STATEMENTS: string[] = [
     tanggal TEXT NOT NULL,
     periodKey TEXT NOT NULL,
     checkedItemsJson TEXT NOT NULL DEFAULT '[]',
+    itemValuesJson TEXT NOT NULL DEFAULT '[]',
     totalItems INTEGER NOT NULL DEFAULT 0,
     completedItems INTEGER NOT NULL DEFAULT 0,
     persentase REAL NOT NULL DEFAULT 0,
@@ -697,6 +698,10 @@ export async function ensureSchema(db: DbAdapter): Promise<void> {
     }
     if (!baColSet.has('signatureDataUrl')) {
       await db.prepare("ALTER TABLE beritaAcara ADD COLUMN signatureDataUrl TEXT NOT NULL DEFAULT ''").run();
+    }
+    const kkLogCols = await db.prepare('PRAGMA table_info(kontrolKerjaLogs)').all<{ name: string }>();
+    if (!kkLogCols.results.some((c) => c.name === 'itemValuesJson')) {
+      await db.prepare("ALTER TABLE kontrolKerjaLogs ADD COLUMN itemValuesJson TEXT NOT NULL DEFAULT '[]'").run();
     }
   } catch {
     // Ignore if already exists

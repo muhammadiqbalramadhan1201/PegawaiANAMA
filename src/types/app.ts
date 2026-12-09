@@ -510,6 +510,7 @@ export interface KontrolKerjaLog {
   tanggal: string;
   periodKey: string;
   checkedItems: boolean[];
+  itemValues?: Array<number | null>;
   totalItems: number;
   completedItems: number;
   persentase: number;

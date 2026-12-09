@@ -254,6 +254,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
   // Filters
   const [kkFilter, setKkFilter] = useState<'ALL' | 'PENDING' | 'DONE'>('ALL');
   const [penilaiStaffFilter, setPenilaiStaffFilter] = useState('ALL');
+  const [penilaiDetailStaffId, setPenilaiDetailStaffId] = useState<string | null>(null);
   const [prokerSearch, setProkerSearch] = useState('');
   const [lpjSearch, setLpjSearch] = useState('');
 
@@ -263,6 +264,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
     periodKey: string;
     checkedItems: boolean[];
     itemSelections: Array<'yes' | 'no' | null>;
+    itemValues: Array<number | null>;
     catatan: string;
     dokumentasiUrl: string;
     locked: boolean;
@@ -361,6 +363,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
   useRegisterBackOverlay(Boolean(!standaloneModule && subtab !== null), () => setSubtab(null));
   useRegisterBackOverlay(Boolean(kkModal), () => setKkModal(null));
   useRegisterBackOverlay(Boolean(kpiInputModal), () => setKpiInputModal(null));
+  useRegisterBackOverlay(Boolean(penilaiDetailStaffId), () => setPenilaiDetailStaffId(null));
   useRegisterBackOverlay(Boolean(kpiEvalModal), () => setKpiEvalModal(null));
   useRegisterBackOverlay(Boolean(kpiKontrolDetail), () => setKpiKontrolDetail(null));
   useRegisterBackOverlay(Boolean(penilaiKkRekapModal), () => setPenilaiKkRekapModal(null));
@@ -747,6 +750,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
         templateId: kkModal.template.id,
         periodKey: kkModal.periodKey,
         checkedItems: kkModal.checkedItems,
+        itemValues: kkModal.itemValues,
         catatan: kkModal.catatan,
         dokumentasiUrl: kkModal.dokumentasiUrl,
       });
@@ -1434,6 +1438,18 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                               itemSelections: log
                                 ? tpl.checklist.map((_, i) => (log.checkedItems[i] ? 'yes' : 'no'))
                                 : tpl.checklist.map(() => null),
+                              itemValues: log
+                                ? tpl.checklist.map((raw, i) => {
+                                    const parsed = parseKontrolChecklistItem(raw);
+                                    if (parsed.mode !== 'quantity') return null;
+                                    const v = log.itemValues?.[i];
+                                    return v !== null && v !== undefined
+                                      ? Number(v)
+                                      : log.checkedItems[i]
+                                        ? parsed.maxQuantity
+                                        : 0;
+                                  })
+                                : tpl.checklist.map(() => null),
                               catatan: log?.catatan || '',
                               dokumentasiUrl: log?.dokumentasiUrl || '',
                               locked: Boolean(log),
@@ -1675,144 +1691,157 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       )}
 
       {/* 4. PENILAIAN KPI (Khusus Pegawai Verifikator / Penilai KPI) */}
-      {effectiveSubtab === 'penilaian_kpi' && isPenilai && (
-        <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h3 className="text-base font-bold text-[#1F2937]">Penilaian KPI Pegawai Binaan</h3>
-              <p className="text-xs text-[#6B7280]">
-                Anda ditunjuk sebagai Verifikator / Penilai khusus untuk fitur KPI pegawai di bawah ini.
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <select
-                value={penilaiStaffFilter}
-                onChange={(e) => setPenilaiStaffFilter(e.target.value)}
-                className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold"
-              >
-                <option value="ALL">Semua Pegawai Dinilai</option>
-                {Array.from(new Map(penilaiKpis.map((k) => [k.staffId, k.staffNama])).entries()).map(([sid, sname]) => (
-                  <option key={sid} value={sid}>
-                    {sname}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+      {effectiveSubtab === 'penilaian_kpi' && isPenilai && (() => {
+        const staffMap = new Map<
+          string,
+          {
+            staffId: string;
+            staffNama: string;
+            items: KpiRecord[];
+          }
+        >();
+        for (const k of penilaiKpis) {
+          if (penilaiStaffFilter !== 'ALL' && k.staffId !== penilaiStaffFilter) continue;
+          const existing = staffMap.get(k.staffId);
+          if (existing) {
+            existing.items.push(k);
+          } else {
+            staffMap.set(k.staffId, {
+              staffId: k.staffId,
+              staffNama: k.staffNama,
+              items: [k],
+            });
+          }
+        }
+        const groupedPenilaiStaff = Array.from(staffMap.values())
+          .map((entry) => {
+            const periodes = Array.from(new Set(entry.items.map((x) => x.periodePenilaian).filter(Boolean)));
+            const totalBobot = entry.items.reduce((sum, x) => sum + (Number(x.bobot) || 0), 0);
+            const dinilaiCount = entry.items.filter(
+              (x) => x.statusPenilaian !== 'Belum dinilai' && x.statusPenilaian !== 'Perlu revisi'
+            ).length;
+            const belumDinilaiCount = entry.items.filter((x) => x.statusPenilaian === 'Belum dinilai').length;
+            const revisiCount = entry.items.filter((x) => x.statusPenilaian === 'Perlu revisi').length;
+            const totalNilaiTertimbang = Number(
+              entry.items.reduce((sum, x) => sum + (Number(x.nilaiTertimbang) || 0), 0).toFixed(2)
+            );
+            return {
+              ...entry,
+              periodes,
+              totalBobot,
+              dinilaiCount,
+              belumDinilaiCount,
+              revisiCount,
+              totalNilaiTertimbang,
+            };
+          })
+          .sort((a, b) => a.staffNama.localeCompare(b.staffNama, 'id'));
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs text-left">
-              <thead className="bg-slate-50 text-[#6B7280] border-b">
-                <tr>
-                  <th className="py-2.5 px-3">Pegawai</th>
-                  <th className="py-2.5 px-3">KPI &amp; Target</th>
-                  <th className="py-2.5 px-3">Realisasi Pegawai</th>
-                  <th className="py-2.5 px-3">Status &amp; Skor</th>
-                  <th className="py-2.5 px-3 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {penilaiKpis
-                  .filter((k) => penilaiStaffFilter === 'ALL' || k.staffId === penilaiStaffFilter)
-                  .map((k) => {
-                    const safeDoc = normalizeSafeDocUrl(k.dokumentasiUrl);
-                    const isSelf = k.staffId === staff.id;
-                    const linkedTpls = penilaiKontrolTemplates.filter((t) => t.kpiId === k.id);
-                    const linkedTplIds = new Set(linkedTpls.map((t) => t.id));
-                    const linkedLogs = penilaiKontrolLogs.filter(
-                      (l) => linkedTplIds.has(l.templateId) && l.staffId === k.staffId
-                    );
-                    const avgPct =
-                      linkedLogs.length > 0
-                        ? Math.round(linkedLogs.reduce((acc, l) => acc + (Number(l.persentase) || 0), 0) / linkedLogs.length)
-                        : 0;
-                    const doneItems = linkedLogs.reduce((acc, l) => acc + (Number(l.completedItems) || 0), 0);
-                    const totalItems = linkedLogs.reduce((acc, l) => acc + (Number(l.totalItems) || 0), 0);
+        return (
+          <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-[#1F2937]">Penilaian KPI Pegawai Binaan</h3>
+                <p className="text-xs text-[#6B7280]">
+                  Pilih nama pegawai di bawah untuk melihat daftar KPI dan memberikan penilaian.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <select
+                  value={penilaiStaffFilter}
+                  onChange={(e) => setPenilaiStaffFilter(e.target.value)}
+                  className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold"
+                >
+                  <option value="ALL">Semua Pegawai Dinilai</option>
+                  {Array.from(new Map(penilaiKpis.map((k) => [k.staffId, k.staffNama])).entries()).map(([sid, sname]) => (
+                    <option key={sid} value={sid}>
+                      {sname}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
 
-                    return (
-                      <tr key={k.id} className="align-top">
+            {groupedPenilaiStaff.length === 0 ? (
+              <p className="text-xs text-[#6B7280] py-6 text-center">Belum ada pegawai yang ditunjuk untuk dinilai.</p>
+            ) : (
+              <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-[#0A3A82] text-white">
+                    <tr>
+                      <th className="py-2.5 px-3 w-12 text-center">No</th>
+                      <th className="py-2.5 px-3">Nama Pegawai</th>
+                      <th className="py-2.5 px-3">Periode Penilaian</th>
+                      <th className="py-2.5 px-3 text-center">Jumlah KPI &amp; Bobot</th>
+                      <th className="py-2.5 px-3">Status Penilaian</th>
+                      <th className="py-2.5 px-3 text-right">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {groupedPenilaiStaff.map((row, idx) => (
+                      <tr key={row.staffId} className="hover:bg-slate-50">
+                        <td className="py-3 px-3 text-center font-mono-tabular text-[#6B7280]">{idx + 1}</td>
                         <td className="py-3 px-3">
-                          <p className="font-bold text-[#1F2937]">{k.staffNama}</p>
-                          <p className="text-[11px] text-[#6B7280]">{k.periodePenilaian}</p>
+                          <p className="font-bold text-[#1F2937]">{row.staffNama}</p>
                         </td>
-                        <td className="py-3 px-3 space-y-1.5">
-                          <div>
-                            <p className="font-bold text-[#1F2937]">{k.namaKpi}</p>
-                            <p className="text-[11px] text-[#6B7280]">
-                              Target: {k.targetNilai} {k.satuanTarget} · Bobot {k.bobot}%
-                            </p>
+                        <td className="py-3 px-3">
+                          <div className="flex flex-wrap gap-1">
+                            {row.periodes.map((p) => (
+                              <span key={p} className="px-2 py-0.5 rounded-md bg-blue-50 text-[#093275] font-semibold text-[10px]">
+                                {p}
+                              </span>
+                            ))}
                           </div>
-                          {linkedTpls.length > 0 && (
-                            <div className="p-2 rounded-lg bg-blue-50/70 border border-blue-200 space-y-1">
-                              <p className="text-[11px] font-bold text-[#093275]">
-                                Terhubung Kontrol Kerja ({linkedTpls.length} form · {linkedLogs.length} pengisian)
-                              </p>
-                              <p className="text-[10px] text-[#374151] tabular-nums">
-                                Rata-rata Ketercapaian: <strong>{avgPct}%</strong> ({doneItems}/{totalItems} checklist)
-                              </p>
-                              <button
-                                type="button"
-                                onClick={() => setKpiKontrolDetail(k)}
-                                className="inline-flex items-center gap-1 text-[10px] font-bold text-[#093275] hover:underline"
-                              >
-                                <Eye className="w-3 h-3" />
-                                Lihat Daftar Kontrol Kerja Lengkap
-                              </button>
-                            </div>
-                          )}
                         </td>
-                        <td className="py-3 px-3 max-w-xs">
-                          <p className="font-semibold">{k.realisasi || 'Belum diisi'}</p>
-                          {k.catatanPegawai && <p className="text-[11px] text-[#6B7280]">{k.catatanPegawai}</p>}
-                          {safeDoc && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setDocPreview({
-                                  url: safeDoc,
-                                  title: `Bukti KPI — ${k.staffNama} (${k.namaKpi})`,
-                                })
-                              }
-                              className="inline-flex items-center gap-1 text-[11px] text-[#093275] font-semibold hover:underline"
-                            >
-                              <ExternalLink className="w-3 h-3" /> Lihat Bukti
-                            </button>
-                          )}
+                        <td className="py-3 px-3 text-center">
+                          <span className="inline-block px-2.5 py-0.5 rounded-full bg-slate-100 text-[#1F2937] font-bold tabular-nums">
+                            {row.items.length} KPI
+                          </span>
+                          <p className="text-[10px] text-[#6B7280] mt-0.5 tabular-nums">
+                            Total Bobot {row.totalBobot}%
+                          </p>
                         </td>
                         <td className="py-3 px-3">
-                          <span className={`inline-block px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(k.statusPenilaian)}`}>
-                            {k.statusPenilaian}
-                          </span>
-                          <p className="text-[11px] font-mono-tabular mt-1">
-                            Skor: <strong>{k.skor ?? '-'}</strong> · Tertimbang: <strong>{k.nilaiTertimbang}</strong>
+                          <div className="flex flex-wrap gap-1 text-[10px] font-bold">
+                            {row.dinilaiCount > 0 && (
+                              <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700">
+                                {row.dinilaiCount} Dinilai
+                              </span>
+                            )}
+                            {row.belumDinilaiCount > 0 && (
+                              <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">
+                                {row.belumDinilaiCount} Belum
+                              </span>
+                            )}
+                            {row.revisiCount > 0 && (
+                              <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800">
+                                {row.revisiCount} Revisi
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[10px] text-[#093275] font-bold mt-1 tabular-nums">
+                            Nilai Akhir: {row.totalNilaiTertimbang}
                           </p>
                         </td>
                         <td className="py-3 px-3 text-right">
                           <button
                             type="button"
-                            disabled={isSelf}
-                            title={isSelf ? 'Tidak dapat menilai KPI sendiri' : 'Beri Nilai KPI'}
-                            onClick={() =>
-                              setKpiEvalModal({
-                                kpi: k,
-                                statusPenilaian: k.statusPenilaian === 'Belum dinilai' ? 'Tercapai' : k.statusPenilaian,
-                                skor: k.skor !== null ? String(k.skor) : '',
-                                catatanPenilai: k.catatanPenilai || '',
-                              })
-                            }
-                            className="px-3 py-1.5 rounded-xl bg-[#093275] text-white font-semibold hover:bg-[#062152] disabled:opacity-40"
+                            onClick={() => setPenilaiDetailStaffId(row.staffId)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#093275] hover:bg-[#062152] text-white font-semibold"
                           >
-                            Nilai KPI
+                            <Eye className="w-3.5 h-3.5" />
+                            Lihat KPI
                           </button>
                         </td>
                       </tr>
-                    );
-                  })}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        );
+      })()}
 
       {/* 5. PROGRAM KERJA */}
       {effectiveSubtab === 'program_kerja' && (
@@ -2935,6 +2964,122 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                     <tbody className="divide-y divide-slate-100 bg-white">
                       {kkModal.template.checklist.map((raw, idx) => {
                         const parsed = parseKontrolChecklistItem(raw);
+                        if (parsed.mode === 'quantity') {
+                          const rawQty = kkModal.itemValues[idx];
+                          const numQty =
+                            rawQty !== null && rawQty !== undefined && Number.isFinite(Number(rawQty))
+                              ? Math.max(0, Math.min(parsed.maxQuantity, Math.round(Number(rawQty))))
+                              : null;
+                          const qtyPct =
+                            numQty !== null && parsed.maxQuantity > 0
+                              ? Math.round((numQty / parsed.maxQuantity) * 100)
+                              : 0;
+                          const qtySelectOptions =
+                            parsed.maxQuantity <= 500
+                              ? Array.from({ length: parsed.maxQuantity + 1 }, (_, n) => n)
+                              : null;
+
+                          return (
+                            <tr key={`${idx}_${raw}`} className="hover:bg-slate-50/70">
+                              <td className="py-2.5 px-3 text-center font-mono-tabular text-[#6B7280]">{idx + 1}</td>
+                              <td className="py-2.5 px-3">
+                                <p className="font-medium text-[#1F2937]">{parsed.kegiatan}</p>
+                                <p className="text-[10px] text-[#6B7280]">
+                                  Target maksimal: {parsed.maxQuantity}
+                                  {parsed.satuan ? ` ${parsed.satuan}` : ''}
+                                </p>
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <div className="flex flex-wrap items-center justify-center gap-2">
+                                  {qtySelectOptions ? (
+                                    <select
+                                      disabled={kkModal.locked}
+                                      value={numQty === null ? '' : String(numQty)}
+                                      onChange={(e) => {
+                                        if (kkModal.locked) return;
+                                        const valStr = e.target.value;
+                                        const valNum = valStr === '' ? null : Number(valStr);
+                                        const nextVals = [...kkModal.itemValues];
+                                        const nextChecked = [...kkModal.checkedItems];
+                                        const nextSel = [...kkModal.itemSelections];
+                                        nextVals[idx] = valNum;
+                                        nextChecked[idx] = valNum !== null && valNum >= parsed.maxQuantity;
+                                        nextSel[idx] = valNum !== null ? (valNum >= parsed.maxQuantity ? 'yes' : 'no') : null;
+                                        setKkModal({
+                                          ...kkModal,
+                                          itemValues: nextVals,
+                                          checkedItems: nextChecked,
+                                          itemSelections: nextSel,
+                                        });
+                                      }}
+                                      className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-[#1F2937] disabled:bg-slate-100"
+                                    >
+                                      <option value="">
+                                        -- Pilih (0 s/d {parsed.maxQuantity}
+                                        {parsed.satuan ? ` ${parsed.satuan}` : ''}) --
+                                      </option>
+                                      {qtySelectOptions.map((n) => (
+                                        <option key={n} value={String(n)}>
+                                          {n}/{parsed.maxQuantity}
+                                          {parsed.satuan ? ` ${parsed.satuan}` : ''}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  ) : (
+                                    <div className="inline-flex items-center gap-1.5">
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        max={parsed.maxQuantity}
+                                        disabled={kkModal.locked}
+                                        value={numQty === null ? '' : numQty}
+                                        placeholder="0"
+                                        onChange={(e) => {
+                                          if (kkModal.locked) return;
+                                          const rawStr = e.target.value;
+                                          const valNum =
+                                            rawStr === ''
+                                              ? null
+                                              : Math.max(0, Math.min(parsed.maxQuantity, Math.round(Number(rawStr) || 0)));
+                                          const nextVals = [...kkModal.itemValues];
+                                          const nextChecked = [...kkModal.checkedItems];
+                                          const nextSel = [...kkModal.itemSelections];
+                                          nextVals[idx] = valNum;
+                                          nextChecked[idx] = valNum !== null && valNum >= parsed.maxQuantity;
+                                          nextSel[idx] = valNum !== null ? (valNum >= parsed.maxQuantity ? 'yes' : 'no') : null;
+                                          setKkModal({
+                                            ...kkModal,
+                                            itemValues: nextVals,
+                                            checkedItems: nextChecked,
+                                            itemSelections: nextSel,
+                                          });
+                                        }}
+                                        className="w-20 px-2 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-center"
+                                      />
+                                      <span className="text-[11px] font-bold text-[#374151]">
+                                        / {parsed.maxQuantity}
+                                        {parsed.satuan ? ` ${parsed.satuan}` : ''}
+                                      </span>
+                                    </div>
+                                  )}
+                                  {numQty !== null && (
+                                    <span
+                                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold font-mono-tabular ${
+                                        qtyPct >= 80
+                                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                          : qtyPct >= 50
+                                            ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                                            : 'bg-rose-50 text-rose-700 border border-rose-200'
+                                      }`}
+                                    >
+                                      {qtyPct}%
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        }
                         const sel = kkModal.itemSelections[idx] ?? (kkModal.locked ? (kkModal.checkedItems[idx] ? 'yes' : 'no') : null);
                         return (
                           <tr key={`${idx}_${raw}`} className="hover:bg-slate-50/70">
@@ -3188,6 +3333,199 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
         </div>
       )}
 
+      {/* Penilai Staff KPI List Modal (when clicking an employee in Penilaian KPI Pegawai Binaan) */}
+      {penilaiDetailStaffId && (() => {
+        const staffItems = penilaiKpis.filter((k) => k.staffId === penilaiDetailStaffId);
+        const staffName = staffItems[0]?.staffNama || 'Pegawai';
+        const totalBobot = staffItems.reduce((sum, k) => sum + (Number(k.bobot) || 0), 0);
+        const totalNilaiTertimbang = Number(
+          staffItems.reduce((sum, k) => sum + (Number(k.nilaiTertimbang) || 0), 0).toFixed(2)
+        );
+
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 sm:p-4"
+            onClick={() => setPenilaiDetailStaffId(null)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden text-xs"
+            >
+              <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between gap-3 shrink-0">
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setPenilaiDetailStaffId(null)}
+                    title="Kembali"
+                    className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                  </button>
+                  <div>
+                    <h3 className="font-bold text-sm sm:text-base">Daftar KPI Pegawai Binaan — {staffName}</h3>
+                    <p className="text-[11px] text-blue-100">
+                      {staffItems.length} KPI · Total Bobot {totalBobot}% · Nilai Akhir {totalNilaiTertimbang}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPenilaiDetailStaffId(null)}
+                  className="p-1.5 rounded-lg hover:bg-white/15"
+                  title="Tutup"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <span className="text-[#6B7280] block">Jumlah KPI</span>
+                    <strong className="text-base text-[#1F2937] tabular-nums">{staffItems.length} KPI</strong>
+                  </div>
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800">
+                    <span className="block opacity-80">Total Bobot KPI</span>
+                    <strong className="text-base tabular-nums">{totalBobot}%</strong>
+                  </div>
+                  <div className="p-3 rounded-xl bg-blue-50 border border-blue-200">
+                    <span className="text-[#093275] block">Total Nilai Akhir KPI</span>
+                    <strong className="text-base text-[#093275] tabular-nums">{totalNilaiTertimbang}</strong>
+                  </div>
+                </div>
+
+                {staffItems.length === 0 ? (
+                  <p className="text-center text-[#6B7280] py-8">Belum ada KPI untuk pegawai ini.</p>
+                ) : (
+                  <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-[#0A3A82] text-white">
+                        <tr>
+                          <th className="py-2.5 px-3">Periode</th>
+                          <th className="py-2.5 px-3">KPI &amp; Target</th>
+                          <th className="py-2.5 px-3">Realisasi Pegawai</th>
+                          <th className="py-2.5 px-3">Status &amp; Skor</th>
+                          <th className="py-2.5 px-3 text-right">Aksi</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {staffItems.map((k) => {
+                          const safeDoc = normalizeSafeDocUrl(k.dokumentasiUrl);
+                          const isSelf = k.staffId === staff.id;
+                          const linkedTpls = penilaiKontrolTemplates.filter((t) => t.kpiId === k.id);
+                          const linkedTplIds = new Set(linkedTpls.map((t) => t.id));
+                          const linkedLogs = penilaiKontrolLogs.filter(
+                            (l) => linkedTplIds.has(l.templateId) && l.staffId === k.staffId
+                          );
+                          const avgPct =
+                            linkedLogs.length > 0
+                              ? Math.round(
+                                  linkedLogs.reduce((acc, l) => acc + (Number(l.persentase) || 0), 0) / linkedLogs.length
+                                )
+                              : 0;
+                          const doneItems = linkedLogs.reduce((acc, l) => acc + (Number(l.completedItems) || 0), 0);
+                          const totalItems = linkedLogs.reduce((acc, l) => acc + (Number(l.totalItems) || 0), 0);
+
+                          return (
+                            <tr key={k.id} className="align-top hover:bg-slate-50">
+                              <td className="py-3 px-3 whitespace-nowrap">
+                                <span className="px-2 py-0.5 rounded-md bg-blue-50 text-[#093275] font-semibold text-[11px]">
+                                  {k.periodePenilaian}
+                                </span>
+                              </td>
+                              <td className="py-3 px-3 space-y-1.5">
+                                <div>
+                                  <p className="font-bold text-[#1F2937]">{k.namaKpi}</p>
+                                  <p className="text-[11px] text-[#6B7280]">
+                                    Target: {k.targetNilai} {k.satuanTarget} · Bobot {k.bobot}%
+                                  </p>
+                                </div>
+                                {linkedTpls.length > 0 && (
+                                  <div className="p-2 rounded-lg bg-blue-50/70 border border-blue-200 space-y-1">
+                                    <p className="text-[11px] font-bold text-[#093275]">
+                                      Terhubung Kontrol Kerja ({linkedTpls.length} form · {linkedLogs.length} pengisian)
+                                    </p>
+                                    <p className="text-[10px] text-[#374151] tabular-nums">
+                                      Rata-rata Ketercapaian: <strong>{avgPct}%</strong> ({doneItems}/{totalItems} checklist)
+                                    </p>
+                                    <button
+                                      type="button"
+                                      onClick={() => setKpiKontrolDetail(k)}
+                                      className="inline-flex items-center gap-1 text-[10px] font-bold text-[#093275] hover:underline"
+                                    >
+                                      <Eye className="w-3 h-3" />
+                                      Lihat Daftar Kontrol Kerja Lengkap
+                                    </button>
+                                  </div>
+                                )}
+                              </td>
+                              <td className="py-3 px-3 max-w-xs">
+                                <p className="font-semibold">{k.realisasi || 'Belum diisi'}</p>
+                                {k.catatanPegawai && <p className="text-[11px] text-[#6B7280]">{k.catatanPegawai}</p>}
+                                {safeDoc && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setDocPreview({
+                                        url: safeDoc,
+                                        title: `Bukti KPI — ${k.staffNama} (${k.namaKpi})`,
+                                      })
+                                    }
+                                    className="inline-flex items-center gap-1 text-[11px] text-[#093275] font-semibold hover:underline"
+                                  >
+                                    <ExternalLink className="w-3 h-3" /> Lihat Bukti
+                                  </button>
+                                )}
+                              </td>
+                              <td className="py-3 px-3">
+                                <span className={`inline-block px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(k.statusPenilaian)}`}>
+                                  {k.statusPenilaian}
+                                </span>
+                                <p className="text-[11px] font-mono-tabular mt-1">
+                                  Skor: <strong>{k.skor ?? '-'}</strong> · Tertimbang: <strong>{k.nilaiTertimbang}</strong>
+                                </p>
+                              </td>
+                              <td className="py-3 px-3 text-right">
+                                <button
+                                  type="button"
+                                  disabled={isSelf}
+                                  title={isSelf ? 'Tidak dapat menilai KPI sendiri' : 'Beri Nilai KPI'}
+                                  onClick={() =>
+                                    setKpiEvalModal({
+                                      kpi: k,
+                                      statusPenilaian: k.statusPenilaian === 'Belum dinilai' ? 'Tercapai' : k.statusPenilaian,
+                                      skor: k.skor !== null ? String(k.skor) : '',
+                                      catatanPenilai: k.catatanPenilai || '',
+                                    })
+                                  }
+                                  className="px-3 py-1.5 rounded-xl bg-[#093275] text-white font-semibold hover:bg-[#062152] disabled:opacity-40"
+                                >
+                                  Nilai KPI
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              <div className="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setPenilaiDetailStaffId(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white font-semibold text-[#374151] hover:bg-slate-100"
+                >
+                  Tutup
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Penilai KPI Evaluate Modal */}
       {kpiEvalModal && (() => {
         const linkedTpls = penilaiKontrolTemplates.filter((t) => t.kpiId === kpiEvalModal.kpi.id);
@@ -3206,7 +3544,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
             : 0;
 
         return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-4 overflow-y-auto">
           <div className={`bg-white rounded-2xl shadow-xl border border-slate-200 w-full ${linkedTpls.length > 0 ? 'max-w-3xl' : 'max-w-lg'} max-h-[90vh] flex flex-col overflow-hidden`}>
             <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2.5">
@@ -3329,6 +3667,21 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
                                       {t.checklist.map((raw, idx) => {
                                         const parsed = parseKontrolChecklistItem(raw);
+                                        if (parsed.mode === 'quantity') {
+                                          const qVal = Number(l.itemValues?.[idx] ?? (l.checkedItems[idx] ? parsed.maxQuantity : 0));
+                                          const qPct = parsed.maxQuantity > 0 ? Math.round((qVal / parsed.maxQuantity) * 100) : 0;
+                                          return (
+                                            <div
+                                              key={idx}
+                                              className="flex items-center justify-between gap-2 px-2 py-1 rounded bg-white border border-slate-100 text-[10px]"
+                                            >
+                                              <span className="text-[#374151] truncate">{parsed.kegiatan}</span>
+                                              <span className={`shrink-0 font-bold tabular-nums ${qPct >= 80 ? 'text-emerald-700' : qPct >= 50 ? 'text-amber-700' : 'text-rose-600'}`}>
+                                                {qVal}/{parsed.maxQuantity}{parsed.satuan ? ` ${parsed.satuan}` : ''} ({qPct}%)
+                                              </span>
+                                            </div>
+                                          );
+                                        }
                                         const checked = Boolean(l.checkedItems[idx]);
                                         return (
                                           <div
@@ -3440,7 +3793,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
             : 0;
 
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 overflow-y-auto" onClick={() => setKpiKontrolDetail(null)}>
+          <div className="fixed inset-0 z-[55] flex items-center justify-center bg-black/55 p-4 overflow-y-auto" onClick={() => setKpiKontrolDetail(null)}>
             <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden text-xs">
               <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between shrink-0">
                 <div className="flex items-center gap-2.5">
@@ -3475,7 +3828,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                   <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
                     <span className="text-[11px] text-emerald-800 block">Rata-rata Ketercapaian</span>
                     <strong className="text-base text-emerald-700 tabular-nums">{avgPersentase}%</strong>
-                    <span className="text-[10px] text-emerald-800 block">{doneItems}/{totalItems} item terlaksana</span>
+                    <span className="text-[10px] text-emerald-800 block">{doneItems}/{totalItems} item selesai</span>
                   </div>
                   <div className="p-3 rounded-xl bg-amber-50 border border-amber-200">
                     <span className="text-[11px] text-amber-800 block">Ketepatan Waktu</span>
@@ -3543,8 +3896,23 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                               t.checklist.map((raw, idx) => {
                                 const parsed = parseKontrolChecklistItem(raw);
                                 const totalSub = tLogs.length;
-                                const terlaksanaCount = tLogs.filter((l) => Boolean(l.checkedItems[idx])).length;
-                                const itemPct = totalSub > 0 ? Math.round((terlaksanaCount / totalSub) * 100) : 0;
+                                let itemPct = 0;
+                                let summarySubLabel = '';
+                                if (parsed.mode === 'quantity') {
+                                  const qtySum = tLogs.reduce((acc, l) => {
+                                    const v = l.itemValues?.[idx];
+                                    const n = v !== null && v !== undefined ? Number(v) : (l.checkedItems[idx] ? parsed.maxQuantity : 0);
+                                    return acc + Math.max(0, Math.min(parsed.maxQuantity, n));
+                                  }, 0);
+                                  const maxSum = totalSub * parsed.maxQuantity;
+                                  const avgQty = totalSub > 0 ? Math.round((qtySum / totalSub) * 10) / 10 : 0;
+                                  itemPct = maxSum > 0 ? Math.round((qtySum / maxSum) * 100) : 0;
+                                  summarySubLabel = `rata-rata ${avgQty}/${parsed.maxQuantity}${parsed.satuan ? ` ${parsed.satuan}` : ''}`;
+                                } else {
+                                  const terlaksanaCount = tLogs.filter((l) => Boolean(l.checkedItems[idx])).length;
+                                  itemPct = totalSub > 0 ? Math.round((terlaksanaCount / totalSub) * 100) : 0;
+                                  summarySubLabel = `${terlaksanaCount}/${totalSub} ${parsed.positifLabel.toLowerCase()}`;
+                                }
                                 const pctBadgeClass =
                                   totalSub === 0
                                     ? 'bg-slate-100 text-slate-600 border-slate-200'
@@ -3566,7 +3934,9 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                                     <td className="py-2.5 px-3">
                                       <p className="font-semibold text-[#1F2937]">{parsed.kegiatan}</p>
                                       <p className="text-[10px] text-[#6B7280]">
-                                        Opsi: {parsed.positifLabel} / {parsed.negatifLabel}
+                                        {parsed.mode === 'quantity'
+                                          ? `Kuantitas maks: ${parsed.maxQuantity}${parsed.satuan ? ` ${parsed.satuan}` : ''}`
+                                          : `Opsi: ${parsed.positifLabel} / ${parsed.negatifLabel}`}
                                       </p>
                                     </td>
                                     <td className="py-2.5 px-3">
@@ -3581,7 +3951,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                                               {itemPct}%
                                             </span>
                                             <span className="text-[11px] text-[#374151] font-medium tabular-nums">
-                                              {terlaksanaCount}/{totalSub} {parsed.positifLabel.toLowerCase()}
+                                              {summarySubLabel}
                                             </span>
                                           </div>
                                           <div className="h-1.5 w-full max-w-[190px] rounded-full bg-slate-100 overflow-hidden">
@@ -3707,10 +4077,33 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                 <tbody className="divide-y divide-slate-100">
                   {items.map((raw, idx) => {
                     const parsed = parseKontrolChecklistItem(raw);
-                    const checked = Boolean(log.checkedItems[idx]);
                     const isHighlighted =
                       penilaiKkRekapModal.selectedTemplateId === log.templateId &&
                       penilaiKkRekapModal.highlightKegiatanIndex === idx;
+                    if (parsed.mode === 'quantity') {
+                      const qVal = Number(log.itemValues?.[idx] ?? (log.checkedItems[idx] ? parsed.maxQuantity : 0));
+                      const qPct = parsed.maxQuantity > 0 ? Math.round((qVal / parsed.maxQuantity) * 100) : 0;
+                      const badgeCls =
+                        qPct >= 80
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : qPct >= 50
+                            ? 'bg-amber-50 text-amber-800 border-amber-200'
+                            : 'bg-rose-50 text-rose-700 border-rose-200';
+                      return (
+                        <tr key={idx} className={isHighlighted ? 'bg-blue-50/80' : ''}>
+                          <td className="py-1.5 px-2.5 text-center font-mono-tabular text-[#6B7280]">{idx + 1}</td>
+                          <td className={`py-1.5 px-2.5 font-medium ${isHighlighted ? 'text-[#093275] font-bold' : 'text-[#1F2937]'}`}>
+                            {parsed.kegiatan}
+                          </td>
+                          <td className="py-1.5 px-2.5 text-center">
+                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-bold tabular-nums ${badgeCls}`}>
+                              {qVal}/{parsed.maxQuantity}{parsed.satuan ? ` ${parsed.satuan}` : ''} ({qPct}%)
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    }
+                    const checked = Boolean(log.checkedItems[idx]);
                     return (
                       <tr key={idx} className={isHighlighted ? 'bg-blue-50/80' : ''}>
                         <td className="py-1.5 px-2.5 text-center font-mono-tabular text-[#6B7280]">{idx + 1}</td>
@@ -3741,7 +4134,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
 
         return (
           <div
-            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-3 sm:p-5"
+            className="fixed inset-0 z-[65] flex items-center justify-center bg-black/55 p-3 sm:p-5"
             onClick={() => setPenilaiKkRekapModal(null)}
           >
             <div

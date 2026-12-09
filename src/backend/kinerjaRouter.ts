@@ -30,6 +30,7 @@ import type {
 } from '../types/app';
 import { createDefaultSchedule, generateId, normalizeSafeDocUrl, sanitizeId, sanitizeSafeUrl } from '../lib/utils';
 import { getKontrolPeriodKeyForTemplate, isKontrolScheduledForDate } from '../lib/kontrolSchedule';
+import { computeKontrolCompletion } from '../lib/kontrolChecklist';
 import { sendWebPushToStaffIds, type VapidEnv } from './webPush';
 
 const DEFAULT_MODULES: { modul: KinerjaSubmenuKey; label: string }[] = [
@@ -211,6 +212,7 @@ function mapLogRow(row: Record<string, unknown>): KontrolKerjaLog {
     tanggal: String(row.tanggal || ''),
     periodKey: String(row.periodKey || ''),
     checkedItems: safeParse<boolean[]>(row.checkedItemsJson, []),
+    itemValues: safeParse<Array<number | null>>(row.itemValuesJson, []),
     totalItems: Number(row.totalItems || 0),
     completedItems: Number(row.completedItems || 0),
     persentase: Number(row.persentase || 0),
@@ -1139,6 +1141,7 @@ export async function handleKinerjaApiRequest(
       templateId?: string;
       periodKey?: string;
       checkedItems?: boolean[];
+      itemValues?: Array<number | null>;
       catatan?: string;
       dokumentasiUrl?: string;
     }>(request);
@@ -1162,18 +1165,16 @@ export async function handleKinerjaApiRequest(
       return errRes('Kontrol Kerja untuk periode ini sudah diisi dan tidak dapat diedit lagi.', 403);
     }
 
-    const totalItems = tpl.checklist.length;
     const rawChecked = Array.isArray(body.checkedItems) ? body.checkedItems : [];
-    const checkedItems = tpl.checklist.map((_, i) => Boolean(rawChecked[i]));
-    const completedItems = checkedItems.filter(Boolean).length;
-    const persentase = totalItems > 0 ? Math.round((completedItems / totalItems) * 100) : 0;
+    const rawValues = Array.isArray(body.itemValues) ? body.itemValues : [];
+    const completion = computeKontrolCompletion(tpl.checklist, rawChecked, rawValues);
+    const { checkedItems, itemValues, totalItems, completedItems, persentase, allDone } = completion;
     const catatan = String(body.catatan || '').trim().slice(0, 600);
     const safeDocUrl = body.dokumentasiUrl ? normalizeSafeDocUrl(body.dokumentasiUrl) : '';
     if (body.dokumentasiUrl && !safeDocUrl) {
       return errRes('Tautan dokumentasi harus menggunakan URL http/https yang valid.');
     }
 
-    const allDone = totalItems > 0 && completedItems === totalItems;
     if (allDone && tpl.wajibCatatan && !catatan) {
       return errRes('Catatan wajib diisi sebelum menyelesaikan Kontrol Kerja ini.');
     }
@@ -1189,10 +1190,10 @@ export async function handleKinerjaApiRequest(
     await db
       .prepare(
         `INSERT INTO kontrolKerjaLogs (
-          id, templateId, staffId, staffNama, tanggal, periodKey, checkedItemsJson,
+          id, templateId, staffId, staffNama, tanggal, periodKey, checkedItemsJson, itemValuesJson,
           totalItems, completedItems, persentase, catatan, dokumentasiUrl, status,
           isTerlambat, submittedAt, createdAt, updatedAt
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .bind(
         logId,
@@ -1202,6 +1203,7 @@ export async function handleKinerjaApiRequest(
         nowInfo.isoDate,
         periodKey,
         JSON.stringify(checkedItems),
+        JSON.stringify(itemValues),
         totalItems,
         completedItems,
         persentase,
@@ -1241,6 +1243,7 @@ export async function handleKinerjaApiRequest(
     const body = await readJsonBody<{
       tanggal?: string;
       checkedItems?: boolean[];
+      itemValues?: Array<number | null>;
       catatan?: string;
       dokumentasiUrl?: string;
       isTerlambat?: boolean;
@@ -1250,12 +1253,16 @@ export async function handleKinerjaApiRequest(
     const tanggal = /^\d{4}-\d{2}-\d{2}$/.test(String(body.tanggal || ''))
       ? String(body.tanggal)
       : existingLog.tanggal;
-    const totalItems = tpl ? tpl.checklist.length : Math.max(existingLog.totalItems, existingLog.checkedItems.length);
     const rawChecked = Array.isArray(body.checkedItems) ? body.checkedItems : existingLog.checkedItems;
-    const checkedItems = Array.from({ length: totalItems }, (_, i) => Boolean(rawChecked[i]));
-    const completedItems = checkedItems.filter(Boolean).length;
-    const persentase = totalItems > 0 ? Math.round((completedItems / totalItems) * 100) : 0;
-    const allDone = totalItems > 0 && completedItems === totalItems;
+    const rawValues = Array.isArray(body.itemValues) ? body.itemValues : existingLog.itemValues;
+    const fallbackChecklist = tpl
+      ? tpl.checklist
+      : Array.from(
+          { length: Math.max(existingLog.totalItems, existingLog.checkedItems.length) },
+          (_, i) => `Kegiatan ${i + 1}`
+        );
+    const completion = computeKontrolCompletion(fallbackChecklist, rawChecked, rawValues);
+    const { checkedItems, itemValues, totalItems, completedItems, persentase, allDone } = completion;
     const status =
       body.status === 'Selesai' || body.status === 'Sudah Diisi' || body.status === 'Belum Selesai'
         ? body.status
@@ -1274,13 +1281,14 @@ export async function handleKinerjaApiRequest(
     await db
       .prepare(
         `UPDATE kontrolKerjaLogs SET
-          tanggal = ?, checkedItemsJson = ?, totalItems = ?, completedItems = ?, persentase = ?,
+          tanggal = ?, checkedItemsJson = ?, itemValuesJson = ?, totalItems = ?, completedItems = ?, persentase = ?,
           catatan = ?, dokumentasiUrl = ?, status = ?, isTerlambat = ?, updatedAt = ?
          WHERE id = ?`
       )
       .bind(
         tanggal,
         JSON.stringify(checkedItems),
+        JSON.stringify(itemValues),
         totalItems,
         completedItems,
         persentase,

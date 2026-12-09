@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Award,
@@ -77,6 +77,7 @@ import {
 import {
   DEFAULT_CHECKLIST_NEGATIF,
   DEFAULT_CHECKLIST_POSITIF,
+  type KontrolChecklistMode,
   parseKontrolChecklistItem,
   serializeKontrolChecklistItem,
 } from '../../lib/kontrolChecklist';
@@ -254,7 +255,14 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
     id?: string;
     nama: string;
     deskripsi: string;
-    checklistRows: Array<{ kegiatan: string; positifLabel: string; negatifLabel: string }>;
+    checklistRows: Array<{
+      mode: KontrolChecklistMode;
+      kegiatan: string;
+      positifLabel: string;
+      negatifLabel: string;
+      maxQuantity: number;
+      satuan: string;
+    }>;
     assignedStaffIds: string[];
     frekuensi: KontrolKerjaFrekuensi;
     hariPelaksanaan: string[];
@@ -323,10 +331,12 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
     tpl?: KontrolKerjaTemplate;
     tanggal: string;
     checkedItems: boolean[];
+    itemValues: Array<number | null>;
     catatan: string;
     dokumentasiUrl: string;
     isTerlambat: boolean;
   } | null>(null);
+  const checklistInputRefs = useRef<Array<HTMLInputElement | null>>([]);
 
   useRegisterBackOverlay(Boolean(confirmDelete), () => setConfirmDelete(null));
   useRegisterBackOverlay(Boolean(periodModal), () => setPeriodModal(null));
@@ -1336,9 +1346,12 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                     deskripsi: '',
                     checklistRows: [
                       {
+                        mode: 'boolean',
                         kegiatan: '',
                         positifLabel: DEFAULT_CHECKLIST_POSITIF,
                         negatifLabel: DEFAULT_CHECKLIST_NEGATIF,
+                        maxQuantity: 30,
+                        satuan: 'santri',
                       },
                     ],
                     assignedStaffIds: [],
@@ -2560,7 +2573,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
       {/* Kontrol Kerja Template Modal */}
       {tplModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
             <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between">
               <h3 className="font-bold text-sm">{tplModal.isNew ? 'Buat Kontrol Kerja Baru' : 'Edit Kontrol Kerja'}</h3>
               <button type="button" onClick={() => setTplModal(null)}><X className="w-5 h-5" /></button>
@@ -2587,49 +2600,81 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                 />
               </div>
               <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="block font-bold">Daftar Kegiatan &amp; Checklist *</label>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setTplModal({
-                        ...tplModal,
-                        checklistRows: [
-                          ...tplModal.checklistRows,
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="block font-bold">Daftar Kegiatan &amp; Jenis Isian (Checklist / Kuantitas) *</label>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextRows = [
                           {
+                            mode: 'boolean' as KontrolChecklistMode,
                             kegiatan: '',
                             positifLabel: DEFAULT_CHECKLIST_POSITIF,
                             negatifLabel: DEFAULT_CHECKLIST_NEGATIF,
+                            maxQuantity: 30,
+                            satuan: 'santri',
                           },
-                        ],
-                      })
-                    }
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-[#093275] font-bold text-[11px] hover:bg-blue-100"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    Tambah Baris
-                  </button>
+                          ...tplModal.checklistRows,
+                        ];
+                        setTplModal({ ...tplModal, checklistRows: nextRows });
+                        setTimeout(() => checklistInputRefs.current[0]?.focus(), 30);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-[#374151] font-bold text-[11px] hover:bg-slate-100"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Sisipkan di Awal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const insertIdx = tplModal.checklistRows.length;
+                        setTplModal({
+                          ...tplModal,
+                          checklistRows: [
+                            ...tplModal.checklistRows,
+                            {
+                              mode: 'boolean',
+                              kegiatan: '',
+                              positifLabel: DEFAULT_CHECKLIST_POSITIF,
+                              negatifLabel: DEFAULT_CHECKLIST_NEGATIF,
+                              maxQuantity: 30,
+                              satuan: 'santri',
+                            },
+                          ],
+                        });
+                        setTimeout(() => checklistInputRefs.current[insertIdx]?.focus(), 30);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-[#093275] font-bold text-[11px] hover:bg-blue-100"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Tambah Baris
+                    </button>
+                  </div>
                 </div>
                 <div className="border border-slate-200 rounded-xl overflow-hidden">
-                  <div className="grid grid-cols-[28px_1fr_1fr_32px] bg-[#0A3A82] text-white text-[11px] font-bold px-2.5 py-2 gap-2">
+                  <div className="hidden sm:grid grid-cols-[28px_1.1fr_1.4fr_84px] bg-[#0A3A82] text-white text-[11px] font-bold px-2.5 py-2 gap-2">
                     <span className="text-center">No</span>
                     <span>Kegiatan</span>
-                    <span>Checklist</span>
-                    <span className="text-center"></span>
+                    <span>Pengaturan Isian (Checklist / Kuantitas)</span>
+                    <span className="text-center">Sisip / Hapus</span>
                   </div>
-                  <div className="divide-y divide-slate-100 max-h-56 overflow-y-auto bg-white">
+                  <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto bg-white">
                     {tplModal.checklistRows.map((row, idx) => (
                       <div
                         key={idx}
-                        className="grid grid-cols-1 sm:grid-cols-[28px_1fr_1fr_32px] items-center gap-2 px-2.5 py-2"
+                        className="grid grid-cols-1 sm:grid-cols-[28px_1.1fr_1.4fr_84px] items-start gap-2 px-2.5 py-2.5"
                       >
-                        <span className="hidden sm:block text-center font-mono-tabular text-[#6B7280] font-semibold">
+                        <span className="hidden sm:block text-center font-mono-tabular text-[#6B7280] font-semibold pt-1.5">
                           {idx + 1}
                         </span>
                         <input
+                          ref={(el) => {
+                            checklistInputRefs.current[idx] = el;
+                          }}
                           type="text"
                           required={idx === 0}
-                          placeholder={`Kegiatan ${idx + 1} (misal: Kamar tidur bersih)`}
+                          placeholder={`Kegiatan ${idx + 1} (misal: Sholat berjamaah)`}
                           value={row.kegiatan}
                           onChange={(e) => {
                             const next = [...tplModal.checklistRows];
@@ -2639,67 +2684,163 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') {
                               e.preventDefault();
-                              setTplModal({
-                                ...tplModal,
-                                checklistRows: [
-                                  ...tplModal.checklistRows,
-                                  {
-                                    kegiatan: '',
-                                    positifLabel: row.positifLabel || DEFAULT_CHECKLIST_POSITIF,
-                                    negatifLabel: row.negatifLabel || DEFAULT_CHECKLIST_NEGATIF,
-                                  },
-                                ],
+                              const next = [...tplModal.checklistRows];
+                              next.splice(idx + 1, 0, {
+                                mode: row.mode,
+                                kegiatan: '',
+                                positifLabel: row.positifLabel || DEFAULT_CHECKLIST_POSITIF,
+                                negatifLabel: row.negatifLabel || DEFAULT_CHECKLIST_NEGATIF,
+                                maxQuantity: row.maxQuantity || 30,
+                                satuan: row.satuan || 'santri',
                               });
+                              setTplModal({ ...tplModal, checklistRows: next });
+                              setTimeout(() => checklistInputRefs.current[idx + 1]?.focus(), 30);
                             }
                           }}
                           className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
                         />
-                        <div className="flex items-center gap-1">
-                          <input
-                            type="text"
-                            value={row.positifLabel}
-                            onChange={(e) => {
-                              const next = [...tplModal.checklistRows];
-                              next[idx] = { ...next[idx], positifLabel: e.target.value };
-                              setTplModal({ ...tplModal, checklistRows: next });
-                            }}
-                            placeholder="Terlaksana"
-                            className="w-1/2 px-2 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 text-emerald-900 font-semibold text-[11px] text-center"
-                          />
-                          <span className="text-slate-400 font-bold">|</span>
-                          <input
-                            type="text"
-                            value={row.negatifLabel}
-                            onChange={(e) => {
-                              const next = [...tplModal.checklistRows];
-                              next[idx] = { ...next[idx], negatifLabel: e.target.value };
-                              setTplModal({ ...tplModal, checklistRows: next });
-                            }}
-                            placeholder="Tidak Terlaksana"
-                            className="w-1/2 px-2 py-1.5 rounded-lg border border-rose-200 bg-rose-50/70 text-rose-900 font-semibold text-[11px] text-center"
-                          />
+                        <div className="space-y-1.5">
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = [...tplModal.checklistRows];
+                                next[idx] = { ...next[idx], mode: 'boolean' };
+                                setTplModal({ ...tplModal, checklistRows: next });
+                              }}
+                              className={`px-2 py-1 rounded-md text-[10px] font-bold border transition-colors ${
+                                row.mode === 'boolean'
+                                  ? 'bg-[#093275] text-white border-[#093275]'
+                                  : 'bg-slate-50 text-[#4B5563] border-slate-200 hover:bg-slate-100'
+                              }`}
+                            >
+                              Checklist
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = [...tplModal.checklistRows];
+                                next[idx] = {
+                                  ...next[idx],
+                                  mode: 'quantity',
+                                  maxQuantity: next[idx].maxQuantity > 0 ? next[idx].maxQuantity : 29,
+                                  satuan: next[idx].satuan || 'santri',
+                                };
+                                setTplModal({ ...tplModal, checklistRows: next });
+                              }}
+                              className={`px-2 py-1 rounded-md text-[10px] font-bold border transition-colors ${
+                                row.mode === 'quantity'
+                                  ? 'bg-[#093275] text-white border-[#093275]'
+                                  : 'bg-slate-50 text-[#4B5563] border-slate-200 hover:bg-slate-100'
+                              }`}
+                            >
+                              Kuantitas (Angka/Maks)
+                            </button>
+                          </div>
+
+                          {row.mode === 'quantity' ? (
+                            <div className="flex items-center gap-1.5">
+                              <div className="flex items-center gap-1 w-1/2">
+                                <span className="text-[10px] font-bold text-[#4B5563] shrink-0">Maks:</span>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={100000}
+                                  value={row.maxQuantity || ''}
+                                  onChange={(e) => {
+                                    const next = [...tplModal.checklistRows];
+                                    const v = Math.max(1, Math.min(100000, Math.round(Number(e.target.value) || 1)));
+                                    next[idx] = { ...next[idx], maxQuantity: v };
+                                    setTplModal({ ...tplModal, checklistRows: next });
+                                  }}
+                                  placeholder="29"
+                                  className="w-full px-2 py-1 rounded-lg border border-blue-200 bg-blue-50/70 text-[#093275] font-bold text-[11px] text-center"
+                                />
+                              </div>
+                              <input
+                                type="text"
+                                value={row.satuan}
+                                onChange={(e) => {
+                                  const next = [...tplModal.checklistRows];
+                                  next[idx] = { ...next[idx], satuan: e.target.value };
+                                  setTplModal({ ...tplModal, checklistRows: next });
+                                }}
+                                placeholder="Satuan (mis. santri)"
+                                className="w-1/2 px-2 py-1 rounded-lg border border-slate-300 text-[11px]"
+                              />
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="text"
+                                value={row.positifLabel}
+                                onChange={(e) => {
+                                  const next = [...tplModal.checklistRows];
+                                  next[idx] = { ...next[idx], positifLabel: e.target.value };
+                                  setTplModal({ ...tplModal, checklistRows: next });
+                                }}
+                                placeholder="Terlaksana"
+                                className="w-1/2 px-2 py-1 rounded-lg border border-emerald-200 bg-emerald-50/70 text-emerald-900 font-semibold text-[11px] text-center"
+                              />
+                              <span className="text-slate-400 font-bold">|</span>
+                              <input
+                                type="text"
+                                value={row.negatifLabel}
+                                onChange={(e) => {
+                                  const next = [...tplModal.checklistRows];
+                                  next[idx] = { ...next[idx], negatifLabel: e.target.value };
+                                  setTplModal({ ...tplModal, checklistRows: next });
+                                }}
+                                placeholder="Tidak Terlaksana"
+                                className="w-1/2 px-2 py-1 rounded-lg border border-rose-200 bg-rose-50/70 text-rose-900 font-semibold text-[11px] text-center"
+                              />
+                            </div>
+                          )}
                         </div>
-                        <button
-                          type="button"
-                          disabled={tplModal.checklistRows.length <= 1}
-                          onClick={() => {
-                            if (tplModal.checklistRows.length <= 1) return;
-                            setTplModal({
-                              ...tplModal,
-                              checklistRows: tplModal.checklistRows.filter((_, rIdx) => rIdx !== idx),
-                            });
-                          }}
-                          className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 disabled:opacity-30 justify-self-end sm:justify-self-center"
-                          title="Hapus baris"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        <div className="flex items-center justify-end sm:justify-center gap-1 pt-0.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = [...tplModal.checklistRows];
+                              next.splice(idx + 1, 0, {
+                                mode: 'boolean',
+                                kegiatan: '',
+                                positifLabel: DEFAULT_CHECKLIST_POSITIF,
+                                negatifLabel: DEFAULT_CHECKLIST_NEGATIF,
+                                maxQuantity: 30,
+                                satuan: 'santri',
+                              });
+                              setTplModal({ ...tplModal, checklistRows: next });
+                              setTimeout(() => checklistInputRefs.current[idx + 1]?.focus(), 30);
+                            }}
+                            className="inline-flex items-center gap-0.5 px-1.5 py-1 rounded-lg border border-blue-200 bg-blue-50 text-[#093275] hover:bg-blue-100 text-[10px] font-bold"
+                            title="Sisipkan kegiatan baru tepat di bawah baris ini"
+                          >
+                            <Plus className="w-3 h-3" />
+                            Sisip
+                          </button>
+                          <button
+                            type="button"
+                            disabled={tplModal.checklistRows.length <= 1}
+                            onClick={() => {
+                              if (tplModal.checklistRows.length <= 1) return;
+                              setTplModal({
+                                ...tplModal,
+                                checklistRows: tplModal.checklistRows.filter((_, rIdx) => rIdx !== idx),
+                              });
+                            }}
+                            className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 disabled:opacity-30"
+                            title="Hapus baris"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>
                 </div>
                 <p className="text-[11px] text-[#6B7280]">
-                  Contoh: Kamar tidur bersih : Terlaksana | Tidak Terlaksana. Tekan Enter untuk menambah baris cepat.
+                  Klik <strong>+ Sisip</strong> pada suatu baris untuk menyisipkan kegiatan di tengah-tengah. Pilih <strong>Kuantitas</strong> untuk target angka maksimal (misal maks 29 santri, pegawai memilih 26/29 santri).
                 </p>
               </div>
               <div>
@@ -4934,15 +5075,21 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                             <td className="py-2 px-3 text-center font-mono-tabular text-[#6B7280]">{idx + 1}</td>
                             <td className="py-2 px-3 font-semibold text-[#1F2937]">{parsed.kegiatan}</td>
                             <td className="py-2 px-3">
-                              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold">
-                                <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                  {parsed.positifLabel}
+                              {parsed.mode === 'quantity' ? (
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-blue-50 text-[#093275] border border-blue-200 text-[11px] font-bold">
+                                  Kuantitas: 0 s/d {parsed.maxQuantity}{parsed.satuan ? ` ${parsed.satuan}` : ''}
                                 </span>
-                                <span className="text-slate-400">|</span>
-                                <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">
-                                  {parsed.negatifLabel}
+                              ) : (
+                                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold">
+                                  <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                    {parsed.positifLabel}
+                                  </span>
+                                  <span className="text-slate-400">|</span>
+                                  <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">
+                                    {parsed.negatifLabel}
+                                  </span>
                                 </span>
-                              </span>
+                              )}
                             </td>
                           </tr>
                         );
@@ -4989,9 +5136,12 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                           ? tpl.checklist.map(parseKontrolChecklistItem)
                           : [
                               {
+                                mode: 'boolean',
                                 kegiatan: '',
                                 positifLabel: DEFAULT_CHECKLIST_POSITIF,
                                 negatifLabel: DEFAULT_CHECKLIST_NEGATIF,
+                                maxQuantity: 30,
+                                satuan: 'santri',
                               },
                             ],
                       assignedStaffIds: tpl.assignedStaffIds,
@@ -5085,6 +5235,27 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                 <tbody className="divide-y divide-slate-100">
                   {items.map((raw, idx) => {
                     const parsed = parseKontrolChecklistItem(raw);
+                    if (parsed.mode === 'quantity') {
+                      const qVal = Number(log.itemValues?.[idx] ?? (log.checkedItems[idx] ? parsed.maxQuantity : 0));
+                      const qPct = parsed.maxQuantity > 0 ? Math.round((qVal / parsed.maxQuantity) * 100) : 0;
+                      const badgeCls =
+                        qPct >= 80
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : qPct >= 50
+                            ? 'bg-amber-50 text-amber-800 border-amber-200'
+                            : 'bg-rose-50 text-rose-700 border-rose-200';
+                      return (
+                        <tr key={idx}>
+                          <td className="py-1.5 px-2.5 text-center font-mono-tabular text-[#6B7280]">{idx + 1}</td>
+                          <td className="py-1.5 px-2.5 font-medium text-[#1F2937]">{parsed.kegiatan}</td>
+                          <td className="py-1.5 px-2.5 text-center">
+                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-bold tabular-nums ${badgeCls}`}>
+                              {qVal}/{parsed.maxQuantity}{parsed.satuan ? ` ${parsed.satuan}` : ''} ({qPct}%)
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    }
                     const checked = Boolean(log.checkedItems[idx]);
                     return (
                       <tr key={idx}>
@@ -5257,6 +5428,17 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                                       tpl,
                                       tanggal: l.tanggal,
                                       checkedItems: Array.from({ length: itemCount }, (_, i) => Boolean(l.checkedItems[i])),
+                                      itemValues: Array.from({ length: itemCount }, (_, i) => {
+                                        const rawItem = tpl?.checklist[i] || '';
+                                        const parsedItem = parseKontrolChecklistItem(rawItem);
+                                        if (parsedItem.mode !== 'quantity') return null;
+                                        const v = l.itemValues?.[i];
+                                        return v !== null && v !== undefined
+                                          ? Number(v)
+                                          : l.checkedItems[i]
+                                            ? parsedItem.maxQuantity
+                                            : 0;
+                                      }),
                                       catatan: l.catatan || '',
                                       dokumentasiUrl: l.dokumentasiUrl || '',
                                       isTerlambat: Boolean(l.isTerlambat),
@@ -5344,6 +5526,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                   await updateKontrolLog(kkLogEditModal.log.id, {
                     tanggal: kkLogEditModal.tanggal,
                     checkedItems: kkLogEditModal.checkedItems,
+                    itemValues: kkLogEditModal.itemValues,
                     catatan: kkLogEditModal.catatan,
                     dokumentasiUrl: kkLogEditModal.dokumentasiUrl,
                     isTerlambat: kkLogEditModal.isTerlambat,
@@ -5388,13 +5571,75 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                     <tr>
                       <th className="py-2 px-2.5 w-8 text-center">No</th>
                       <th className="py-2 px-2.5">Kegiatan</th>
-                      <th className="py-2 px-2.5 text-center w-52">Checklist</th>
+                      <th className="py-2 px-2.5 text-center w-52">Checklist / Kuantitas</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {kkLogEditModal.checkedItems.map((checked, idx) => {
                       const raw = kkLogEditModal.tpl?.checklist[idx] || `Kegiatan ${idx + 1}`;
                       const parsed = parseKontrolChecklistItem(raw);
+                      if (parsed.mode === 'quantity') {
+                        const qVal = Number(kkLogEditModal.itemValues?.[idx] ?? 0);
+                        const qtyOpts =
+                          parsed.maxQuantity <= 500
+                            ? Array.from({ length: parsed.maxQuantity + 1 }, (_, n) => n)
+                            : null;
+                        return (
+                          <tr key={idx}>
+                            <td className="py-2 px-2.5 text-center font-mono-tabular text-[#6B7280]">{idx + 1}</td>
+                            <td className="py-2 px-2.5 font-medium text-[#1F2937]">{parsed.kegiatan}</td>
+                            <td className="py-2 px-2.5 text-center">
+                              {qtyOpts ? (
+                                <select
+                                  value={String(Math.max(0, Math.min(parsed.maxQuantity, qVal)))}
+                                  onChange={(e) => {
+                                    const num = Number(e.target.value);
+                                    const nextVals = [...kkLogEditModal.itemValues];
+                                    const nextChecked = [...kkLogEditModal.checkedItems];
+                                    nextVals[idx] = num;
+                                    nextChecked[idx] = num >= parsed.maxQuantity;
+                                    setKkLogEditModal({
+                                      ...kkLogEditModal,
+                                      itemValues: nextVals,
+                                      checkedItems: nextChecked,
+                                    });
+                                  }}
+                                  className="px-2 py-1 rounded-lg border border-slate-300 bg-white text-[11px] font-bold"
+                                >
+                                  {qtyOpts.map((n) => (
+                                    <option key={n} value={String(n)}>
+                                      {n}/{parsed.maxQuantity}{parsed.satuan ? ` ${parsed.satuan}` : ''}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <div className="inline-flex items-center gap-1">
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={parsed.maxQuantity}
+                                    value={qVal}
+                                    onChange={(e) => {
+                                      const num = Math.max(0, Math.min(parsed.maxQuantity, Math.round(Number(e.target.value) || 0)));
+                                      const nextVals = [...kkLogEditModal.itemValues];
+                                      const nextChecked = [...kkLogEditModal.checkedItems];
+                                      nextVals[idx] = num;
+                                      nextChecked[idx] = num >= parsed.maxQuantity;
+                                      setKkLogEditModal({
+                                        ...kkLogEditModal,
+                                        itemValues: nextVals,
+                                        checkedItems: nextChecked,
+                                      });
+                                    }}
+                                    className="w-16 px-2 py-1 rounded-lg border border-slate-300 text-center font-bold"
+                                  />
+                                  <span className="font-bold">/ {parsed.maxQuantity} {parsed.satuan}</span>
+                                </div>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      }
                       return (
                         <tr key={idx}>
                           <td className="py-2 px-2.5 text-center font-mono-tabular text-[#6B7280]">{idx + 1}</td>
