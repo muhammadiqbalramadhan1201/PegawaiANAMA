@@ -363,6 +363,17 @@ export function normalizeSafeDocUrl(raw?: string): string {
   return '';
 }
 
+export function formatWhatsAppUrl(raw?: string): string {
+  const digits = String(raw || '').replace(/[^0-9]/g, '');
+  if (digits.length < 8) return '';
+  const normalized = digits.startsWith('0')
+    ? `62${digits.slice(1)}`
+    : digits.startsWith('8')
+    ? `62${digits}`
+    : digits;
+  return `https://wa.me/${normalized}`;
+}
+
 export function formatTanggalRentangID(startIso?: string, endIso?: string): string {
   if (!startIso) return '-';
   if (!endIso || endIso === startIso) return formatTanggalID(startIso);

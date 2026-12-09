@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { CreditCard, Download, Save, Send, Users } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { CreditCard, Download, RefreshCw, Save, Send, Users } from 'lucide-react';
 import { savePayrollBatch } from '../../lib/apiService';
 import { downloadPayrollPembayaranPdf, downloadPayrollRecapPdf } from '../../lib/pdf';
 import {
@@ -69,89 +69,168 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
 
   const periodDates = useMemo(() => new Set(getAttendancePeriodDates(bulan, tahun)), [bulan, tahun]);
 
-  // Build rows from saved period, or carry over previous period draft, or staff defaults
-  useEffect(() => {
-    const prevBulan = bulan === 1 ? 12 : bulan - 1;
-    const prevTahun = bulan === 1 ? tahun - 1 : tahun;
+  const buildRows = useCallback(
+    (forceAutoSync: boolean, currentDrafts?: PayrollRecord[]): PayrollRecord[] => {
+      const prevBulan = bulan === 1 ? 12 : bulan - 1;
+      const prevTahun = bulan === 1 ? tahun - 1 : tahun;
 
-    const eligibleStaff = staffList.filter(
-      (s) => s.statusPegawai === 'Aktif' && (includeAdmin || s.role !== 'Admin')
-    );
+      const eligibleStaff = staffList.filter(
+        (s) => s.statusPegawai === 'Aktif' && (includeAdmin || s.role !== 'Admin')
+      );
 
-    const rows: PayrollRecord[] = eligibleStaff.map((s) => {
-      const existing = payrollList.find((p) => p.staffId === s.id && p.bulan === bulan && p.tahun === tahun);
-      const prev = payrollList.find((p) => p.staffId === s.id && p.bulan === prevBulan && p.tahun === prevTahun);
+      return eligibleStaff.map((s) => {
+        const existing = payrollList.find((p) => p.staffId === s.id && p.bulan === bulan && p.tahun === tahun);
+        const prev = payrollList.find((p) => p.staffId === s.id && p.bulan === prevBulan && p.tahun === prevTahun);
+        const currentRow = currentDrafts?.find((d) => d.staffId === s.id);
 
-      const attInPeriod = attendanceList.filter((a) => a.staffId === s.id && periodDates.has(a.tanggal));
-      const hCount = attInPeriod.length;
-      const twCount = attInPeriod.filter(
-        (a) => a.statusMasuk === 'Tepat Waktu' || a.statusMasuk === 'Masuk Hari Libur'
-      ).length;
+        const attInPeriod = attendanceList.filter((a) => a.staffId === s.id && periodDates.has(a.tanggal));
+        const hCount = attInPeriod.length;
+        const twCount = attInPeriod.filter(
+          (a) => a.statusMasuk === 'Tepat Waktu' || a.statusMasuk === 'Masuk Hari Libur'
+        ).length;
 
-      if (existing) {
-        return {
-          ...existing,
-          staffUid: s.uid || existing.staffUid || '',
-          email: s.email || existing.email || '',
-          pendidikan: existing.pendidikan || prev?.pendidikan || s.pendidikanTerakhir || '',
-          jabatan: existing.jabatan || s.jabatan || '',
-          noRekening: s.noRekening || existing.noRekening || '',
-          namaBank: s.namaBank || existing.namaBank || '',
+        const autoPendidikan = s.pendidikanTerakhir || prev?.pendidikan || '';
+        const autoJabatan = s.jabatan || prev?.jabatan || '';
+        const autoGajiPokok = (s.gajiPokokDefault && s.gajiPokokDefault > 0 ? s.gajiPokokDefault : prev?.gajiPokok) || 0;
+        const autoTarifKehadiran =
+          (s.tarifKehadiranDefault && s.tarifKehadiranDefault > 0 ? s.tarifKehadiranDefault : prev?.tarifKehadiran) || 0;
+        const autoTunjPendidikan =
+          (s.tunjanganPendidikanDefault && s.tunjanganPendidikanDefault > 0
+            ? s.tunjanganPendidikanDefault
+            : prev?.tunjanganPendidikan) || 0;
+        const autoTunjJabatan =
+          (s.tunjanganJabatanDefault && s.tunjanganJabatanDefault > 0
+            ? s.tunjanganJabatanDefault
+            : prev?.tunjanganJabatan) || 0;
+        const autoTarifFreelance =
+          (s.tarifFreelanceDefault && s.tarifFreelanceDefault > 0 ? s.tarifFreelanceDefault : prev?.tarifFreelance) || 0;
+        const autoTarifLembur =
+          (s.tarifLemburDefault && s.tarifLemburDefault > 0 ? s.tarifLemburDefault : prev?.tarifLembur) || 0;
+        const autoFasilitasNonTunai =
+          (s.fasilitasNonTunaiDefault && s.fasilitasNonTunaiDefault > 0
+            ? s.fasilitasNonTunaiDefault
+            : prev?.fasilitasNonTunai) || 0;
+
+        if (existing && !forceAutoSync) {
+          const isDraft = existing.statusPayroll === 'DRAFT';
+          const mergedH = isDraft && (existing.jumlahHadir ?? 0) === 0 && hCount > 0 ? hCount : existing.jumlahHadir ?? 0;
+          const mergedTw =
+            isDraft && (existing.jumlahTepatWaktu ?? 0) === 0 && twCount > 0 ? twCount : existing.jumlahTepatWaktu ?? 0;
+          const mergedGajiPokok = isDraft ? existing.gajiPokok || autoGajiPokok : existing.gajiPokok;
+          const mergedTarifKehadiran = isDraft ? existing.tarifKehadiran || autoTarifKehadiran : existing.tarifKehadiran;
+          const mergedTunjPendidikan = isDraft ? existing.tunjanganPendidikan || autoTunjPendidikan : existing.tunjanganPendidikan;
+          const mergedTunjJabatan = isDraft ? existing.tunjanganJabatan || autoTunjJabatan : existing.tunjanganJabatan;
+          const mergedTarifFreelance = isDraft ? existing.tarifFreelance || autoTarifFreelance : existing.tarifFreelance;
+          const mergedTarifLembur = isDraft ? existing.tarifLembur || autoTarifLembur : existing.tarifLembur;
+          const mergedFasilitas = isDraft ? existing.fasilitasNonTunai || autoFasilitasNonTunai : existing.fasilitasNonTunai;
+
+          const baseExisting: PayrollRecord = {
+            ...existing,
+            staffUid: s.uid || existing.staffUid || '',
+            nama: s.namaLengkap || existing.nama,
+            email: s.email || existing.email || '',
+            pendidikan: existing.pendidikan || autoPendidikan,
+            jabatan: existing.jabatan || autoJabatan,
+            noRekening: s.noRekening || existing.noRekening || '',
+            namaBank: s.namaBank || existing.namaBank || '',
+            jumlahHadir: mergedH,
+            jumlahTepatWaktu: mergedTw,
+            gajiPokok: mergedGajiPokok,
+            tarifKehadiran: mergedTarifKehadiran,
+            tunjanganPendidikan: mergedTunjPendidikan,
+            tunjanganJabatan: mergedTunjJabatan,
+            tarifFreelance: mergedTarifFreelance,
+            tarifLembur: mergedTarifLembur,
+            fasilitasNonTunai: mergedFasilitas,
+          };
+
+          if (isDraft) {
+            const calc = computePayrollTotal({
+              gajiPokok: baseExisting.gajiPokok,
+              tarifKehadiran: baseExisting.tarifKehadiran,
+              jumlahTepatWaktu: baseExisting.jumlahTepatWaktu || 0,
+              tunjanganPendidikan: baseExisting.tunjanganPendidikan,
+              tunjanganJabatan: baseExisting.tunjanganJabatan,
+              tarifFreelance: baseExisting.tarifFreelance,
+              jumlahFreelance: baseExisting.jumlahFreelance,
+              kasbon: baseExisting.kasbon,
+              tarifLembur: baseExisting.tarifLembur,
+              jumlahLembur: baseExisting.jumlahLembur,
+            });
+            return { ...baseExisting, ...calc };
+          }
+          return baseExisting;
+        }
+
+        const sourceManual = currentRow || existing;
+        const base: PayrollRecord = {
+          id: existing?.id || sanitizeId(`${s.id}_${tahun}_${bulan}`),
+          staffId: s.id,
+          staffUid: s.uid || '',
+          nama: s.namaLengkap,
+          email: s.email,
+          pendidikan: autoPendidikan,
+          jabatan: autoJabatan,
+          bulan,
+          tahun,
+          tahunAjaran,
+          periodeLabel: `${NAMA_BULAN[bulan - 1]} ${tahun}`,
+          waktuKerja: `${s.jenisPegawai}`,
+          jumlahHadir: hCount,
+          jumlahTepatWaktu: twCount,
+          gajiPokok: autoGajiPokok,
+          tarifKehadiran: autoTarifKehadiran,
+          tunjanganKehadiran: 0,
+          tunjanganPendidikan: autoTunjPendidikan,
+          tunjanganJabatan: autoTunjJabatan,
+          tarifFreelance: autoTarifFreelance,
+          jumlahFreelance: sourceManual?.jumlahFreelance ?? 0,
+          pengajarFreelance: 0,
+          kasbon: sourceManual?.kasbon ?? 0,
+          fasilitasNonTunai: autoFasilitasNonTunai,
+          tarifLembur: autoTarifLembur,
+          jumlahLembur: sourceManual?.jumlahLembur ?? 0,
+          lembur: 0,
+          totalMukafaah: 0,
+          noRekening: s.noRekening || '',
+          namaBank: s.namaBank || '',
+          statusPayroll: existing?.statusPayroll || 'DRAFT',
+          publishedAt: existing?.publishedAt || '',
+          isSigned: existing?.isSigned || false,
+          signedAt: existing?.signedAt || '',
+          signatureId: existing?.signatureId || '',
+          createdBy: existing?.createdBy || '',
         };
-      }
-
-      const base: PayrollRecord = {
-        id: sanitizeId(`${s.id}_${tahun}_${bulan}`),
-        staffId: s.id,
-        staffUid: s.uid || '',
-        nama: s.namaLengkap,
-        email: s.email,
-        pendidikan: prev?.pendidikan ?? s.pendidikanTerakhir ?? '',
-        jabatan: prev?.jabatan ?? s.jabatan ?? '',
-        bulan,
-        tahun,
-        tahunAjaran,
-        periodeLabel: `${NAMA_BULAN[bulan - 1]} ${tahun}`,
-        waktuKerja: `${s.jenisPegawai}`,
-        jumlahHadir: hCount,
-        jumlahTepatWaktu: twCount,
-        gajiPokok: prev?.gajiPokok ?? s.gajiPokokDefault ?? 0,
-        tarifKehadiran: prev?.tarifKehadiran ?? s.tarifKehadiranDefault ?? 0,
-        tunjanganKehadiran: 0,
-        tunjanganPendidikan: prev?.tunjanganPendidikan ?? s.tunjanganPendidikanDefault ?? 0,
-        tunjanganJabatan: prev?.tunjanganJabatan ?? s.tunjanganJabatanDefault ?? 0,
-        tarifFreelance: prev?.tarifFreelance ?? s.tarifFreelanceDefault ?? 0,
-        jumlahFreelance: 0,
-        pengajarFreelance: 0,
-        kasbon: 0,
-        fasilitasNonTunai: prev?.fasilitasNonTunai ?? s.fasilitasNonTunaiDefault ?? 0,
-        tarifLembur: prev?.tarifLembur ?? s.tarifLemburDefault ?? 0,
-        jumlahLembur: 0,
-        lembur: 0,
-        totalMukafaah: 0,
-        noRekening: s.noRekening || '',
-        namaBank: s.namaBank || '',
-        statusPayroll: 'DRAFT',
-        isSigned: false,
-        createdBy: '',
-      };
-      const calc = computePayrollTotal({
-        gajiPokok: base.gajiPokok,
-        tarifKehadiran: base.tarifKehadiran,
-        jumlahTepatWaktu: base.jumlahTepatWaktu || 0,
-        tunjanganPendidikan: base.tunjanganPendidikan,
-        tunjanganJabatan: base.tunjanganJabatan,
-        tarifFreelance: base.tarifFreelance,
-        jumlahFreelance: base.jumlahFreelance,
-        kasbon: base.kasbon,
-        tarifLembur: base.tarifLembur,
-        jumlahLembur: base.jumlahLembur,
+        const calc = computePayrollTotal({
+          gajiPokok: base.gajiPokok,
+          tarifKehadiran: base.tarifKehadiran,
+          jumlahTepatWaktu: base.jumlahTepatWaktu || 0,
+          tunjanganPendidikan: base.tunjanganPendidikan,
+          tunjanganJabatan: base.tunjanganJabatan,
+          tarifFreelance: base.tarifFreelance,
+          jumlahFreelance: base.jumlahFreelance,
+          kasbon: base.kasbon,
+          tarifLembur: base.tarifLembur,
+          jumlahLembur: base.jumlahLembur,
+        });
+        return { ...base, ...calc };
       });
-      return { ...base, ...calc };
-    });
+    },
+    [bulan, tahun, tahunAjaran, includeAdmin, staffList, payrollList, attendanceList, periodDates]
+  );
 
-    setDrafts(rows);
-  }, [bulan, tahun, tahunAjaran, includeAdmin, staffList, payrollList, attendanceList, periodDates]);
+  // Build rows from saved period, or auto-populate H, TW, GAPOK & defaults
+  useEffect(() => {
+    setDrafts(buildRows(false));
+  }, [buildRows]);
+
+  const handleAutoSyncAll = () => {
+    setDrafts((prev) => buildRows(true, prev));
+    onFeedback(
+      'ok',
+      `Data H, TW, Gaji Pokok, dan tunjangan default untuk periode ${NAMA_BULAN[bulan - 1]} ${tahun} berhasil disinkronkan. Anda tetap dapat mengedit setiap kolom sebelum menyimpan.`
+    );
+  };
 
   const updateRowField = (staffId: string, field: keyof PayrollRecord, value: number) => {
     setDrafts((prev) =>
@@ -259,6 +338,16 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
               </option>
             ))}
           </select>
+          <button
+            type="button"
+            disabled={saving || drafts.length === 0}
+            onClick={handleAutoSyncAll}
+            title="Tarik ulang data H, TW (absensi) & Gaji Pokok/Tunjangan default dari Master Pegawai"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-[#1F2937] text-xs font-bold hover:bg-slate-100 disabled:opacity-50"
+          >
+            <RefreshCw className="w-3.5 h-3.5 text-[#093275]" />
+            Ambil Data Otomatis
+          </button>
           <button
             type="button"
             disabled={saving || drafts.length === 0}
@@ -390,18 +479,26 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-[#6B7280] mb-1">Gaji Pokok</label>
+                    <label className="block text-[11px] font-semibold text-[#6B7280] mb-1">H (Hari Hadir)</label>
                     <NumInput
-                      value={r.gajiPokok}
-                      onChange={(v) => updateRowField(r.staffId, 'gajiPokok', v)}
+                      value={r.jumlahHadir || 0}
+                      onChange={(v) => updateRowField(r.staffId, 'jumlahHadir', v)}
                       className="w-full px-2.5 py-2 border border-slate-300 rounded-xl font-mono-tabular text-right"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-[#6B7280] mb-1">TW (Hari Tepat Waktu)</label>
+                    <label className="block text-[11px] font-semibold text-[#6B7280] mb-1">TW (Tepat Waktu)</label>
                     <NumInput
                       value={r.jumlahTepatWaktu || 0}
                       onChange={(v) => updateRowField(r.staffId, 'jumlahTepatWaktu', v)}
+                      className="w-full px-2.5 py-2 border border-slate-300 rounded-xl font-mono-tabular text-right"
+                    />
+                  </div>
+                  <div className="col-span-2">
+                    <label className="block text-[11px] font-semibold text-[#6B7280] mb-1">Gaji Pokok (GAPOK)</label>
+                    <NumInput
+                      value={r.gajiPokok}
+                      onChange={(v) => updateRowField(r.staffId, 'gajiPokok', v)}
                       className="w-full px-2.5 py-2 border border-slate-300 rounded-xl font-mono-tabular text-right"
                     />
                   </div>
@@ -526,12 +623,20 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
                     </td>
                     <td className="py-2 px-2 text-[#6B7280]">{r.email}</td>
                     <td className="py-2 px-2">{r.waktuKerja}</td>
-                    <td className="py-2 px-2 text-right font-mono-tabular">{r.jumlahHadir}</td>
+                    <td className="py-2 px-2 text-right font-mono-tabular">
+                      <NumInput
+                        value={r.jumlahHadir || 0}
+                        onChange={(v) => updateRowField(r.staffId, 'jumlahHadir', v)}
+                        className="w-14 px-1.5 py-1 border border-slate-300 rounded text-right font-mono-tabular"
+                        title="Jumlah Hadir (H)"
+                      />
+                    </td>
                     <td className="py-2 px-2 text-right font-mono-tabular">
                       <NumInput
                         value={r.jumlahTepatWaktu || 0}
                         onChange={(v) => updateRowField(r.staffId, 'jumlahTepatWaktu', v)}
                         className="w-14 px-1.5 py-1 border border-slate-300 rounded text-right font-mono-tabular"
+                        title="Jumlah Tepat Waktu (TW)"
                       />
                     </td>
                     <td className="py-2 px-2">

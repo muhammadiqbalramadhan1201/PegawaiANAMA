@@ -946,17 +946,23 @@ export function downloadActivityReportPdf(
 
   autoTable(doc, {
     startY: 36,
-    head: [['No', 'Nama Pegawai', 'Jenis Pegawai', 'Status', 'Keterangan / Waktu', 'Tanda Tangan']],
+    head: [['No', 'Nama Pegawai', 'Jenis Pegawai', 'Status', 'Keterangan / Saran', 'Tanda Tangan']],
     body: targetStaff.map((s, i) => {
       const act = actionMap.get(s.id);
       const sigUrl =
         act?.tipeAksi === 'TTD' ? act.signatureDataUrl || act.signatureStoragePath || '' : '';
+      const baseKet = act
+        ? act.tipeAksi === 'IZIN'
+          ? `${act.alasanIzin || '-'} (${act.actedAt})`
+          : `TTD (${act.actedAt})`
+        : '-';
+      const ketWithSaran = act?.saran ? `${baseKet}\nSaran: ${act.saran}` : baseKet;
       return [
         String(i + 1),
         s.namaLengkap,
         s.jenisPegawai,
         act ? act.tipeAksi : 'BELUM',
-        act ? (act.tipeAksi === 'IZIN' ? `${act.alasanIzin || '-'} (${act.actedAt})` : `TTD (${act.actedAt})`) : '-',
+        ketWithSaran,
         sigUrl && sigUrl.startsWith('data:image/') ? '' : '-',
       ];
     }),

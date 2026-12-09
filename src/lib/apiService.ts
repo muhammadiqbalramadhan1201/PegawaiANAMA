@@ -573,9 +573,11 @@ export async function submitActivityAction(params: {
   activityId: string;
   staffId?: string;
   nama?: string;
-  tipeAksi: 'TTD' | 'IZIN';
+  tipeAksi?: 'TTD' | 'IZIN';
   alasanIzin?: string;
+  saran?: string;
   signatureDataUrl?: string;
+  updateSaranOnly?: boolean;
 }) {
   await apiPost('/api/activity-actions', params);
 }

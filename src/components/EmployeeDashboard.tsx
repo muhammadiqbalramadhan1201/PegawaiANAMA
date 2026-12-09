@@ -14,6 +14,7 @@ import {
   ClipboardList,
   Clock,
   Download,
+  Edit3,
   ExternalLink,
   FileCheck2,
   FileText,
@@ -23,6 +24,7 @@ import {
   LogIn,
   LogOut,
   MapPin,
+  MessageCircle,
   PenTool,
   RefreshCw,
   Trash2,
@@ -69,6 +71,7 @@ import {
   formatTanggalID,
   formatTanggalRentangHariID,
   formatTanggalRentangID,
+  formatWhatsAppUrl,
   generateId,
   getAcademicYearOptions,
   getAttendancePeriodDates,
@@ -185,6 +188,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   const [signingActivity, setSigningActivity] = useState<Activity | null>(null);
   const [izinActivityTarget, setIzinActivityTarget] = useState<Activity | null>(null);
   const [activityIzinReason, setActivityIzinReason] = useState('');
+  const [activitySaran, setActivitySaran] = useState('');
+  const [saranActivityTarget, setSaranActivityTarget] = useState<{ activity: Activity; saran: string } | null>(null);
   const [previewActivityPhoto, setPreviewActivityPhoto] = useState<{ url: string; title: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -263,8 +268,15 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   useRegisterBackOverlay(Boolean(signingPayroll), () => setSigningPayroll(null));
   useRegisterBackOverlay(Boolean(signingBeritaAcara), () => setSigningBeritaAcara(null));
   useRegisterBackOverlay(Boolean(baDocPreview), () => setBaDocPreview(null));
-  useRegisterBackOverlay(Boolean(signingActivity), () => setSigningActivity(null));
-  useRegisterBackOverlay(Boolean(izinActivityTarget), () => setIzinActivityTarget(null));
+  useRegisterBackOverlay(Boolean(signingActivity), () => {
+    setSigningActivity(null);
+    setActivitySaran('');
+  });
+  useRegisterBackOverlay(Boolean(izinActivityTarget), () => {
+    setIzinActivityTarget(null);
+    setActivitySaran('');
+  });
+  useRegisterBackOverlay(Boolean(saranActivityTarget), () => setSaranActivityTarget(null));
   useRegisterBackOverlay(Boolean(previewActivityPhoto), () => setPreviewActivityPhoto(null));
   useRegisterBackOverlay(showTanggalPentingModal, () => setShowTanggalPentingModal(false));
   useRegisterBackOverlay(showForceCheckOutConfirm, () => setShowForceCheckOutConfirm(false));
@@ -1089,8 +1101,10 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         nama: staff.namaLengkap,
         tipeAksi: 'TTD',
         signatureDataUrl: dataUrl,
+        saran: activitySaran.trim() || undefined,
       });
       setSigningActivity(null);
+      setActivitySaran('');
       setFeedback({ type: 'ok', text: 'Kehadiran kegiatan berhasil ditandatangani.' });
       await loadAll();
     } catch (err) {
@@ -1113,13 +1127,37 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         nama: staff.namaLengkap,
         tipeAksi: 'IZIN',
         alasanIzin: activityIzinReason.trim(),
+        saran: activitySaran.trim() || undefined,
       });
       setIzinActivityTarget(null);
       setActivityIzinReason('');
+      setActivitySaran('');
       setFeedback({ type: 'ok', text: 'Izin kegiatan berhasil dicatat.' });
       await loadAll();
     } catch (err) {
       setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Gagal mengirim izin kegiatan.' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSaveActivitySaran = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!saranActivityTarget) return;
+    setSubmitting(true);
+    try {
+      await submitActivityAction({
+        activityId: saranActivityTarget.activity.id,
+        staffId: staff.id,
+        nama: staff.namaLengkap,
+        saran: saranActivityTarget.saran.trim(),
+        updateSaranOnly: true,
+      });
+      setSaranActivityTarget(null);
+      setFeedback({ type: 'ok', text: 'Saran kegiatan berhasil disimpan.' });
+      await loadAll();
+    } catch (err) {
+      setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Gagal menyimpan saran kegiatan.' });
     } finally {
       setSubmitting(false);
     }
@@ -2186,10 +2224,17 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                           </div>
 
                           {action && (
-                            <p className="text-[11px] text-[#6B7280]">
-                              Tercatat pada {action.actedAt}
-                              {action.alasanIzin ? ` · Alasan: ${action.alasanIzin}` : ''}
-                            </p>
+                            <div className="space-y-1">
+                              <p className="text-[11px] text-[#6B7280]">
+                                Tercatat pada {action.actedAt}
+                                {action.alasanIzin ? ` · Alasan: ${action.alasanIzin}` : ''}
+                              </p>
+                              {action.saran && (
+                                <p className="text-[11px] text-[#374151] bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 break-words">
+                                  <strong>Saran Anda:</strong> {action.saran}
+                                </p>
+                              )}
+                            </div>
                           )}
                         </div>
                       </div>
@@ -2204,11 +2249,14 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                             Lihat Foto
                           </button>
                         )}
-                        {!action && (
+                        {!action ? (
                           <>
                             <button
                               type="button"
-                              onClick={() => setSigningActivity(act)}
+                              onClick={() => {
+                                setActivitySaran('');
+                                setSigningActivity(act);
+                              }}
                               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#093275] text-white text-xs font-semibold hover:bg-[#062152]"
                             >
                               <PenTool className="w-3.5 h-3.5" />
@@ -2216,12 +2264,25 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                             </button>
                             <button
                               type="button"
-                              onClick={() => setIzinActivityTarget(act)}
+                              onClick={() => {
+                                setActivityIzinReason('');
+                                setActivitySaran('');
+                                setIzinActivityTarget(act);
+                              }}
                               className="px-3.5 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-100"
                             >
                               Izin
                             </button>
                           </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setSaranActivityTarget({ activity: act, saran: action.saran || '' })}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-blue-200 bg-blue-50/70 text-[#093275] text-xs font-semibold hover:bg-blue-100"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            {action.saran ? 'Edit Saran' : 'Tulis Saran'}
+                          </button>
                         )}
                       </div>
                     </div>
@@ -3279,7 +3340,25 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                     </div>
                     <div>
                       <span className="text-[#6B7280] block">No. WhatsApp</span>
-                      <strong className="font-mono-tabular text-[#1F2937]">{p.noWa || '-'}</strong>
+                      {(() => {
+                        const waUrl = formatWhatsAppUrl(p.noWa);
+                        if (!waUrl) return <strong className="font-mono-tabular text-[#1F2937]">-</strong>;
+                        return (
+                          <a
+                            href={waUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 font-mono-tabular font-bold text-emerald-700 hover:text-emerald-800 underline"
+                            title="Ketuk untuk langsung chat via WhatsApp"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                            <span>{p.noWa}</span>
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 no-underline">
+                              Chat WA
+                            </span>
+                          </a>
+                        );
+                      })()}
                     </div>
                     <div>
                       <span className="text-[#6B7280] block">Pendidikan Terakhir</span>
@@ -3405,6 +3484,28 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   <div>
                     <span className="text-[#6B7280] block">Email</span>
                     <strong>{staff.email || '-'}</strong>
+                  </div>
+                  <div>
+                    <span className="text-[#6B7280] block">No. WhatsApp</span>
+                    {(() => {
+                      const waUrl = formatWhatsAppUrl(staff.noWa);
+                      if (!waUrl) return <strong className="font-mono-tabular text-[#1F2937]">-</strong>;
+                      return (
+                        <a
+                          href={waUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 font-mono-tabular font-bold text-emerald-700 hover:text-emerald-800 underline"
+                          title="Ketuk untuk langsung chat via WhatsApp"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                          <span>{staff.noWa}</span>
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 no-underline">
+                            Chat WA
+                          </span>
+                        </a>
+                      );
+                    })()}
                   </div>
                   <div>
                     <span className="text-[#6B7280] block">Status Kontrak / Sisa</span>
@@ -3762,11 +3863,17 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
 
       {/* Activity Izin Modal */}
       {izinActivityTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
-            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
-              <h3 className="font-bold text-base">Izin Kegiatan: {izinActivityTarget.namaKegiatan}</h3>
-              <button type="button" onClick={() => setIzinActivityTarget(null)}>
+            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between gap-2">
+              <h3 className="font-bold text-base truncate">Izin Kegiatan: {izinActivityTarget.namaKegiatan}</h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setIzinActivityTarget(null);
+                  setActivitySaran('');
+                }}
+              >
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -3781,10 +3888,24 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   required
                 />
               </div>
+              <div>
+                <label className="block font-bold mb-1">Saran / Masukan Kegiatan (Opsional)</label>
+                <textarea
+                  rows={2}
+                  maxLength={600}
+                  value={activitySaran}
+                  onChange={(e) => setActivitySaran(e.target.value)}
+                  placeholder="Tulis saran atau masukan untuk kegiatan ini..."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setIzinActivityTarget(null)}
+                  onClick={() => {
+                    setIzinActivityTarget(null);
+                    setActivitySaran('');
+                  }}
                   className="px-4 py-2 rounded-xl border border-slate-200 font-semibold"
                 >
                   Batal
@@ -3795,6 +3916,54 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold"
                 >
                   Kirim Izin
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Activity Saran Modal */}
+      {saranActivityTarget && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="font-bold text-base truncate">Saran Kegiatan</h3>
+                <p className="text-[11px] text-blue-100 truncate">{saranActivityTarget.activity.namaKegiatan}</p>
+              </div>
+              <button type="button" onClick={() => setSaranActivityTarget(null)}>
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveActivitySaran} className="p-5 space-y-3 text-xs">
+              <div>
+                <label className="block font-bold mb-1">Saran / Masukan Anda</label>
+                <textarea
+                  rows={4}
+                  maxLength={600}
+                  value={saranActivityTarget.saran}
+                  onChange={(e) =>
+                    setSaranActivityTarget((prev) => (prev ? { ...prev, saran: e.target.value } : null))
+                  }
+                  placeholder="Tulis saran atau masukan membangun untuk kegiatan ini..."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSaranActivityTarget(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 font-semibold"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold hover:bg-[#062152]"
+                >
+                  {submitting ? 'Menyimpan...' : 'Simpan Saran'}
                 </button>
               </div>
             </form>
@@ -3822,7 +3991,14 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         open={Boolean(signingActivity)}
         title="Tanda Tangan Kehadiran Kegiatan"
         subtitle={signingActivity ? `${signingActivity.namaKegiatan} · ${formatTanggalID(signingActivity.tanggal)}` : ''}
-        onClose={() => setSigningActivity(null)}
+        noteLabel="Saran / Masukan Kegiatan (Opsional)"
+        notePlaceholder="Tulis saran atau masukan Anda untuk kegiatan ini..."
+        noteValue={activitySaran}
+        onNoteChange={setActivitySaran}
+        onClose={() => {
+          setSigningActivity(null);
+          setActivitySaran('');
+        }}
         onConfirm={handleConfirmActivitySignature}
         submitting={submitting}
       />
@@ -3830,7 +4006,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
       {/* Tanggal Penting Modal */}
       {showTanggalPentingModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[88vh] flex flex-col overflow-hidden">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-xl max-h-[88vh] flex flex-col overflow-hidden">
             <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <button
@@ -3851,7 +4027,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="p-4 overflow-y-auto space-y-2.5 text-xs">
+            <div className="p-4 overflow-y-auto space-y-3 text-xs">
               {importantDates.length === 0 ? (
                 <div className="p-6 rounded-2xl bg-[#F7F9FC] border border-slate-100 text-xs text-[#6B7280] text-center">
                   Belum ada agenda Tanggal Penting mendatang.
@@ -3860,19 +4036,60 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 importantDates.map((item) => {
                   const isToday = item.tanggalMulai <= todayIso && (item.tanggalSelesai || item.tanggalMulai) >= todayIso;
                   const parsedLoc = parseLocationWithLink(item.lokasi || '', item.lokasiUrl);
+                  const linkedActivity = item.activityId
+                    ? myActivities.find((a) => a.id === item.activityId) || null
+                    : null;
+                  const linkedAction = linkedActivity ? activityActionMap.get(linkedActivity.id) : undefined;
+                  const isLegacyAutoKet = Boolean(item.activityId && item.keterangan && /^Kegiatan\s*·/i.test(item.keterangan));
+                  const displayKeterangan = isLegacyAutoKet
+                    ? linkedActivity
+                      ? `Waktu: ${linkedActivity.jamMulai}–${linkedActivity.jamSelesai} WIB`
+                      : ''
+                    : item.keterangan || '';
+
                   return (
                     <div
                       key={item.id}
-                      className={`p-3.5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs ${
+                      className={`p-4 rounded-2xl border space-y-3 text-xs ${
                         isToday ? 'bg-amber-50/80 border-amber-300' : 'bg-[#F7F9FC] border-slate-200'
                       }`}
                     >
+                      {/* Header Bar: Title, Badges & Date */}
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                        <div className="flex items-center gap-2 flex-wrap min-w-0">
+                          <span className="font-bold text-sm text-[#1F2937] break-words">{item.namaKegiatan}</span>
+                          {isToday && (
+                            <span className="px-2 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-bold shrink-0">
+                              Hari Ini
+                            </span>
+                          )}
+                          {item.activityId && (
+                            <span className="px-2 py-0.5 rounded-md bg-blue-50 text-[#093275] border border-blue-200 text-[10px] font-bold shrink-0">
+                              Kegiatan Pegawai
+                            </span>
+                          )}
+                          {linkedActivity && (
+                            <span
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${getStatusBadgeClass(
+                                linkedAction ? linkedAction.tipeAksi : 'BELUM'
+                              )}`}
+                            >
+                              {linkedAction ? linkedAction.tipeAksi : 'BELUM'}
+                            </span>
+                          )}
+                        </div>
+                        <span className="inline-flex items-center self-start px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-mono-tabular font-bold text-[11px] text-[#093275] shrink-0">
+                          {formatTanggalRentangHariID(item.tanggalMulai, item.tanggalSelesai)}
+                        </span>
+                      </div>
+
+                      {/* Body: Photo + Clean Info */}
                       <div className="flex items-start gap-3 min-w-0">
                         {item.fotoUrl && (
                           <button
                             type="button"
                             onClick={() => setPreviewActivityPhoto({ url: item.fotoUrl!, title: item.namaKegiatan })}
-                            className="w-12 h-12 rounded-xl overflow-hidden border border-slate-200 bg-white shrink-0"
+                            className="w-16 h-16 rounded-xl overflow-hidden border border-slate-200 bg-white shrink-0 hover:ring-2 hover:ring-[#093275] transition-all"
                             title="Ketuk untuk perbesar foto"
                           >
                             <img
@@ -3883,33 +4100,24 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                             />
                           </button>
                         )}
-                        <div className="space-y-0.5 min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-bold text-[#1F2937]">{item.namaKegiatan}</span>
-                            {isToday && (
-                              <span className="px-2 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-bold">
-                                Hari Ini
-                              </span>
-                            )}
-                            {item.activityId && (
-                              <span className="px-2 py-0.5 rounded-md bg-blue-50 text-[#093275] border border-blue-200 text-[10px] font-bold">
-                                Kegiatan Pegawai
-                              </span>
-                            )}
-                          </div>
-                          {item.keterangan && <p className="text-[#4B5563] whitespace-pre-line">{item.keterangan}</p>}
+                        <div className="space-y-1.5 min-w-0 flex-1">
+                          {displayKeterangan && (
+                            <p className="text-[#374151] font-medium whitespace-pre-line break-words">
+                              {displayKeterangan}
+                            </p>
+                          )}
                           {(item.lokasi || item.lokasiUrl) && (
-                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#374151] pt-0.5">
-                              <MapPin className="w-3 h-3 text-[#093275]" />
+                            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#374151]">
+                              <MapPin className="w-3.5 h-3.5 text-[#093275] shrink-0" />
                               {parsedLoc.label && parsedLoc.label !== parsedLoc.url && (
-                                <span>{parsedLoc.label}</span>
+                                <span className="break-words">{parsedLoc.label}</span>
                               )}
                               {parsedLoc.url && (
                                 <a
                                   href={parsedLoc.url}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 text-[#093275] font-semibold underline"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-[#093275] font-semibold hover:bg-blue-50"
                                 >
                                   <ExternalLink className="w-3 h-3" />
                                   Buka Lokasi
@@ -3917,13 +4125,67 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                               )}
                             </div>
                           )}
+                          {linkedAction && (
+                            <div className="space-y-1 pt-0.5">
+                              <p className="text-[11px] text-[#6B7280]">
+                                Tercatat pada {linkedAction.actedAt}
+                                {linkedAction.alasanIzin ? ` · Alasan: ${linkedAction.alasanIzin}` : ''}
+                              </p>
+                              {linkedAction.saran && (
+                                <p className="text-[11px] text-[#374151] bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 break-words">
+                                  <strong>Saran Anda:</strong> {linkedAction.saran}
+                                </p>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </div>
-                      <div className="text-left sm:text-right shrink-0">
-                        <span className="font-mono-tabular font-bold text-[#093275]">
-                          {formatTanggalRentangHariID(item.tanggalMulai, item.tanggalSelesai)}
-                        </span>
-                      </div>
+
+                      {/* Footer: Action buttons when connected to Kegiatan Pegawai */}
+                      {linkedActivity && (
+                        <div className="pt-2.5 border-t border-slate-200/80 flex flex-wrap items-center justify-end gap-2">
+                          {!linkedAction ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActivityIzinReason('');
+                                  setActivitySaran('');
+                                  setIzinActivityTarget(linkedActivity);
+                                }}
+                                className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-semibold hover:bg-slate-100"
+                              >
+                                Izin
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActivitySaran('');
+                                  setSigningActivity(linkedActivity);
+                                }}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#093275] text-white font-semibold hover:bg-[#062152]"
+                              >
+                                <PenTool className="w-3.5 h-3.5" />
+                                Tanda Tangan
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSaranActivityTarget({
+                                  activity: linkedActivity,
+                                  saran: linkedAction.saran || '',
+                                })
+                              }
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-blue-200 bg-white text-[#093275] font-semibold hover:bg-blue-50"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              {linkedAction.saran ? 'Edit Saran' : 'Tulis Saran'}
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   );
                 })

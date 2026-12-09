@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   BookOpen,
   CalendarCheck,
+  CalendarClock,
   CheckCircle2,
   ClipboardCheck,
   Clock,
@@ -10,18 +11,24 @@ import {
   FileText,
   LogIn,
   LogOut,
+  MessageCircle,
   PenTool,
   User,
+  X,
   XCircle,
 } from 'lucide-react';
 import { reviewCutiStage1Admin, reviewIzinRequest } from '../../lib/apiService';
 import {
+  computeDurationLabel,
   formatRupiah,
   formatTanggalID,
+  formatWhatsAppUrl,
   getJakartaDateParts,
   getStatusBadgeClass,
+  HARI_LIST,
   sanitizeSafeUrl,
 } from '../../lib/utils';
+import { useRegisterBackOverlay } from '../../hooks/useDashboardBackNavigation';
 import type {
   Activity,
   ActivityAction,
@@ -132,6 +139,9 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
   const [noteMap, setNoteMap] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [displayLimit, setDisplayLimit] = useState(120);
+  const [selectedBiodataStaff, setSelectedBiodataStaff] = useState<StaffProfile | null>(null);
+
+  useRegisterBackOverlay(Boolean(selectedBiodataStaff), () => setSelectedBiodataStaff(null));
 
   const now = getJakartaDateParts();
   const todayIso = now.isoDate;
@@ -587,29 +597,63 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
               </div>
 
               <div className="divide-y divide-slate-100">
-                {group.items.map((ev) => (
+                {group.items.map((ev) => {
+                  const matchedStaff = staffById.get(ev.staffId);
+                  return (
                   <div key={ev.id} className="p-3.5 sm:px-4 hover:bg-slate-50/70 transition-colors space-y-2.5">
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-start gap-3 min-w-0">
                         <div className="relative shrink-0">
-                          <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden">
-                            {sanitizeSafeUrl(ev.fotoProfilUrl) ? (
-                              <img
-                                src={sanitizeSafeUrl(ev.fotoProfilUrl)!}
-                                alt={ev.staffNama}
-                                className="w-full h-full object-cover"
-                              />
-                            ) : (
-                              <User className="w-4 h-4 text-slate-400" />
-                            )}
-                          </div>
+                          {matchedStaff ? (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedBiodataStaff(matchedStaff)}
+                              title={`Lihat biodata ${matchedStaff.namaLengkap}`}
+                              className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 hover:border-[#093275] hover:ring-2 hover:ring-[#093275]/20 flex items-center justify-center overflow-hidden transition-all"
+                            >
+                              {sanitizeSafeUrl(ev.fotoProfilUrl) ? (
+                                <img
+                                  src={sanitizeSafeUrl(ev.fotoProfilUrl)!}
+                                  alt={ev.staffNama}
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <User className="w-4 h-4 text-slate-400" />
+                              )}
+                            </button>
+                          ) : (
+                            <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden">
+                              {sanitizeSafeUrl(ev.fotoProfilUrl) ? (
+                                <img
+                                  src={sanitizeSafeUrl(ev.fotoProfilUrl)!}
+                                  alt={ev.staffNama}
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <User className="w-4 h-4 text-slate-400" />
+                              )}
+                            </div>
+                          )}
                         </div>
 
                         <div className="min-w-0 space-y-0.5">
                           <div className="flex flex-wrap items-center gap-2">
                             {renderEventIcon(ev.iconKind)}
                             <p className="text-xs sm:text-[13px] text-[#1F2937] leading-snug">
-                              <strong className="font-bold text-[#093275]">{ev.staffNama}</strong>{' '}
+                              {matchedStaff ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedBiodataStaff(matchedStaff)}
+                                  title={`Lihat biodata ${matchedStaff.namaLengkap}`}
+                                  className="font-bold text-[#093275] hover:underline text-left"
+                                >
+                                  {ev.staffNama}
+                                </button>
+                              ) : (
+                                <strong className="font-bold text-[#093275]">{ev.staffNama}</strong>
+                              )}{' '}
                               <span className="font-semibold text-[#111827]">{ev.actionTitle}</span>
                             </p>
                           </div>
@@ -715,7 +759,8 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
                       </div>
                     )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           ))}
@@ -732,6 +777,168 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
           )}
         </div>
       )}
+
+      {/* Employee Biodata Modal */}
+      {selectedBiodataStaff && (() => {
+        const p = selectedBiodataStaff;
+        const safePhoto = sanitizeSafeUrl(p.fotoProfilUrl);
+        const waHref = formatWhatsAppUrl(p.noWa);
+        const duration = computeDurationLabel(p.tanggalMulaiBekerja, p.tanggalAkhirKontrak);
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 overflow-y-auto"
+            onClick={() => setSelectedBiodataStaff(null)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden"
+            >
+              <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-12 h-12 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center overflow-hidden shrink-0">
+                    {safePhoto ? (
+                      <img src={safePhoto} alt={p.namaLengkap} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                    ) : (
+                      <User className="w-6 h-6 text-white" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="font-bold text-sm sm:text-base truncate">Biodata Lengkap Pegawai</h3>
+                    <p className="text-xs text-blue-100 truncate">
+                      {p.namaLengkap} · {p.jabatan}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedBiodataStaff(null)}
+                  className="p-1.5 rounded-lg hover:bg-white/15 transition-colors shrink-0"
+                  aria-label="Tutup"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-5 overflow-y-auto space-y-4 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={`px-2.5 py-0.5 rounded-lg text-[11px] font-bold ${getStatusBadgeClass(p.statusPegawai)}`}>
+                    {p.statusPegawai}
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-lg bg-slate-100 text-[#1F2937] text-[11px] font-semibold">
+                    {p.jenisPegawai}
+                  </span>
+                  {p.isKepalaUnit && (
+                    <span className="px-2.5 py-0.5 rounded-lg bg-blue-50 text-[#093275] border border-blue-200 text-[11px] font-bold">
+                      Kepala Unit
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                  <div>
+                    <span className="text-[#6B7280] block">Nama Lengkap</span>
+                    <strong className="text-[#1F2937]">{p.namaLengkap}</strong>
+                  </div>
+                  <div>
+                    <span className="text-[#6B7280] block">Username / NIY</span>
+                    <strong className="font-mono-tabular text-[#1F2937]">
+                      @{p.username || '-'} · {p.niy || '-'}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-[#6B7280] block">Jabatan</span>
+                    <strong className="text-[#1F2937]">{p.jabatan || '-'}</strong>
+                  </div>
+                  <div>
+                    <span className="text-[#6B7280] block">Pendidikan Terakhir</span>
+                    <strong className="text-[#1F2937]">{p.pendidikanTerakhir || '-'}</strong>
+                  </div>
+                  <div>
+                    <span className="text-[#6B7280] block">No. WhatsApp</span>
+                    {waHref ? (
+                      <a
+                        href={waHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 font-mono-tabular font-bold text-emerald-700 hover:text-emerald-800 hover:underline mt-0.5"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>{p.noWa}</span>
+                      </a>
+                    ) : (
+                      <strong className="font-mono-tabular text-[#1F2937]">{p.noWa || '-'}</strong>
+                    )}
+                  </div>
+                  <div>
+                    <span className="text-[#6B7280] block">Email</span>
+                    <strong className="text-[#1F2937] break-all">{p.email || '-'}</strong>
+                  </div>
+                  <div>
+                    <span className="text-[#6B7280] block">Tempat, Tgl Lahir</span>
+                    <strong className="text-[#1F2937]">
+                      {p.tempatLahir || '-'}, {formatTanggalID(p.tanggalLahir)}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-[#6B7280] block">Mulai Bekerja / Masa Kerja</span>
+                    <strong className="text-[#093275]">
+                      {formatTanggalID(p.tanggalMulaiBekerja)} ({duration.masaKerja})
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-[#6B7280] block">Kontrak / Akhir Kontrak</span>
+                    <strong className="text-[#1F2937]">
+                      {p.statusKontrak || '-'} {p.tanggalAkhirKontrak ? `· s/d ${formatTanggalID(p.tanggalAkhirKontrak)}` : ''}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-[#6B7280] block">Rekening</span>
+                    <strong className="font-mono-tabular text-[#1F2937]">
+                      {p.namaBank || '-'} {p.noRekening || ''}
+                    </strong>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <span className="text-[#6B7280] block">Alamat Rumah</span>
+                    <strong className="text-[#1F2937]">{p.alamatRumah || '-'}</strong>
+                  </div>
+                  {p.catatanProfil && (
+                    <div className="sm:col-span-2">
+                      <span className="text-[#6B7280] block">Catatan Profil</span>
+                      <p className="text-[#1F2937] font-medium whitespace-pre-line">{p.catatanProfil}</p>
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <h4 className="font-bold text-[#093275] uppercase tracking-wider text-[11px] mb-2 flex items-center gap-1.5">
+                    <CalendarClock className="w-3.5 h-3.5" />
+                    Jadwal Kerja (Senin – Minggu)
+                  </h4>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {HARI_LIST.map((h) => {
+                      const slot = p.jadwalKerja?.[h.key];
+                      const libur = !slot || !slot.jamMasuk || !slot.jamPulang;
+                      return (
+                        <div
+                          key={h.key}
+                          className={`p-2 rounded-xl border ${
+                            libur ? 'bg-blue-50/70 border-blue-200' : 'bg-slate-50 border-slate-200'
+                          }`}
+                        >
+                          <div className="font-bold text-[#1F2937]">{h.label}</div>
+                          <div className={`font-mono-tabular text-[11px] font-semibold ${libur ? 'text-blue-700' : 'text-[#093275]'}`}>
+                            {libur ? 'Libur' : `${slot.jamMasuk} - ${slot.jamPulang}`}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

@@ -3023,7 +3023,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         .prepare('SELECT id FROM tanggalPenting WHERE activityId = ? LIMIT 1')
         .bind(id)
         .first<{ id: string }>();
-      const linkedKet = `Kegiatan · ${jamMulai}–${jamSelesai} WIB · ${lokasi}${lokasiUrl ? ` (${lokasiUrl})` : ''}`.slice(0, 500);
+      const linkedKet = `Waktu: ${jamMulai}–${jamSelesai} WIB`.slice(0, 500);
       if (existingLinked) {
         await db
           .prepare(
@@ -3113,7 +3113,9 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       activityId?: string;
       tipeAksi?: 'TTD' | 'IZIN';
       alasanIzin?: string;
+      saran?: string;
       signatureDataUrl?: string;
+      updateSaranOnly?: boolean;
     }>(request);
 
     const activityId = sanitizeId(String(body.activityId || ''));
@@ -3122,6 +3124,25 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     const activity = mapActivityRow(actRow);
     if (!activity.targetStaffIds.includes(currentStaff.id) && !activity.targetStaffUids.includes(currentStaff.uid)) {
       return errorResponse('Anda tidak terdaftar sebagai peserta kegiatan ini.', 403);
+    }
+
+    const saran = String(body.saran || '').trim().slice(0, 600);
+    const nowIso = new Date().toISOString();
+    const actionId = sanitizeId(`${activityId}_${currentStaff.id}`);
+
+    if (body.updateSaranOnly) {
+      const existingAction = await db
+        .prepare('SELECT id FROM activityActions WHERE id = ? AND staffId = ? LIMIT 1')
+        .bind(actionId, currentStaff.id)
+        .first<{ id: string }>();
+      if (!existingAction) {
+        return errorResponse('Silakan lakukan TTD atau Izin kegiatan terlebih dahulu sebelum mengirim saran.', 400);
+      }
+      await db
+        .prepare('UPDATE activityActions SET saran = ?, updatedAt = ? WHERE id = ? AND staffId = ?')
+        .bind(saran, nowIso, actionId, currentStaff.id)
+        .run();
+      return jsonResponse({ ok: true, id: actionId });
     }
 
     const tipeAksi = body.tipeAksi === 'IZIN' ? 'IZIN' : 'TTD';
@@ -3135,14 +3156,12 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     }
 
     const now = getJakartaNow();
-    const nowIso = new Date().toISOString();
-    const actionId = sanitizeId(`${activityId}_${currentStaff.id}`);
 
     await db
       .prepare(
         `INSERT OR REPLACE INTO activityActions (
-          id, activityId, staffId, staffUid, nama, tipeAksi, alasanIzin, signatureDataUrl, signatureStoragePath, actedAt, createdAt, updatedAt
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?)`
+          id, activityId, staffId, staffUid, nama, tipeAksi, alasanIzin, saran, signatureDataUrl, signatureStoragePath, actedAt, createdAt, updatedAt
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?)`
       )
       .bind(
         actionId,
@@ -3152,6 +3171,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         currentStaff.namaLengkap,
         tipeAksi,
         alasanIzin.slice(0, 400),
+        saran,
         signatureDataUrl.slice(0, 240000),
         `${now.formattedDate} ${now.hhmm}`,
         nowIso,

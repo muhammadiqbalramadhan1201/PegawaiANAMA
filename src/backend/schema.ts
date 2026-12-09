@@ -241,6 +241,7 @@ export const SCHEMA_STATEMENTS: string[] = [
     nama TEXT NOT NULL,
     tipeAksi TEXT NOT NULL,
     alasanIzin TEXT NOT NULL DEFAULT '',
+    saran TEXT NOT NULL DEFAULT '',
     signatureDataUrl TEXT NOT NULL DEFAULT '',
     signatureStoragePath TEXT NOT NULL DEFAULT '',
     actedAt TEXT NOT NULL,
@@ -736,6 +737,10 @@ export async function ensureSchema(db: DbAdapter): Promise<void> {
     const tgpCols = await db.prepare('PRAGMA table_info(tanggalPenting)').all<{ name: string }>();
     if (!tgpCols.results.some((c) => c.name === 'activityId')) {
       await db.prepare("ALTER TABLE tanggalPenting ADD COLUMN activityId TEXT NOT NULL DEFAULT ''").run();
+    }
+    const actActionCols = await db.prepare('PRAGMA table_info(activityActions)').all<{ name: string }>();
+    if (!actActionCols.results.some((c) => c.name === 'saran')) {
+      await db.prepare("ALTER TABLE activityActions ADD COLUMN saran TEXT NOT NULL DEFAULT ''").run();
     }
   } catch {
     // Ignore if already exists

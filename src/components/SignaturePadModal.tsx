@@ -6,6 +6,11 @@ interface SignaturePadModalProps {
   title: string;
   subtitle?: string;
   statement?: string;
+  noteLabel?: string;
+  notePlaceholder?: string;
+  noteValue?: string;
+  onNoteChange?: (val: string) => void;
+  noteMaxLength?: number;
   onClose: () => void;
   onConfirm: (dataUrl: string) => Promise<void> | void;
   submitting?: boolean;
@@ -16,6 +21,11 @@ export const SignaturePadModal: React.FC<SignaturePadModalProps> = ({
   title,
   subtitle,
   statement,
+  noteLabel,
+  notePlaceholder,
+  noteValue = '',
+  onNoteChange,
+  noteMaxLength = 600,
   onClose,
   onConfirm,
   submitting = false,
@@ -177,7 +187,7 @@ export const SignaturePadModal: React.FC<SignaturePadModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-4 overflow-y-auto">
       <div className="bg-white rounded-[24px] shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
         <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
           <div>
@@ -198,6 +208,22 @@ export const SignaturePadModal: React.FC<SignaturePadModalProps> = ({
           {statement && (
             <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs text-slate-700 leading-relaxed">
               {statement}
+            </div>
+          )}
+
+          {onNoteChange && (
+            <div>
+              <label className="block text-xs font-semibold text-[#1F2937] mb-1">
+                {noteLabel || 'Catatan / Saran (Opsional)'}
+              </label>
+              <textarea
+                rows={2}
+                maxLength={noteMaxLength}
+                value={noteValue}
+                onChange={(e) => onNoteChange(e.target.value)}
+                placeholder={notePlaceholder || 'Tulis saran atau masukan untuk kegiatan ini (opsional)...'}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-[#093275]/25 focus:border-[#093275]"
+              />
             </div>
           )}
 

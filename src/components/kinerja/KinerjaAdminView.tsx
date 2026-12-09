@@ -19,7 +19,6 @@ import {
   FileText,
   FileUp,
   FolderKanban,
-  History,
   Lock,
   PenTool,
   Plus,
@@ -43,7 +42,6 @@ import {
   getAllKinerjaAccess,
   importRabAccountsBatch,
   listBeritaAcara,
-  listKinerjaHistory,
   listKinerjaPeriods,
   listKontrolLogs,
   listKontrolTemplates,
@@ -85,7 +83,6 @@ import type {
   BeritaAcaraRecord,
   DayKey,
   KinerjaAccessEntry,
-  KinerjaHistoryItem,
   KinerjaModuleConfig,
   KinerjaPeriod,
   KinerjaPeriodModule,
@@ -228,7 +225,6 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   const [rabs, setRabs] = useState<RabRecord[]>([]);
   const [tanggalPenting, setTanggalPenting] = useState<TanggalPentingItem[]>([]);
   const [beritaAcaraList, setBeritaAcaraList] = useState<BeritaAcaraRecord[]>([]);
-  const [historyList, setHistoryList] = useState<KinerjaHistoryItem[]>([]);
 
   // Filters
   const [searchText, setSearchText] = useState('');
@@ -393,7 +389,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [accRes, prdRes, tplRes, logRes, kpiRes, prgRes, lpjRes, rabAccRes, rabRes, tgpRes, baRes, histRes] =
+      const [accRes, prdRes, tplRes, logRes, kpiRes, prgRes, lpjRes, rabAccRes, rabRes, tgpRes, baRes] =
         await Promise.all([
           getAllKinerjaAccess(),
           listKinerjaPeriods(true),
@@ -406,7 +402,6 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
           listRabRecords(true),
           listTanggalPenting(true),
           listBeritaAcara(true).catch(() => [] as BeritaAcaraRecord[]),
-          listKinerjaHistory(true),
         ]);
 
       setModuleConfigs(accRes.modules);
@@ -447,7 +442,6 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
       setRabs(rabRes);
       setTanggalPenting(tgpRes);
       setBeritaAcaraList(baRes);
-      setHistoryList(histRes);
     } catch (err) {
       onFeedback('err', err instanceof Error ? err.message : 'Gagal memuat data Kinerja.');
     } finally {
@@ -660,7 +654,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
     { key: 'rab', label: 'RAB', icon: DollarSign, badge: rabs.filter((r) => r.status === 'Diajukan').length },
     { key: 'rapot', label: 'Rapot Kinerja', icon: Award },
     { key: 'berita_acara', label: 'Berita Acara', icon: FileText },
-    { key: 'agenda_riwayat', label: 'Tanggal Penting & Log', icon: Calendar },
+    { key: 'agenda_riwayat', label: 'Tanggal Penting', icon: Calendar },
   ];
 
   // Filtered datasets
@@ -2308,31 +2302,6 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
-          {/* Riwayat Aktivitas Kinerja */}
-          <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-            <div className="flex items-center gap-2">
-              <History className="w-4 h-4 text-[#093275]" />
-              <h3 className="text-sm font-bold text-[#1F2937]">Riwayat Aktivitas &amp; Perubahan Status Kinerja</h3>
-            </div>
-            {historyList.length === 0 ? (
-              <p className="text-xs text-[#6B7280] py-4 text-center">Belum ada riwayat aktivitas kinerja.</p>
-            ) : (
-              <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 text-xs">
-                {historyList.map((h) => (
-                  <div key={h.id} className="py-2 flex items-start justify-between gap-2">
-                    <div>
-                      <span className="font-bold text-[#1F2937]">{h.actorName}</span> ·{' '}
-                      <span className="text-[#093275] font-semibold uppercase">{h.entityType.replace('_', ' ')}</span> ({h.action})
-                      {h.toStatus && <span className="ml-1 text-[#4B5563]">→ {h.toStatus}</span>}
-                      {h.note && <p className="text-[#6B7280]">{h.note}</p>}
-                    </div>
-                    <span className="text-[10px] text-[#6B7280] whitespace-nowrap">{h.createdAt.slice(0, 16).replace('T', ' ')}</span>
                   </div>
                 ))}
               </div>

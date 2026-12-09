@@ -227,6 +227,7 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
             const actsForThis = activityActions.filter((a) => a.activityId === act.id);
             const ttdCount = actsForThis.filter((a) => a.tipeAksi === 'TTD').length;
             const izinCount = actsForThis.filter((a) => a.tipeAksi === 'IZIN').length;
+            const saranCount = actsForThis.filter((a) => Boolean(a.saran && a.saran.trim())).length;
             const targetCount = act.targetStaffIds?.length || 0;
             const belumCount = Math.max(0, targetCount - actsForThis.length);
             const targetStaffObjs = staffList.filter((s) => act.targetStaffIds.includes(s.id));
@@ -314,6 +315,11 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
                       <span className="text-red-600">
                         Belum: <strong>{belumCount}</strong>
                       </span>
+                      {saranCount > 0 && (
+                        <span className="text-[#093275]">
+                          Saran: <strong>{saranCount}</strong>
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -617,7 +623,7 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
                       key={s.id}
                       className="p-3 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1 space-y-1">
                         <p className="font-bold text-[#1F2937]">
                           {idx + 1}. {s.namaLengkap}
                         </p>
@@ -626,6 +632,12 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
                           {act?.actedAt ? ` · ${act.actedAt}` : ''}
                           {act?.alasanIzin ? ` · Alasan: ${act.alasanIzin}` : ''}
                         </p>
+                        {act?.saran && (
+                          <div className="mt-1 px-2.5 py-1.5 rounded-lg bg-blue-50/80 border border-blue-200 text-[#1F2937] text-[11px] leading-relaxed">
+                            <span className="font-bold text-[#093275]">Saran: </span>
+                            <span className="whitespace-pre-line break-words">{act.saran}</span>
+                          </div>
+                        )}
                       </div>
                       <div className="flex items-center gap-3 shrink-0">
                         <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(status)}`}>

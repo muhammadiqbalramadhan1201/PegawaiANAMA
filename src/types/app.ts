@@ -293,6 +293,7 @@ export interface ActivityAction {
   nama: string;
   tipeAksi: 'TTD' | 'IZIN';
   alasanIzin?: string;
+  saran?: string;
   signatureDataUrl?: string;
   signatureStoragePath?: string;
   actedAt: string;
