@@ -67,6 +67,7 @@ import {
   getAcademicYearOptions,
   getJakartaDateParts,
   getStatusBadgeClass,
+  NAMA_BULAN,
   normalizeSafeDocUrl,
 } from '../../lib/utils';
 import type {
@@ -284,6 +285,13 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
     catatanPenilai: string;
   } | null>(null);
   const [kpiKontrolDetail, setKpiKontrolDetail] = useState<KpiRecord | null>(null);
+  const [penilaiKkRekapModal, setPenilaiKkRekapModal] = useState<{
+    kpi: KpiRecord;
+    selectedTemplateId: string;
+    expandedLogId: string | null;
+    highlightKegiatanIndex: number | null;
+    monthFilter: string;
+  } | null>(null);
 
   // Program Kerja modal
   const [prokerModal, setProkerModal] = useState<{
@@ -355,6 +363,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
   useRegisterBackOverlay(Boolean(kpiInputModal), () => setKpiInputModal(null));
   useRegisterBackOverlay(Boolean(kpiEvalModal), () => setKpiEvalModal(null));
   useRegisterBackOverlay(Boolean(kpiKontrolDetail), () => setKpiKontrolDetail(null));
+  useRegisterBackOverlay(Boolean(penilaiKkRekapModal), () => setPenilaiKkRekapModal(null));
   useRegisterBackOverlay(Boolean(prokerModal), () => setProkerModal(null));
   useRegisterBackOverlay(Boolean(lpjModal), () => setLpjModal(null));
   useRegisterBackOverlay(Boolean(rabModal), () => setRabModal(null));
@@ -3432,13 +3441,23 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
 
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 overflow-y-auto" onClick={() => setKpiKontrolDetail(null)}>
-            <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden text-xs">
+            <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden text-xs">
               <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between shrink-0">
-                <div>
-                  <h3 className="font-bold text-sm">Kontrol Kerja Terhubung KPI — {kpiKontrolDetail.staffNama}</h3>
-                  <p className="text-[11px] text-blue-100">{kpiKontrolDetail.namaKpi} ({kpiKontrolDetail.periodePenilaian})</p>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setKpiKontrolDetail(null)}
+                    title="Kembali"
+                    className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                  </button>
+                  <div>
+                    <h3 className="font-bold text-sm">Kontrol Kerja Terhubung KPI — {kpiKontrolDetail.staffNama}</h3>
+                    <p className="text-[11px] text-blue-100">{kpiKontrolDetail.namaKpi} ({kpiKontrolDetail.periodePenilaian})</p>
+                  </div>
                 </div>
-                <button type="button" onClick={() => setKpiKontrolDetail(null)}>
+                <button type="button" onClick={() => setKpiKontrolDetail(null)} title="Tutup">
                   <X className="w-5 h-5" />
                 </button>
               </div>
@@ -3467,80 +3486,135 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
 
                 {linkedTpls.map((t) => {
                   const tLogs = linkedLogs.filter((l) => l.templateId === t.id);
+                  const tAvgPct =
+                    tLogs.length > 0
+                      ? Math.round(tLogs.reduce((acc, l) => acc + (Number(l.persentase) || 0), 0) / tLogs.length)
+                      : 0;
                   return (
-                    <div key={t.id} className="rounded-xl border border-slate-200 overflow-hidden">
-                      <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                    <div key={t.id} className="rounded-xl border border-slate-200 overflow-hidden bg-white">
+                      <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
                         <div>
-                          <p className="font-bold text-[#1F2937]">{t.nama}</p>
+                          <p className="font-bold text-sm text-[#093275]">Tabel Form Kontrol Kerja: {t.nama}</p>
                           <p className="text-[11px] text-[#6B7280]">
-                            {formatKontrolScheduleSummary(t)} · {t.jamMulai}–{t.jamAkhir} WIB
+                            {formatKontrolScheduleSummary(t)} · {t.jamMulai}–{t.jamAkhir} WIB · {t.checklist.length} kegiatan
                           </p>
                         </div>
-                        <span className="px-2.5 py-0.5 rounded-full bg-[#093275] text-white font-bold text-[10px]">
-                          {tLogs.length} pengisian
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#093275] border border-blue-200 font-bold text-[11px] tabular-nums">
+                            {tLogs.length} pengisian · Rata-rata {tAvgPct}%
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPenilaiKkRekapModal({
+                                kpi: kpiKontrolDetail,
+                                selectedTemplateId: t.id,
+                                expandedLogId: tLogs[0]?.id || null,
+                                highlightKegiatanIndex: null,
+                                monthFilter: 'ALL',
+                              })
+                            }
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#093275] hover:bg-[#062152] text-white font-semibold text-[11px]"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            Lihat Rekap
+                          </button>
+                        </div>
                       </div>
-                      {tLogs.length === 0 ? (
-                        <p className="p-4 text-[#6B7280] text-center">Belum ada pengisian untuk kontrol kerja ini.</p>
-                      ) : (
-                        <div className="divide-y divide-slate-100">
-                          {tLogs.map((l) => {
-                            const safeLogDoc = normalizeSafeDocUrl(l.dokumentasiUrl);
-                            return (
-                              <div key={l.id} className="p-3.5 space-y-2">
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    <span className="font-bold text-[#1F2937]">{formatTanggalID(l.tanggal)}</span>
-                                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${getStatusBadgeClass(l.status)}`}>
-                                      {l.status}
-                                    </span>
-                                    {l.isTerlambat && (
-                                      <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
-                                        Terlambat
-                                      </span>
-                                    )}
-                                    <span className="text-[11px] text-[#6B7280]">Submit: {l.submittedAt}</span>
-                                  </div>
-                                  <div className="flex items-center gap-2">
-                                    <span className="font-bold text-[#093275] tabular-nums">
-                                      {l.completedItems}/{l.totalItems} ({l.persentase}%)
-                                    </span>
-                                    {safeLogDoc && (
+
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-xs text-left">
+                          <thead className="bg-[#0A3A82] text-white">
+                            <tr>
+                              <th className="py-2.5 px-3 w-12 text-center">No</th>
+                              <th className="py-2.5 px-3">Kegiatan</th>
+                              <th className="py-2.5 px-3 w-64">Ringkasan Persentase Terlaksana</th>
+                              <th className="py-2.5 px-3 w-36 text-right">Aksi</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {t.checklist.length === 0 ? (
+                              <tr>
+                                <td colSpan={4} className="py-5 px-3 text-center text-[#6B7280]">
+                                  Belum ada daftar kegiatan pada form kontrol kerja ini.
+                                </td>
+                              </tr>
+                            ) : (
+                              t.checklist.map((raw, idx) => {
+                                const parsed = parseKontrolChecklistItem(raw);
+                                const totalSub = tLogs.length;
+                                const terlaksanaCount = tLogs.filter((l) => Boolean(l.checkedItems[idx])).length;
+                                const itemPct = totalSub > 0 ? Math.round((terlaksanaCount / totalSub) * 100) : 0;
+                                const pctBadgeClass =
+                                  totalSub === 0
+                                    ? 'bg-slate-100 text-slate-600 border-slate-200'
+                                    : itemPct >= 80
+                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                      : itemPct >= 50
+                                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                        : 'bg-rose-50 text-rose-700 border-rose-200';
+                                const barColorClass =
+                                  itemPct >= 80
+                                    ? 'bg-emerald-500'
+                                    : itemPct >= 50
+                                      ? 'bg-amber-500'
+                                      : 'bg-rose-500';
+
+                                return (
+                                  <tr key={idx} className="hover:bg-slate-50">
+                                    <td className="py-2.5 px-3 text-center font-mono-tabular text-[#6B7280]">{idx + 1}</td>
+                                    <td className="py-2.5 px-3">
+                                      <p className="font-semibold text-[#1F2937]">{parsed.kegiatan}</p>
+                                      <p className="text-[10px] text-[#6B7280]">
+                                        Opsi: {parsed.positifLabel} / {parsed.negatifLabel}
+                                      </p>
+                                    </td>
+                                    <td className="py-2.5 px-3">
+                                      {totalSub === 0 ? (
+                                        <span className="inline-block px-2 py-0.5 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-600">
+                                          Belum ada pengisian
+                                        </span>
+                                      ) : (
+                                        <div className="space-y-1">
+                                          <div className="flex flex-wrap items-center gap-1.5">
+                                            <span className={`px-2 py-0.5 rounded-md border text-[10px] font-bold font-mono-tabular ${pctBadgeClass}`}>
+                                              {itemPct}%
+                                            </span>
+                                            <span className="text-[11px] text-[#374151] font-medium tabular-nums">
+                                              {terlaksanaCount}/{totalSub} {parsed.positifLabel.toLowerCase()}
+                                            </span>
+                                          </div>
+                                          <div className="h-1.5 w-full max-w-[190px] rounded-full bg-slate-100 overflow-hidden">
+                                            <div className={`h-full rounded-full ${barColorClass}`} style={{ width: `${itemPct}%` }} />
+                                          </div>
+                                        </div>
+                                      )}
+                                    </td>
+                                    <td className="py-2.5 px-3 text-right">
                                       <button
                                         type="button"
                                         onClick={() =>
-                                          setDocPreview({
-                                            url: safeLogDoc,
-                                            title: `Dokumentasi — ${t.nama} (${formatTanggalID(l.tanggal)})`,
+                                          setPenilaiKkRekapModal({
+                                            kpi: kpiKontrolDetail,
+                                            selectedTemplateId: t.id,
+                                            expandedLogId: tLogs[0]?.id || null,
+                                            highlightKegiatanIndex: idx,
+                                            monthFilter: 'ALL',
                                           })
                                         }
-                                        className="inline-flex items-center gap-1 text-[11px] font-bold text-[#093275] hover:underline"
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#093275] hover:bg-[#062152] text-white font-semibold"
                                       >
-                                        <ExternalLink className="w-3 h-3" /> Bukti
+                                        <Eye className="w-3.5 h-3.5" />
+                                        Lihat Rekap
                                       </button>
-                                    )}
-                                  </div>
-                                </div>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                                  {t.checklist.map((raw, idx) => {
-                                    const parsed = parseKontrolChecklistItem(raw);
-                                    const checked = Boolean(l.checkedItems[idx]);
-                                    return (
-                                      <div key={idx} className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-100 text-[11px]">
-                                        <span className="text-[#1F2937]">{parsed.kegiatan}</span>
-                                        <span className={`font-bold shrink-0 ${checked ? 'text-emerald-700' : 'text-rose-600'}`}>
-                                          {checked ? parsed.positifLabel : parsed.negatifLabel}
-                                        </span>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                                {l.catatan && <p className="text-[11px] text-[#4B5563]">Catatan: {l.catatan}</p>}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
+                                    </td>
+                                  </tr>
+                                );
+                              })
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
                     </div>
                   );
                 })}
@@ -3569,6 +3643,331 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                   className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold hover:bg-[#062152] disabled:opacity-40"
                 >
                   Beri Nilai KPI
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Admin-Style Rekap Kontrol Kerja Modal for Kepala Unit / Penilai KPI (Read-Only: without Edit/Delete) */}
+      {penilaiKkRekapModal && (() => {
+        const targetKpi = penilaiKkRekapModal.kpi;
+        const linkedTpls = penilaiKontrolTemplates.filter((t) => t.kpiId === targetKpi.id);
+        const linkedTplIds = new Set(linkedTpls.map((t) => t.id));
+        const allStaffLogs = penilaiKontrolLogs
+          .filter((l) => linkedTplIds.has(l.templateId) && l.staffId === targetKpi.staffId)
+          .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
+
+        const monthOptions = Array.from(
+          new Set(allStaffLogs.map((l) => l.tanggal.slice(0, 7)).filter((m) => /^\d{4}-\d{2}$/.test(m)))
+        ).sort((a, b) => b.localeCompare(a));
+
+        const staffLogs =
+          penilaiKkRekapModal.monthFilter === 'ALL'
+            ? allStaffLogs
+            : allStaffLogs.filter((l) => l.tanggal.startsWith(penilaiKkRekapModal.monthFilter));
+
+        const monthLabel =
+          penilaiKkRekapModal.monthFilter === 'ALL'
+            ? `Semua Bulan (${targetKpi.periodePenilaian})`
+            : (() => {
+                const [yStr, mStr] = penilaiKkRekapModal.monthFilter.split('-');
+                return `${NAMA_BULAN[Number(mStr) - 1] || mStr} ${yStr}`;
+              })();
+
+        const filteredStaffLogs =
+          penilaiKkRekapModal.selectedTemplateId === 'ALL'
+            ? staffLogs
+            : staffLogs.filter((l) => l.templateId === penilaiKkRekapModal.selectedTemplateId);
+
+        const activeTpl =
+          penilaiKkRekapModal.selectedTemplateId !== 'ALL'
+            ? linkedTpls.find((t) => t.id === penilaiKkRekapModal.selectedTemplateId)
+            : undefined;
+        const highlightedRaw =
+          activeTpl &&
+          penilaiKkRekapModal.highlightKegiatanIndex !== null &&
+          activeTpl.checklist[penilaiKkRekapModal.highlightKegiatanIndex]
+            ? parseKontrolChecklistItem(activeTpl.checklist[penilaiKkRekapModal.highlightKegiatanIndex]).kegiatan
+            : null;
+
+        const renderLogChecklistDetail = (log: KontrolKerjaLog, tpl?: KontrolKerjaTemplate) => {
+          const items = tpl?.checklist || log.checkedItems.map((_, idx) => `Kegiatan ${idx + 1}`);
+          return (
+            <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
+              <table className="w-full text-[11px] text-left">
+                <thead className="bg-slate-100 text-[#374151] border-b border-slate-200">
+                  <tr>
+                    <th className="py-1.5 px-2.5 w-10 text-center">No</th>
+                    <th className="py-1.5 px-2.5">Kegiatan</th>
+                    <th className="py-1.5 px-2.5 w-36 text-center">Isian Pegawai</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {items.map((raw, idx) => {
+                    const parsed = parseKontrolChecklistItem(raw);
+                    const checked = Boolean(log.checkedItems[idx]);
+                    const isHighlighted =
+                      penilaiKkRekapModal.selectedTemplateId === log.templateId &&
+                      penilaiKkRekapModal.highlightKegiatanIndex === idx;
+                    return (
+                      <tr key={idx} className={isHighlighted ? 'bg-blue-50/80' : ''}>
+                        <td className="py-1.5 px-2.5 text-center font-mono-tabular text-[#6B7280]">{idx + 1}</td>
+                        <td className={`py-1.5 px-2.5 font-medium ${isHighlighted ? 'text-[#093275] font-bold' : 'text-[#1F2937]'}`}>
+                          {parsed.kegiatan}
+                        </td>
+                        <td className="py-1.5 px-2.5 text-center">
+                          {checked ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
+                              <CheckCircle2 className="w-3 h-3" />
+                              {parsed.positifLabel}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 font-bold">
+                              <X className="w-3 h-3" />
+                              {parsed.negatifLabel}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          );
+        };
+
+        return (
+          <div
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-3 sm:p-5"
+            onClick={() => setPenilaiKkRekapModal(null)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden text-xs"
+            >
+              <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between gap-3 shrink-0">
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setPenilaiKkRekapModal(null)}
+                    title="Kembali"
+                    className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                  </button>
+                  <div>
+                    <h3 className="font-bold text-sm sm:text-base">
+                      Rekap Kontrol Kerja — {targetKpi.staffNama}
+                    </h3>
+                    <p className="text-[11px] text-blue-100 mt-0.5">
+                      {monthLabel} · {linkedTpls.length} tugas kontrol kerja · {staffLogs.length} catatan pengisian
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPenilaiKkRekapModal(null)}
+                  className="p-1.5 rounded-lg hover:bg-white/15 text-white"
+                  title="Tutup"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1">
+                <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2.5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <p className="font-bold text-[#093275]">Pilih Kontrol Kerja untuk Cek Isian Pegawai:</p>
+                    {monthOptions.length > 0 && (
+                      <select
+                        value={penilaiKkRekapModal.monthFilter}
+                        onChange={(e) =>
+                          setPenilaiKkRekapModal((prev) =>
+                            prev ? { ...prev, monthFilter: e.target.value, expandedLogId: null } : prev
+                          )
+                        }
+                        className="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold"
+                      >
+                        <option value="ALL">Semua Bulan ({allStaffLogs.length} isian)</option>
+                        {monthOptions.map((ym) => {
+                          const [yStr, mStr] = ym.split('-');
+                          return (
+                            <option key={ym} value={ym}>
+                              {NAMA_BULAN[Number(mStr) - 1] || mStr} {yStr}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPenilaiKkRekapModal((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                selectedTemplateId: 'ALL',
+                                expandedLogId: null,
+                                highlightKegiatanIndex: null,
+                              }
+                            : prev
+                        )
+                      }
+                      className={`px-3 py-1.5 rounded-xl border font-semibold text-[11px] transition-colors ${
+                        penilaiKkRekapModal.selectedTemplateId === 'ALL'
+                          ? 'bg-[#093275] text-white border-[#093275]'
+                          : 'bg-white text-[#1F2937] border-slate-200 hover:bg-blue-50'
+                      }`}
+                    >
+                      Semua Kontrol Kerja ({staffLogs.length})
+                    </button>
+                    {linkedTpls.map((t) => {
+                      const tplLogs = staffLogs.filter((l) => l.templateId === t.id);
+                      const active = penilaiKkRekapModal.selectedTemplateId === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() =>
+                            setPenilaiKkRekapModal((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    selectedTemplateId: t.id,
+                                    expandedLogId: tplLogs[0]?.id || null,
+                                    highlightKegiatanIndex: null,
+                                  }
+                                : prev
+                            )
+                          }
+                          className={`px-3 py-1.5 rounded-xl border text-left transition-colors ${
+                            active
+                              ? 'bg-[#093275] text-white border-[#093275]'
+                              : 'bg-white text-[#1F2937] border-slate-200 hover:bg-blue-50'
+                          }`}
+                        >
+                          <span className="font-bold text-[11px] block">
+                            {t.nama} ({tplLogs.length} isian)
+                          </span>
+                          <span className={`text-[10px] block ${active ? 'text-blue-100' : 'text-[#6B7280]'}`}>
+                            {formatKontrolScheduleSummary(t)} · {t.jamMulai}–{t.jamAkhir} WIB
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {highlightedRaw && (
+                    <p className="text-[11px] text-[#093275] bg-blue-50 border border-blue-200 rounded-lg px-2.5 py-1.5">
+                      Menyorot kegiatan: <strong>{highlightedRaw}</strong>
+                    </p>
+                  )}
+                </div>
+
+                {filteredStaffLogs.length === 0 ? (
+                  <div className="py-8 text-center text-[#6B7280] bg-slate-50 rounded-xl border border-slate-200">
+                    Pegawai ini belum mengisi{' '}
+                    {penilaiKkRekapModal.selectedTemplateId === 'ALL'
+                      ? 'Kontrol Kerja'
+                      : activeTpl?.nama || 'Kontrol Kerja ini'}{' '}
+                    pada periode {monthLabel}.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {filteredStaffLogs.map((l) => {
+                      const tpl = linkedTpls.find((t) => t.id === l.templateId);
+                      const safeDoc = normalizeSafeDocUrl(l.dokumentasiUrl);
+                      const isExpanded =
+                        penilaiKkRekapModal.selectedTemplateId !== 'ALL' ||
+                        penilaiKkRekapModal.expandedLogId === l.id;
+                      return (
+                        <div key={l.id} className="rounded-xl border border-slate-200 overflow-hidden bg-slate-50/40">
+                          <div className="p-3 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div className="space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-bold text-xs text-[#1F2937]">
+                                  {tpl?.nama || l.templateId}
+                                </span>
+                                <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(l.status)}`}>
+                                  {l.status}
+                                </span>
+                                {l.isTerlambat && (
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                                    Terlambat
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-[#6B7280] tabular-nums">
+                                {formatTanggalID(l.tanggal)} · Submit {l.submittedAt} · Capaian{' '}
+                                <strong className="text-[#093275]">
+                                  {l.completedItems}/{l.totalItems} ({l.persentase}%)
+                                </strong>
+                              </p>
+                              {l.catatan && (
+                                <p className="text-[11px] text-[#374151]">Catatan: {l.catatan}</p>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                              {safeDoc && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDocPreview({
+                                      url: safeDoc,
+                                      title: `Dokumentasi Kontrol Kerja — ${targetKpi.staffNama} (${tpl?.nama || l.templateId})`,
+                                    })
+                                  }
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-[#093275] font-semibold hover:bg-blue-100 text-[11px]"
+                                >
+                                  <ExternalLink className="w-3 h-3" />
+                                  Dokumentasi
+                                </button>
+                              )}
+                              {penilaiKkRekapModal.selectedTemplateId === 'ALL' && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setPenilaiKkRekapModal((prev) =>
+                                      prev
+                                        ? {
+                                            ...prev,
+                                            expandedLogId: isExpanded ? null : l.id,
+                                          }
+                                        : prev
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#093275] hover:bg-[#062152] text-white font-semibold text-[11px]"
+                                >
+                                  <Eye className="w-3 h-3" />
+                                  {isExpanded ? 'Tutup Isian' : 'Cek Isian'}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {isExpanded && (
+                            <div className="p-3 border-t border-slate-200 bg-slate-50">
+                              {renderLogChecklistDetail(l, tpl)}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setPenilaiKkRekapModal(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white font-semibold text-[#374151] hover:bg-slate-100"
+                >
+                  Tutup
                 </button>
               </div>
             </div>
