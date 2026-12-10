@@ -2286,6 +2286,17 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       `Ubah absensi ${existing.staffNama} (${tanggal} ${jamCheckIn}-${jamCheckOut || '-'})`
     );
 
+    await dispatchNotificationEvent(db, env, {
+      category: 'izin_cuti',
+      staffIds: [existing.staffId],
+      title: 'Pembaruan Riwayat Kehadiran',
+      message: `Admin memperbarui catatan kehadiran tanggal ${formatTanggalID(tanggal)} (${statusMasuk}${jamCheckOut ? ` · Pulang ${jamCheckOut}` : ''}).`,
+      type: 'INFO',
+      targetMenu: 'riwayat',
+      tag: `att-update-${id}`,
+      createdBy: currentStaff.id,
+    }).catch(() => {});
+
     return jsonResponse({ ok: true });
   }
 
@@ -2470,7 +2481,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       title: 'Hasil Pengajuan Izin',
       message: `Pengajuan izin Anda (${String(existing.jenisIzin || '-')}, ${formatTanggalID(String(existing.tanggal || ''))}) telah ${body.decision}.`,
       type: body.decision === 'DISETUJUI' ? 'APPROVED' : 'REJECTED',
-      targetMenu: 'absensi',
+      targetMenu: 'riwayat',
       tag: `izin-review-${id}`,
     }).catch(() => {});
     if (body.decision === 'DISETUJUI' && existing.penggantiId) {
@@ -2480,7 +2491,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         title: 'Pelimpahan Tugas Baru',
         message: `Anda ditunjuk menggantikan ${String(existing.nama)} pada ${formatTanggalID(String(existing.tanggal || ''))}: ${String(existing.tugasDilimpahkan || '-')}.`,
         type: 'INFO',
-        targetMenu: 'absensi',
+        targetMenu: 'riwayat',
         tag: `izin-task-${id}`,
       }).catch(() => {});
     }
@@ -2540,6 +2551,18 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       .run();
 
     await writeAudit(db, currentStaff, 'UPDATE_IZIN', 'izinRequests', id, `Ubah izin ${existing.nama} (${tanggal})`);
+
+    await dispatchNotificationEvent(db, env, {
+      category: 'izin_cuti',
+      staffIds: [String(existing.staffId)],
+      title: 'Pembaruan Data Izin',
+      message: `Data izin Anda (${jenisIzin}, ${formatTanggalID(tanggal)}) diperbarui oleh Admin · Status: ${status}${catatanAdmin ? ` (${catatanAdmin})` : ''}.`,
+      type: status === 'DISETUJUI' ? 'APPROVED' : status === 'DITOLAK' ? 'REJECTED' : 'INFO',
+      targetMenu: 'riwayat',
+      tag: `izin-update-${id}`,
+      createdBy: currentStaff.id,
+    }).catch(() => {});
+
     return jsonResponse({ ok: true });
   }
 
@@ -2761,7 +2784,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       title: 'Hasil Persetujuan Cuti',
       message: `Pengajuan cuti Anda (${cutiTanggalLabel}) telah ${body.decision} oleh Admin.`,
       type: body.decision === 'DISETUJUI' ? 'APPROVED' : 'REJECTED',
-      targetMenu: 'absensi',
+      targetMenu: 'riwayat',
       tag: `cuti-admin-${id}`,
     }).catch(() => {});
     if (body.decision === 'DISETUJUI' && existing.penggantiId) {
@@ -2771,7 +2794,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         title: 'Pelimpahan Tugas Cuti',
         message: `Anda ditunjuk menggantikan ${String(existing.nama)} (${cutiTanggalLabel}): ${String(existing.tugasDilimpahkan || '-')}.`,
         type: 'INFO',
-        targetMenu: 'absensi',
+        targetMenu: 'riwayat',
         tag: `cuti-task-${id}`,
       }).catch(() => {});
     }
@@ -2881,6 +2904,10 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       }
     }
 
+    const kuTanggalLabel = formatCutiTanggalLabel(
+      String(existing.tanggalMulai || ''),
+      String(existing.tanggalBerakhir || '')
+    );
     if (body.decision === 'DISETUJUI') {
       const adminIds = await resolveAdminStaffIds(db);
       await sendWebPushToStaffIds(db, env, adminIds, {
@@ -2889,14 +2916,24 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         tag: `cuti-ku-${id}`,
         menu: 'perizinan',
       }).catch(() => {});
+      await dispatchNotificationEvent(db, env, {
+        category: 'izin_cuti',
+        staffIds: [String(existing.staffId)],
+        title: 'Cuti Disetujui Tahap 1',
+        message: `Kepala Unit (${currentStaff.namaLengkap}) menyetujui pengajuan cuti Anda (${kuTanggalLabel}), menunggu konfirmasi Admin.`,
+        type: 'INFO',
+        targetMenu: 'riwayat',
+        tag: `cuti-ku-approved-${id}`,
+        createdBy: currentStaff.id,
+      }).catch(() => {});
     } else {
       await dispatchNotificationEvent(db, env, {
         category: 'izin_cuti',
         staffIds: [String(existing.staffId)],
         title: 'Pengajuan Cuti Ditolak',
-        message: `Kepala Unit menolak pengajuan cuti Anda.${catatanClean.trim() ? ` Catatan: ${catatanClean.trim()}` : ''}`,
+        message: `Kepala Unit menolak pengajuan cuti Anda (${kuTanggalLabel}).${catatanClean.trim() ? ` Catatan: ${catatanClean.trim()}` : ''}`,
         type: 'REJECTED',
-        targetMenu: 'absensi',
+        targetMenu: 'riwayat',
         tag: `cuti-ku-${id}`,
       }).catch(() => {});
     }
@@ -2960,6 +2997,18 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       .run();
 
     await writeAudit(db, currentStaff, 'UPDATE_CUTI', 'cutiRequests', id, `Ubah cuti ${existing.nama} (${tanggalMulai} s/d ${tanggalBerakhir})`);
+
+    await dispatchNotificationEvent(db, env, {
+      category: 'izin_cuti',
+      staffIds: [String(existing.staffId)],
+      title: 'Pembaruan Data Cuti',
+      message: `Data cuti Anda (${jenisCuti}, ${formatCutiTanggalLabel(tanggalMulai, tanggalBerakhir)}) diperbarui oleh Admin · Status: ${statusAkhir}${catatanAdmin ? ` (${catatanAdmin})` : ''}.`,
+      type: statusAkhir === 'DISETUJUI' ? 'APPROVED' : statusAkhir === 'DITOLAK' ? 'REJECTED' : 'INFO',
+      targetMenu: 'riwayat',
+      tag: `cuti-update-${id}`,
+      createdBy: currentStaff.id,
+    }).catch(() => {});
+
     return jsonResponse({ ok: true });
   }
 

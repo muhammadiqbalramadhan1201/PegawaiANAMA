@@ -702,6 +702,13 @@ export async function handleKinerjaApiRequest(
     const body = await readJsonBody<{ entries?: KinerjaAccessEntry[] }>(request);
     const entries = Array.isArray(body.entries) ? body.entries : [];
     if (entries.length === 0) return errRes('Data pengaturan akses kosong.');
+    const existingRes = await db.prepare('SELECT * FROM kinerjaAccess').all<Record<string, unknown>>();
+    const prevMap = new Map<string, KinerjaAccessEntry>();
+    for (const r of existingRes.results) {
+      const mapped = mapAccessRow(r);
+      prevMap.set(mapped.staffId, mapped);
+    }
+
     const nowIso = new Date().toISOString();
     await db.batch(
       entries.map((e) => {
@@ -740,6 +747,67 @@ export async function handleKinerjaApiRequest(
           );
       })
     );
+
+    const newVerifTargets = new Set<string>();
+    for (const e of entries) {
+      const sid = sanitizeId(e.staffId);
+      if (!sid) continue;
+      const prev = prevMap.get(sid) || defaultAccessForStaff(sid);
+      const isNowActive = e.statusAktif !== false;
+      if (!isNowActive) continue;
+
+      if (e.kontrolKerja && (!prev.statusAktif || !prev.kontrolKerja)) {
+        await dispatchNotificationEvent(db, env, {
+          category: 'tugas_kinerja',
+          staffIds: [sid],
+          title: 'Akses Kontrol Kerja Diaktifkan',
+          message: 'Administrator mengaktifkan akses modul Kontrol Kerja untuk akun Anda.',
+          type: 'INFO',
+          targetMenu: 'kontrol_kerja',
+          tag: `access-kk-${sid}`,
+          createdBy: currentStaff.id,
+        }).catch(() => {});
+      }
+
+      const newlyEnabled: { key: string; label: string }[] = [];
+      if (e.kpi && (!prev.statusAktif || !prev.kpi)) newlyEnabled.push({ key: 'kpi', label: 'KPI' });
+      if (e.programKerja && (!prev.statusAktif || !prev.programKerja)) newlyEnabled.push({ key: 'program_kerja', label: 'Program Kerja' });
+      if (e.lpj && (!prev.statusAktif || !prev.lpj)) newlyEnabled.push({ key: 'lpj', label: 'LPJ' });
+      if (e.rab && (!prev.statusAktif || !prev.rab)) newlyEnabled.push({ key: 'rab', label: 'RAB' });
+      if (e.rapotKinerja && (!prev.statusAktif || !prev.rapotKinerja)) newlyEnabled.push({ key: 'rapot_kinerja', label: 'Rapot Kinerja' });
+
+      if (newlyEnabled.length > 0) {
+        await dispatchNotificationEvent(db, env, {
+          category: 'tugas_kinerja',
+          staffIds: [sid],
+          title: 'Akses Menu Kinerja Diaktifkan',
+          message: `Administrator mengaktifkan modul ${newlyEnabled.map((m) => m.label).join(', ')} untuk akun Anda.`,
+          type: 'INFO',
+          targetMenu: newlyEnabled.length === 1 ? newlyEnabled[0].key : 'kinerja',
+          tag: `access-kinerja-${sid}`,
+          createdBy: currentStaff.id,
+        }).catch(() => {});
+      }
+
+      const nextVerif = String(e.verifikatorId || '').trim();
+      if (nextVerif && nextVerif !== 'ADMIN' && nextVerif !== sid && prev.verifikatorId !== nextVerif) {
+        newVerifTargets.add(sanitizeId(nextVerif));
+      }
+    }
+
+    if (newVerifTargets.size > 0) {
+      await dispatchNotificationEvent(db, env, {
+        category: 'tugas_kinerja',
+        staffIds: Array.from(newVerifTargets),
+        title: 'Penunjukan Verifikator KPI',
+        message: 'Administrator menunjuk Anda sebagai Verifikator / Penilai KPI pegawai pada menu Kepala Unit.',
+        type: 'INFO',
+        targetMenu: 'penilaian_kpi',
+        tag: `access-verif-${Date.now()}`,
+        createdBy: currentStaff.id,
+      }).catch(() => {});
+    }
+
     return jsonRes({ ok: true, count: entries.length });
   }
 
@@ -846,7 +914,7 @@ export async function handleKinerjaApiRequest(
         title: `Periode Dibuka: ${namaPeriode}`,
         message: `Periode pengisian ${modul.join(', ').toUpperCase()} (${tanggalMulai} ${jamMulai} WIB s/d ${tanggalAkhir} ${batasWaktuJam} WIB) telah dijadwalkan.`,
         type: 'PERIOD_OPEN',
-        targetMenu: 'kinerja',
+        targetMenu: modul.length === 1 ? modul[0] : 'kinerja',
         tag: `periode-${id}`,
         createdBy: currentStaff.id,
       });
@@ -901,7 +969,7 @@ export async function handleKinerjaApiRequest(
             title: `Periode Dibuka: ${namaPeriode}`,
             message: `Periode pengisian ${modul.join(', ').toUpperCase()} (${tanggalMulai} ${jamMulai} WIB s/d ${tanggalAkhir} ${batasWaktuJam} WIB) sedang dibuka.`,
             type: 'PERIOD_OPEN',
-            targetMenu: 'kinerja',
+            targetMenu: modul.length === 1 ? modul[0] : 'kinerja',
             tag: `periode-${id}`,
             createdBy: currentStaff.id,
           });
@@ -1057,6 +1125,18 @@ export async function handleKinerjaApiRequest(
           id
         )
         .run();
+    }
+    if (t.statusAktif !== 'Tidak Aktif' && assignedStaffIds.length > 0) {
+      await dispatchNotificationEvent(db, env, {
+        category: 'tugas_kinerja',
+        staffIds: assignedStaffIds,
+        title: `${body.isNew ? 'Kontrol Kerja Baru' : 'Pembaruan Kontrol Kerja'}: ${nama}`,
+        message: `Frekuensi ${t.frekuensi || 'Harian'} (${String(t.jamMulai || '07:00')}–${String(t.jamAkhir || '21:00')} WIB) · ${checklist.length} item tugas.`,
+        type: 'INFO',
+        targetMenu: 'kontrol_kerja',
+        tag: `kontrol-tpl-${id}`,
+        createdBy: currentStaff.id,
+      }).catch(() => {});
     }
     return jsonRes({ ok: true, id });
   }
@@ -1296,6 +1376,17 @@ export async function handleKinerjaApiRequest(
       note: `Admin memperbarui catatan kontrol kerja (${completedItems}/${totalItems}, ${persentase}%)`,
     });
 
+    await dispatchNotificationEvent(db, env, {
+      category: 'tugas_kinerja',
+      staffIds: [existingLog.staffId],
+      title: 'Catatan Kontrol Kerja Diperbarui',
+      message: `Admin memperbarui ${tpl?.nama || 'Kontrol Kerja'} (${formatTanggalID(tanggal)}): ${completedItems}/${totalItems} (${persentase}%) · Status: ${status}.`,
+      type: 'INFO',
+      targetMenu: 'kontrol_kerja',
+      tag: `kontrol-log-${id}`,
+      createdBy: currentStaff.id,
+    }).catch(() => {});
+
     return jsonRes({ ok: true, id });
   }
 
@@ -1428,7 +1519,7 @@ export async function handleKinerjaApiRequest(
         title: `KPI Baru: ${namaKpi}`,
         message: `Admin menetapkan KPI baru untuk periode ${periodePenilaian} (Bobot ${bobot}%).`,
         type: 'INFO',
-        targetMenu: 'kinerja',
+        targetMenu: 'kpi',
         tag: `kpi-new-${id}`,
         createdBy: currentStaff.id,
       });
@@ -1464,6 +1555,19 @@ export async function handleKinerjaApiRequest(
           id
         )
         .run();
+
+      if (k.statusAktif !== 'Tidak Aktif') {
+        await dispatchNotificationEvent(db, env, {
+          category: 'tugas_kinerja',
+          staffIds: [staffId],
+          title: `Pembaruan KPI: ${namaKpi}`,
+          message: `Admin memperbarui indikator KPI periode ${periodePenilaian} (Target: ${targetNilai}, Bobot ${bobot}%).`,
+          type: 'INFO',
+          targetMenu: 'kpi',
+          tag: `kpi-upd-${id}`,
+          createdBy: currentStaff.id,
+        }).catch(() => {});
+      }
     }
 
     return jsonRes({ ok: true, id });
@@ -1534,17 +1638,27 @@ export async function handleKinerjaApiRequest(
       note: `Realisasi diisi: ${realisasi}`,
     });
 
-    if (kpi.penilaiId && kpi.penilaiId !== 'ADMIN' && kpi.penilaiId !== currentStaff.id) {
+    let targetVerifId = kpi.penilaiId && kpi.penilaiId !== 'ADMIN' ? kpi.penilaiId : '';
+    if (!targetVerifId) {
+      const accRow = await db
+        .prepare('SELECT verifikatorId FROM kinerjaAccess WHERE staffId = ? AND statusAktif = 1 LIMIT 1')
+        .bind(kpi.staffId)
+        .first<{ verifikatorId?: string }>();
+      if (accRow?.verifikatorId && accRow.verifikatorId !== 'ADMIN') {
+        targetVerifId = sanitizeId(String(accRow.verifikatorId));
+      }
+    }
+    if (targetVerifId && targetVerifId !== currentStaff.id) {
       await dispatchNotificationEvent(db, env, {
         category: 'tugas_kinerja',
-        staffIds: [kpi.penilaiId],
+        staffIds: [targetVerifId],
         title: `Realisasi KPI Siap Dinilai`,
         message: `${currentStaff.namaLengkap} mengisi realisasi KPI "${kpi.namaKpi}".`,
         type: 'INFO',
-        targetMenu: 'kinerja',
+        targetMenu: 'penilaian_kpi',
         tag: `kpi-submit-${id}`,
         createdBy: currentStaff.id,
-      });
+      }).catch(() => {});
     }
 
     return jsonRes({ ok: true });
@@ -1635,7 +1749,7 @@ export async function handleKinerjaApiRequest(
           ? `Penilai (${currentStaff.namaLengkap}) meminta revisi: ${catatanPenilai}`
           : `KPI "${kpi.namaKpi}" dinilai "${statusPenilaian}" dengan skor ${skorNum ?? '-'}.`,
       type: statusPenilaian === 'Perlu revisi' ? 'REVISION' : 'KPI_SCORED',
-      targetMenu: 'kinerja',
+      targetMenu: 'kpi',
       tag: `kpi-eval-${id}`,
       createdBy: currentStaff.id,
     });
@@ -1828,7 +1942,7 @@ export async function handleKinerjaApiRequest(
       title: `Program Kerja ${decision}`,
       message: `Program "${pr.namaProgram}" berstatus ${decision}${catatanAdmin ? `: ${catatanAdmin}` : '.'}`,
       type: decision === 'Disetujui' ? 'APPROVED' : decision === 'Ditolak' ? 'REJECTED' : 'REVISION',
-      targetMenu: 'kinerja',
+      targetMenu: 'program_kerja',
       tag: `proker-review-${id}`,
       createdBy: currentStaff.id,
     });
@@ -2062,7 +2176,7 @@ export async function handleKinerjaApiRequest(
       title: `LPJ ${decision}`,
       message: `LPJ "${lpj.namaKegiatan}" berstatus ${decision}${catatanAdmin ? `: ${catatanAdmin}` : '.'}`,
       type: decision === 'Disetujui' ? 'APPROVED' : decision === 'Ditolak' ? 'REJECTED' : 'REVISION',
-      targetMenu: 'kinerja',
+      targetMenu: 'lpj',
       tag: `lpj-review-${id}`,
       createdBy: currentStaff.id,
     });
@@ -2397,7 +2511,7 @@ export async function handleKinerjaApiRequest(
       title: `RAB ${decision}`,
       message: `Pengajuan RAB "${rab.namaBarang}" berstatus ${decision}${catatanAdmin ? `: ${catatanAdmin}` : '.'}`,
       type: decision === 'Disetujui' ? 'APPROVED' : decision === 'Ditolak' ? 'REJECTED' : 'REVISION',
-      targetMenu: 'kinerja',
+      targetMenu: 'rab',
       tag: `rab-review-${id}`,
       createdBy: currentStaff.id,
     });
@@ -2719,6 +2833,18 @@ export async function handleKinerjaApiRequest(
       )
       .run();
 
+    const rapotStatusVal = body.statusEvaluasi === 'Selesai' || body.statusEvaluasi === 'Perlu Revisi' ? body.statusEvaluasi : 'Draft';
+    await dispatchNotificationEvent(db, env, {
+      category: 'periode_kinerja',
+      staffIds: [staffId],
+      title: `Evaluasi Rapot Kinerja: ${String(body.periodeLabel || periodeKey)}`,
+      message: `Admin memperbarui catatan evaluasi Rapot Kinerja Anda (Status: ${rapotStatusVal}).`,
+      type: rapotStatusVal === 'Perlu Revisi' ? 'REVISION' : 'INFO',
+      targetMenu: 'rapot_kinerja',
+      tag: `rapot-eval-${rapotId}`,
+      createdBy: currentStaff.id,
+    }).catch(() => {});
+
     return jsonRes({ ok: true, id: rapotId });
   }
 
@@ -2801,10 +2927,21 @@ export async function handleKinerjaApiRequest(
         title: `Rapot Kinerja Difinalisasi`,
         message: `Rapot Kinerja periode ${body.periodeLabel || periodeKey} telah difinalisasi dan siap diunduh.`,
         type: 'APPROVED',
-        targetMenu: 'kinerja',
+        targetMenu: 'rapot_kinerja',
         tag: `rapot-${rapotId}`,
         createdBy: currentStaff.id,
-      });
+      }).catch(() => {});
+    } else {
+      await dispatchNotificationEvent(db, env, {
+        category: 'periode_kinerja',
+        staffIds: [staffId],
+        title: `Rapot Kinerja Dibuka Kembali`,
+        message: `Rapot Kinerja periode ${body.periodeLabel || periodeKey} dibuka kembali untuk pembaruan evaluasi.`,
+        type: 'INFO',
+        targetMenu: 'rapot_kinerja',
+        tag: `rapot-reopen-${rapotId}`,
+        createdBy: currentStaff.id,
+      }).catch(() => {});
     }
 
     return jsonRes({ ok: true, id: rapotId, isFinalized: finalize });
@@ -3127,7 +3264,7 @@ export async function handleKinerjaApiRequest(
       title: `Berita Acara: ${kegiatan}`,
       message: `Tanggal ${formatTanggalID(tanggal)}${keterangan ? ` · ${keterangan}` : ''}`,
       type: 'INFO',
-      targetMenu: 'ttd',
+      targetMenu: 'berita_acara',
       tag: `ba-${id}`,
       createdBy: currentStaff.id,
     });

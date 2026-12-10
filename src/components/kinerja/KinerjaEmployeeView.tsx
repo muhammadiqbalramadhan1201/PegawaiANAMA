@@ -482,6 +482,21 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
     return matched;
   }, []);
 
+  const KINERJA_SUBTAB_TARGET_MENUS = useMemo(
+    () =>
+      new Set([
+        'kinerja',
+        'kpi',
+        'program_kerja',
+        'lpj',
+        'rab',
+        'rapot_kinerja',
+        'berita_acara',
+        'periode_kinerja',
+      ]),
+    []
+  );
+
   const notifIdsBySubtab = useMemo(() => {
     const map: Record<string, string[]> = {
       kpi: [],
@@ -492,7 +507,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       berita_acara: [],
     };
     const unread = (dashboardSummary?.notifications || []).filter(
-      (n) => !n.isRead && n.targetMenu !== 'tanggal_penting' && n.targetMenu !== 'kegiatan'
+      (n) => !n.isRead && KINERJA_SUBTAB_TARGET_MENUS.has(String(n.targetMenu || '').toLowerCase())
     );
     for (const n of unread) {
       const targets = getNotifSubtabs(n);
@@ -502,7 +517,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       }
     }
     return map;
-  }, [dashboardSummary?.notifications, getNotifSubtabs]);
+  }, [dashboardSummary?.notifications, getNotifSubtabs, KINERJA_SUBTAB_TARGET_MENUS]);
 
   const openModuleSubtab = useCallback(
     (targetKey: KinerjaEmployeeSubtab) => {
@@ -545,43 +560,47 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       badge?: number;
     }[] = [];
     if (access.kpi) {
-      const notifCount = notifIdsBySubtab.kpi?.length || 0;
+      const revCount = myKpis.filter((k) => k.statusPenilaian === 'Perlu revisi').length;
+      const badgeCount = Math.max(notifIdsBySubtab.kpi?.length || 0, revCount);
       moduleTabs.push({
         key: 'kpi',
         label: 'KPI',
         subtitle: myKpis.length > 0 ? `${myKpis.length} indikator target` : 'Target & realisasi',
         icon: Target,
-        badge: notifCount > 0 ? notifCount : undefined,
+        badge: badgeCount > 0 ? badgeCount : undefined,
       });
     }
     if (access.programKerja) {
-      const notifCount = notifIdsBySubtab.program_kerja?.length || 0;
+      const revCount = myPrograms.filter((p) => p.status === 'Perlu Revisi').length;
+      const badgeCount = Math.max(notifIdsBySubtab.program_kerja?.length || 0, revCount);
       moduleTabs.push({
         key: 'program_kerja',
         label: 'Program Kerja',
         subtitle: myPrograms.length > 0 ? `${myPrograms.length} program kerja` : 'Rencana kegiatan',
         icon: FolderKanban,
-        badge: notifCount > 0 ? notifCount : undefined,
+        badge: badgeCount > 0 ? badgeCount : undefined,
       });
     }
     if (access.lpj) {
-      const notifCount = notifIdsBySubtab.lpj?.length || 0;
+      const revCount = myLpjs.filter((l) => l.status === 'Perlu Revisi').length;
+      const badgeCount = Math.max(notifIdsBySubtab.lpj?.length || 0, revCount);
       moduleTabs.push({
         key: 'lpj',
         label: 'LPJ',
         subtitle: myLpjs.length > 0 ? `${myLpjs.length} laporan LPJ` : 'Pertanggungjawaban',
         icon: FileSpreadsheet,
-        badge: notifCount > 0 ? notifCount : undefined,
+        badge: badgeCount > 0 ? badgeCount : undefined,
       });
     }
     if (access.rab) {
-      const notifCount = notifIdsBySubtab.rab?.length || 0;
+      const revCount = myRabs.filter((r) => r.status === 'Perlu Revisi').length;
+      const badgeCount = Math.max(notifIdsBySubtab.rab?.length || 0, revCount);
       moduleTabs.push({
         key: 'rab',
         label: 'RAB',
         subtitle: myRabs.length > 0 ? `${myRabs.length} item anggaran` : 'Pengajuan biaya',
         icon: DollarSign,
-        badge: notifCount > 0 ? notifCount : undefined,
+        badge: badgeCount > 0 ? badgeCount : undefined,
       });
     }
     if (access.rapotKinerja) {
@@ -598,7 +617,8 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
     const unseenBaCount = beritaAcaraList.filter(
       (b) => !seenBaSet.has(`${b.id}:${b.updatedAt || b.createdAt || b.tanggal}`)
     ).length;
-    const baNotifCount = Math.max(unseenBaCount, notifIdsBySubtab.berita_acara?.length || 0);
+    const unsignedBaCount = beritaAcaraList.filter((b) => !b.isSigned).length;
+    const baNotifCount = Math.max(unseenBaCount, notifIdsBySubtab.berita_acara?.length || 0, unsignedBaCount);
 
     moduleTabs.push({
       key: 'berita_acara',
@@ -611,27 +631,35 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
     return moduleTabs;
   }, [
     access,
-    myKpis.length,
-    myPrograms.length,
-    myLpjs.length,
-    myRabs.length,
+    myKpis,
+    myPrograms,
+    myLpjs,
+    myRabs,
     beritaAcaraList,
     seenBaKeys,
     notifIdsBySubtab,
   ]);
 
+  const lastAppliedInitialRef = useRef<KinerjaEmployeeSubtab | undefined>(undefined);
+
   useEffect(() => {
     if (resetMenuKey !== undefined && resetMenuKey > 0) {
+      lastAppliedInitialRef.current = undefined;
       setSubtab(null);
     }
   }, [resetMenuKey]);
 
   useEffect(() => {
     if (standaloneModule) return;
-    if (visibleTabs.length === 0) return;
-    if (initialSubtab && visibleTabs.some((t) => t.key === initialSubtab)) {
+    if (!initialSubtab) {
+      lastAppliedInitialRef.current = undefined;
+    } else if (
+      initialSubtab !== lastAppliedInitialRef.current &&
+      visibleTabs.some((t) => t.key === initialSubtab)
+    ) {
+      lastAppliedInitialRef.current = initialSubtab;
       setSubtab(initialSubtab);
-    } else if (subtab !== null && !visibleTabs.some((t) => t.key === subtab)) {
+    } else if (visibleTabs.length > 0 && subtab !== null && !visibleTabs.some((t) => t.key === subtab)) {
       setSubtab(null);
     }
   }, [standaloneModule, initialSubtab, visibleTabs, subtab]);
@@ -641,6 +669,24 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
   }, [standaloneModule, subtab, onSubtabChange]);
 
   const effectiveSubtab: KinerjaEmployeeSubtab | null = standaloneModule || subtab;
+
+  useEffect(() => {
+    if (!effectiveSubtab) return;
+    const idsToMark = notifIdsBySubtab[effectiveSubtab] || [];
+    if (idsToMark.length === 0) return;
+    const idSet = new Set(idsToMark);
+    setDashboardSummary((prev) =>
+      prev
+        ? {
+            ...prev,
+            notifications: prev.notifications.map((n) => (idSet.has(n.id) ? { ...n, isRead: true } : n)),
+          }
+        : prev
+    );
+    void Promise.all(idsToMark.map((nid) => markKinerjaNotificationRead(nid).catch(() => {}))).then(() => {
+      if (onDataChanged) void onDataChanged();
+    });
+  }, [effectiveSubtab, notifIdsBySubtab, onDataChanged]);
 
   useEffect(() => {
     if (effectiveSubtab !== 'berita_acara' || beritaAcaraList.length === 0) return;
@@ -1041,9 +1087,14 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                   {access?.kpi && (
                     <button
                       type="button"
-                      onClick={() => setSubtab('kpi')}
-                      className="p-3 rounded-2xl bg-[#F7F9FC] border border-slate-100 hover:border-[#093275] text-left transition-colors"
+                      onClick={() => openModuleSubtab('kpi')}
+                      className="relative p-3 rounded-2xl bg-[#F7F9FC] border border-slate-100 hover:border-[#093275] text-left transition-colors"
                     >
+                      {(notifIdsBySubtab.kpi?.length || 0) > 0 && (
+                        <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow ring-2 ring-white tabular-nums">
+                          {notifIdsBySubtab.kpi.length}
+                        </span>
+                      )}
                       <span className="text-[10px] font-semibold text-[#6B7280] block">KPI Terisi</span>
                       <strong className="text-sm font-extrabold text-[#093275] font-mono-tabular">
                         {dashboardSummary.mySummary.kpiFilled}/{dashboardSummary.mySummary.kpiTotal}
@@ -1053,9 +1104,14 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                   {(access?.programKerja || access?.lpj) && (
                     <button
                       type="button"
-                      onClick={() => setSubtab(access?.programKerja ? 'program_kerja' : 'lpj')}
-                      className="p-3 rounded-2xl bg-[#F7F9FC] border border-slate-100 hover:border-[#093275] text-left transition-colors"
+                      onClick={() => openModuleSubtab(access?.programKerja ? 'program_kerja' : 'lpj')}
+                      className="relative p-3 rounded-2xl bg-[#F7F9FC] border border-slate-100 hover:border-[#093275] text-left transition-colors"
                     >
+                      {((notifIdsBySubtab.program_kerja?.length || 0) + (notifIdsBySubtab.lpj?.length || 0)) > 0 && (
+                        <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow ring-2 ring-white tabular-nums">
+                          {(notifIdsBySubtab.program_kerja?.length || 0) + (notifIdsBySubtab.lpj?.length || 0)}
+                        </span>
+                      )}
                       <span className="text-[10px] font-semibold text-[#6B7280] block">Proker &amp; LPJ</span>
                       <strong className="text-sm font-extrabold text-[#093275] font-mono-tabular">
                         {dashboardSummary.mySummary.programCount} / {dashboardSummary.mySummary.lpjCount}
@@ -1065,9 +1121,14 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                   {access?.rab && (
                     <button
                       type="button"
-                      onClick={() => setSubtab('rab')}
-                      className="p-3 rounded-2xl bg-[#F7F9FC] border border-slate-100 hover:border-[#093275] text-left transition-colors"
+                      onClick={() => openModuleSubtab('rab')}
+                      className="relative p-3 rounded-2xl bg-[#F7F9FC] border border-slate-100 hover:border-[#093275] text-left transition-colors"
                     >
+                      {(notifIdsBySubtab.rab?.length || 0) > 0 && (
+                        <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow ring-2 ring-white tabular-nums">
+                          {notifIdsBySubtab.rab.length}
+                        </span>
+                      )}
                       <span className="text-[10px] font-semibold text-[#6B7280] block">Item RAB</span>
                       <strong className="text-sm font-extrabold text-[#093275] font-mono-tabular">
                         {dashboardSummary.mySummary.rabCount}

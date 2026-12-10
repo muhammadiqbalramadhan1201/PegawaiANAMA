@@ -146,6 +146,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   const [tabHistory, setTabHistory] = useState<EmpTab[]>([]);
   const [kepalaUnitSection, setKepalaUnitSection] = useState<'cuti' | 'penilaian_kpi' | 'pelihat'>('cuti');
   const [kinerjaSubtabActive, setKinerjaSubtabActive] = useState<KinerjaEmployeeSubtab | null>(null);
+  const [kinerjaInitialSubtab, setKinerjaInitialSubtab] = useState<KinerjaEmployeeSubtab | undefined>(undefined);
   const [kinerjaResetKey, setKinerjaResetKey] = useState(0);
   const { overlayCount, closeAllOverlays, setDashboardHandler, setStepBackHandler, goBack } =
     useBackNavigationContext();
@@ -354,56 +355,6 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     onStepBack: stepBackToPreviousTab,
     onReturnToDashboard: goToDashboard,
   });
-
-  const navigateFromPushMenu = useCallback(
-    (rawMenu: string) => {
-      const key = String(rawMenu || '').trim().toLowerCase();
-      if (!key) return;
-      closeAllOverlays();
-      if (key === 'payroll' || key === 'ttd') {
-        navigateTab('ttd');
-      } else if (key === 'kegiatan') {
-        navigateTab('kegiatan');
-      } else if (key === 'kinerja') {
-        navigateTab('kinerja');
-      } else if (key === 'tanggal_penting') {
-        setShowTanggalPentingModal(true);
-      } else if (key === 'perizinan') {
-        if (staff.isKepalaUnit) {
-          setKepalaUnitSection('cuti');
-          navigateTab('kepala_unit');
-        } else {
-          setRiwayatTab('perizinan');
-          navigateTab('riwayat');
-        }
-      } else {
-        navigateTab('awal');
-      }
-    },
-    [closeAllOverlays, navigateTab, staff.isKepalaUnit]
-  );
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const pushMenu = params.get('menu');
-    if (pushMenu) {
-      navigateFromPushMenu(pushMenu);
-      params.delete('menu');
-      const nextSearch = params.toString();
-      const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
-      window.history.replaceState({}, '', nextUrl);
-    }
-
-    if (!('serviceWorker' in navigator)) return;
-    const onSwMessage = (event: MessageEvent) => {
-      const data = event.data as { type?: string; menu?: string } | undefined;
-      if (data?.type === 'PUSH_NAVIGATE' && data.menu) {
-        navigateFromPushMenu(data.menu);
-      }
-    };
-    navigator.serviceWorker.addEventListener('message', onSwMessage);
-    return () => navigator.serviceWorker.removeEventListener('message', onSwMessage);
-  }, [navigateFromPushMenu]);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -637,7 +588,32 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     }
   }, []);
 
-  const openTanggalPentingModal = () => {
+  const markNotificationsByMenus = useCallback(
+    (menus: string[]) => {
+      const menuSet = new Set(menus.map((m) => m.toLowerCase()));
+      const toMark = (dashboardSummary?.notifications || []).filter(
+        (n) => !n.isRead && menuSet.has(String(n.targetMenu || '').toLowerCase())
+      );
+      if (toMark.length === 0) return;
+      const readIds = new Set(toMark.map((n) => n.id));
+      for (const n of toMark) {
+        void markKinerjaNotificationRead(n.id).catch(() => {});
+      }
+      setDashboardSummary((prev) =>
+        prev
+          ? {
+              ...prev,
+              notifications: prev.notifications.map((n) =>
+                readIds.has(n.id) ? { ...n, isRead: true } : n
+              ),
+            }
+          : prev
+      );
+    },
+    [dashboardSummary?.notifications]
+  );
+
+  const openTanggalPentingModal = useCallback(() => {
     const allSigs = Array.from(new Set([...seenTgpKeys, ...importantDates.map(getTgpSignature)]));
     setSeenTgpKeys(allSigs);
     try {
@@ -645,37 +621,32 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     } catch {
       // ignore storage quota errors
     }
-    const tgpNotifs = (dashboardSummary?.notifications || []).filter(
-      (n) => !n.isRead && n.targetMenu === 'tanggal_penting'
-    );
-    for (const n of tgpNotifs) {
-      void markKinerjaNotificationRead(n.id).catch(() => {});
-    }
-    if (tgpNotifs.length > 0 && dashboardSummary) {
-      const readIds = new Set(tgpNotifs.map((n) => n.id));
-      setDashboardSummary({
-        ...dashboardSummary,
-        notifications: dashboardSummary.notifications.map((n) =>
-          readIds.has(n.id) ? { ...n, isRead: true } : n
-        ),
-      });
-    }
+    markNotificationsByMenus(['tanggal_penting']);
     setShowTanggalPentingModal(true);
-  };
+  }, [seenTgpKeys, importantDates, seenTgpStorageKey, markNotificationsByMenus]);
 
-  const openKinerjaFromAlert = () => {
-    const allPrdSigs = Array.from(new Set([...seenPeriodKeys, ...openKinerjaPeriods.map(getPeriodSignature)]));
-    setSeenPeriodKeys(allPrdSigs);
-    try {
-      localStorage.setItem(seenPeriodStorageKey, JSON.stringify(allPrdSigs));
-    } catch {
-      // ignore storage quota errors
-    }
-    setKinerjaResetKey((k) => k + 1);
-    navigateTab('kinerja');
-  };
+  const openKinerjaFromAlert = useCallback(
+    (subtab?: KinerjaEmployeeSubtab) => {
+      const allPrdSigs = Array.from(new Set([...seenPeriodKeys, ...openKinerjaPeriods.map(getPeriodSignature)]));
+      setSeenPeriodKeys(allPrdSigs);
+      try {
+        localStorage.setItem(seenPeriodStorageKey, JSON.stringify(allPrdSigs));
+      } catch {
+        // ignore storage quota errors
+      }
+      if (subtab) {
+        setKinerjaInitialSubtab(subtab);
+      } else {
+        setKinerjaInitialSubtab(undefined);
+        setKinerjaResetKey((k) => k + 1);
+      }
+      navigateTab('kinerja');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [seenPeriodKeys, openKinerjaPeriods, seenPeriodStorageKey, navigateTab]
+  );
 
-  const openKegiatanTab = () => {
+  const openKegiatanTab = useCallback(() => {
     const allActSigs = Array.from(new Set([...seenActivityKeys, ...myActivities.map(getActivitySignature)]));
     setSeenActivityKeys(allActSigs);
     try {
@@ -683,23 +654,125 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     } catch {
       // ignore storage quota errors
     }
-    const actNotifs = (dashboardSummary?.notifications || []).filter(
-      (n) => !n.isRead && n.targetMenu === 'kegiatan'
-    );
-    for (const n of actNotifs) {
-      void markKinerjaNotificationRead(n.id).catch(() => {});
-    }
-    if (actNotifs.length > 0 && dashboardSummary) {
-      const readIds = new Set(actNotifs.map((n) => n.id));
-      setDashboardSummary({
-        ...dashboardSummary,
-        notifications: dashboardSummary.notifications.map((n) =>
-          readIds.has(n.id) ? { ...n, isRead: true } : n
-        ),
-      });
-    }
+    markNotificationsByMenus(['kegiatan']);
     navigateTab('kegiatan');
-  };
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [seenActivityKeys, myActivities, seenActStorageKey, markNotificationsByMenus, navigateTab]);
+
+  const openRiwayatTab = useCallback(
+    (preferredSubtab?: 'absensi' | 'perizinan') => {
+      const unreadRiwayat = (dashboardSummary?.notifications || []).filter(
+        (n) => !n.isRead && ['riwayat', 'absensi', 'perizinan'].includes(String(n.targetMenu || '').toLowerCase())
+      );
+      if (preferredSubtab) {
+        setRiwayatTab(preferredSubtab);
+      } else if (
+        unreadRiwayat.some((n) =>
+          `${n.title} ${n.message}`.toLowerCase().match(/\b(izin|cuti|pelimpahan)\b/)
+        )
+      ) {
+        setRiwayatTab('perizinan');
+      } else {
+        setRiwayatTab('absensi');
+      }
+      markNotificationsByMenus(['riwayat', 'absensi', 'perizinan']);
+      navigateTab('riwayat');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [dashboardSummary?.notifications, markNotificationsByMenus, navigateTab]
+  );
+
+  const openKontrolKerjaTab = useCallback(() => {
+    markNotificationsByMenus(['kontrol_kerja']);
+    navigateTab('kontrol_kerja');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [markNotificationsByMenus, navigateTab]);
+
+  const openTtdTab = useCallback(() => {
+    markNotificationsByMenus(['ttd', 'payroll', 'berita_acara']);
+    navigateTab('ttd');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [markNotificationsByMenus, navigateTab]);
+
+  const navigateFromPushMenu = useCallback(
+    (rawMenu: string) => {
+      const key = String(rawMenu || '').trim().toLowerCase();
+      if (!key) return;
+      closeAllOverlays();
+      if (key === 'payroll' || key === 'ttd') {
+        openTtdTab();
+      } else if (key === 'berita_acara') {
+        openKinerjaFromAlert('berita_acara');
+      } else if (key === 'kegiatan') {
+        openKegiatanTab();
+      } else if (key === 'kontrol_kerja') {
+        openKontrolKerjaTab();
+      } else if (key === 'jurnal_mengajar') {
+        navigateTab('jurnal_mengajar');
+      } else if (
+        key === 'kpi' ||
+        key === 'program_kerja' ||
+        key === 'lpj' ||
+        key === 'rab' ||
+        key === 'rapot_kinerja'
+      ) {
+        openKinerjaFromAlert(key as KinerjaEmployeeSubtab);
+      } else if (key === 'kinerja') {
+        openKinerjaFromAlert();
+      } else if (key === 'tanggal_penting') {
+        openTanggalPentingModal();
+      } else if (key === 'riwayat' || key === 'absensi') {
+        openRiwayatTab('absensi');
+      } else if (key === 'penilaian_kpi' || key === 'kepala_unit') {
+        markNotificationsByMenus(['penilaian_kpi', 'kepala_unit']);
+        setKepalaUnitSection('penilaian_kpi');
+        navigateTab('kepala_unit');
+      } else if (key === 'perizinan') {
+        if (staff.isKepalaUnit) {
+          setKepalaUnitSection('cuti');
+          navigateTab('kepala_unit');
+        } else {
+          openRiwayatTab('perizinan');
+        }
+      } else {
+        navigateTab('awal');
+      }
+    },
+    [
+      closeAllOverlays,
+      navigateTab,
+      openKegiatanTab,
+      openKinerjaFromAlert,
+      openKontrolKerjaTab,
+      openRiwayatTab,
+      openTanggalPentingModal,
+      openTtdTab,
+      markNotificationsByMenus,
+      staff.isKepalaUnit,
+    ]
+  );
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const pushMenu = params.get('menu');
+    if (pushMenu) {
+      navigateFromPushMenu(pushMenu);
+      params.delete('menu');
+      const nextSearch = params.toString();
+      const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+      window.history.replaceState({}, '', nextUrl);
+    }
+
+    if (!('serviceWorker' in navigator)) return;
+    const onSwMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; menu?: string } | undefined;
+      if (data?.type === 'PUSH_NAVIGATE' && data.menu) {
+        navigateFromPushMenu(data.menu);
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onSwMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onSwMessage);
+  }, [navigateFromPushMenu]);
 
   // Period Summary (26th prev month - 25th current month)
   const periodDateList = useMemo(() => {
@@ -752,10 +825,67 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     };
   }, [myAttendance, myIzin, myCuti, periodDates, clock.year, staff.cutiJatahTahunan]);
 
-  // Badges
+  // Badges & partitioned unread notifications
+  const unreadNotifs = useMemo(
+    () => (dashboardSummary?.notifications || []).filter((n) => !n.isRead),
+    [dashboardSummary?.notifications]
+  );
+
+  const riwayatUnreadNotifs = useMemo(
+    () => unreadNotifs.filter((n) => ['riwayat', 'absensi', 'perizinan'].includes(String(n.targetMenu || '').toLowerCase())),
+    [unreadNotifs]
+  );
+  const tgpUnreadNotifs = useMemo(
+    () => unreadNotifs.filter((n) => String(n.targetMenu || '').toLowerCase() === 'tanggal_penting'),
+    [unreadNotifs]
+  );
+  const kontrolUnreadNotifs = useMemo(
+    () => unreadNotifs.filter((n) => String(n.targetMenu || '').toLowerCase() === 'kontrol_kerja'),
+    [unreadNotifs]
+  );
+  const ttdUnreadNotifs = useMemo(
+    () => unreadNotifs.filter((n) => ['ttd', 'payroll', 'berita_acara'].includes(String(n.targetMenu || '').toLowerCase())),
+    [unreadNotifs]
+  );
+  const kegiatanUnreadNotifs = useMemo(
+    () => unreadNotifs.filter((n) => String(n.targetMenu || '').toLowerCase() === 'kegiatan'),
+    [unreadNotifs]
+  );
+  const kepalaUnitUnreadNotifs = useMemo(
+    () => unreadNotifs.filter((n) => ['penilaian_kpi', 'kepala_unit'].includes(String(n.targetMenu || '').toLowerCase())),
+    [unreadNotifs]
+  );
+  const kinerjaUnreadNotifs = useMemo(
+    () =>
+      unreadNotifs.filter((n) =>
+        ['kinerja', 'kpi', 'program_kerja', 'lpj', 'rab', 'rapot_kinerja', 'berita_acara', 'periode_kinerja'].includes(
+          String(n.targetMenu || '').toLowerCase()
+        )
+      ),
+    [unreadNotifs]
+  );
+  const dashboardUnreadNotifs = useMemo(
+    () =>
+      unreadNotifs.filter((n) =>
+        ['awal', 'dashboard', 'pengumuman'].includes(String(n.targetMenu || '').toLowerCase())
+      ),
+    [unreadNotifs]
+  );
+
   const unsignedPayrollsCount = useMemo(() => myPayrolls.filter((p) => !p.isSigned).length, [myPayrolls]);
   const unsignedBeritaAcaraCount = useMemo(() => myBeritaAcara.filter((b) => !b.isSigned).length, [myBeritaAcara]);
-  const totalTtdBadgeCount = unsignedPayrollsCount + unsignedBeritaAcaraCount;
+  const payrollUnreadCount = useMemo(
+    () => ttdUnreadNotifs.filter((n) => ['ttd', 'payroll'].includes(String(n.targetMenu || '').toLowerCase())).length,
+    [ttdUnreadNotifs]
+  );
+  const baUnreadCount = useMemo(
+    () => ttdUnreadNotifs.filter((n) => String(n.targetMenu || '').toLowerCase() === 'berita_acara').length,
+    [ttdUnreadNotifs]
+  );
+  const effectivePayrollBadgeCount = Math.max(unsignedPayrollsCount, payrollUnreadCount);
+  const effectiveBaBadgeCount = Math.max(unsignedBeritaAcaraCount, baUnreadCount);
+  const totalTtdBadgeCount = effectivePayrollBadgeCount + effectiveBaBadgeCount;
+
   const pendingActivitiesCount = useMemo(() => {
     const actedIds = new Set(myActivityActions.map((a) => a.activityId));
     return myActivities.filter((act) => !actedIds.has(act.id)).length;
@@ -770,17 +900,22 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         !seenSet.has(getActivitySignature(act))
     ).length;
   }, [myActivities, myActivityActions, seenActivityKeys]);
-  const activityBadgeCount = pendingActivitiesCount + updatedActivitiesCount;
+  const activityBadgeCount = Math.max(pendingActivitiesCount + updatedActivitiesCount, kegiatanUnreadNotifs.length);
+
+  const effectiveTanggalPentingBadge = Math.max(newImportantDatesCount, tgpUnreadNotifs.length);
+  const riwayatBadgeCount = riwayatUnreadNotifs.length;
+
   const kepalaUnitPendingCount = useMemo(
     () => kepalaUnitQueue.filter((c) => c.statusKepalaUnit === 'MENUNGGU' && c.statusAkhir === 'MENUNGGU').length,
     [kepalaUnitQueue]
   );
   const isPenilaiKpi = Boolean(dashboardSummary?.supervisoryAccess?.isPenilai);
   const pendingPenilaianKpiCount = dashboardSummary?.supervisoryAccess?.pendingPenilaianKpiCount || 0;
+  const effectivePenilaianKpiBadge = Math.max(pendingPenilaianKpiCount, kepalaUnitUnreadNotifs.length);
   const pelihatModulesCount = dashboardSummary?.supervisoryAccess?.pelihatModulesCount || 0;
   const hasKepalaUnitAccess = Boolean(staff.isKepalaUnit || isPenilaiKpi || pelihatModulesCount > 0);
   const kepalaUnitBadgeTotal =
-    (staff.isKepalaUnit ? kepalaUnitPendingCount : 0) + (isPenilaiKpi ? pendingPenilaianKpiCount : 0);
+    (staff.isKepalaUnit ? kepalaUnitPendingCount : 0) + (isPenilaiKpi ? effectivePenilaianKpiBadge : 0);
 
   const kepalaUnitSections = useMemo(() => {
     const sections: {
@@ -802,7 +937,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         key: 'penilaian_kpi',
         label: 'Verifikator KPI',
         subtitle: 'Penilaian KPI Pegawai',
-        badge: pendingPenilaianKpiCount,
+        badge: effectivePenilaianKpiBadge,
       });
     }
     if (pelihatModulesCount > 0) {
@@ -813,7 +948,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
       });
     }
     return sections;
-  }, [staff.isKepalaUnit, kepalaUnitPendingCount, isPenilaiKpi, pendingPenilaianKpiCount, pelihatModulesCount]);
+  }, [staff.isKepalaUnit, kepalaUnitPendingCount, isPenilaiKpi, effectivePenilaianKpiBadge, pelihatModulesCount]);
 
   const effectiveKuSection: 'cuti' | 'penilaian_kpi' | 'pelihat' = kepalaUnitSections.some(
     (s) => s.key === kepalaUnitSection
@@ -822,14 +957,13 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     : kepalaUnitSections[0]?.key || 'cuti';
 
   const kontrolPendingCount = dashboardSummary?.mySummary?.kontrolPendingToday || 0;
+  const kontrolBadgeCount = Math.max(kontrolPendingCount, kontrolUnreadNotifs.length);
   const kinerjaBadgeCount = useMemo(() => {
     if (!dashboardSummary) return 0;
-    const unreadNotif = dashboardSummary.notifications.filter(
-      (n) => !n.isRead && n.targetMenu !== 'tanggal_penting' && n.targetMenu !== 'kegiatan'
-    ).length;
+    const unreadNotif = kinerjaUnreadNotifs.length;
     const extraOpenPeriod = Math.max(0, unseenOpenPeriods.length - unreadPeriodNotifs.length);
     return unreadNotif + extraOpenPeriod;
-  }, [dashboardSummary, unseenOpenPeriods.length, unreadPeriodNotifs.length]);
+  }, [dashboardSummary, kinerjaUnreadNotifs.length, unseenOpenPeriods.length, unreadPeriodNotifs.length]);
 
   // Active colleagues & Kepala Unit choices
   const activeColleagues = useMemo(
@@ -1104,6 +1238,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
       const stmt = `Saya ${staff.namaLengkap} menyatakan telah menerima mukafaah periode ${signingPayroll.periodeLabel} sebesar ${formatRupiah(signingPayroll.totalMukafaah)} dengan benar.`;
       await signPayrollRecord(signingPayroll, dataUrl, stmt);
       setSigningPayroll(null);
+      markNotificationsByMenus(['ttd', 'payroll']);
       setFeedback({ type: 'ok', text: 'Tanda tangan slip gaji berhasil disimpan.' });
       await loadAll();
     } catch (err) {
@@ -1121,6 +1256,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     try {
       await signBeritaAcara(signingBeritaAcara.id, dataUrl);
       setSigningBeritaAcara(null);
+      markNotificationsByMenus(['berita_acara', 'ttd']);
       setFeedback({ type: 'ok', text: 'Tanda tangan Berita Acara berhasil disimpan.' });
       await loadAll();
     } catch (err) {
@@ -1403,12 +1539,31 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
             return true;
           };
 
-          const showSlipGaji = unsignedPayrollsCount > 0 && isCatVisible('slip_gaji');
-          const showBeritaAcara = unsignedBeritaAcaraCount > 0 && isCatVisible('berita_acara');
-          const visibleTtdCount = (showSlipGaji ? unsignedPayrollsCount : 0) + (showBeritaAcara ? unsignedBeritaAcaraCount : 0);
+          const showSlipGaji = effectivePayrollBadgeCount > 0 && isCatVisible('slip_gaji');
+          const showBeritaAcara = effectiveBaBadgeCount > 0 && isCatVisible('berita_acara');
+          const visibleTtdCount = (showSlipGaji ? effectivePayrollBadgeCount : 0) + (showBeritaAcara ? effectiveBaBadgeCount : 0);
+          const showRiwayat = riwayatBadgeCount > 0 && isCatVisible('izin_cuti');
+          const showKontrol = kontrolBadgeCount > 0 && isCatVisible('tugas_kinerja');
+          const nonPeriodKinerjaNotifs = kinerjaUnreadNotifs.filter(
+            (n) => n.type !== 'PERIOD_OPEN' && String(n.targetMenu || '').toLowerCase() !== 'berita_acara'
+          );
+          const showKinerjaProgress = nonPeriodKinerjaNotifs.length > 0 && (isCatVisible('tugas_kinerja') || isCatVisible('periode_kinerja'));
+          const kinerjaTargetMenus = Array.from(
+            new Set(
+              nonPeriodKinerjaNotifs
+                .map((n) => String(n.targetMenu || '').toLowerCase())
+                .filter((m) => ['kpi', 'program_kerja', 'lpj', 'rab', 'rapot_kinerja'].includes(m))
+            )
+          );
+          const directKinerjaSubtab: KinerjaEmployeeSubtab | undefined =
+            kinerjaTargetMenus.length === 1 ? (kinerjaTargetMenus[0] as KinerjaEmployeeSubtab) : undefined;
+          const showKepalaUnitVerif = isPenilaiKpi && effectivePenilaianKpiBadge > 0 && isCatVisible('tugas_kinerja');
+          const showKepalaUnitCuti = Boolean(staff.isKepalaUnit) && kepalaUnitPendingCount > 0 && isCatVisible('izin_cuti');
+          const showDashboardBroadcasts =
+            dashboardUnreadNotifs.length > 0 && (isCatVisible('pengumuman') || isCatVisible('izin_cuti'));
           const showPeriod = periodAlertCount > 0 && isCatVisible('periode_kinerja');
           const showActivity = activityBadgeCount > 0 && isCatVisible('kegiatan');
-          const showTgp = newImportantDatesCount > 0 && isCatVisible('tanggal_penting');
+          const showTgp = effectiveTanggalPentingBadge > 0 && isCatVisible('tanggal_penting');
           const showAbsensiCheckInReminder =
             isCatVisible('pengingat_absensi') &&
             !isLiburToday &&
@@ -1423,6 +1578,12 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
 
           const hasAnyNotif =
             visibleTtdCount > 0 ||
+            showRiwayat ||
+            showKontrol ||
+            showKinerjaProgress ||
+            showKepalaUnitVerif ||
+            showKepalaUnitCuti ||
+            showDashboardBroadcasts ||
             showPeriod ||
             showActivity ||
             showTgp ||
@@ -1440,8 +1601,54 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 <div className="text-xs text-[#1F2937] space-y-1">
                   <p className="font-bold">Pemberitahuan Tindak Lanjut</p>
                   <div className="text-[#4B5563] space-y-0.5">
-                    {showSlipGaji && <p>• {unsignedPayrollsCount} slip gaji belum ditandatangani</p>}
-                    {showBeritaAcara && <p>• {unsignedBeritaAcaraCount} berita acara belum ditandatangani</p>}
+                    {showSlipGaji && (
+                      <p>
+                        •{' '}
+                        {unsignedPayrollsCount > 0
+                          ? `${unsignedPayrollsCount} slip gaji belum ditandatangani`
+                          : `${payrollUnreadCount} pembaruan slip gaji`}
+                      </p>
+                    )}
+                    {showBeritaAcara && (
+                      <p>
+                        •{' '}
+                        {unsignedBeritaAcaraCount > 0
+                          ? `${unsignedBeritaAcaraCount} berita acara belum ditandatangani`
+                          : `${baUnreadCount} pembaruan berita acara`}
+                      </p>
+                    )}
+                    {showRiwayat && (
+                      <p>
+                        • Riwayat Kehadiran &amp; Izin ({riwayatBadgeCount}):{' '}
+                        <strong>{riwayatUnreadNotifs[0].title}</strong> — {riwayatUnreadNotifs[0].message}
+                      </p>
+                    )}
+                    {showKontrol && (
+                      <p>
+                        • Kontrol Kerja:{' '}
+                        {kontrolPendingCount > 0
+                          ? `${kontrolPendingCount} checklist tugas hari ini belum diselesaikan`
+                          : `${kontrolUnreadNotifs[0]?.title} — ${kontrolUnreadNotifs[0]?.message}`}
+                      </p>
+                    )}
+                    {showKinerjaProgress && (
+                      <>
+                        {nonPeriodKinerjaNotifs.slice(0, 2).map((n) => (
+                          <p key={n.id}>
+                            • <strong>{n.title}:</strong> {n.message}
+                          </p>
+                        ))}
+                        {nonPeriodKinerjaNotifs.length > 2 && (
+                          <p>• Dan {nonPeriodKinerjaNotifs.length - 2} pembaruan progress kinerja lainnya</p>
+                        )}
+                      </>
+                    )}
+                    {showKepalaUnitVerif && (
+                      <p>• Verifikator KPI: {effectivePenilaianKpiBadge} penilaian KPI menunggu verifikasi Anda</p>
+                    )}
+                    {showKepalaUnitCuti && (
+                      <p>• Kepala Unit: {kepalaUnitPendingCount} pengajuan cuti menunggu persetujuan Tahap 1</p>
+                    )}
                     {showPeriod && (
                       <p>
                         • Periode pengisian kinerja dibuka:{' '}
@@ -1458,9 +1665,24 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                         {pendingActivitiesCount > 0 && `${pendingActivitiesCount} kegiatan menunggu konfirmasi`}
                         {pendingActivitiesCount > 0 && updatedActivitiesCount > 0 && ' · '}
                         {updatedActivitiesCount > 0 && `${updatedActivitiesCount} pembaruan kegiatan dari Admin`}
+                        {pendingActivitiesCount === 0 &&
+                          updatedActivitiesCount === 0 &&
+                          `${kegiatanUnreadNotifs.length} pemberitahuan kegiatan baru`}
                       </p>
                     )}
-                    {showTgp && <p>• {newImportantDatesCount} tanggal penting baru / diperbarui Admin</p>}
+                    {showTgp && <p>• {effectiveTanggalPentingBadge} tanggal penting baru / diperbarui Admin</p>}
+                    {showDashboardBroadcasts && (
+                      <>
+                        {dashboardUnreadNotifs.slice(0, 2).map((n) => (
+                          <p key={n.id}>
+                            • <strong>{n.title}:</strong> {n.message}
+                          </p>
+                        ))}
+                        {dashboardUnreadNotifs.length > 2 && (
+                          <p>• Dan {dashboardUnreadNotifs.length - 2} info/pengumuman baru lainnya</p>
+                        )}
+                      </>
+                    )}
                     {showAbsensiCheckInReminder && (
                       <p>• Pengingat presensi: Anda belum melakukan Check In hari ini</p>
                     )}
@@ -1474,26 +1696,69 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 {visibleTtdCount > 0 && (
                   <button
                     type="button"
-                    onClick={() => navigateTab('ttd')}
-                    className="px-3 py-1.5 rounded-xl bg-[#093275] text-white text-xs font-semibold hover:bg-[#062152]"
+                    onClick={openTtdTab}
+                    className="px-3 py-1.5 rounded-xl bg-[#093275] text-white text-xs font-semibold hover:bg-[#062152] whitespace-nowrap shrink-0"
                   >
                     Buka TTD ({visibleTtdCount})
                   </button>
                 )}
-                {showPeriod && (
+                {showRiwayat && (
                   <button
                     type="button"
-                    onClick={openKinerjaFromAlert}
-                    className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
+                    onClick={() => openRiwayatTab()}
+                    className="px-3 py-1.5 rounded-xl bg-teal-600 text-white text-xs font-semibold hover:bg-teal-700 whitespace-nowrap shrink-0"
                   >
-                    Buka Kinerja ({periodAlertCount})
+                    Riwayat ({riwayatBadgeCount})
+                  </button>
+                )}
+                {showKontrol && (
+                  <button
+                    type="button"
+                    onClick={openKontrolKerjaTab}
+                    className="px-3 py-1.5 rounded-xl bg-sky-600 text-white text-xs font-semibold hover:bg-sky-700 whitespace-nowrap shrink-0"
+                  >
+                    Kontrol Kerja ({kontrolBadgeCount})
+                  </button>
+                )}
+                {(showPeriod || showKinerjaProgress) && (
+                  <button
+                    type="button"
+                    onClick={() => openKinerjaFromAlert(directKinerjaSubtab)}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 whitespace-nowrap shrink-0"
+                  >
+                    Buka Kinerja ({kinerjaBadgeCount || periodAlertCount})
+                  </button>
+                )}
+                {showKepalaUnitVerif && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      markNotificationsByMenus(['penilaian_kpi', 'kepala_unit']);
+                      setKepalaUnitSection('penilaian_kpi');
+                      navigateTab('kepala_unit');
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-purple-600 text-white text-xs font-semibold hover:bg-purple-700 whitespace-nowrap shrink-0"
+                  >
+                    Nilai KPI ({effectivePenilaianKpiBadge})
+                  </button>
+                )}
+                {showKepalaUnitCuti && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setKepalaUnitSection('cuti');
+                      navigateTab('kepala_unit');
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-purple-700 text-white text-xs font-semibold hover:bg-purple-800 whitespace-nowrap shrink-0"
+                  >
+                    ACC Cuti ({kepalaUnitPendingCount})
                   </button>
                 )}
                 {showActivity && (
                   <button
                     type="button"
                     onClick={openKegiatanTab}
-                    className="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-semibold hover:bg-amber-700"
+                    className="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-semibold hover:bg-amber-700 whitespace-nowrap shrink-0"
                   >
                     Buka Kegiatan ({activityBadgeCount})
                   </button>
@@ -1502,9 +1767,18 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   <button
                     type="button"
                     onClick={openTanggalPentingModal}
-                    className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700"
+                    className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 whitespace-nowrap shrink-0"
                   >
-                    Tanggal Penting ({newImportantDatesCount})
+                    Tanggal Penting ({effectiveTanggalPentingBadge})
+                  </button>
+                )}
+                {showDashboardBroadcasts && (
+                  <button
+                    type="button"
+                    onClick={() => markNotificationsByMenus(['awal', 'dashboard', 'pengumuman'])}
+                    className="px-3 py-1.5 rounded-xl border border-slate-300 bg-slate-50 text-slate-700 text-xs font-semibold hover:bg-slate-100 whitespace-nowrap shrink-0"
+                  >
+                    Tandai Dibaca
                   </button>
                 )}
               </div>
@@ -1934,13 +2208,17 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => {
-                    setRiwayatTab('absensi');
-                    navigateTab('riwayat');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className="p-3 rounded-2xl border border-slate-200 bg-[#F7F9FC] hover:border-[#093275] hover:bg-blue-50/40 text-left transition-colors min-h-[48px]"
+                  onClick={() => openRiwayatTab()}
+                  className="relative p-3 rounded-2xl border border-slate-200 bg-[#F7F9FC] hover:border-[#093275] hover:bg-blue-50/40 text-left transition-colors min-h-[48px]"
                 >
+                  {riwayatBadgeCount > 0 && (
+                    <span
+                      title={`${riwayatBadgeCount} pembaruan riwayat kehadiran atau perizinan`}
+                      className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow ring-2 ring-white tabular-nums"
+                    >
+                      {riwayatBadgeCount}
+                    </span>
+                  )}
                   <div className="flex items-center gap-1.5 mb-1">
                     <Clock className="w-4 h-4 text-emerald-700" />
                     <ClipboardList className="w-4 h-4 text-[#093275]" />
@@ -1956,12 +2234,12 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   onClick={openTanggalPentingModal}
                   className="relative p-3 rounded-2xl border border-slate-200 bg-[#F7F9FC] hover:border-[#093275] hover:bg-blue-50/40 text-left transition-colors min-h-[48px]"
                 >
-                  {newImportantDatesCount > 0 && (
+                  {effectiveTanggalPentingBadge > 0 && (
                     <span
-                      title={`${newImportantDatesCount} agenda Tanggal Penting baru`}
+                      title={`${effectiveTanggalPentingBadge} agenda Tanggal Penting baru`}
                       className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow ring-2 ring-white tabular-nums"
                     >
-                      {newImportantDatesCount}
+                      {effectiveTanggalPentingBadge}
                     </span>
                   )}
                   <Calendar className="w-4 h-4 text-[#093275] mb-1" />
@@ -1973,15 +2251,15 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => navigateTab('kontrol_kerja')}
+                  onClick={openKontrolKerjaTab}
                   className="relative p-3 rounded-2xl bg-[#093275] hover:bg-[#062152] text-white text-left transition-colors min-h-[48px] shadow-sm"
                 >
-                  {kontrolPendingCount > 0 && (
+                  {kontrolBadgeCount > 0 && (
                     <span
-                      title={`${kontrolPendingCount} kontrol kerja belum selesai`}
+                      title={`${kontrolBadgeCount} kontrol kerja perlu diperhatikan`}
                       className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow ring-2 ring-white tabular-nums"
                     >
-                      {kontrolPendingCount}
+                      {kontrolBadgeCount}
                     </span>
                   )}
                   <ClipboardCheck className="w-4 h-4 text-blue-200 mb-1" />
@@ -1989,6 +2267,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   <span className="block text-[10px] text-blue-100/80">
                     {kontrolPendingCount > 0
                       ? `${kontrolPendingCount} tugas belum selesai`
+                      : kontrolUnreadNotifs.length > 0
+                      ? `${kontrolUnreadNotifs.length} pembaruan baru`
                       : 'Checklist tugas harian'}
                   </span>
                 </button>
@@ -2365,6 +2645,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
             school={school}
             directory={directory}
             journals={myJournals}
+            initialSubtab={tab === 'kinerja' ? kinerjaInitialSubtab : undefined}
             resetMenuKey={kinerjaResetKey}
             standaloneModule={
               tab === 'kontrol_kerja'
@@ -2374,7 +2655,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 : null
             }
             onSubtabChange={setKinerjaSubtabActive}
-            onOpenKontrolKerja={() => navigateTab('kontrol_kerja')}
+            onOpenKontrolKerja={openKontrolKerjaTab}
             journalYearFilter={journalYearFilter}
             onChangeJournalYearFilter={setJournalYearFilter}
             onOpenNewJournal={() => {
@@ -2423,7 +2704,12 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                     <button
                       key={sec.key}
                       type="button"
-                      onClick={() => setKepalaUnitSection(sec.key)}
+                      onClick={() => {
+                        if (sec.key === 'penilaian_kpi') {
+                          markNotificationsByMenus(['penilaian_kpi', 'kepala_unit']);
+                        }
+                        setKepalaUnitSection(sec.key);
+                      }}
                       className={`relative flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border text-left transition-colors ${
                         active
                           ? 'bg-[#093275] text-white border-[#093275] shadow-sm'
@@ -2895,7 +3181,9 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                     key={item.id}
                     type="button"
                     onClick={() => {
-                      if (item.id === 'kegiatan') {
+                      if (item.id === 'ttd') {
+                        openTtdTab();
+                      } else if (item.id === 'kegiatan') {
                         openKegiatanTab();
                       } else if (item.id === 'kinerja') {
                         openKinerjaFromAlert();
