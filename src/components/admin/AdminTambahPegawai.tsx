@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   CalendarClock,
   Camera,
   CheckCircle2,
@@ -629,64 +630,687 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Header & Controls */}
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div>
-          <h3 className="text-base font-bold text-[#1F2937]">Tambah & Kelola Data Pegawai</h3>
-          <p className="text-xs text-[#6B7280]">
-            Kelola identitas, kontrak, jadwal Senin–Minggu, komponen payroll default, dan akses login pegawai.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setRevealedPasswords({});
-              setAllPwdSearch('');
-              setShowAllPasswordsModal(true);
-            }}
-            className="px-4 py-2.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-semibold flex items-center justify-center gap-2 min-h-[42px]"
-          >
-            <KeyRound className="w-4 h-4" />
-            Reset &amp; Lihat Password
-          </button>
-          <button
-            type="button"
-            onClick={openAddForm}
-            className="px-4 py-2.5 rounded-xl bg-[#0A3A82] hover:bg-[#062454] text-white text-xs font-semibold flex items-center justify-center gap-2 min-h-[42px]"
-          >
-            <UserPlus className="w-4 h-4" />
-            Tambah Pegawai Baru
-          </button>
-        </div>
-      </div>
-
-      {/* Add / Edit Form (Sections A–F) */}
-      {showForm && (
-        <form onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 md:p-5 space-y-6">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div>
-              <h4 className="text-sm font-bold text-[#0A3A82]">
-                {isNew ? 'Formulir Pegawai Baru (Bagian A–F)' : `Edit Data Pegawai: ${form.namaLengkap}`}
-              </h4>
-              <p className="text-[11px] text-[#6B7280]">
-                Lengkapi data kepegawaian dengan benar. Perubahan status tidak menghapus histori absensi maupun gaji.
-              </p>
+      {showAllPasswordsModal ? (
+        <div className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={closeAllPasswordsModal}
+                className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#093275] text-xs font-semibold whitespace-nowrap shrink-0"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Kembali
+              </button>
+              <div className="min-w-0">
+                <h3 className="text-base font-bold text-[#1F2937] flex items-center gap-2">
+                  <KeyRound className="w-4 h-4 text-[#093275] shrink-0" />
+                  <span>Reset &amp; Lihat Password Semua Pegawai</span>
+                </h3>
+                <p className="text-xs text-[#6B7280] mt-0.5">
+                  Klik ikon mata untuk melihat password akun pegawai, menyalin, atau mereset password baru.
+                </p>
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setShowForm(false)}
-              className="p-2 rounded-lg hover:bg-slate-100 text-[#6B7280]"
-            >
-              <X className="w-4 h-4" />
-            </button>
           </div>
 
-          {/* Section A: Identitas Pegawai */}
-          <div className="space-y-3">
-            <h5 className="text-xs font-bold uppercase tracking-wider text-[#0A3A82] bg-blue-50 px-3 py-1.5 rounded-lg inline-block">
-              A. Identitas Pegawai
-            </h5>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50 p-3 rounded-2xl border border-slate-200">
+            <div className="relative flex-1">
+              <Search className="w-3.5 h-3.5 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={allPwdSearch}
+                onChange={(e) => setAllPwdSearch(e.target.value)}
+                placeholder="Cari nama, username, atau jabatan pegawai..."
+                className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"
+              />
+            </div>
+            <span className="text-xs text-[#6B7280] shrink-0 px-1 tabular-nums">
+              Total:{' '}
+              <strong className="text-[#1F2937]">
+                {
+                  staffList.filter((s) => {
+                    const q = allPwdSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      s.namaLengkap.toLowerCase().includes(q) ||
+                      (s.username || '').toLowerCase().includes(q) ||
+                      s.jabatan.toLowerCase().includes(q)
+                    );
+                  }).length
+                }
+              </strong>{' '}
+              pegawai
+            </span>
+          </div>
+
+          <div className="overflow-x-auto border border-slate-200 rounded-2xl">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead className="bg-[#093275] text-white">
+                <tr>
+                  <th className="py-3 px-3.5">Pegawai</th>
+                  <th className="py-3 px-3.5">Username</th>
+                  <th className="py-3 px-3.5">Password Saat Ini</th>
+                  <th className="py-3 px-3.5 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {staffList
+                  .filter((s) => {
+                    const q = allPwdSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      s.namaLengkap.toLowerCase().includes(q) ||
+                      (s.username || '').toLowerCase().includes(q) ||
+                      s.jabatan.toLowerCase().includes(q)
+                    );
+                  })
+                  .map((s) => {
+                    const entry = revealedPasswords[s.id];
+                    return (
+                      <tr key={s.id} className="hover:bg-slate-50/80 transition-colors">
+                        <td className="py-3 px-3.5">
+                          <div className="font-semibold text-[#1F2937]">{s.namaLengkap}</div>
+                          <div className="text-[11px] text-[#6B7280]">{s.jabatan}</div>
+                        </td>
+                        <td className="py-3 px-3.5 font-mono-tabular text-[#093275] font-semibold">
+                          @{s.username || '-'}
+                        </td>
+                        <td className="py-3 px-3.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {entry?.visible ? (
+                              entry.value !== null ? (
+                                <span className="px-2 py-1 rounded-lg bg-indigo-50 border border-indigo-200 font-mono-tabular font-bold text-indigo-900 select-all">
+                                  {entry.value}
+                                </span>
+                              ) : (
+                                <span className="text-[11px] text-amber-700 font-medium">
+                                  {entry.note || 'Belum tersimpan — reset dulu'}
+                                </span>
+                              )
+                            ) : s.hasSavedPassword === false ? (
+                              <span className="text-[11px] text-amber-700">
+                                Belum tersimpan (reset untuk melihat)
+                              </span>
+                            ) : (
+                              <span className="font-mono-tabular tracking-widest text-slate-400">••••••••</span>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => void handleToggleRevealPassword(s.id)}
+                              className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-semibold text-[#093275] inline-flex items-center gap-1 whitespace-nowrap"
+                              title={entry?.visible ? 'Sembunyikan password' : 'Lihat password'}
+                            >
+                              {entry?.visible ? (
+                                <>
+                                  <EyeOff className="w-3 h-3" /> Tutup
+                                </>
+                              ) : (
+                                <>
+                                  <Eye className="w-3 h-3" /> {entry?.loading ? '...' : 'Lihat'}
+                                </>
+                              )}
+                            </button>
+
+                            {entry?.visible && entry.value && (
+                              <button
+                                type="button"
+                                onClick={() => void handleCopyPassword(entry.value!, s.namaLengkap)}
+                                className="px-2.5 py-1 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-[11px] font-semibold text-emerald-700 inline-flex items-center gap-1 whitespace-nowrap"
+                              >
+                                <Copy className="w-3 h-3" /> Salin
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3 px-3.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => openResetPasswordModal(s)}
+                            className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#093275] border border-blue-200 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                          >
+                            <KeyRound className="w-3 h-3" /> Reset Password
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : viewRiwayatStaff ? (() => {
+        const staffAttAll = attendanceList
+          .filter((a) => a.staffId === viewRiwayatStaff.id)
+          .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
+        const [startYearStr, endYearStr] = attTaFilter.split('/');
+        const startYear = Number(startYearStr) || getJakartaDateParts().year;
+        const endYear = Number(endYearStr) || startYear + 1;
+
+        let filteredAtt: AttendanceRecord[] = [];
+        let periodDescription = '';
+        if (attMonthFilter === 'ALL') {
+          const minIso = `${startYear}-07-01`;
+          const maxIso = `${endYear}-06-30`;
+          filteredAtt = staffAttAll.filter((a) => a.tanggal >= minIso && a.tanggal <= maxIso);
+          periodDescription = `Tahun Ajaran ${attTaFilter} (Juli ${startYear} – Juni ${endYear})`;
+        } else {
+          const targetYear = attMonthFilter >= 7 ? startYear : endYear;
+          const periodSet = new Set(getAttendancePeriodDates(attMonthFilter, targetYear));
+          filteredAtt = staffAttAll.filter((a) => periodSet.has(a.tanggal));
+          const prevMonthName = NAMA_BULAN[attMonthFilter === 1 ? 11 : attMonthFilter - 2];
+          const currMonthName = NAMA_BULAN[attMonthFilter - 1];
+          periodDescription = `Periode 26 ${prevMonthName} s/d 25 ${currMonthName} ${targetYear}`;
+        }
+
+        const totalTepat = filteredAtt.filter((a) => a.statusMasuk === 'Tepat Waktu').length;
+        const totalTelat = filteredAtt.filter((a) => a.statusMasuk === 'Terlambat').length;
+
+        const staffCuti = cutiList
+          .filter((c) => c.staffId === viewRiwayatStaff.id)
+          .sort((a, b) => b.tanggalMulai.localeCompare(a.tanggalMulai));
+        const staffIzin = izinList
+          .filter((i) => i.staffId === viewRiwayatStaff.id)
+          .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
+
+        return (
+          <div className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setViewRiwayatStaff(null)}
+                  className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#093275] text-xs font-semibold whitespace-nowrap shrink-0"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  Kembali
+                </button>
+                <div className="min-w-0">
+                  <h3 className="text-base font-bold text-[#1F2937] flex items-center gap-2 truncate">
+                    <CalendarClock className="w-4 h-4 text-[#093275] shrink-0" />
+                    <span className="truncate">Riwayat Kehadiran &amp; Perizinan — {viewRiwayatStaff.namaLengkap}</span>
+                  </h3>
+                  <p className="text-xs text-[#6B7280] mt-0.5 tabular-nums">
+                    {viewRiwayatStaff.jabatan} · {filteredAtt.length} absensi · {staffCuti.length + staffIzin.length} perizinan
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setRiwayatTab('absensi')}
+                className={`flex-1 min-w-[160px] py-2.5 px-3.5 rounded-xl text-xs font-bold transition-colors ${
+                  riwayatTab === 'absensi'
+                    ? 'bg-[#093275] text-white shadow-sm'
+                    : 'bg-slate-50 text-[#1F2937] border border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                Riwayat Absensi ({filteredAtt.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setRiwayatTab('perizinan')}
+                className={`flex-1 min-w-[160px] py-2.5 px-3.5 rounded-xl text-xs font-bold transition-colors ${
+                  riwayatTab === 'perizinan'
+                    ? 'bg-[#093275] text-white shadow-sm'
+                    : 'bg-slate-50 text-[#1F2937] border border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                Riwayat Perizinan ({staffCuti.length + staffIzin.length})
+              </button>
+            </div>
+
+            <div className="text-xs space-y-4">
+              {riwayatTab === 'absensi' ? (
+                <>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+                    <div className="grid grid-cols-2 gap-2.5 flex-1">
+                      <div>
+                        <label className="block text-[10px] font-bold text-[#6B7280] uppercase mb-1">
+                          Tahun Ajaran
+                        </label>
+                        <select
+                          value={attTaFilter}
+                          onChange={(e) => setAttTaFilter(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold"
+                        >
+                          {getAcademicYearOptions().map((ta) => (
+                            <option key={ta} value={ta}>
+                              {ta}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-[#6B7280] uppercase mb-1">
+                          Bulan
+                        </label>
+                        <select
+                          value={attMonthFilter}
+                          onChange={(e) =>
+                            setAttMonthFilter(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value))
+                          }
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold"
+                        >
+                          <option value="ALL">Semua Bulan</option>
+                          {NAMA_BULAN.map((m, idx) => (
+                            <option key={m} value={idx + 1}>
+                              {m}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 pt-1 sm:pt-4">
+                      <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold text-[11px] tabular-nums">
+                        TW: {totalTepat}
+                      </span>
+                      <span className="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 font-bold text-[11px] tabular-nums">
+                        Telat: {totalTelat}
+                      </span>
+                    </div>
+                  </div>
+
+                  <p className="text-[11px] font-semibold text-[#093275]">{periodDescription}</p>
+
+                  {filteredAtt.length === 0 ? (
+                    <p className="text-center text-[#6B7280] py-8">Belum ada catatan absensi pada periode yang dipilih.</p>
+                  ) : (
+                    <div className="overflow-x-auto border border-slate-200 rounded-2xl">
+                      <table className="w-full text-left border-collapse">
+                        <thead className="bg-[#093275] text-white">
+                          <tr>
+                            <th className="py-3 px-3.5">Tanggal</th>
+                            <th className="py-3 px-3.5">Masuk</th>
+                            <th className="py-3 px-3.5">Pulang</th>
+                            <th className="py-3 px-3.5">Lokasi</th>
+                            <th className="py-3 px-3.5">Status</th>
+                            <th className="py-3 px-3.5 text-right">Aksi</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {filteredAtt.map((a) => (
+                            <tr key={a.id} className="hover:bg-slate-50/80 transition-colors">
+                              <td className="py-3 px-3.5 font-mono-tabular font-semibold">{formatTanggalID(a.tanggal)}</td>
+                              <td className="py-3 px-3.5 font-mono-tabular">
+                                <div>{a.jamCheckIn || '-'}</div>
+                                <div className="text-[10px] text-[#6B7280]">{a.statusMasuk || '-'}</div>
+                                {a.alasanMasukLibur && (
+                                  <div className="text-[10px] text-blue-700 mt-0.5">
+                                    Alasan: {a.alasanMasukLibur}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="py-3 px-3.5 font-mono-tabular">
+                                <div>{a.jamCheckOut || '-'}</div>
+                                {a.statusPulang && (
+                                  <div className="text-[10px] text-[#6B7280]">{a.statusPulang}</div>
+                                )}
+                              </td>
+                              <td className="py-3 px-3.5">
+                                <div>{a.lokasiMasukNama || '-'}</div>
+                                {a.jarakMasukMeter > 0 && (
+                                  <div className="text-[10px] text-[#6B7280] tabular-nums">{a.jarakMasukMeter}m</div>
+                                )}
+                              </td>
+                              <td className="py-3 px-3.5">
+                                <span
+                                  className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
+                                    a.statusHari
+                                  )}`}
+                                >
+                                  {a.statusHari}
+                                </span>
+                              </td>
+                              <td className="py-3 px-3.5 text-right">
+                                <div className="inline-flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingAtt(a);
+                                      setEditAttForm({
+                                        tanggal: a.tanggal,
+                                        jamCheckIn: a.jamCheckIn || '',
+                                        jamCheckOut: a.jamCheckOut || '',
+                                        statusMasuk: a.statusMasuk || 'Tepat Waktu',
+                                        statusPulang: a.statusPulang || '',
+                                        statusHari: a.statusHari || 'Sudah Check Out',
+                                        lokasiMasukNama: a.lokasiMasukNama || '',
+                                        materiPengajaran: a.materiPengajaran || '',
+                                      });
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#093275] hover:bg-blue-100 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                                  >
+                                    <Edit3 className="w-3 h-3" /> Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteAtt(a)}
+                                    className="px-2.5 py-1 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                                  >
+                                    <Trash2 className="w-3 h-3" /> Hapus
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="space-y-4">
+                  <div>
+                    <h4 className="font-bold text-[#1F2937] mb-2">Pengajuan Cuti (2 Tahap Persetujuan)</h4>
+                    {staffCuti.length === 0 ? (
+                      <p className="text-[#6B7280] bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+                        Belum ada pengajuan cuti.
+                      </p>
+                    ) : (
+                      <div className="space-y-2.5">
+                        {staffCuti.map((c) => {
+                          const waitingAdmin = c.statusKepalaUnit === 'DISETUJUI' && c.statusAdmin === 'MENUNGGU';
+                          return (
+                            <div key={c.id} className="p-4 rounded-2xl border border-slate-200 space-y-2 bg-white">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-bold text-sm text-[#1F2937]">
+                                  {c.jenisCuti} ({c.jumlahHari} hari)
+                                </span>
+                                <span
+                                  className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
+                                    c.statusAkhir
+                                  )}`}
+                                >
+                                  {c.statusAkhir}
+                                </span>
+                              </div>
+                              <p className="text-[#6B7280]">
+                                {formatTanggalID(c.tanggalMulai)} s/d {formatTanggalID(c.tanggalBerakhir)} · Pengganti:{' '}
+                                <strong>{c.penggantiNama || '-'}</strong>
+                              </p>
+                              <p className="text-[#1F2937]">{c.alasan}</p>
+                              <p className="text-[11px] text-[#6B7280]">
+                                Tahap 1 ({c.kepalaUnitNama}): <strong>{c.statusKepalaUnit}</strong> · Tahap 2 (Admin):{' '}
+                                <strong>{c.statusAdmin}</strong>
+                              </p>
+                              <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
+                                {waitingAdmin && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      disabled={reviewBusyId === c.id}
+                                      onClick={async () => {
+                                        setReviewBusyId(c.id);
+                                        try {
+                                          await reviewCutiStage1Admin(c.id, 'DISETUJUI', '');
+                                          onFeedback('ok', `Cuti ${c.nama} disetujui.`);
+                                          await onRefresh();
+                                        } catch (err) {
+                                          onFeedback('err', err instanceof Error ? err.message : 'Gagal menyetujui cuti.');
+                                        } finally {
+                                          setReviewBusyId(null);
+                                        }
+                                      }}
+                                      className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-50 whitespace-nowrap"
+                                    >
+                                      <CheckCircle2 className="w-3 h-3" /> Setujui
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={reviewBusyId === c.id}
+                                      onClick={async () => {
+                                        setReviewBusyId(c.id);
+                                        try {
+                                          await reviewCutiStage1Admin(c.id, 'DITOLAK', '');
+                                          onFeedback('ok', `Cuti ${c.nama} ditolak.`);
+                                          await onRefresh();
+                                        } catch (err) {
+                                          onFeedback('err', err instanceof Error ? err.message : 'Gagal menolak cuti.');
+                                        } finally {
+                                          setReviewBusyId(null);
+                                        }
+                                      }}
+                                      className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-50 whitespace-nowrap"
+                                    >
+                                      <XCircle className="w-3 h-3" /> Tolak
+                                    </button>
+                                  </>
+                                )}
+                                {c.statusAkhir === 'DISETUJUI' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => downloadSuratCutiPdf(schoolName, c, staffList, viewRiwayatStaff)}
+                                    className="px-2.5 py-1 rounded-lg bg-[#093275] hover:bg-[#062152] text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                                  >
+                                    <Download className="w-3 h-3" /> Unduh PDF
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingCuti(c);
+                                    setEditCutiForm({
+                                      tanggalMulai: c.tanggalMulai,
+                                      tanggalBerakhir: c.tanggalBerakhir,
+                                      jumlahHari: c.jumlahHari,
+                                      jenisCuti: c.jenisCuti,
+                                      alasan: c.alasan,
+                                      tugasDilimpahkan: c.tugasDilimpahkan,
+                                      statusKepalaUnit: c.statusKepalaUnit,
+                                      statusAdmin: c.statusAdmin,
+                                      catatanAdmin: c.catatanAdmin || '',
+                                    });
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#093275] hover:bg-blue-100 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                                >
+                                  <Edit3 className="w-3 h-3" /> Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteCuti(c)}
+                                  className="px-2.5 py-1 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                                >
+                                  <Trash2 className="w-3 h-3" /> Hapus
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <h4 className="font-bold text-[#1F2937] mb-2">Pengajuan Izin Tidak Masuk</h4>
+                    {staffIzin.length === 0 ? (
+                      <p className="text-[#6B7280] bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+                        Belum ada pengajuan izin.
+                      </p>
+                    ) : (
+                      <div className="space-y-2.5">
+                        {staffIzin.map((i) => (
+                          <div key={i.id} className="p-4 rounded-2xl border border-slate-200 space-y-2 bg-white">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-bold text-sm text-[#1F2937]">
+                                {i.jenisIzin} · {formatTanggalID(i.tanggal)}
+                              </span>
+                              <span
+                                className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
+                                  i.status
+                                )}`}
+                              >
+                                {i.status}
+                              </span>
+                            </div>
+                            <p className="text-[#1F2937]">{i.alasan}</p>
+                            <p className="text-[11px] text-[#6B7280]">
+                              Pengganti: <strong>{i.penggantiNama || '-'}</strong> · Pelimpahan: {i.tugasDilimpahkan}
+                            </p>
+                            <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
+                              {i.status === 'MENUNGGU' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={reviewBusyId === i.id}
+                                    onClick={async () => {
+                                      setReviewBusyId(i.id);
+                                      try {
+                                        await reviewIzinRequest(i.id, 'DISETUJUI', '');
+                                        onFeedback('ok', `Izin ${i.nama} disetujui.`);
+                                        await onRefresh();
+                                      } catch (err) {
+                                        onFeedback('err', err instanceof Error ? err.message : 'Gagal menyetujui izin.');
+                                      } finally {
+                                        setReviewBusyId(null);
+                                      }
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-50 whitespace-nowrap"
+                                  >
+                                    <CheckCircle2 className="w-3 h-3" /> Setujui
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={reviewBusyId === i.id}
+                                    onClick={async () => {
+                                      setReviewBusyId(i.id);
+                                      try {
+                                        await reviewIzinRequest(i.id, 'DITOLAK', '');
+                                        onFeedback('ok', `Izin ${i.nama} ditolak.`);
+                                        await onRefresh();
+                                      } catch (err) {
+                                        onFeedback('err', err instanceof Error ? err.message : 'Gagal menolak izin.');
+                                      } finally {
+                                        setReviewBusyId(null);
+                                      }
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-50 whitespace-nowrap"
+                                  >
+                                    <XCircle className="w-3 h-3" /> Tolak
+                                  </button>
+                                </>
+                              )}
+                              {sanitizeSafeUrl(i.lampiranUrl) && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDocPreview({
+                                      url: sanitizeSafeUrl(i.lampiranUrl)!,
+                                      title: `Lampiran Izin · ${i.nama}`,
+                                    })
+                                  }
+                                  className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#093275] hover:bg-blue-100 border border-blue-200 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                                >
+                                  <Paperclip className="w-3 h-3" /> Lampiran Bukti
+                                </button>
+                              )}
+                              {i.status === 'DISETUJUI' && (
+                                <button
+                                  type="button"
+                                  onClick={() => downloadSuratIzinPdf(schoolName, i, staffList, viewRiwayatStaff)}
+                                  className="px-2.5 py-1 rounded-lg bg-[#093275] hover:bg-[#062152] text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                                >
+                                  <Download className="w-3 h-3" /> Unduh PDF
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingIzin(i);
+                                  setEditIzinForm({
+                                    tanggal: i.tanggal,
+                                    jenisIzin: i.jenisIzin,
+                                    alasan: i.alasan,
+                                    tugasDilimpahkan: i.tugasDilimpahkan,
+                                    status: i.status,
+                                    catatanAdmin: i.catatanAdmin || '',
+                                  });
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#093275] hover:bg-blue-100 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                              >
+                                <Edit3 className="w-3 h-3" /> Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteIzin(i)}
+                                className="px-2.5 py-1 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                              >
+                                <Trash2 className="w-3 h-3" /> Hapus
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })() : (
+        <>
+          {/* Header & Controls */}
+          <div className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-base font-bold text-[#1F2937]">Tambah &amp; Kelola Data Pegawai</h3>
+              <p className="text-xs text-[#6B7280] mt-0.5">
+                Kelola identitas, kontrak, jadwal Senin–Minggu, komponen payroll default, dan akses login pegawai.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setRevealedPasswords({});
+                  setAllPwdSearch('');
+                  setShowAllPasswordsModal(true);
+                }}
+                className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#093275] text-xs font-semibold flex items-center justify-center gap-2 min-h-[38px] whitespace-nowrap"
+              >
+                <KeyRound className="w-4 h-4" />
+                Reset &amp; Lihat Password
+              </button>
+              <button
+                type="button"
+                onClick={openAddForm}
+                className="px-4 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-semibold flex items-center justify-center gap-2 min-h-[38px] whitespace-nowrap"
+              >
+                <UserPlus className="w-4 h-4" />
+                Tambah Pegawai Baru
+              </button>
+            </div>
+          </div>
+
+          {/* Add / Edit Form (Sections A–F) */}
+          {showForm && (
+            <form onSubmit={handleSubmit} className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-4 sm:p-5 space-y-6">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                  <h4 className="text-sm font-bold text-[#093275]">
+                    {isNew ? 'Formulir Pegawai Baru (Bagian A–F)' : `Edit Data Pegawai: ${form.namaLengkap}`}
+                  </h4>
+                  <p className="text-[11px] text-[#6B7280]">
+                    Lengkapi data kepegawaian dengan benar. Perubahan status tidak menghapus histori absensi maupun gaji.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowForm(false)}
+                  className="p-2 rounded-lg hover:bg-slate-100 text-[#6B7280]"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Section A: Identitas Pegawai */}
+              <div className="space-y-3">
+                <h5 className="text-xs font-bold uppercase tracking-wider text-[#093275] bg-blue-50 px-3 py-1.5 rounded-lg inline-block">
+                  A. Identitas Pegawai
+                </h5>
             <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center gap-4">
               <div className="w-16 h-16 rounded-2xl bg-white border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
                 {sanitizeSafeUrl(form.fotoProfilUrl) ? (
@@ -707,7 +1331,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0A3A82] hover:bg-[#062454] text-white text-[11px] font-semibold cursor-pointer">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#093275] hover:bg-[#062152] text-white text-[11px] font-semibold cursor-pointer">
                     <Camera className="w-3.5 h-3.5" />
                     <span>
                       {uploadingField === 'fotoProfilUrl'
@@ -844,7 +1468,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
 
           {/* Section B: Status Kepegawaian & Peran */}
           <div className="space-y-3 border-t border-slate-100 pt-4">
-            <h5 className="text-xs font-bold uppercase tracking-wider text-[#0A3A82] bg-blue-50 px-3 py-1.5 rounded-lg inline-block">
+            <h5 className="text-xs font-bold uppercase tracking-wider text-[#093275] bg-blue-50 px-3 py-1.5 rounded-lg inline-block">
               B. Status Kepegawaian & Peran
             </h5>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -946,7 +1570,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
 
           {/* Section C: Data Kontrak Pegawai */}
           <div className="space-y-3 border-t border-slate-100 pt-4">
-            <h5 className="text-xs font-bold uppercase tracking-wider text-[#0A3A82] bg-blue-50 px-3 py-1.5 rounded-lg inline-block">
+            <h5 className="text-xs font-bold uppercase tracking-wider text-[#093275] bg-blue-50 px-3 py-1.5 rounded-lg inline-block">
               C. Data Kontrak Pegawai
             </h5>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -971,7 +1595,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
               <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] space-y-0.5">
                 <div>Masa Kerja: <span className="font-bold text-[#1F2937]">{contractSummary.masaKerja}</span></div>
                 <div>Durasi Kontrak: <span className="font-bold text-[#1F2937]">{contractSummary.durasiKontrak}</span></div>
-                <div>Sisa Kontrak: <span className="font-bold text-[#0A3A82]">{contractSummary.sisaKontrak}</span></div>
+                <div>Sisa Kontrak: <span className="font-bold text-[#093275]">{contractSummary.sisaKontrak}</span></div>
               </div>
             </div>
           </div>
@@ -979,7 +1603,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
           {/* Section D: Jadwal Kerja Mingguan */}
           <div className="space-y-3 border-t border-slate-100 pt-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h5 className="text-xs font-bold uppercase tracking-wider text-[#0A3A82] bg-blue-50 px-3 py-1.5 rounded-lg inline-block">
+              <h5 className="text-xs font-bold uppercase tracking-wider text-[#093275] bg-blue-50 px-3 py-1.5 rounded-lg inline-block">
                 D. Jadwal Kerja Mingguan (Senin – Minggu)
               </h5>
               <button
@@ -1031,7 +1655,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
 
           {/* Section E: Rekening Bank & Komponen Payroll Default */}
           <div className="space-y-3 border-t border-slate-100 pt-4">
-            <h5 className="text-xs font-bold uppercase tracking-wider text-[#0A3A82] bg-blue-50 px-3 py-1.5 rounded-lg inline-block">
+            <h5 className="text-xs font-bold uppercase tracking-wider text-[#093275] bg-blue-50 px-3 py-1.5 rounded-lg inline-block">
               E. Rekening Bank & Default Mukafaah
             </h5>
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
@@ -1123,13 +1747,13 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
 
           {/* Section F: Pengaturan Akun Login & Lokasi Khusus */}
           <div className="space-y-3 border-t border-slate-100 pt-4">
-            <h5 className="text-xs font-bold uppercase tracking-wider text-[#0A3A82] bg-blue-50 px-3 py-1.5 rounded-lg inline-block">
+            <h5 className="text-xs font-bold uppercase tracking-wider text-[#093275] bg-blue-50 px-3 py-1.5 rounded-lg inline-block">
               F. Pengaturan Akun Login & Lokasi Absensi
             </h5>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-2.5">
                 <div className="font-semibold text-xs text-[#1F2937] flex items-center gap-1.5">
-                  <KeyRound className="w-3.5 h-3.5 text-[#0A3A82]" />
+                  <KeyRound className="w-3.5 h-3.5 text-[#093275]" />
                   {isNew ? 'Password Awal Akun Pegawai *' : 'Reset Password Pegawai (Opsional)'}
                 </div>
 
@@ -1141,7 +1765,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                         <button
                           type="button"
                           onClick={() => void handleToggleRevealPassword(form.id)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-[#0A3A82]"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-[#093275]"
                         >
                           {revealedPasswords[form.id]?.visible ? (
                             <>
@@ -1201,7 +1825,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowFormPassword((v) => !v)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-[#0A3A82]"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-[#093275]"
                     title={showFormPassword ? 'Sembunyikan password' : 'Lihat password'}
                   >
                     {showFormPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -1271,7 +1895,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
             <button
               type="submit"
               disabled={saving}
-              className="px-5 py-2.5 rounded-xl bg-[#0A3A82] hover:bg-[#062454] text-white text-xs font-semibold flex items-center gap-2 disabled:opacity-50"
+              className="px-5 py-2.5 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-semibold flex items-center gap-2 disabled:opacity-50"
             >
               <CheckCircle2 className="w-4 h-4" />
               {saving ? 'Menyimpan...' : isNew ? 'Simpan Pegawai Baru' : 'Simpan Perubahan'}
@@ -1281,7 +1905,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
       )}
 
       {/* Section G: Direktori Pegawai */}
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
+      <div className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="text-sm font-bold text-[#1F2937]">
             G. Direktori Pegawai ({filteredStaff.length} dari {staffList.length})
@@ -1322,15 +1946,15 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto border border-slate-200 rounded-2xl">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="bg-slate-100 text-[#1F2937] border-b border-slate-200">
-                <th className="p-2.5">Pegawai</th>
-                <th className="p-2.5">NIY / Jabatan</th>
-                <th className="p-2.5">Jenis & Peran</th>
-                <th className="p-2.5">Status Akun</th>
-                <th className="p-2.5">Aksi</th>
+              <tr className="bg-[#093275] text-white">
+                <th className="py-3 px-3.5">Pegawai</th>
+                <th className="py-3 px-3.5">NIY / Jabatan</th>
+                <th className="py-3 px-3.5">Jenis &amp; Peran</th>
+                <th className="py-3 px-3.5">Status Akun</th>
+                <th className="py-3 px-3.5">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -1351,7 +1975,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                       </div>
                       <div className="min-w-0">
                         <div className="font-semibold text-[#1F2937]">{s.namaLengkap}</div>
-                        <div className="text-[11px] text-[#0A3A82] font-mono-tabular">@{s.username || '-'}</div>
+                        <div className="text-[11px] text-[#093275] font-mono-tabular">@{s.username || '-'}</div>
                         {s.email && <div className="text-[10px] text-[#6B7280]">{s.email}</div>}
                       </div>
                     </div>
@@ -1367,7 +1991,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                         {s.role}
                       </span>
                       {s.isKepalaUnit && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-[#0A3A82] font-semibold">
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-[#093275] font-semibold">
                           Kepala Unit
                         </span>
                       )}
@@ -1389,7 +2013,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                         <button
                           type="button"
                           onClick={() => onOpenEmployeeView(s)}
-                          className="px-2 py-1 rounded-lg bg-[#0A3A82] text-white hover:bg-[#062454] text-[11px] font-semibold inline-flex items-center gap-1"
+                          className="px-2 py-1 rounded-lg bg-[#093275] text-white hover:bg-[#062152] text-[11px] font-semibold inline-flex items-center gap-1"
                           title={`Masuk ke tampilan pegawai ${s.namaLengkap}`}
                         >
                           <LogIn className="w-3 h-3" /> Masuk
@@ -1449,7 +2073,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                       <button
                         type="button"
                         onClick={() => openEditForm(s)}
-                        className="px-2 py-1 rounded-lg bg-blue-50 text-[#0A3A82] hover:bg-blue-100 text-[11px] font-semibold inline-flex items-center gap-1"
+                        className="px-2 py-1 rounded-lg bg-blue-50 text-[#093275] hover:bg-blue-100 text-[11px] font-semibold inline-flex items-center gap-1"
                       >
                         <Edit3 className="w-3 h-3" /> Edit
                       </button>
@@ -1505,12 +2129,14 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
           </table>
         </div>
       </div>
+        </>
+      )}
 
       {/* View Profile Modal */}
       {viewProfile && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div className="w-full max-w-2xl bg-white rounded-2xl shadow-xl overflow-hidden max-h-[90vh] flex flex-col">
-            <div className="bg-[#0A3A82] text-white px-5 py-4 flex items-center justify-between gap-3">
+            <div className="bg-[#093275] text-white px-5 py-4 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-12 h-12 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center overflow-hidden shrink-0">
                   {sanitizeSafeUrl(viewProfile.fotoProfilUrl) ? (
@@ -1555,7 +2181,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                     const slot = viewProfile.jadwalKerja?.[h.key];
                     return (
                       <div key={h.key} className="p-2 rounded-lg border border-slate-200 bg-white">
-                        <div className="font-semibold text-[#0A3A82]">{h.label}</div>
+                        <div className="font-semibold text-[#093275]">{h.label}</div>
                         <div className="font-mono-tabular text-[11px]">
                           {slot?.jamMasuk && slot?.jamPulang ? `${slot.jamMasuk} - ${slot.jamPulang}` : 'Libur'}
                         </div>
@@ -1627,7 +2253,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
         return (
           <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
             <div className="w-full max-w-2xl bg-white rounded-2xl shadow-xl overflow-hidden max-h-[88vh] flex flex-col">
-              <div className="bg-[#0A3A82] text-white px-5 py-4 flex items-center justify-between gap-3">
+              <div className="bg-[#093275] text-white px-5 py-4 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <DollarSign className="w-5 h-5 shrink-0" />
                   <div className="min-w-0">
@@ -1675,7 +2301,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                       </div>
                       <div className="text-left sm:text-right">
                         <div className="text-[11px] text-[#6B7280]">Total Mukafaah</div>
-                        <div className="text-base font-extrabold font-mono-tabular text-[#0A3A82]">
+                        <div className="text-base font-extrabold font-mono-tabular text-[#093275]">
                           {formatRupiah(p.totalMukafaah)}
                         </div>
                       </div>
@@ -1688,484 +2314,9 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
         );
       })()}
 
-      {/* Unified Riwayat Kehadiran & Perizinan Modal */}
-      {viewRiwayatStaff && (() => {
-        const staffAttAll = attendanceList
-          .filter((a) => a.staffId === viewRiwayatStaff.id)
-          .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
-        const [startYearStr, endYearStr] = attTaFilter.split('/');
-        const startYear = Number(startYearStr) || getJakartaDateParts().year;
-        const endYear = Number(endYearStr) || startYear + 1;
-
-        let filteredAtt: AttendanceRecord[] = [];
-        let periodDescription = '';
-        if (attMonthFilter === 'ALL') {
-          const minIso = `${startYear}-07-01`;
-          const maxIso = `${endYear}-06-30`;
-          filteredAtt = staffAttAll.filter((a) => a.tanggal >= minIso && a.tanggal <= maxIso);
-          periodDescription = `Tahun Ajaran ${attTaFilter} (Juli ${startYear} – Juni ${endYear})`;
-        } else {
-          const targetYear = attMonthFilter >= 7 ? startYear : endYear;
-          const periodSet = new Set(getAttendancePeriodDates(attMonthFilter, targetYear));
-          filteredAtt = staffAttAll.filter((a) => periodSet.has(a.tanggal));
-          const prevMonthName = NAMA_BULAN[attMonthFilter === 1 ? 11 : attMonthFilter - 2];
-          const currMonthName = NAMA_BULAN[attMonthFilter - 1];
-          periodDescription = `Periode 26 ${prevMonthName} s/d 25 ${currMonthName} ${targetYear}`;
-        }
-
-        const totalTepat = filteredAtt.filter((a) => a.statusMasuk === 'Tepat Waktu').length;
-        const totalTelat = filteredAtt.filter((a) => a.statusMasuk === 'Terlambat').length;
-
-        const staffCuti = cutiList
-          .filter((c) => c.staffId === viewRiwayatStaff.id)
-          .sort((a, b) => b.tanggalMulai.localeCompare(a.tanggalMulai));
-        const staffIzin = izinList
-          .filter((i) => i.staffId === viewRiwayatStaff.id)
-          .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
-
-        return (
-          <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-            <div className="w-full max-w-4xl bg-white rounded-2xl shadow-xl overflow-hidden max-h-[90vh] flex flex-col">
-              <div className="bg-[#0A3A82] text-white px-5 py-4 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <CalendarClock className="w-5 h-5 shrink-0" />
-                  <div className="min-w-0">
-                    <h3 className="text-sm font-bold truncate">
-                      Riwayat Kehadiran &amp; Perizinan — {viewRiwayatStaff.namaLengkap}
-                    </h3>
-                    <p className="text-xs text-blue-100 truncate">
-                      {viewRiwayatStaff.jabatan} · {filteredAtt.length} absensi · {staffCuti.length + staffIzin.length} perizinan
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setViewRiwayatStaff(null)}
-                  className="p-1.5 rounded-lg hover:bg-white/15 shrink-0"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="px-4 pt-3 pb-2 border-b border-slate-200 bg-slate-50 flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setRiwayatTab('absensi')}
-                  className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-colors ${
-                    riwayatTab === 'absensi'
-                      ? 'bg-[#0A3A82] text-white shadow-sm'
-                      : 'bg-white text-[#1F2937] border border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  Riwayat Absensi ({filteredAtt.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRiwayatTab('perizinan')}
-                  className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-colors ${
-                    riwayatTab === 'perizinan'
-                      ? 'bg-[#0A3A82] text-white shadow-sm'
-                      : 'bg-white text-[#1F2937] border border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  Riwayat Perizinan ({staffCuti.length + staffIzin.length})
-                </button>
-              </div>
-
-              <div className="p-4 overflow-y-auto flex-1 text-xs space-y-4">
-                {riwayatTab === 'absensi' ? (
-                  <>
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
-                      <div className="grid grid-cols-2 gap-2 flex-1">
-                        <div>
-                          <label className="block text-[10px] font-bold text-[#6B7280] uppercase mb-1">
-                            Tahun Ajaran
-                          </label>
-                          <select
-                            value={attTaFilter}
-                            onChange={(e) => setAttTaFilter(e.target.value)}
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold"
-                          >
-                            {getAcademicYearOptions().map((ta) => (
-                              <option key={ta} value={ta}>
-                                {ta}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-bold text-[#6B7280] uppercase mb-1">
-                            Bulan
-                          </label>
-                          <select
-                            value={attMonthFilter}
-                            onChange={(e) =>
-                              setAttMonthFilter(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value))
-                            }
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold"
-                          >
-                            <option value="ALL">Semua Bulan</option>
-                            {NAMA_BULAN.map((m, idx) => (
-                              <option key={m} value={idx + 1}>
-                                {m}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2 pt-1 sm:pt-4">
-                        <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold text-[11px]">
-                          TW: {totalTepat}
-                        </span>
-                        <span className="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 font-bold text-[11px]">
-                          Telat: {totalTelat}
-                        </span>
-                      </div>
-                    </div>
-
-                    <p className="text-[11px] font-semibold text-[#0A3A82]">{periodDescription}</p>
-
-                    {filteredAtt.length === 0 ? (
-                      <p className="text-center text-[#6B7280] py-8">Belum ada catatan absensi pada periode yang dipilih.</p>
-                    ) : (
-                      <div className="overflow-x-auto border border-slate-200 rounded-xl">
-                        <table className="w-full text-left border-collapse">
-                          <thead className="bg-slate-100 text-[#1F2937] border-b border-slate-200">
-                            <tr>
-                              <th className="p-2.5">Tanggal</th>
-                              <th className="p-2.5">Masuk</th>
-                              <th className="p-2.5">Pulang</th>
-                              <th className="p-2.5">Lokasi</th>
-                              <th className="p-2.5">Status</th>
-                              <th className="p-2.5">Aksi</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100">
-                            {filteredAtt.map((a) => (
-                              <tr key={a.id} className="hover:bg-slate-50">
-                                <td className="p-2.5 font-mono-tabular font-semibold">{formatTanggalID(a.tanggal)}</td>
-                                <td className="p-2.5 font-mono-tabular">
-                                  <div>{a.jamCheckIn || '-'}</div>
-                                  <div className="text-[10px] text-[#6B7280]">{a.statusMasuk || '-'}</div>
-                                  {a.alasanMasukLibur && (
-                                    <div className="text-[10px] text-blue-700 mt-0.5">
-                                      Alasan: {a.alasanMasukLibur}
-                                    </div>
-                                  )}
-                                </td>
-                                <td className="p-2.5 font-mono-tabular">
-                                  <div>{a.jamCheckOut || '-'}</div>
-                                  {a.statusPulang && (
-                                    <div className="text-[10px] text-[#6B7280]">{a.statusPulang}</div>
-                                  )}
-                                </td>
-                                <td className="p-2.5">
-                                  <div>{a.lokasiMasukNama || '-'}</div>
-                                  {a.jarakMasukMeter > 0 && (
-                                    <div className="text-[10px] text-[#6B7280]">{a.jarakMasukMeter}m</div>
-                                  )}
-                                </td>
-                                <td className="p-2.5">
-                                  <span
-                                    className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
-                                      a.statusHari
-                                    )}`}
-                                  >
-                                    {a.statusHari}
-                                  </span>
-                                </td>
-                                <td className="p-2.5">
-                                  <div className="flex items-center gap-1.5">
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setEditingAtt(a);
-                                        setEditAttForm({
-                                          tanggal: a.tanggal,
-                                          jamCheckIn: a.jamCheckIn || '',
-                                          jamCheckOut: a.jamCheckOut || '',
-                                          statusMasuk: a.statusMasuk || 'Tepat Waktu',
-                                          statusPulang: a.statusPulang || '',
-                                          statusHari: a.statusHari || 'Sudah Check Out',
-                                          lokasiMasukNama: a.lokasiMasukNama || '',
-                                          materiPengajaran: a.materiPengajaran || '',
-                                        });
-                                      }}
-                                      className="px-2 py-1 rounded-lg bg-blue-50 text-[#0A3A82] hover:bg-blue-100 text-[11px] font-semibold inline-flex items-center gap-1"
-                                    >
-                                      <Edit3 className="w-3 h-3" /> Edit
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => setConfirmDeleteAtt(a)}
-                                      className="px-2 py-1 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 text-[11px] font-semibold inline-flex items-center gap-1"
-                                    >
-                                      <Trash2 className="w-3 h-3" /> Hapus
-                                    </button>
-                                  </div>
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <div className="space-y-4">
-                    <div>
-                      <h4 className="font-bold text-[#1F2937] mb-2">Pengajuan Cuti (2 Tahap Persetujuan)</h4>
-                      {staffCuti.length === 0 ? (
-                        <p className="text-[#6B7280] bg-slate-50 p-3 rounded-xl border border-slate-200">
-                          Belum ada pengajuan cuti.
-                        </p>
-                      ) : (
-                        <div className="space-y-2">
-                          {staffCuti.map((c) => {
-                            const waitingAdmin = c.statusKepalaUnit === 'DISETUJUI' && c.statusAdmin === 'MENUNGGU';
-                            return (
-                              <div key={c.id} className="p-3.5 rounded-xl border border-slate-200 space-y-2">
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="font-bold text-sm text-[#1F2937]">
-                                    {c.jenisCuti} ({c.jumlahHari} hari)
-                                  </span>
-                                  <span
-                                    className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
-                                      c.statusAkhir
-                                    )}`}
-                                  >
-                                    {c.statusAkhir}
-                                  </span>
-                                </div>
-                                <p className="text-[#6B7280]">
-                                  {formatTanggalID(c.tanggalMulai)} s/d {formatTanggalID(c.tanggalBerakhir)} · Pengganti:{' '}
-                                  <strong>{c.penggantiNama || '-'}</strong>
-                                </p>
-                                <p className="text-[#1F2937]">{c.alasan}</p>
-                                <p className="text-[11px] text-[#6B7280]">
-                                  Tahap 1 ({c.kepalaUnitNama}): <strong>{c.statusKepalaUnit}</strong> · Tahap 2 (Admin):{' '}
-                                  <strong>{c.statusAdmin}</strong>
-                                </p>
-                                <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100">
-                                  {waitingAdmin && (
-                                    <>
-                                      <button
-                                        type="button"
-                                        disabled={reviewBusyId === c.id}
-                                        onClick={async () => {
-                                          setReviewBusyId(c.id);
-                                          try {
-                                            await reviewCutiStage1Admin(c.id, 'DISETUJUI', '');
-                                            onFeedback('ok', `Cuti ${c.nama} disetujui.`);
-                                            await onRefresh();
-                                          } catch (err) {
-                                            onFeedback('err', err instanceof Error ? err.message : 'Gagal menyetujui cuti.');
-                                          } finally {
-                                            setReviewBusyId(null);
-                                          }
-                                        }}
-                                        className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-50"
-                                      >
-                                        <CheckCircle2 className="w-3 h-3" /> Setujui
-                                      </button>
-                                      <button
-                                        type="button"
-                                        disabled={reviewBusyId === c.id}
-                                        onClick={async () => {
-                                          setReviewBusyId(c.id);
-                                          try {
-                                            await reviewCutiStage1Admin(c.id, 'DITOLAK', '');
-                                            onFeedback('ok', `Cuti ${c.nama} ditolak.`);
-                                            await onRefresh();
-                                          } catch (err) {
-                                            onFeedback('err', err instanceof Error ? err.message : 'Gagal menolak cuti.');
-                                          } finally {
-                                            setReviewBusyId(null);
-                                          }
-                                        }}
-                                        className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-50"
-                                      >
-                                        <XCircle className="w-3 h-3" /> Tolak
-                                      </button>
-                                    </>
-                                  )}
-                                  {c.statusAkhir === 'DISETUJUI' && (
-                                    <button
-                                      type="button"
-                                      onClick={() => downloadSuratCutiPdf(schoolName, c, staffList, viewRiwayatStaff)}
-                                      className="px-2.5 py-1 rounded-lg bg-[#0A3A82] hover:bg-[#062454] text-white text-[11px] font-semibold inline-flex items-center gap-1"
-                                    >
-                                      <Download className="w-3 h-3" /> Unduh PDF
-                                    </button>
-                                  )}
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setEditingCuti(c);
-                                      setEditCutiForm({
-                                        tanggalMulai: c.tanggalMulai,
-                                        tanggalBerakhir: c.tanggalBerakhir,
-                                        jumlahHari: c.jumlahHari,
-                                        jenisCuti: c.jenisCuti,
-                                        alasan: c.alasan,
-                                        tugasDilimpahkan: c.tugasDilimpahkan,
-                                        statusKepalaUnit: c.statusKepalaUnit,
-                                        statusAdmin: c.statusAdmin,
-                                        catatanAdmin: c.catatanAdmin || '',
-                                      });
-                                    }}
-                                    className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#0A3A82] hover:bg-blue-100 text-[11px] font-semibold inline-flex items-center gap-1"
-                                  >
-                                    <Edit3 className="w-3 h-3" /> Edit
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setConfirmDeleteCuti(c)}
-                                    className="px-2.5 py-1 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 text-[11px] font-semibold inline-flex items-center gap-1"
-                                  >
-                                    <Trash2 className="w-3 h-3" /> Hapus
-                                  </button>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-
-                    <div>
-                      <h4 className="font-bold text-[#1F2937] mb-2">Pengajuan Izin Tidak Masuk</h4>
-                      {staffIzin.length === 0 ? (
-                        <p className="text-[#6B7280] bg-slate-50 p-3 rounded-xl border border-slate-200">
-                          Belum ada pengajuan izin.
-                        </p>
-                      ) : (
-                        <div className="space-y-2">
-                          {staffIzin.map((i) => (
-                            <div key={i.id} className="p-3.5 rounded-xl border border-slate-200 space-y-2">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="font-bold text-sm text-[#1F2937]">
-                                  {i.jenisIzin} · {formatTanggalID(i.tanggal)}
-                                </span>
-                                <span
-                                  className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
-                                    i.status
-                                  )}`}
-                                >
-                                  {i.status}
-                                </span>
-                              </div>
-                              <p className="text-[#1F2937]">{i.alasan}</p>
-                              <p className="text-[11px] text-[#6B7280]">
-                                Pengganti: <strong>{i.penggantiNama || '-'}</strong> · Pelimpahan: {i.tugasDilimpahkan}
-                              </p>
-                              <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100">
-                                {i.status === 'MENUNGGU' && (
-                                  <>
-                                    <button
-                                      type="button"
-                                      disabled={reviewBusyId === i.id}
-                                      onClick={async () => {
-                                        setReviewBusyId(i.id);
-                                        try {
-                                          await reviewIzinRequest(i.id, 'DISETUJUI', '');
-                                          onFeedback('ok', `Izin ${i.nama} disetujui.`);
-                                          await onRefresh();
-                                        } catch (err) {
-                                          onFeedback('err', err instanceof Error ? err.message : 'Gagal menyetujui izin.');
-                                        } finally {
-                                          setReviewBusyId(null);
-                                        }
-                                      }}
-                                      className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-50"
-                                    >
-                                      <CheckCircle2 className="w-3 h-3" /> Setujui
-                                    </button>
-                                    <button
-                                      type="button"
-                                      disabled={reviewBusyId === i.id}
-                                      onClick={async () => {
-                                        setReviewBusyId(i.id);
-                                        try {
-                                          await reviewIzinRequest(i.id, 'DITOLAK', '');
-                                          onFeedback('ok', `Izin ${i.nama} ditolak.`);
-                                          await onRefresh();
-                                        } catch (err) {
-                                          onFeedback('err', err instanceof Error ? err.message : 'Gagal menolak izin.');
-                                        } finally {
-                                          setReviewBusyId(null);
-                                        }
-                                      }}
-                                      className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-50"
-                                    >
-                                      <XCircle className="w-3 h-3" /> Tolak
-                                    </button>
-                                  </>
-                                )}
-                                {sanitizeSafeUrl(i.lampiranUrl) && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setDocPreview({
-                                        url: sanitizeSafeUrl(i.lampiranUrl)!,
-                                        title: `Lampiran Izin · ${i.nama}`,
-                                      })
-                                    }
-                                    className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#093275] hover:bg-blue-100 border border-blue-200 text-[11px] font-semibold inline-flex items-center gap-1"
-                                  >
-                                    <Paperclip className="w-3 h-3" /> Lampiran Bukti
-                                  </button>
-                                )}
-                                {i.status === 'DISETUJUI' && (
-                                  <button
-                                    type="button"
-                                    onClick={() => downloadSuratIzinPdf(schoolName, i, staffList, viewRiwayatStaff)}
-                                    className="px-2.5 py-1 rounded-lg bg-[#0A3A82] hover:bg-[#062454] text-white text-[11px] font-semibold inline-flex items-center gap-1"
-                                  >
-                                    <Download className="w-3 h-3" /> Unduh PDF
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingIzin(i);
-                                    setEditIzinForm({
-                                      tanggal: i.tanggal,
-                                      jenisIzin: i.jenisIzin,
-                                      alasan: i.alasan,
-                                      tugasDilimpahkan: i.tugasDilimpahkan,
-                                      status: i.status,
-                                      catatanAdmin: i.catatanAdmin || '',
-                                    });
-                                  }}
-                                  className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#0A3A82] hover:bg-blue-100 text-[11px] font-semibold inline-flex items-center gap-1"
-                                >
-                                  <Edit3 className="w-3 h-3" /> Edit
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDeleteIzin(i)}
-                                  className="px-2.5 py-1 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 text-[11px] font-semibold inline-flex items-center gap-1"
-                                >
-                                  <Trash2 className="w-3 h-3" /> Hapus
-                                </button>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        );
-      })()}
-
       {/* Edit Attendance Modal */}
       {editingAtt && (
-        <div className="fixed inset-0 z-[60] bg-black/50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <form
             onSubmit={async (e) => {
               e.preventDefault();
@@ -2183,7 +2334,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
             }}
             className="w-full max-w-md bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-200"
           >
-            <div className="bg-[#0A3A82] text-white px-5 py-3.5 flex items-center justify-between">
+            <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between">
               <h3 className="text-sm font-bold">Edit Absensi — {editingAtt.staffNama}</h3>
               <button type="button" onClick={() => setEditingAtt(null)}>
                 <X className="w-4 h-4" />
@@ -2280,7 +2431,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                 <button
                   type="submit"
                   disabled={savingAtt}
-                  className="px-4 py-2 rounded-xl bg-[#0A3A82] hover:bg-[#062454] text-white font-semibold disabled:opacity-50"
+                  className="px-4 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white font-semibold disabled:opacity-50"
                 >
                   {savingAtt ? 'Menyimpan...' : 'Simpan Perubahan'}
                 </button>
@@ -2292,7 +2443,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
 
       {/* Confirm Delete Attendance Modal */}
       {confirmDeleteAtt && (
-        <div className="fixed inset-0 z-[60] bg-black/50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-200">
             <div className="bg-red-600 text-white px-5 py-3.5 flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -2346,7 +2497,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
 
       {/* Edit Izin Modal */}
       {editingIzin && (
-        <div className="fixed inset-0 z-[60] bg-black/50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <form
             onSubmit={async (e) => {
               e.preventDefault();
@@ -2364,7 +2515,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
             }}
             className="w-full max-w-md bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-200"
           >
-            <div className="bg-[#0A3A82] text-white px-5 py-3.5 flex items-center justify-between">
+            <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between">
               <h3 className="text-sm font-bold">Edit Izin — {editingIzin.nama}</h3>
               <button type="button" onClick={() => setEditingIzin(null)}>
                 <X className="w-4 h-4" />
@@ -2447,7 +2598,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                 <button
                   type="submit"
                   disabled={savingIzin}
-                  className="px-4 py-2 rounded-xl bg-[#0A3A82] hover:bg-[#062454] text-white font-semibold disabled:opacity-50"
+                  className="px-4 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white font-semibold disabled:opacity-50"
                 >
                   {savingIzin ? 'Menyimpan...' : 'Simpan Perubahan'}
                 </button>
@@ -2459,7 +2610,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
 
       {/* Confirm Delete Izin Modal */}
       {confirmDeleteIzin && (
-        <div className="fixed inset-0 z-[60] bg-black/50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-200">
             <div className="bg-red-600 text-white px-5 py-3.5 flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -2512,7 +2663,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
 
       {/* Edit Cuti Modal */}
       {editingCuti && (
-        <div className="fixed inset-0 z-[60] bg-black/50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <form
             onSubmit={async (e) => {
               e.preventDefault();
@@ -2530,7 +2681,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
             }}
             className="w-full max-w-md bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-200"
           >
-            <div className="bg-[#0A3A82] text-white px-5 py-3.5 flex items-center justify-between">
+            <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between">
               <h3 className="text-sm font-bold">Edit Cuti — {editingCuti.nama}</h3>
               <button type="button" onClick={() => setEditingCuti(null)}>
                 <X className="w-4 h-4" />
@@ -2658,7 +2809,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                 <button
                   type="submit"
                   disabled={savingCuti}
-                  className="px-4 py-2 rounded-xl bg-[#0A3A82] hover:bg-[#062454] text-white font-semibold disabled:opacity-50"
+                  className="px-4 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white font-semibold disabled:opacity-50"
                 >
                   {savingCuti ? 'Menyimpan...' : 'Simpan Perubahan'}
                 </button>
@@ -2670,7 +2821,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
 
       {/* Confirm Delete Cuti Modal */}
       {confirmDeleteCuti && (
-        <div className="fixed inset-0 z-[60] bg-black/50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-200">
             <div className="bg-red-600 text-white px-5 py-3.5 flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -2720,168 +2871,15 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
           </div>
         </div>
       )}
-      {/* Modal Lihat & Reset Password Semua Pegawai */}
-      {showAllPasswordsModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-4xl bg-white rounded-2xl shadow-xl overflow-hidden max-h-[90vh] flex flex-col">
-            <div className="bg-[#0A3A82] text-white px-5 py-4 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <KeyRound className="w-5 h-5 shrink-0" />
-                <div className="min-w-0">
-                  <h3 className="text-sm font-bold truncate">Reset &amp; Lihat Password Setiap Pegawai</h3>
-                  <p className="text-[11px] text-blue-100 truncate">
-                    Klik ikon mata untuk melihat password akun pegawai, menyalin, atau mereset password baru.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={closeAllPasswordsModal}
-                className="p-1.5 rounded-lg hover:bg-white/15"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50">
-              <div className="relative flex-1">
-                <Search className="w-3.5 h-3.5 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={allPwdSearch}
-                  onChange={(e) => setAllPwdSearch(e.target.value)}
-                  placeholder="Cari nama, username, atau jabatan pegawai..."
-                  className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"
-                />
-              </div>
-              <span className="text-[11px] text-[#6B7280]">
-                Total:{' '}
-                <strong>
-                  {
-                    staffList.filter((s) => {
-                      const q = allPwdSearch.trim().toLowerCase();
-                      if (!q) return true;
-                      return (
-                        s.namaLengkap.toLowerCase().includes(q) ||
-                        (s.username || '').toLowerCase().includes(q) ||
-                        s.jabatan.toLowerCase().includes(q)
-                      );
-                    }).length
-                  }
-                </strong>{' '}
-                pegawai
-              </span>
-            </div>
-
-            <div className="overflow-y-auto flex-1 p-4">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead>
-                    <tr className="bg-slate-100 text-[#1F2937] border-b border-slate-200">
-                      <th className="p-2.5">Pegawai</th>
-                      <th className="p-2.5">Username</th>
-                      <th className="p-2.5">Password Saat Ini</th>
-                      <th className="p-2.5 text-right">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {staffList
-                      .filter((s) => {
-                        const q = allPwdSearch.trim().toLowerCase();
-                        if (!q) return true;
-                        return (
-                          s.namaLengkap.toLowerCase().includes(q) ||
-                          (s.username || '').toLowerCase().includes(q) ||
-                          s.jabatan.toLowerCase().includes(q)
-                        );
-                      })
-                      .map((s) => {
-                        const entry = revealedPasswords[s.id];
-                        return (
-                          <tr key={s.id} className="hover:bg-slate-50">
-                            <td className="p-2.5">
-                              <div className="font-semibold text-[#1F2937]">{s.namaLengkap}</div>
-                              <div className="text-[11px] text-[#6B7280]">{s.jabatan}</div>
-                            </td>
-                            <td className="p-2.5 font-mono-tabular text-[#0A3A82] font-semibold">
-                              @{s.username || '-'}
-                            </td>
-                            <td className="p-2.5">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                {entry?.visible ? (
-                                  entry.value !== null ? (
-                                    <span className="px-2 py-1 rounded-md bg-indigo-50 border border-indigo-200 font-mono-tabular font-bold text-indigo-900 select-all">
-                                      {entry.value}
-                                    </span>
-                                  ) : (
-                                    <span className="text-[11px] text-amber-700 font-medium">
-                                      {entry.note || 'Belum tersimpan — reset dulu'}
-                                    </span>
-                                  )
-                                ) : s.hasSavedPassword === false ? (
-                                  <span className="text-[11px] text-amber-700">
-                                    Belum tersimpan (reset untuk melihat)
-                                  </span>
-                                ) : (
-                                  <span className="font-mono-tabular tracking-widest text-slate-400">••••••••</span>
-                                )}
-
-                                <button
-                                  type="button"
-                                  onClick={() => void handleToggleRevealPassword(s.id)}
-                                  className="px-2 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-semibold text-[#0A3A82] inline-flex items-center gap-1"
-                                  title={entry?.visible ? 'Sembunyikan password' : 'Lihat password'}
-                                >
-                                  {entry?.visible ? (
-                                    <>
-                                      <EyeOff className="w-3 h-3" /> Tutup
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Eye className="w-3 h-3" /> {entry?.loading ? '...' : 'Lihat'}
-                                    </>
-                                  )}
-                                </button>
-
-                                {entry?.visible && entry.value && (
-                                  <button
-                                    type="button"
-                                    onClick={() => void handleCopyPassword(entry.value!, s.namaLengkap)}
-                                    className="px-2 py-1 rounded-md border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-[11px] font-semibold text-emerald-700 inline-flex items-center gap-1"
-                                  >
-                                    <Copy className="w-3 h-3" /> Salin
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                            <td className="p-2.5 text-right">
-                              <button
-                                type="button"
-                                onClick={() => openResetPasswordModal(s)}
-                                className="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-semibold inline-flex items-center gap-1"
-                              >
-                                <KeyRound className="w-3 h-3" /> Reset Password
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Modal Reset & Lihat Password Pegawai Individual */}
       {passwordModalStaff && (
-        <div className="fixed inset-0 z-[60] bg-black/50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <form
             onSubmit={handleSubmitQuickResetPassword}
             className="w-full max-w-md bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-200"
           >
-            <div className="bg-[#0A3A82] text-white px-5 py-3.5 flex items-center justify-between gap-2">
+            <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <KeyRound className="w-4 h-4 shrink-0" />
                 <div className="min-w-0">
@@ -2905,7 +2903,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                     <button
                       type="button"
                       onClick={() => void handleToggleRevealPassword(passwordModalStaff.id)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-semibold text-[#0A3A82]"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-semibold text-[#093275]"
                     >
                       {revealedPasswords[passwordModalStaff.id]?.visible ? (
                         <>
@@ -2960,7 +2958,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                   <button
                     type="button"
                     onClick={generateQuickPassword}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#0A3A82] text-[11px] font-semibold"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#093275] text-[11px] font-semibold"
                   >
                     <RefreshCw className="w-3 h-3" /> Buat Acak
                   </button>
@@ -2977,7 +2975,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowResetPwdInput((v) => !v)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-[#0A3A82]"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-[#093275]"
                   >
                     {showResetPwdInput ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -3004,7 +3002,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                 <button
                   type="submit"
                   disabled={savingResetPwd || resetPwdValue.length < 2}
-                  className="px-4 py-2 rounded-xl bg-[#0A3A82] hover:bg-[#062454] text-white font-semibold disabled:opacity-50"
+                  className="px-4 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white font-semibold disabled:opacity-50"
                 >
                   {savingResetPwd ? 'Menyimpan...' : 'Simpan Password Baru'}
                 </button>

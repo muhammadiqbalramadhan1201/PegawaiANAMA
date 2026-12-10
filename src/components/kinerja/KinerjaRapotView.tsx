@@ -378,7 +378,7 @@ export const KinerjaRapotView: React.FC<KinerjaRapotViewProps> = ({
             ) : (
               <div className="overflow-x-auto border border-slate-300 rounded-xl print:rounded-none">
                 <table className="w-full text-xs text-left border-collapse">
-                  <thead className="bg-[#0A3A82] text-white">
+                  <thead className="bg-[#093275] text-white">
                     <tr>
                       <th className="py-2 px-2.5 text-center w-9">No</th>
                       <th className="py-2 px-2.5">Indikator Kinerja (KPI) &amp; Sasaran</th>

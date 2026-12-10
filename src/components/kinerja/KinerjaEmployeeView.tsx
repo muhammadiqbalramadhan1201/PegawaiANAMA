@@ -293,6 +293,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
     expandedLogId: string | null;
     highlightKegiatanIndex: number | null;
     monthFilter: string;
+    returnToKpi?: KpiRecord | null;
   } | null>(null);
 
   // Program Kerja modal
@@ -1237,7 +1238,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
           ) : (
             <div className="overflow-x-auto border border-slate-200 rounded-xl">
               <table className="w-full text-xs text-left">
-                <thead className="bg-[#0A3A82] text-white">
+                <thead className="bg-[#093275] text-white">
                   <tr>
                     <th className="py-2 px-2.5 whitespace-nowrap">Tanggal</th>
                     <th className="py-2 px-2.5 whitespace-nowrap">Jam</th>
@@ -1767,7 +1768,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
             ) : (
               <div className="overflow-x-auto border border-slate-200 rounded-xl">
                 <table className="w-full text-xs text-left">
-                  <thead className="bg-[#0A3A82] text-white">
+                  <thead className="bg-[#093275] text-white">
                     <tr>
                       <th className="py-2.5 px-3 w-12 text-center">No</th>
                       <th className="py-2.5 px-3">Nama Pegawai</th>
@@ -2373,7 +2374,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
           ) : (
             <div className="overflow-x-auto border border-slate-200 rounded-xl">
               <table className="w-full text-xs text-left">
-                <thead className="bg-[#0A3A82] text-white">
+                <thead className="bg-[#093275] text-white">
                   <tr>
                     <th className="py-2.5 px-3 w-12 text-center">No</th>
                     <th className="py-2.5 px-3 whitespace-nowrap">Tgl</th>
@@ -2589,7 +2590,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
               ) : (
                 <div className="overflow-x-auto border border-slate-200 rounded-xl">
                   <table className="w-full text-xs text-left">
-                    <thead className="bg-[#0A3A82] text-white">
+                    <thead className="bg-[#093275] text-white">
                       <tr>
                         <th className="py-2 px-3">Tanggal</th>
                         <th className="py-2 px-3">Pengajar</th>
@@ -2625,7 +2626,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
               ) : (
                 <div className="overflow-x-auto border border-slate-200 rounded-xl">
                   <table className="w-full text-xs text-left">
-                    <thead className="bg-[#0A3A82] text-white">
+                    <thead className="bg-[#093275] text-white">
                       <tr>
                         <th className="py-2 px-3">Pegawai</th>
                         <th className="py-2 px-3">Tugas Kontrol</th>
@@ -2689,7 +2690,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
               ) : (
                 <div className="overflow-x-auto border border-slate-200 rounded-xl">
                   <table className="w-full text-xs text-left">
-                    <thead className="bg-[#0A3A82] text-white">
+                    <thead className="bg-[#093275] text-white">
                       <tr>
                         <th className="py-2 px-3">Pegawai &amp; Periode</th>
                         <th className="py-2 px-3">KPI &amp; Sasaran</th>
@@ -2857,7 +2858,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                 ) : (
                   <div className="overflow-x-auto border border-slate-200 rounded-xl">
                     <table className="w-full text-xs text-left">
-                      <thead className="bg-[#0A3A82] text-white">
+                      <thead className="bg-[#093275] text-white">
                         <tr>
                           <th className="py-2 px-3">Pegawai</th>
                           <th className="py-2 px-3">Akun Biaya</th>
@@ -2954,7 +2955,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                 <p className="font-bold text-[#1F2937]">Daftar Kegiatan &amp; Checklist:</p>
                 <div className="border border-slate-200 rounded-xl overflow-hidden">
                   <table className="w-full text-xs text-left">
-                    <thead className="bg-[#0A3A82] text-white">
+                    <thead className="bg-[#093275] text-white">
                       <tr>
                         <th className="py-2 px-3 w-10 text-center">No</th>
                         <th className="py-2 px-3">Kegiatan</th>
@@ -3399,7 +3400,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                 ) : (
                   <div className="overflow-x-auto border border-slate-200 rounded-xl">
                     <table className="w-full text-xs text-left">
-                      <thead className="bg-[#0A3A82] text-white">
+                      <thead className="bg-[#093275] text-white">
                         <tr>
                           <th className="py-2.5 px-3">Periode</th>
                           <th className="py-2.5 px-3">KPI &amp; Target</th>
@@ -3544,7 +3545,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
             : 0;
 
         return (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 overflow-y-auto">
           <div className={`bg-white rounded-2xl shadow-xl border border-slate-200 w-full ${linkedTpls.length > 0 ? 'max-w-3xl' : 'max-w-lg'} max-h-[90vh] flex flex-col overflow-hidden`}>
             <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2.5">
@@ -3793,7 +3794,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
             : 0;
 
         return (
-          <div className="fixed inset-0 z-[55] flex items-center justify-center bg-black/55 p-4 overflow-y-auto" onClick={() => setKpiKontrolDetail(null)}>
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 overflow-y-auto" onClick={() => setKpiKontrolDetail(null)}>
             <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden text-xs">
               <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between shrink-0">
                 <div className="flex items-center gap-2.5">
@@ -3858,15 +3859,18 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                           </span>
                           <button
                             type="button"
-                            onClick={() =>
+                            onClick={() => {
+                              const parentKpi = kpiKontrolDetail;
+                              setKpiKontrolDetail(null);
                               setPenilaiKkRekapModal({
-                                kpi: kpiKontrolDetail,
+                                kpi: parentKpi,
                                 selectedTemplateId: t.id,
                                 expandedLogId: tLogs[0]?.id || null,
                                 highlightKegiatanIndex: null,
                                 monthFilter: 'ALL',
-                              })
-                            }
+                                returnToKpi: parentKpi,
+                              });
+                            }}
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#093275] hover:bg-[#062152] text-white font-semibold text-[11px]"
                           >
                             <Eye className="w-3.5 h-3.5" />
@@ -3877,7 +3881,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
 
                       <div className="overflow-x-auto">
                         <table className="w-full text-xs text-left">
-                          <thead className="bg-[#0A3A82] text-white">
+                          <thead className="bg-[#093275] text-white">
                             <tr>
                               <th className="py-2.5 px-3 w-12 text-center">No</th>
                               <th className="py-2.5 px-3">Kegiatan</th>
@@ -3963,15 +3967,18 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                                     <td className="py-2.5 px-3 text-right">
                                       <button
                                         type="button"
-                                        onClick={() =>
+                                        onClick={() => {
+                                          const parentKpi = kpiKontrolDetail;
+                                          setKpiKontrolDetail(null);
                                           setPenilaiKkRekapModal({
-                                            kpi: kpiKontrolDetail,
+                                            kpi: parentKpi,
                                             selectedTemplateId: t.id,
                                             expandedLogId: tLogs[0]?.id || null,
                                             highlightKegiatanIndex: idx,
                                             monthFilter: 'ALL',
-                                          })
-                                        }
+                                            returnToKpi: parentKpi,
+                                          });
+                                        }}
                                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#093275] hover:bg-[#062152] text-white font-semibold"
                                       >
                                         <Eye className="w-3.5 h-3.5" />
@@ -4134,7 +4141,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
 
         return (
           <div
-            className="fixed inset-0 z-[65] flex items-center justify-center bg-black/55 p-3 sm:p-5"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 sm:p-5"
             onClick={() => setPenilaiKkRekapModal(null)}
           >
             <div
@@ -4145,7 +4152,11 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                 <div className="flex items-center gap-2.5">
                   <button
                     type="button"
-                    onClick={() => setPenilaiKkRekapModal(null)}
+                    onClick={() => {
+                      const backKpi = penilaiKkRekapModal.returnToKpi;
+                      setPenilaiKkRekapModal(null);
+                      if (backKpi) setKpiKontrolDetail(backKpi);
+                    }}
                     title="Kembali"
                     className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
                   >
@@ -4855,7 +4866,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
 
       {/* Delete Confirmation Modal */}
       {confirmDelete && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm p-5 space-y-4 text-xs">
             <div className="flex items-start gap-3">
               <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />

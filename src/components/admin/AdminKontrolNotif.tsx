@@ -220,7 +220,7 @@ export const AdminKontrolNotif: React.FC<AdminKontrolNotifProps> = ({ staffList,
 
   if (loading || !settings) {
     return (
-      <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-[#6B7280]">
+      <div className="bg-white rounded-[24px] border border-slate-200 p-8 text-center text-xs text-[#6B7280]">
         Memuat pengaturan kontrol notifikasi...
       </div>
     );
@@ -229,10 +229,10 @@ export const AdminKontrolNotif: React.FC<AdminKontrolNotifProps> = ({ staffList,
   return (
     <div className="space-y-4">
       {/* Header & Save */}
-      <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <section className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-bold text-[#1F2937] flex items-center gap-2">
-            <Bell className="w-4 h-4 text-[#0A3A82]" />
+            <Bell className="w-4 h-4 text-[#093275]" />
             Kontrol Notifikasi Pegawai
           </h2>
           <p className="text-xs text-[#6B7280]">
@@ -243,7 +243,7 @@ export const AdminKontrolNotif: React.FC<AdminKontrolNotifProps> = ({ staffList,
           <button
             type="button"
             onClick={() => void loadData()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold hover:bg-slate-50"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold hover:bg-slate-50 whitespace-nowrap"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             Muat Ulang
@@ -252,7 +252,7 @@ export const AdminKontrolNotif: React.FC<AdminKontrolNotifProps> = ({ staffList,
             type="button"
             disabled={saving}
             onClick={() => void handleSaveSettings()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0A3A82] hover:bg-[#062454] text-white text-xs font-bold disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold disabled:opacity-60 whitespace-nowrap"
           >
             <Save className="w-3.5 h-3.5" />
             {saving ? 'Menyimpan...' : 'Simpan Pengaturan'}
@@ -261,7 +261,7 @@ export const AdminKontrolNotif: React.FC<AdminKontrolNotifProps> = ({ staffList,
       </section>
 
       {/* Global Controls */}
-      <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
+      <section className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
           <div>
             <h3 className="text-sm font-bold text-[#1F2937]">Kontrol Utama &amp; Jam Tampil Global</h3>
@@ -332,7 +332,7 @@ export const AdminKontrolNotif: React.FC<AdminKontrolNotifProps> = ({ staffList,
                   onClick={() => toggleGlobalDay(d.key)}
                   className={`px-3 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors ${
                     active
-                      ? 'bg-[#0A3A82] text-white border-[#0A3A82]'
+                      ? 'bg-[#093275] text-white border-[#093275]'
                       : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                   }`}
                 >
@@ -345,7 +345,7 @@ export const AdminKontrolNotif: React.FC<AdminKontrolNotifProps> = ({ staffList,
       </section>
 
       {/* Per-Category Controls */}
-      <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
+      <section className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-4 sm:p-5 space-y-3">
         <div>
           <h3 className="text-sm font-bold text-[#1F2937]">Aturan Per Jenis Notifikasi</h3>
           <p className="text-[11px] text-[#6B7280]">
@@ -497,9 +497,9 @@ export const AdminKontrolNotif: React.FC<AdminKontrolNotifProps> = ({ staffList,
       {/* Composer + Queue */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Send / Schedule Custom Notification */}
-        <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
+        <section className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-4 sm:p-5 space-y-3">
           <div className="flex items-center gap-2">
-            <Plus className="w-4 h-4 text-[#0A3A82]" />
+            <Plus className="w-4 h-4 text-[#093275]" />
             <h3 className="text-sm font-bold text-[#1F2937]">Kirim / Jadwalkan Notifikasi Manual</h3>
           </div>
           <form onSubmit={handleCreateCustom} className="space-y-3 text-xs">
@@ -628,7 +628,7 @@ export const AdminKontrolNotif: React.FC<AdminKontrolNotifProps> = ({ staffList,
             <button
               type="submit"
               disabled={sendingCustom}
-              className="w-full py-2.5 rounded-xl bg-[#0A3A82] hover:bg-[#062454] text-white font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
+              className="w-full py-2.5 rounded-xl bg-[#093275] hover:bg-[#062152] text-white font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
             >
               {customSendNow ? <Send className="w-3.5 h-3.5" /> : <CalendarClock className="w-3.5 h-3.5" />}
               {sendingCustom
@@ -641,10 +641,10 @@ export const AdminKontrolNotif: React.FC<AdminKontrolNotifProps> = ({ staffList,
         </section>
 
         {/* Queue List */}
-        <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
+        <section className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-4 sm:p-5 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Clock className="w-4 h-4 text-[#0A3A82]" />
+              <Clock className="w-4 h-4 text-[#093275]" />
               <h3 className="text-sm font-bold text-[#1F2937]">Antrian &amp; Riwayat Jadwal Notifikasi</h3>
             </div>
             <button
@@ -716,7 +716,7 @@ export const AdminKontrolNotif: React.FC<AdminKontrolNotifProps> = ({ staffList,
           type="button"
           disabled={saving}
           onClick={() => void handleSaveSettings()}
-          className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#0A3A82] hover:bg-[#062454] text-white text-xs font-bold shadow-sm disabled:opacity-60"
+          className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold shadow-sm disabled:opacity-60 whitespace-nowrap"
         >
           <CheckCircle2 className="w-4 h-4" />
           {saving ? 'Menyimpan...' : 'Simpan Semua Perubahan Kontrol Notif'}

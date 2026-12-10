@@ -43,7 +43,7 @@ export const GeofenceMap: React.FC<GeofenceMapProps> = ({
 
     const pinIcon = L.divIcon({
       className: 'custom-geofence-pin',
-      html: `<div style="width:24px;height:24px;border-radius:9999px;background:#0A3A82;border:3px solid #FFFFFF;box-shadow:0 2px 6px rgba(0,0,0,0.4);"></div>`,
+      html: `<div style="width:24px;height:24px;border-radius:9999px;background:#093275;border:3px solid #FFFFFF;box-shadow:0 2px 6px rgba(0,0,0,0.4);"></div>`,
       iconSize: [24, 24],
       iconAnchor: [12, 12],
     });
@@ -55,8 +55,8 @@ export const GeofenceMap: React.FC<GeofenceMapProps> = ({
 
     const circle = L.circle([validLat, validLng], {
       radius: Math.max(10, radiusMeter || 100),
-      color: '#0A3A82',
-      fillColor: '#0A3A82',
+      color: '#093275',
+      fillColor: '#093275',
       fillOpacity: 0.16,
       weight: 2,
     }).addTo(map);

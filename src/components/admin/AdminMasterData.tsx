@@ -653,13 +653,13 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
               key={item.key}
               type="button"
               onClick={() => setSubTab(item.key)}
-              className={`p-3 rounded-2xl border text-left transition-all flex items-start gap-2.5 ${
+              className={`p-3.5 rounded-2xl border text-left transition-all flex items-start gap-3 ${
                 active
-                  ? 'bg-[#0A3A82] text-white border-[#0A3A82] shadow-sm'
-                  : 'bg-white text-[#1F2937] border-slate-200 hover:border-[#0A3A82]/50'
+                  ? 'bg-[#093275] text-white border-[#093275] shadow-sm'
+                  : 'bg-white text-[#1F2937] border-slate-200 hover:border-[#093275]/50'
               }`}
             >
-              <div className={`p-2 rounded-xl shrink-0 ${active ? 'bg-white/15' : 'bg-blue-50 text-[#0A3A82]'}`}>
+              <div className={`p-2 rounded-xl shrink-0 ${active ? 'bg-white/15' : 'bg-blue-50 text-[#093275]'}`}>
                 <Icon className="w-4 h-4" />
               </div>
               <div className="min-w-0">
@@ -684,7 +684,7 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
 
       {subTab === 'sekolah_wa' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <form onSubmit={handleSaveSchoolAndWa} className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
+          <form onSubmit={handleSaveSchoolAndWa} className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
             <h3 className="text-base font-bold text-[#1F2937]">Identitas Sekolah & Pengaturan Aplikasi</h3>
             <div className="space-y-3">
               <div>
@@ -726,7 +726,7 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
                     className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-[11px] bg-white"
                   />
                   <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-[11px] font-semibold cursor-pointer">
-                    <FileUp className="w-3.5 h-3.5 text-[#0A3A82]" /> Unggah Logo
+                    <FileUp className="w-3.5 h-3.5 text-[#093275]" /> Unggah Logo
                     <input type="file" accept="image/*" className="hidden" onChange={(e) => void handleLogoUpload(e.target.files?.[0], 'login')} />
                   </label>
                 </div>
@@ -740,7 +740,7 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
                     className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-[11px] bg-white"
                   />
                   <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-[11px] font-semibold cursor-pointer">
-                    <FileUp className="w-3.5 h-3.5 text-[#0A3A82]" /> Unggah Logo
+                    <FileUp className="w-3.5 h-3.5 text-[#093275]" /> Unggah Logo
                     <input type="file" accept="image/*" className="hidden" onChange={(e) => void handleLogoUpload(e.target.files?.[0], 'header')} />
                   </label>
                 </div>
@@ -749,7 +749,7 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
 
             <div className="border-t border-slate-100 pt-3 space-y-2.5">
               <h4 className="text-sm font-bold text-[#1F2937] flex items-center gap-2">
-                <MessageSquare className="w-4 h-4 text-[#0A3A82]" /> Notifikasi WhatsApp (Server Fonnte)
+                <MessageSquare className="w-4 h-4 text-[#093275]" /> Notifikasi WhatsApp (Server Fonnte)
               </h4>
               <div className={`p-3 rounded-xl border text-xs space-y-1 ${fonnteStatus?.configured ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-amber-50 border-amber-200 text-amber-800'}`}>
                 <div>{fonnteStatus ? fonnteStatus.message : 'Memeriksa status konfigurasi server...'}</div>
@@ -762,7 +762,7 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1">
                   <label className="text-xs font-semibold flex items-center gap-1.5 text-[#1F2937]">
-                    <KeyRound className="w-3.5 h-3.5 text-[#0A3A82]" />
+                    <KeyRound className="w-3.5 h-3.5 text-[#093275]" />
                     Token API Fonnte
                   </label>
                   {fonnteStatus?.hasDbToken && (
@@ -835,14 +835,14 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
             <button
               type="submit"
               disabled={savingSettings}
-              className="w-full py-2.5 rounded-xl bg-[#0A3A82] hover:bg-[#062454] text-white text-xs font-semibold"
+              className="w-full py-2.5 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-semibold whitespace-nowrap transition-colors"
             >
               {savingSettings ? 'Menyimpan...' : 'Simpan Pengaturan Sekolah & WA'}
             </button>
           </form>
 
           <div className="space-y-4">
-            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
+            <div className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-4 sm:p-5 space-y-3">
               <h4 className="text-sm font-bold text-[#1F2937]">Uji Coba Kirim Pesan WhatsApp</h4>
               <p className="text-xs text-[#6B7280]">
                 Token Fonnte disimpan aman di server (baik melalui form pengaturan ini maupun environment <code className="font-mono-tabular">FONNTE_TOKEN</code>) dan tidak pernah dikirim kembali ke browser.
@@ -858,14 +858,14 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
                 <button
                   type="button"
                   onClick={() => void handleTestWa()}
-                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   <Send className="w-3.5 h-3.5" /> Kirim Tes
                 </button>
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-2.5">
+            <div className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-4 sm:p-5 space-y-2.5">
               <h4 className="text-sm font-bold text-[#1F2937]">Arsitektur GitHub → Cloudflare & Login Admin</h4>
               <p className="text-xs text-[#6B7280] leading-relaxed">
                 Aplikasi berjalan penuh tanpa Firebase. Autentikasi dikelola langsung oleh Administrator menggunakan <strong>Username & Password</strong> pegawai yang didaftarkan pada menu Master Data → Tambah Pegawai.
@@ -881,7 +881,7 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
       )}
 
       {subTab === 'csv' && (
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
+        <div className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h3 className="text-base font-bold text-[#1F2937]">Migrasi Data CSV (Validasi & Pratinjau Aman)</h3>
@@ -892,9 +892,9 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
             <button
               type="button"
               onClick={downloadCsvTemplate}
-              className="px-3.5 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-xs font-semibold inline-flex items-center gap-1.5"
+              className="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
-              <Download className="w-3.5 h-3.5 text-[#0A3A82]" /> Unduh Template CSV ({CSV_DATASET_LABELS[csvDataset]})
+              <Download className="w-3.5 h-3.5 text-[#093275]" /> Unduh Template CSV ({CSV_DATASET_LABELS[csvDataset]})
             </button>
           </div>
 
@@ -907,8 +907,8 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
                   setCsvDataset(ds);
                   setCsvResult(null);
                 }}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border ${
-                  csvDataset === ds ? 'bg-[#0A3A82] text-white border-[#0A3A82]' : 'bg-white border-slate-300 text-[#1F2937]'
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                  csvDataset === ds ? 'bg-[#093275] text-white border-[#093275]' : 'bg-white border-slate-300 text-[#1F2937] hover:bg-slate-50'
                 }`}
               >
                 {CSV_DATASET_LABELS[ds]}
@@ -918,7 +918,7 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
 
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-3">
-              <label className="px-3.5 py-2 rounded-xl bg-blue-50 text-[#0A3A82] text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5">
+              <label className="px-3.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[#093275] text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0">
                 <FileUp className="w-3.5 h-3.5" /> Pilih File .CSV
                 <input
                   type="file"

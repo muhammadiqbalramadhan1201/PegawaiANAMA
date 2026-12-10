@@ -89,7 +89,7 @@ export const AdminRekapAbsensi: React.FC<AdminRekapAbsensiProps> = ({
   };
 
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
+    <div className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-bold text-[#1F2937]">Rekap Absensi Pegawai</h2>
@@ -150,7 +150,7 @@ export const AdminRekapAbsensi: React.FC<AdminRekapAbsensiProps> = ({
                 })),
               })
             }
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0A3A82] text-white text-xs font-semibold hover:bg-[#062454]"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#093275] text-white text-xs font-semibold hover:bg-[#062152] whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
             Download PDF
@@ -158,23 +158,23 @@ export const AdminRekapAbsensi: React.FC<AdminRekapAbsensiProps> = ({
         </div>
       </div>
 
-      <div className="overflow-x-auto border border-slate-200 rounded-xl">
+      <div className="overflow-x-auto border border-slate-200 rounded-2xl">
         <table className="w-full text-[11px] text-center border-collapse">
-          <thead className="bg-[#0A3A82] text-white">
+          <thead className="bg-[#093275] text-white">
             <tr>
-              <th className="py-2 px-2 text-left sticky left-0 bg-[#0A3A82] z-10 min-w-[150px]">Nama Pegawai</th>
+              <th className="py-2.5 px-2.5 text-left sticky left-0 bg-[#093275] z-10 min-w-[150px]">Nama Pegawai</th>
               {dates.map((d) => (
-                <th key={d} className="py-2 px-1 font-mono-tabular min-w-[34px]">
+                <th key={d} className="py-2.5 px-1 font-mono-tabular min-w-[34px]">
                   {d.slice(8, 10)}
                 </th>
               ))}
-              <th className="py-2 px-2.5 font-bold">Total</th>
+              <th className="py-2.5 px-2.5 font-bold">Total</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
             {rows.map((r) => (
               <tr key={r.staff.id} className="hover:bg-slate-50">
-                <td className="py-2 px-2 text-left font-semibold text-[#1F2937] sticky left-0 bg-white border-r border-slate-200">
+                <td className="py-2 px-2.5 text-left font-semibold text-[#1F2937] sticky left-0 bg-white border-r border-slate-200">
                   {r.staff.namaLengkap}
                 </td>
                 {r.cells.map((cell, idx) => (
@@ -190,7 +190,7 @@ export const AdminRekapAbsensi: React.FC<AdminRekapAbsensiProps> = ({
                     </div>
                   </td>
                 ))}
-                <td className="py-2 px-2.5 font-bold font-mono-tabular text-[#0A3A82]">{r.totalHadir}</td>
+                <td className="py-2 px-2.5 font-bold font-mono-tabular text-[#093275]">{r.totalHadir}</td>
               </tr>
             ))}
           </tbody>

@@ -583,18 +583,18 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
     <div className="space-y-4">
       {/* Activity Feed List (Semua aktivitas tercampur, terbaru di atas) */}
       {loading && allEvents.length === 0 ? (
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-8 text-center text-xs text-[#6B7280]">
+        <div className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-8 text-center text-xs text-[#6B7280]">
           Memuat log aktivitas pegawai...
         </div>
       ) : groupedByDate.length === 0 ? (
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-8 text-center text-xs text-[#6B7280]">
+        <div className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-8 text-center text-xs text-[#6B7280]">
           Belum ada log aktivitas pegawai.
         </div>
       ) : (
         <div className="space-y-4">
           {groupedByDate.map((group) => (
-            <div key={group.isoDate} className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-              <div className="bg-slate-50 border-b border-slate-200 px-4 py-2.5 flex items-center justify-between text-xs">
+            <div key={group.isoDate} className="bg-white rounded-[24px] shadow-sm border border-slate-200 overflow-hidden">
+              <div className="bg-slate-50 border-b border-slate-200 px-4 sm:px-5 py-3 flex items-center justify-between text-xs">
                 <span className="font-bold text-[#093275] flex items-center gap-1.5">
                   <Clock className="w-3.5 h-3.5" />
                   {group.isoDate === todayIso ? `Hari Ini · ${formatTanggalID(group.isoDate)}` : formatTanggalID(group.isoDate)}

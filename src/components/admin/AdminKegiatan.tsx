@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   Calendar,
   Camera,
   Clock,
@@ -271,14 +272,151 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
     }
   };
 
+  if (inspectActivity) {
+    const actsForThis = activityActions.filter((a) => a.activityId === inspectActivity.id);
+    const targetStaffObjs = staffList.filter((s) => inspectActivity.targetStaffIds.includes(s.id));
+    const ttdCount = actsForThis.filter((a) => a.tipeAksi === 'TTD').length;
+    const izinCount = actsForThis.filter((a) => a.tipeAksi === 'IZIN').length;
+    const belumCount = Math.max(0, targetStaffObjs.length - actsForThis.length);
+
+    return (
+      <div className="space-y-4">
+        <div className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => setInspectActivity(null)}
+                className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#093275] text-xs font-semibold whitespace-nowrap shrink-0"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Kembali
+              </button>
+              <div className="min-w-0">
+                <h2 className="text-base font-bold text-[#1F2937] break-words">
+                  Daftar Peserta &amp; TTD — {inspectActivity.namaKegiatan}
+                </h2>
+                <p className="text-xs text-[#6B7280] mt-0.5 tabular-nums">
+                  {formatTanggalRentangHariID(inspectActivity.tanggal, inspectActivity.tanggalSelesai)} ·{' '}
+                  {inspectActivity.jamMulai}–{inspectActivity.jamSelesai} WIB
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => downloadActivityReportPdf(schoolName, inspectActivity, targetStaffObjs, actsForThis)}
+              className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-semibold whitespace-nowrap self-start sm:self-auto"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Unduh PDF
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono-tabular">
+            <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-[#1F2937] font-semibold">
+              Peserta: {targetStaffObjs.length}
+            </span>
+            <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold">
+              TTD: {ttdCount}
+            </span>
+            <span className="px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-[#093275] font-bold">
+              Izin: {izinCount}
+            </span>
+            <span className="px-2.5 py-1 rounded-lg bg-red-50 border border-red-200 text-red-600 font-bold">
+              Belum: {belumCount}
+            </span>
+          </div>
+
+          <div className="space-y-2.5 text-xs">
+            {targetStaffObjs.map((s, idx) => {
+              const act = activityActions.find(
+                (a) => a.activityId === inspectActivity.id && a.staffId === s.id
+              );
+              const status = act ? act.tipeAksi : 'BELUM';
+              const sigUrl =
+                act?.tipeAksi === 'TTD' ? act.signatureDataUrl || act.signatureStoragePath || '' : '';
+              return (
+                <div
+                  key={s.id}
+                  className="p-3.5 rounded-2xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white"
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="font-bold text-[#1F2937]">
+                      {idx + 1}. {s.namaLengkap}
+                    </p>
+                    <p className="text-[#6B7280]">
+                      {s.jenisPegawai}
+                      {act?.actedAt ? ` · ${act.actedAt}` : ''}
+                      {act?.alasanIzin ? ` · Alasan: ${act.alasanIzin}` : ''}
+                    </p>
+                    {act?.saran && (
+                      <div className="mt-1 px-3 py-2 rounded-xl bg-blue-50/80 border border-blue-200 text-[#1F2937] text-[11px] leading-relaxed">
+                        <span className="font-bold text-[#093275]">Saran: </span>
+                        <span className="whitespace-pre-line break-words">{act.saran}</span>
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <span className={`px-2.5 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(status)}`}>
+                      {status}
+                    </span>
+                    {sigUrl ? (
+                      <button
+                        type="button"
+                        onClick={() => setInspectSigUrl(sigUrl)}
+                        title="Perbesar tanda tangan"
+                        className="bg-white border border-slate-200 rounded-xl p-1 hover:ring-2 hover:ring-[#093275] transition-shadow"
+                      >
+                        <img
+                          src={sigUrl}
+                          alt={`TTD ${s.namaLengkap}`}
+                          referrerPolicy="no-referrer"
+                          className="h-11 w-28 object-contain"
+                        />
+                      </button>
+                    ) : (
+                      <span className="text-[11px] text-[#6B7280] w-28 text-center">
+                        {status === 'IZIN' ? 'Izin' : 'Belum TTD'}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {inspectSigUrl && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+            onClick={() => setInspectSigUrl(null)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-2xl p-4 max-w-sm w-full space-y-3 shadow-xl border border-slate-200"
+            >
+              <div className="flex justify-between items-center">
+                <strong className="text-sm text-[#1F2937]">Gambar Tanda Tangan</strong>
+                <button type="button" onClick={() => setInspectSigUrl(null)}>
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <img src={inspectSigUrl} alt="Tanda tangan" referrerPolicy="no-referrer" className="w-full border rounded-xl" />
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
       {/* Header & Section Switcher */}
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
+      <div className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-4 sm:p-5 space-y-3.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-bold text-[#1F2937]">Manajemen Kegiatan &amp; Tanggal Penting</h2>
-            <p className="text-xs text-[#6B7280]">
+            <p className="text-xs text-[#6B7280] mt-0.5">
               Kelola jadwal kegiatan pegawai (mendukung periode multi-hari), foto profil kegiatan, tautan lokasi, serta agenda Tanggal Penting.
             </p>
           </div>
@@ -286,7 +424,7 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
             <button
               type="button"
               onClick={openCreate}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0A3A82] text-white text-xs font-bold hover:bg-[#062454] whitespace-nowrap shrink-0 self-start sm:self-auto"
+              className="inline-flex items-center gap-1.5 min-h-[38px] px-4 py-2 rounded-xl bg-[#093275] text-white text-xs font-bold hover:bg-[#062152] whitespace-nowrap shrink-0 self-start sm:self-auto"
             >
               <Plus className="w-4 h-4" />
               Buat Kegiatan
@@ -305,7 +443,7 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
                   statusAktif: 'Aktif',
                 })
               }
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0A3A82] text-white text-xs font-bold hover:bg-[#062454] whitespace-nowrap shrink-0 self-start sm:self-auto"
+              className="inline-flex items-center gap-1.5 min-h-[38px] px-4 py-2 rounded-xl bg-[#093275] text-white text-xs font-bold hover:bg-[#062152] whitespace-nowrap shrink-0 self-start sm:self-auto"
             >
               <Plus className="w-4 h-4" />
               Tambah Tanggal Penting
@@ -344,11 +482,11 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
       {activeTab === 'kegiatan' && (
         <>
           {activities.length === 0 ? (
-            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-8 text-center text-xs text-[#6B7280]">
+            <div className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-8 text-center text-xs text-[#6B7280]">
               Belum ada kegiatan terdaftar.
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-3.5">
               {activities.map((act) => {
                 const actsForThis = activityActions.filter((a) => a.activityId === act.id);
                 const ttdCount = actsForThis.filter((a) => a.tipeAksi === 'TTD').length;
@@ -362,14 +500,14 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
                 return (
                   <div
                     key={act.id}
-                    className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                    className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
                   >
                     <div className="flex items-start gap-3.5 min-w-0 flex-1">
                       {act.fotoUrl ? (
                         <button
                           type="button"
                           onClick={() => setPreviewFotoUrl({ url: act.fotoUrl!, title: act.namaKegiatan })}
-                          className="w-20 h-20 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shrink-0 hover:ring-2 hover:ring-[#0A3A82] transition-all"
+                          className="w-20 h-20 rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 shrink-0 hover:ring-2 hover:ring-[#093275] transition-all"
                           title="Klik untuk memperbesar foto kegiatan"
                         >
                           <img
@@ -471,7 +609,7 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
                       <button
                         type="button"
                         onClick={() => downloadActivityReportPdf(schoolName, act, targetStaffObjs, actsForThis)}
-                        className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-[#0A3A82] text-white text-xs font-semibold hover:bg-[#062454]"
+                        className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-[#093275] text-white text-xs font-semibold hover:bg-[#062152] whitespace-nowrap"
                         title="Unduh Laporan PDF"
                       >
                         <Download className="w-3.5 h-3.5" />
@@ -508,10 +646,10 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
 
       {/* TAB 2: TANGGAL PENTING */}
       {activeTab === 'tanggal_penting' && (
-        <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
+        <section className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
           <div>
             <h3 className="text-sm font-bold text-[#1F2937]">Daftar Tanggal Penting (Tampil di Dashboard Pegawai)</h3>
-            <p className="text-xs text-[#6B7280]">
+            <p className="text-xs text-[#6B7280] mt-0.5">
               Berisi agenda manual maupun kegiatan pegawai yang dicentang &ldquo;Hubungkan ke Tanggal Penting Dashboard&rdquo;. Mendukung periode beberapa hari.
             </p>
           </div>
@@ -523,13 +661,13 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
               Belum ada Tanggal Penting terdaftar.
             </div>
           ) : (
-            <div className="space-y-2.5 text-xs">
+            <div className="space-y-3 text-xs">
               {tanggalPentingList.map((t) => {
                 const parsedLoc = parseLocationWithLink(t.lokasi || '', t.lokasiUrl);
                 return (
                   <div
                     key={t.id}
-                    className="p-3.5 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    className="p-4 rounded-2xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
                     <div className="flex items-start gap-3 min-w-0 flex-1">
                       {t.fotoUrl && (
@@ -617,7 +755,7 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
       {showForm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden">
-            <div className="bg-gradient-to-r from-[#0A3A82] to-[#062454] text-white px-5 py-4 flex items-center justify-between">
+            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
               <h3 className="font-bold text-base">{editing ? 'Edit Kegiatan' : 'Buat Kegiatan Baru'}</h3>
               <button type="button" onClick={() => setShowForm(false)}>
                 <X className="w-5 h-5" />
@@ -689,7 +827,7 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
 
                   <div className="flex-1 min-w-[180px] space-y-1.5">
                     <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 cursor-pointer font-semibold text-[#1F2937]">
-                      <Camera className="w-3.5 h-3.5 text-[#0A3A82]" />
+                      <Camera className="w-3.5 h-3.5 text-[#093275]" />
                       <span>{uploadingPhoto ? 'Mengunggah foto...' : fotoUrl ? 'Ganti Foto Kegiatan' : 'Unggah Foto Kegiatan'}</span>
                       <input
                         type="file"
@@ -799,7 +937,7 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
                       onClick={() => toggleJenis(j)}
                       className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold ${
                         selectedJenis.includes(j)
-                          ? 'bg-[#0A3A82] text-white border-[#0A3A82]'
+                          ? 'bg-[#093275] text-white border-[#093275]'
                           : 'bg-slate-50 text-slate-700 border-slate-200'
                       }`}
                     >
@@ -839,7 +977,7 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
                 <button
                   type="submit"
                   disabled={saving || uploadingPhoto}
-                  className="px-4 py-2 rounded-xl bg-[#0A3A82] text-white font-bold disabled:opacity-60"
+                  className="px-4 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white font-bold disabled:opacity-60"
                 >
                   {saving ? 'Menyimpan...' : 'Simpan Kegiatan'}
                 </button>
@@ -853,7 +991,7 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
       {tgpModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden text-xs">
-            <div className="bg-gradient-to-r from-[#0A3A82] to-[#062454] text-white px-5 py-3.5 flex items-center justify-between">
+            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-3.5 flex items-center justify-between">
               <h3 className="font-bold text-sm">{tgpModal.isNew ? 'Tambah Tanggal Penting' : 'Edit Tanggal Penting'}</h3>
               <button type="button" onClick={() => setTgpModal(null)}>
                 <X className="w-5 h-5" />
@@ -952,7 +1090,7 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
 
       {/* Confirm Delete Tanggal Penting Modal */}
       {confirmDeleteTgp && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm overflow-hidden text-xs">
             <div className="bg-red-600 text-white px-5 py-3.5 flex items-center justify-between">
               <h3 className="font-bold text-sm">Konfirmasi Hapus</h3>
@@ -998,102 +1136,15 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
         </div>
       )}
 
-      {/* Inspect Participants & Signatures Modal */}
-      {inspectActivity && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden">
-            <div className="bg-gradient-to-r from-[#0A3A82] to-[#062454] text-white px-5 py-4 flex items-center justify-between">
-              <div>
-                <h3 className="font-bold text-base">Daftar Peserta &amp; TTD — {inspectActivity.namaKegiatan}</h3>
-                <p className="text-[11px] text-blue-100 mt-0.5 tabular-nums">
-                  {formatTanggalRentangHariID(inspectActivity.tanggal, inspectActivity.tanggalSelesai)} ·{' '}
-                  {inspectActivity.jamMulai}–{inspectActivity.jamSelesai} WIB
-                </p>
-              </div>
-              <button type="button" onClick={() => setInspectActivity(null)}>
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="p-4 overflow-y-auto text-xs space-y-2">
-              {staffList
-                .filter((s) => inspectActivity.targetStaffIds.includes(s.id))
-                .map((s, idx) => {
-                  const act = activityActions.find(
-                    (a) => a.activityId === inspectActivity.id && a.staffId === s.id
-                  );
-                  const status = act ? act.tipeAksi : 'BELUM';
-                  const sigUrl =
-                    act?.tipeAksi === 'TTD' ? act.signatureDataUrl || act.signatureStoragePath || '' : '';
-                  return (
-                    <div
-                      key={s.id}
-                      className="p-3 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                    >
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <p className="font-bold text-[#1F2937]">
-                          {idx + 1}. {s.namaLengkap}
-                        </p>
-                        <p className="text-[#6B7280]">
-                          {s.jenisPegawai}
-                          {act?.actedAt ? ` · ${act.actedAt}` : ''}
-                          {act?.alasanIzin ? ` · Alasan: ${act.alasanIzin}` : ''}
-                        </p>
-                        {act?.saran && (
-                          <div className="mt-1 px-2.5 py-1.5 rounded-lg bg-blue-50/80 border border-blue-200 text-[#1F2937] text-[11px] leading-relaxed">
-                            <span className="font-bold text-[#093275]">Saran: </span>
-                            <span className="whitespace-pre-line break-words">{act.saran}</span>
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-3 shrink-0">
-                        <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(status)}`}>
-                          {status}
-                        </span>
-                        {sigUrl ? (
-                          <button
-                            type="button"
-                            onClick={() => setInspectSigUrl(sigUrl)}
-                            title="Perbesar tanda tangan"
-                            className="bg-white border border-slate-200 rounded-lg p-1 hover:ring-2 hover:ring-[#0A3A82] transition-shadow"
-                          >
-                            <img
-                              src={sigUrl}
-                              alt={`TTD ${s.namaLengkap}`}
-                              referrerPolicy="no-referrer"
-                              className="h-11 w-28 object-contain"
-                            />
-                          </button>
-                        ) : (
-                          <span className="text-[11px] text-[#6B7280] w-28 text-center">
-                            {status === 'IZIN' ? 'Izin' : 'Belum TTD'}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {inspectSigUrl && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4">
-          <div className="bg-white rounded-2xl p-4 max-w-sm w-full space-y-3">
-            <div className="flex justify-between items-center">
-              <strong className="text-sm">Gambar Tanda Tangan</strong>
-              <button type="button" onClick={() => setInspectSigUrl(null)}>
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <img src={inspectSigUrl} alt="Tanda tangan" referrerPolicy="no-referrer" className="w-full border rounded-xl" />
-          </div>
-        </div>
-      )}
-
       {previewFotoUrl && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4">
-          <div className="bg-white rounded-2xl p-4 max-w-lg w-full space-y-3">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          onClick={() => setPreviewFotoUrl(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl p-4 max-w-lg w-full space-y-3 shadow-xl border border-slate-200"
+          >
             <div className="flex justify-between items-center gap-2">
               <strong className="text-sm text-[#1F2937] truncate">{previewFotoUrl.title}</strong>
               <button type="button" onClick={() => setPreviewFotoUrl(null)}>

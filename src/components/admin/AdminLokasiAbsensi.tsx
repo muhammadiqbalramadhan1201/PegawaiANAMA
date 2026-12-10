@@ -173,7 +173,7 @@ export const AdminLokasiAbsensi: React.FC<AdminLokasiAbsensiProps> = ({
 
   return (
     <div className="space-y-4">
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h3 className="text-base font-bold text-[#1F2937]">Lokasi Valid Absensi (GPS Geofencing)</h3>
           <p className="text-xs text-[#6B7280]">
@@ -183,7 +183,7 @@ export const AdminLokasiAbsensi: React.FC<AdminLokasiAbsensiProps> = ({
         <button
           type="button"
           onClick={openCreate}
-          className="px-4 py-2.5 rounded-xl bg-[#0A3A82] hover:bg-[#062454] text-white text-xs font-semibold flex items-center justify-center gap-2 min-h-[42px]"
+          className="px-4 py-2.5 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 min-h-[40px] whitespace-nowrap shrink-0 transition-colors"
         >
           <Plus className="w-4 h-4" />
           Tambah Lokasi Absensi
@@ -191,9 +191,9 @@ export const AdminLokasiAbsensi: React.FC<AdminLokasiAbsensiProps> = ({
       </div>
 
       {showForm && (
-        <form onSubmit={handleSave} className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 md:p-5 space-y-4">
+        <form onSubmit={handleSave} className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <h4 className="text-sm font-bold text-[#0A3A82]">
+            <h4 className="text-sm font-bold text-[#093275]">
               {isNew ? 'Tambah Titik Lokasi Absensi' : `Edit Lokasi: ${namaLokasi}`}
             </h4>
             <button type="button" onClick={() => setShowForm(false)} className="p-1.5 rounded-lg hover:bg-slate-100">
@@ -267,7 +267,7 @@ export const AdminLokasiAbsensi: React.FC<AdminLokasiAbsensiProps> = ({
                   type="button"
                   onClick={handleUseMyLocation}
                   disabled={locating}
-                  className="px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#0A3A82] text-xs font-semibold inline-flex items-center gap-1.5"
+                  className="px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[#093275] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <Crosshair className="w-3.5 h-3.5" />
                   {locating ? 'Mengambil GPS...' : 'Gunakan Lokasi Saya'}
@@ -351,14 +351,14 @@ export const AdminLokasiAbsensi: React.FC<AdminLokasiAbsensiProps> = ({
             <button
               type="button"
               onClick={() => setShowForm(false)}
-              className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold"
+              className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold whitespace-nowrap"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="px-5 py-2 rounded-xl bg-[#0A3A82] hover:bg-[#062454] text-white text-xs font-semibold disabled:opacity-50"
+              className="px-5 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-semibold disabled:opacity-50 whitespace-nowrap"
             >
               {saving ? 'Menyimpan...' : 'Simpan Lokasi'}
             </button>
@@ -369,11 +369,11 @@ export const AdminLokasiAbsensi: React.FC<AdminLokasiAbsensiProps> = ({
       {/* Geofence List */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {geofences.map((g) => (
-          <div key={g.id} className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
+          <div key={g.id} className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-4 sm:p-5 space-y-3">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <div className="flex items-center gap-2">
-                  <MapPin className="w-4 h-4 text-[#0A3A82]" />
+                  <MapPin className="w-4 h-4 text-[#093275]" />
                   <h4 className="text-sm font-bold text-[#1F2937]">{g.namaLokasi}</h4>
                 </div>
                 <p className="text-xs text-[#6B7280] mt-0.5">{g.alamat || 'Tanpa deskripsi alamat'}</p>
@@ -392,7 +392,7 @@ export const AdminLokasiAbsensi: React.FC<AdminLokasiAbsensiProps> = ({
               </div>
               <div>
                 <div className="text-[#6B7280] font-sans">Radius</div>
-                <div className="font-semibold text-[#0A3A82]">{g.radiusMeter} m</div>
+                <div className="font-semibold text-[#093275]">{g.radiusMeter} m</div>
               </div>
               <div>
                 <div className="text-[#6B7280] font-sans">Cakupan</div>
@@ -408,7 +408,7 @@ export const AdminLokasiAbsensi: React.FC<AdminLokasiAbsensiProps> = ({
                 <button
                   type="button"
                   onClick={() => openEdit(g)}
-                  className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#0A3A82] font-semibold hover:bg-blue-100"
+                  className="px-2.5 py-1.5 rounded-lg bg-blue-50 text-[#093275] border border-blue-200 font-semibold hover:bg-blue-100 whitespace-nowrap"
                 >
                   Edit
                 </button>
@@ -416,7 +416,7 @@ export const AdminLokasiAbsensi: React.FC<AdminLokasiAbsensiProps> = ({
                   type="button"
                   disabled={saving}
                   onClick={() => void handleToggleStatus(g)}
-                  className="px-2.5 py-1 rounded-lg border border-slate-200 text-[#1F2937] font-semibold hover:bg-slate-50 inline-flex items-center gap-1"
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-[#1F2937] font-semibold hover:bg-slate-50 inline-flex items-center gap-1 whitespace-nowrap"
                 >
                   <Power className="w-3 h-3" />
                   {g.status === 'Aktif' ? 'Nonaktifkan' : 'Aktifkan'}
@@ -426,7 +426,7 @@ export const AdminLokasiAbsensi: React.FC<AdminLokasiAbsensiProps> = ({
                   disabled={saving || (g.usageCount || 0) > 0}
                   title={(g.usageCount || 0) > 0 ? 'Lokasi sudah digunakan, nonaktifkan saja.' : 'Hapus lokasi'}
                   onClick={() => void handleDelete(g)}
-                  className="px-2 py-1 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 disabled:opacity-40 inline-flex items-center gap-1"
+                  className="px-2 py-1.5 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 disabled:opacity-40 inline-flex items-center gap-1 whitespace-nowrap"
                 >
                   <Trash2 className="w-3 h-3" />
                 </button>
@@ -435,7 +435,7 @@ export const AdminLokasiAbsensi: React.FC<AdminLokasiAbsensiProps> = ({
           </div>
         ))}
         {geofences.length === 0 && (
-          <div className="md:col-span-2 bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-[#6B7280]">
+          <div className="md:col-span-2 bg-white rounded-[24px] border border-slate-200 p-8 text-center text-xs text-[#6B7280]">
             Belum ada lokasi valid absensi. Klik "Tambah Lokasi Absensi" agar pegawai dapat melakukan Check In / Check Out.
           </div>
         )}

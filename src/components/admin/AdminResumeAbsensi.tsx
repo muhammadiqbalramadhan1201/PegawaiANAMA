@@ -156,7 +156,7 @@ export const AdminResumeAbsensi: React.FC<AdminResumeAbsensiProps> = ({
 
   return (
     <div className="space-y-4">
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-bold text-[#1F2937]">Resume Absensi Pegawai</h2>
           <p className="text-xs text-[#6B7280]">Periode 26 s/d 25 · {NAMA_BULAN[bulan - 1]} {tahun}</p>
@@ -204,7 +204,7 @@ export const AdminResumeAbsensi: React.FC<AdminResumeAbsensiProps> = ({
                 })),
               })
             }
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0A3A82] text-white text-xs font-semibold hover:bg-[#062454]"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#093275] text-white text-xs font-semibold hover:bg-[#062152] whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
             Download PDF
@@ -215,35 +215,35 @@ export const AdminResumeAbsensi: React.FC<AdminResumeAbsensiProps> = ({
       {/* 6 Summary Counters */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         {[
-          ['Total Hadir', totals.hadir, 'text-[#0A3A82]'],
+          ['Total Hadir', totals.hadir, 'text-[#093275]'],
           ['Tepat Waktu', totals.tw, 'text-emerald-700'],
           ['Terlambat', totals.t, 'text-amber-600'],
           ['Izin', totals.i, 'text-blue-700'],
           ['Cuti', totals.c, 'text-blue-700'],
           ['Alpa', totals.a, 'text-red-600'],
         ].map(([label, val, cls]) => (
-          <div key={String(label)} className="bg-white rounded-2xl shadow-sm border border-slate-200 p-3.5">
+          <div key={String(label)} className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
             <p className="text-xs text-[#6B7280]">{label}</p>
             <p className={`text-2xl font-bold font-mono-tabular mt-1 ${cls}`}>{val}</p>
           </div>
         ))}
       </div>
 
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-x-auto">
+      <div className="bg-white rounded-[24px] shadow-sm border border-slate-200 overflow-x-auto">
         <table className="w-full text-xs text-left">
-          <thead className="bg-[#0A3A82] text-white">
+          <thead className="bg-[#093275] text-white">
             <tr>
-              <th className="py-3 px-3">No</th>
-              <th className="py-3 px-3">Nama Pegawai</th>
-              <th className="py-3 px-3">Jabatan</th>
-              <th className="py-3 px-3 text-right">Hadir</th>
-              <th className="py-3 px-3 text-right">TW</th>
-              <th className="py-3 px-3 text-right">Terlambat</th>
-              <th className="py-3 px-3 text-right">Izin</th>
-              <th className="py-3 px-3 text-right">Cuti</th>
-              <th className="py-3 px-3 text-right">Alpa</th>
-              <th className="py-3 px-3">Koreksi</th>
-              <th className="py-3 px-3 text-right">Aksi</th>
+              <th className="py-3 px-3.5">No</th>
+              <th className="py-3 px-3.5">Nama Pegawai</th>
+              <th className="py-3 px-3.5">Jabatan</th>
+              <th className="py-3 px-3.5 text-right">Hadir</th>
+              <th className="py-3 px-3.5 text-right">TW</th>
+              <th className="py-3 px-3.5 text-right">Terlambat</th>
+              <th className="py-3 px-3.5 text-right">Izin</th>
+              <th className="py-3 px-3.5 text-right">Cuti</th>
+              <th className="py-3 px-3.5 text-right">Alpa</th>
+              <th className="py-3 px-3.5">Koreksi</th>
+              <th className="py-3 px-3.5 text-right">Aksi</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -302,7 +302,7 @@ export const AdminResumeAbsensi: React.FC<AdminResumeAbsensiProps> = ({
       {editingRow && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
-            <div className="bg-gradient-to-r from-[#0A3A82] to-[#062454] text-white px-5 py-4 flex items-center justify-between">
+            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
               <h3 className="font-bold text-base">Koreksi Resume — {editingRow.staff.namaLengkap}</h3>
               <button type="button" onClick={() => setEditingRow(null)}>
                 <X className="w-5 h-5" />
@@ -350,7 +350,7 @@ export const AdminResumeAbsensi: React.FC<AdminResumeAbsensiProps> = ({
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-4 py-2 rounded-xl bg-[#0A3A82] text-white font-bold"
+                  className="px-4 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white font-bold"
                 >
                   {saving ? 'Menyimpan...' : 'Simpan Koreksi'}
                 </button>
