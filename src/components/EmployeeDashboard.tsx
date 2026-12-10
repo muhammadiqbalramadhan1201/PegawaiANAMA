@@ -125,9 +125,6 @@ type EmpTab =
   | 'kontrol_kerja'
   | 'jurnal_mengajar'
   | 'kepala_unit'
-  | 'status_harian'
-  | 'kehadiran_pegawai'
-  | 'tanggal_penting'
   | 'riwayat';
 
 interface EmployeeDashboardProps {
@@ -174,6 +171,10 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   // Modals & Interactive states
   const [showChangePwd, setShowChangePwd] = useState(Boolean(staff.mustChangePassword) && !isAdminPreview);
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showStatusFeedModal, setShowStatusFeedModal] = useState(false);
+  const [showColleaguesModal, setShowColleaguesModal] = useState(false);
+  const [showTanggalPentingModal, setShowTanggalPentingModal] = useState(false);
+  const [returnToTanggalPenting, setReturnToTanggalPenting] = useState(false);
   const [selectedColleagueProfile, setSelectedColleagueProfile] = useState<StaffDirectoryEntry | null>(null);
   const [showIzinModal, setShowIzinModal] = useState(false);
   const [showCutiModal, setShowCutiModal] = useState(false);
@@ -265,7 +266,15 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   // Register all modal/form/detail overlays for single-step Back to Dashboard
   useRegisterBackOverlay(showIzinModal, () => setShowIzinModal(false));
   useRegisterBackOverlay(showCutiModal, () => setShowCutiModal(false));
-  useRegisterBackOverlay(Boolean(selectedColleagueProfile), () => setSelectedColleagueProfile(null));
+  useRegisterBackOverlay(showStatusFeedModal, () => {
+    setSelectedColleagueProfile(null);
+    setShowStatusFeedModal(false);
+  });
+  useRegisterBackOverlay(showColleaguesModal, () => {
+    setSelectedColleagueProfile(null);
+    setShowColleaguesModal(false);
+  });
+  useRegisterBackOverlay(showTanggalPentingModal, () => setShowTanggalPentingModal(false));
   useRegisterBackOverlay(showProfileModal, () => setShowProfileModal(false));
   useRegisterBackOverlay(showJournalModal, () => {
     setShowJournalModal(false);
@@ -278,13 +287,21 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   useRegisterBackOverlay(Boolean(signingActivity), () => {
     setSigningActivity(null);
     setActivitySaran('');
+    setReturnToTanggalPenting(false);
   });
   useRegisterBackOverlay(Boolean(izinActivityTarget), () => {
     setIzinActivityTarget(null);
     setActivitySaran('');
+    setReturnToTanggalPenting(false);
   });
-  useRegisterBackOverlay(Boolean(saranActivityTarget), () => setSaranActivityTarget(null));
-  useRegisterBackOverlay(Boolean(previewActivityPhoto), () => setPreviewActivityPhoto(null));
+  useRegisterBackOverlay(Boolean(saranActivityTarget), () => {
+    setSaranActivityTarget(null);
+    setReturnToTanggalPenting(false);
+  });
+  useRegisterBackOverlay(Boolean(previewActivityPhoto), () => {
+    setPreviewActivityPhoto(null);
+    setReturnToTanggalPenting(false);
+  });
   useRegisterBackOverlay(showForceCheckOutConfirm, () => setShowForceCheckOutConfirm(false));
   useRegisterBackOverlay(showHolidayCheckInModal, () => setShowHolidayCheckInModal(false));
   useRegisterBackOverlay(showChangePwd && !Boolean(staff.mustChangePassword), () => setShowChangePwd(false));
@@ -350,7 +367,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
       } else if (key === 'kinerja') {
         navigateTab('kinerja');
       } else if (key === 'tanggal_penting') {
-        navigateTab('tanggal_penting');
+        setShowTanggalPentingModal(true);
       } else if (key === 'perizinan') {
         if (staff.isKepalaUnit) {
           setKepalaUnitSection('cuti');
@@ -602,13 +619,13 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     } catch {
       // ignore storage quota errors
     }
-    navigateTab('kehadiran_pegawai');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setSelectedColleagueProfile(null);
+    setShowColleaguesModal(true);
   };
 
   const openStatusFeedModal = useCallback(async () => {
-    navigateTab('status_harian');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setSelectedColleagueProfile(null);
+    setShowStatusFeedModal(true);
     setStatusFeedLoading(true);
     try {
       const items = await getEmployeeActivityFeed();
@@ -618,7 +635,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     } finally {
       setStatusFeedLoading(false);
     }
-  }, [navigateTab]);
+  }, []);
 
   const openTanggalPentingModal = () => {
     const allSigs = Array.from(new Set([...seenTgpKeys, ...importantDates.map(getTgpSignature)]));
@@ -643,8 +660,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         ),
       });
     }
-    navigateTab('tanggal_penting');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setShowTanggalPentingModal(true);
   };
 
   const openKinerjaFromAlert = () => {
@@ -1130,6 +1146,10 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
       });
       setSigningActivity(null);
       setActivitySaran('');
+      if (returnToTanggalPenting) {
+        setReturnToTanggalPenting(false);
+        setShowTanggalPentingModal(true);
+      }
       setFeedback({ type: 'ok', text: 'Kehadiran kegiatan berhasil ditandatangani.' });
       await loadAll();
     } catch (err) {
@@ -1157,6 +1177,10 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
       setIzinActivityTarget(null);
       setActivityIzinReason('');
       setActivitySaran('');
+      if (returnToTanggalPenting) {
+        setReturnToTanggalPenting(false);
+        setShowTanggalPentingModal(true);
+      }
       setFeedback({ type: 'ok', text: 'Izin kegiatan berhasil dicatat.' });
       await loadAll();
     } catch (err) {
@@ -1179,6 +1203,10 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         updateSaranOnly: true,
       });
       setSaranActivityTarget(null);
+      if (returnToTanggalPenting) {
+        setReturnToTanggalPenting(false);
+        setShowTanggalPentingModal(true);
+      }
       setFeedback({ type: 'ok', text: 'Saran kegiatan berhasil disimpan.' });
       await loadAll();
     } catch (err) {
@@ -1514,12 +1542,6 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   ? 'Jurnal Mengajar'
                   : tab === 'kinerja'
                   ? 'Menu Kinerja'
-                  : tab === 'status_harian'
-                  ? 'Status Harian Aktivitas'
-                  : tab === 'kehadiran_pegawai'
-                  ? 'Info Kehadiran Pegawai'
-                  : tab === 'tanggal_penting'
-                  ? 'Tanggal Penting'
                   : tab === 'riwayat'
                   ? 'Riwayat & Perizinan'
                   : 'Kepala Unit'}
@@ -2577,535 +2599,6 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
             )}
           </div>
         )}
-        {/* TAB: STATUS HARIAN AKTIVITAS PEGAWAI (Dedicated Sub-View) */}
-        {tab === 'status_harian' && (() => {
-          const groups: Array<{ isoDate: string; items: EmployeeActivityFeedItem[] }> = [];
-          for (const item of statusFeedItems) {
-            const last = groups[groups.length - 1];
-            if (!last || last.isoDate !== item.isoDate) {
-              groups.push({ isoDate: item.isoDate, items: [item] });
-            } else {
-              last.items.push(item);
-            }
-          }
-
-          const renderFeedIcon = (kind: EmployeeActivityFeedItem['iconKind']) => {
-            switch (kind) {
-              case 'checkin':
-                return (
-                  <span className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
-                    <LogIn className="w-3.5 h-3.5" />
-                  </span>
-                );
-              case 'checkout':
-                return (
-                  <span className="w-7 h-7 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
-                    <LogOut className="w-3.5 h-3.5" />
-                  </span>
-                );
-              case 'izin':
-                return (
-                  <span className="w-7 h-7 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
-                    <FileText className="w-3.5 h-3.5" />
-                  </span>
-                );
-              case 'cuti':
-                return (
-                  <span className="w-7 h-7 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center shrink-0">
-                    <CalendarCheck className="w-3.5 h-3.5" />
-                  </span>
-                );
-              case 'ttd_kegiatan':
-                return (
-                  <span className="w-7 h-7 rounded-lg bg-teal-100 text-teal-700 flex items-center justify-center shrink-0">
-                    <FileCheck2 className="w-3.5 h-3.5" />
-                  </span>
-                );
-              case 'ttd_mukafaah':
-                return (
-                  <span className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
-                    <PenTool className="w-3.5 h-3.5" />
-                  </span>
-                );
-              case 'jurnal':
-                return (
-                  <span className="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
-                    <BookOpen className="w-3.5 h-3.5" />
-                  </span>
-                );
-            }
-          };
-
-          return (
-            <div className="space-y-4">
-              <div className="bg-white rounded-[24px] shadow-[0_6px_24px_rgba(6,33,82,0.18)] p-4 sm:p-5 flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <h2 className="text-base font-extrabold text-[#111827] flex items-center gap-2">
-                    <ActivityIcon className="w-5 h-5 text-[#093275] shrink-0" />
-                    Status Harian Aktivitas Pegawai
-                  </h2>
-                  <p className="text-xs text-[#6B7280] mt-0.5">
-                    Ketuk foto atau nama pegawai untuk melihat biodata lengkap tanpa pop-up bertumpuk
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={statusFeedLoading}
-                  onClick={() => void openStatusFeedModal()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-[#F7F9FC] hover:bg-blue-50 text-[#093275] text-xs font-semibold transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${statusFeedLoading ? 'animate-spin' : ''}`} />
-                  <span>Muat Ulang</span>
-                </button>
-              </div>
-
-              {statusFeedLoading && statusFeedItems.length === 0 ? (
-                <div className="bg-white rounded-[24px] shadow-[0_6px_24px_rgba(6,33,82,0.12)] p-8 text-center text-xs text-[#6B7280]">
-                  Memuat status aktivitas pegawai...
-                </div>
-              ) : groups.length === 0 ? (
-                <div className="bg-white rounded-[24px] shadow-[0_6px_24px_rgba(6,33,82,0.12)] p-8 text-center text-xs text-[#6B7280]">
-                  Belum ada log aktivitas pegawai.
-                </div>
-              ) : (
-                groups.map((group) => (
-                  <section
-                    key={group.isoDate}
-                    className="bg-white rounded-[24px] shadow-[0_6px_24px_rgba(6,33,82,0.12)] overflow-hidden border border-slate-200"
-                  >
-                    <div className="bg-[#F7F9FC] border-b border-slate-200 px-4 sm:px-5 py-3 flex items-center justify-between text-xs">
-                      <span className="font-bold text-[#093275] flex items-center gap-1.5">
-                        <Clock className="w-3.5 h-3.5" />
-                        {group.isoDate === todayIso
-                          ? `Hari Ini · ${formatTanggalHariID(group.isoDate)}`
-                          : formatTanggalHariID(group.isoDate)}
-                      </span>
-                      <span className="text-[11px] font-semibold text-[#6B7280] tabular-nums">
-                        {group.items.length} aktivitas
-                      </span>
-                    </div>
-
-                    <div className="divide-y divide-slate-100">
-                      {group.items.map((ev) => {
-                        const matchedStaff =
-                          directory.find(
-                            (d) => d.id === ev.staffId || (ev.staffNama && d.namaLengkap === ev.staffNama)
-                          ) ||
-                          (ev.staffId === staff.id
-                            ? {
-                                id: staff.id,
-                                uid: staff.uid,
-                                username: staff.username,
-                                namaLengkap: staff.namaLengkap,
-                                email: staff.email,
-                                noWa: staff.noWa,
-                                niy: staff.niy,
-                                tempatLahir: staff.tempatLahir,
-                                tanggalLahir: staff.tanggalLahir,
-                                alamatRumah: staff.alamatRumah,
-                                pendidikanTerakhir: staff.pendidikanTerakhir,
-                                jabatan: staff.jabatan,
-                                jenisPegawai: staff.jenisPegawai,
-                                statusPegawai: staff.statusPegawai,
-                                statusAkun: staff.statusAkun,
-                                isKepalaUnit: staff.isKepalaUnit,
-                                tanggalMulaiBekerja: staff.tanggalMulaiBekerja,
-                                tanggalAkhirKontrak: staff.tanggalAkhirKontrak,
-                                statusKontrak: staff.statusKontrak,
-                                fotoProfilUrl: staff.fotoProfilUrl,
-                                jadwalKerja: staff.jadwalKerja,
-                              }
-                            : null);
-
-                        return (
-                          <div key={ev.id} className="p-4 hover:bg-slate-50/70 transition-colors">
-                            <div className="flex items-start justify-between gap-3">
-                              <div className="flex items-start gap-2.5 min-w-0">
-                                {matchedStaff ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => setSelectedColleagueProfile(matchedStaff)}
-                                    title={`Lihat biodata ${ev.staffNama}`}
-                                    className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 hover:border-[#093275] hover:ring-2 hover:ring-[#093275]/20 flex items-center justify-center overflow-hidden shrink-0 transition-all"
-                                  >
-                                    {sanitizeSafeUrl(ev.fotoProfilUrl) ? (
-                                      <img
-                                        src={sanitizeSafeUrl(ev.fotoProfilUrl)!}
-                                        alt={ev.staffNama}
-                                        referrerPolicy="no-referrer"
-                                        className="w-full h-full object-cover"
-                                      />
-                                    ) : (
-                                      <User className="w-4 h-4 text-slate-400" />
-                                    )}
-                                  </button>
-                                ) : (
-                                  <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
-                                    {sanitizeSafeUrl(ev.fotoProfilUrl) ? (
-                                      <img
-                                        src={sanitizeSafeUrl(ev.fotoProfilUrl)!}
-                                        alt={ev.staffNama}
-                                        referrerPolicy="no-referrer"
-                                        className="w-full h-full object-cover"
-                                      />
-                                    ) : (
-                                      <User className="w-4 h-4 text-slate-400" />
-                                    )}
-                                  </div>
-                                )}
-                                <div className="min-w-0 space-y-0.5">
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    {renderFeedIcon(ev.iconKind)}
-                                    <p className="text-xs text-[#1F2937] leading-snug">
-                                      {matchedStaff ? (
-                                        <button
-                                          type="button"
-                                          onClick={() => setSelectedColleagueProfile(matchedStaff)}
-                                          title={`Lihat biodata ${ev.staffNama}`}
-                                          className="font-bold text-[#093275] hover:underline text-left"
-                                        >
-                                          {ev.staffNama}
-                                        </button>
-                                      ) : (
-                                        <strong className="font-bold text-[#093275]">{ev.staffNama}</strong>
-                                      )}{' '}
-                                      <span className="font-semibold text-[#111827]">{ev.actionTitle}</span>
-                                    </p>
-                                  </div>
-                                  {ev.detailText && (
-                                    <p className="text-[11px] text-[#6B7280] leading-relaxed pl-9">
-                                      {ev.detailText}
-                                    </p>
-                                  )}
-                                </div>
-                              </div>
-
-                              <div className="flex flex-col items-end gap-1 shrink-0 text-right">
-                                <span className="text-[11px] font-bold font-mono-tabular text-[#1F2937]">
-                                  {ev.timeLabel} WIB
-                                </span>
-                                <span
-                                  className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
-                                    ev.badgeLabel
-                                  )}`}
-                                >
-                                  {ev.badgeLabel}
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </section>
-                ))
-              )}
-            </div>
-          );
-        })()}
-
-        {/* TAB: INFO KEHADIRAN PEGAWAI (Dedicated Sub-View) */}
-        {tab === 'kehadiran_pegawai' && (
-          <section className="bg-white rounded-[24px] shadow-[0_6px_24px_rgba(6,33,82,0.18)] p-4 sm:p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
-              <div>
-                <h2 className="text-base font-extrabold text-[#111827]">
-                  Info Kehadiran Pegawai ({clock.formattedDate})
-                </h2>
-                <p className="text-xs text-[#6B7280]">
-                  Ketuk foto atau nama pegawai untuk membuka profil &amp; jadwal lengkap
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={loadAll}
-                disabled={loading}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-[#F7F9FC] hover:bg-blue-50 text-[#093275] text-xs font-semibold self-start transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-                <span>Refresh</span>
-              </button>
-            </div>
-
-            <div className="space-y-2.5 text-xs">
-              {directory
-                .filter((d) => d.statusPegawai === 'Aktif' && d.statusAkun === 'Aktif')
-                .map((d) => ({ d, rec: colleaguePublicAtt.find((p) => p.staffId === d.id) }))
-                .sort((a, b) => {
-                  const aTime = a.rec?.jamCheckIn || '';
-                  const bTime = b.rec?.jamCheckIn || '';
-                  if (aTime && bTime) {
-                    const cmp = bTime.localeCompare(aTime);
-                    if (cmp !== 0) return cmp;
-                  } else if (bTime) {
-                    return 1;
-                  } else if (aTime) {
-                    return -1;
-                  }
-                  return a.d.namaLengkap.localeCompare(b.d.namaLengkap, 'id');
-                })
-                .map(({ d, rec }) => {
-                  const slot = d.jadwalKerja?.[clock.dayKey];
-                  const hasWorkToday = Boolean(slot?.jamMasuk && slot?.jamPulang);
-                  const scheduleText = hasWorkToday ? `${slot!.jamMasuk} - ${slot!.jamPulang}` : 'Libur';
-                  const safeColleaguePhoto = sanitizeSafeUrl(d.fotoProfilUrl);
-
-                  let statusLabel = 'Belum Check In';
-                  let cardColorClass = 'bg-red-50/75 border-red-200';
-                  let badgeColorClass = 'bg-red-600 text-white';
-
-                  if (rec?.statusIzinCuti === 'Cuti' || rec?.statusIzinCuti === 'Izin') {
-                    statusLabel = rec.statusIzinCuti;
-                    cardColorClass = 'bg-blue-50/80 border-blue-200';
-                    badgeColorClass = 'bg-blue-600 text-white';
-                  } else if (rec?.jamCheckIn) {
-                    const isLate = (rec.statusMasuk || '').toLowerCase().includes('terlambat');
-                    if (isLate) {
-                      statusLabel = 'Terlambat';
-                      cardColorClass = 'bg-amber-50/90 border-amber-300';
-                      badgeColorClass = 'bg-amber-400 text-amber-950';
-                    } else {
-                      statusLabel = 'Tepat Waktu';
-                      cardColorClass = 'bg-emerald-50/80 border-emerald-200';
-                      badgeColorClass = 'bg-emerald-600 text-white';
-                    }
-                  } else if (!hasWorkToday) {
-                    statusLabel = 'Libur';
-                    cardColorClass = 'bg-blue-50/80 border-blue-200';
-                    badgeColorClass = 'bg-blue-600 text-white';
-                  }
-
-                  return (
-                    <div
-                      key={d.id}
-                      className={`p-3.5 rounded-2xl border flex items-center justify-between gap-2.5 transition-colors ${cardColorClass}`}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedColleagueProfile(d)}
-                          title={`Buka Profil Lengkap ${d.namaLengkap}`}
-                          className="w-10 h-10 rounded-xl bg-white border border-slate-200 hover:border-[#093275] shadow-sm flex items-center justify-center shrink-0 overflow-hidden text-[#093275] hover:bg-blue-50 transition-colors"
-                        >
-                          {safeColleaguePhoto ? (
-                            <img src={safeColleaguePhoto} alt={d.namaLengkap} className="w-full h-full object-cover" />
-                          ) : (
-                            <User className="w-5 h-5" />
-                          )}
-                        </button>
-                        <div className="min-w-0">
-                          <button
-                            type="button"
-                            onClick={() => setSelectedColleagueProfile(d)}
-                            className="font-bold text-[#1F2937] hover:text-[#093275] text-left truncate block max-w-full"
-                          >
-                            {d.namaLengkap}
-                          </button>
-                          <p className="text-[11px] text-[#4B5563] truncate">
-                            {d.jabatan} · {d.jenisPegawai}
-                          </p>
-                          <p className="text-[11px] font-semibold text-[#093275] font-mono-tabular mt-0.5">
-                            Jadwal: {scheduleText}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="text-right shrink-0 space-y-1">
-                        <span className={`inline-block px-2.5 py-0.5 rounded-lg text-[10px] font-bold ${badgeColorClass}`}>
-                          {statusLabel}
-                        </span>
-                        {rec?.jamCheckIn && (
-                          <p className="text-[10px] text-[#374151] font-mono-tabular">
-                            In: {rec.jamCheckIn} {rec.jamCheckOut ? `· Out: ${rec.jamCheckOut}` : ''}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-            </div>
-          </section>
-        )}
-
-        {/* TAB: TANGGAL PENTING (Dedicated Sub-View) */}
-        {tab === 'tanggal_penting' && (
-          <section className="bg-white rounded-[24px] shadow-[0_6px_24px_rgba(6,33,82,0.18)] p-4 sm:p-5 space-y-4">
-            <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
-              <div>
-                <h2 className="text-base font-extrabold text-[#111827] flex items-center gap-2">
-                  <Calendar className="w-5 h-5 text-[#093275]" />
-                  Tanggal Penting
-                </h2>
-                <p className="text-xs text-[#6B7280]">Agenda &amp; jadwal penting lembaga beserta tanda tangan kegiatan</p>
-              </div>
-              <span className="text-xs font-bold text-[#093275] tabular-nums shrink-0">
-                {importantDates.length} agenda
-              </span>
-            </div>
-
-            {importantDates.length === 0 ? (
-              <div className="p-8 rounded-2xl bg-[#F7F9FC] border border-slate-100 text-xs text-[#6B7280] text-center">
-                Belum ada agenda Tanggal Penting mendatang.
-              </div>
-            ) : (
-              <div className="space-y-3 text-xs">
-                {importantDates.map((item) => {
-                  const isToday = item.tanggalMulai <= todayIso && (item.tanggalSelesai || item.tanggalMulai) >= todayIso;
-                  const parsedLoc = parseLocationWithLink(item.lokasi || '', item.lokasiUrl);
-                  const linkedActivity = item.activityId
-                    ? myActivities.find((a) => a.id === item.activityId) || null
-                    : null;
-                  const linkedAction = linkedActivity ? activityActionMap.get(linkedActivity.id) : undefined;
-                  const isLegacyAutoKet = Boolean(item.activityId && item.keterangan && /^Kegiatan\s*·/i.test(item.keterangan));
-                  const displayKeterangan = isLegacyAutoKet
-                    ? linkedActivity
-                      ? `Waktu: ${linkedActivity.jamMulai}–${linkedActivity.jamSelesai} WIB`
-                      : ''
-                    : item.keterangan || '';
-
-                  return (
-                    <div
-                      key={item.id}
-                      className={`p-4 rounded-2xl border space-y-3 text-xs ${
-                        isToday ? 'bg-amber-50/80 border-amber-300' : 'bg-[#F7F9FC] border-slate-200'
-                      }`}
-                    >
-                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
-                        <div className="flex items-center gap-2 flex-wrap min-w-0">
-                          <span className="font-bold text-sm text-[#1F2937] break-words">{item.namaKegiatan}</span>
-                          {isToday && (
-                            <span className="px-2 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-bold shrink-0">
-                              Hari Ini
-                            </span>
-                          )}
-                          {item.activityId && (
-                            <span className="px-2 py-0.5 rounded-md bg-blue-50 text-[#093275] border border-blue-200 text-[10px] font-bold shrink-0">
-                              Kegiatan Pegawai
-                            </span>
-                          )}
-                          {linkedActivity && (
-                            <span
-                              className={`px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${getStatusBadgeClass(
-                                linkedAction ? linkedAction.tipeAksi : 'BELUM'
-                              )}`}
-                            >
-                              {linkedAction ? linkedAction.tipeAksi : 'BELUM'}
-                            </span>
-                          )}
-                        </div>
-                        <span className="inline-flex items-center self-start px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-mono-tabular font-bold text-[11px] text-[#093275] shrink-0">
-                          {formatTanggalRentangHariID(item.tanggalMulai, item.tanggalSelesai)}
-                        </span>
-                      </div>
-
-                      <div className="flex items-start gap-3 min-w-0">
-                        {item.fotoUrl && (
-                          <button
-                            type="button"
-                            onClick={() => setPreviewActivityPhoto({ url: item.fotoUrl!, title: item.namaKegiatan })}
-                            className="w-16 h-16 rounded-xl overflow-hidden border border-slate-200 bg-white shrink-0 hover:ring-2 hover:ring-[#093275] transition-all"
-                            title="Ketuk untuk perbesar foto"
-                          >
-                            <img
-                              src={item.fotoUrl}
-                              alt={item.namaKegiatan}
-                              referrerPolicy="no-referrer"
-                              className="w-full h-full object-cover"
-                            />
-                          </button>
-                        )}
-                        <div className="space-y-1.5 min-w-0 flex-1">
-                          {displayKeterangan && (
-                            <p className="text-[#374151] font-medium whitespace-pre-line break-words">
-                              {displayKeterangan}
-                            </p>
-                          )}
-                          {(item.lokasi || item.lokasiUrl) && (
-                            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#374151]">
-                              <MapPin className="w-3.5 h-3.5 text-[#093275] shrink-0" />
-                              {parsedLoc.label && parsedLoc.label !== parsedLoc.url && (
-                                <span className="break-words">{parsedLoc.label}</span>
-                              )}
-                              {parsedLoc.url && (
-                                <a
-                                  href={parsedLoc.url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-[#093275] font-semibold hover:bg-blue-50"
-                                >
-                                  <ExternalLink className="w-3 h-3" />
-                                  Buka Lokasi
-                                </a>
-                              )}
-                            </div>
-                          )}
-                          {linkedAction && (
-                            <div className="space-y-1 pt-0.5">
-                              <p className="text-[11px] text-[#6B7280]">
-                                Tercatat pada {linkedAction.actedAt}
-                                {linkedAction.alasanIzin ? ` · Alasan: ${linkedAction.alasanIzin}` : ''}
-                              </p>
-                              {linkedAction.saran && (
-                                <p className="text-[11px] text-[#374151] bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 break-words">
-                                  <strong>Saran Anda:</strong> {linkedAction.saran}
-                                </p>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      {linkedActivity && (
-                        <div className="pt-2.5 border-t border-slate-200/80 flex flex-wrap items-center justify-end gap-2">
-                          {!linkedAction ? (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setActivityIzinReason('');
-                                  setActivitySaran('');
-                                  setIzinActivityTarget(linkedActivity);
-                                }}
-                                className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 font-semibold hover:bg-slate-100 transition-colors"
-                              >
-                                Izin
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setActivitySaran('');
-                                  setSigningActivity(linkedActivity);
-                                }}
-                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#093275] text-white font-semibold hover:bg-[#062152] shadow-sm transition-colors"
-                              >
-                                <PenTool className="w-3.5 h-3.5" />
-                                Tanda Tangan
-                              </button>
-                            </>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setSaranActivityTarget({
-                                  activity: linkedActivity,
-                                  saran: linkedAction.saran || '',
-                                })
-                              }
-                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-blue-200 bg-white text-[#093275] font-semibold hover:bg-blue-50 transition-colors"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                              {linkedAction.saran ? 'Edit Saran' : 'Tulis Saran'}
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-        )}
-
         {/* TAB: RIWAYAT KEHADIRAN & PERIZINAN (Dedicated Sub-View) */}
         {tab === 'riwayat' && (() => {
           const [startYearStr, endYearStr] = attAcademicYearFilter.split('/');
@@ -3774,146 +3267,886 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         </div>
       )}
 
-      {/* Colleague Complete Profile Modal (Single Layer) */}
-      {selectedColleagueProfile && (() => {
-        const p = selectedColleagueProfile;
-        const pDuration = computeDurationLabel(p.tanggalMulaiBekerja, p.tanggalAkhirKontrak);
-        const safeProfilePhoto = sanitizeSafeUrl(p.fotoProfilUrl);
+      {/* Status Harian Aktivitas Pegawai Card Modal (inline colleague profile switching, no stacked modals) */}
+      {showStatusFeedModal && (() => {
+        const groups: Array<{ isoDate: string; items: EmployeeActivityFeedItem[] }> = [];
+        for (const item of statusFeedItems) {
+          const last = groups[groups.length - 1];
+          if (!last || last.isoDate !== item.isoDate) {
+            groups.push({ isoDate: item.isoDate, items: [item] });
+          } else {
+            last.items.push(item);
+          }
+        }
+
+        const renderFeedIcon = (kind: EmployeeActivityFeedItem['iconKind']) => {
+          switch (kind) {
+            case 'checkin':
+              return (
+                <span className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                  <LogIn className="w-3.5 h-3.5" />
+                </span>
+              );
+            case 'checkout':
+              return (
+                <span className="w-7 h-7 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
+                  <LogOut className="w-3.5 h-3.5" />
+                </span>
+              );
+            case 'izin':
+              return (
+                <span className="w-7 h-7 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+                  <FileText className="w-3.5 h-3.5" />
+                </span>
+              );
+            case 'cuti':
+              return (
+                <span className="w-7 h-7 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center shrink-0">
+                  <CalendarCheck className="w-3.5 h-3.5" />
+                </span>
+              );
+            case 'ttd_kegiatan':
+              return (
+                <span className="w-7 h-7 rounded-lg bg-teal-100 text-teal-700 flex items-center justify-center shrink-0">
+                  <FileCheck2 className="w-3.5 h-3.5" />
+                </span>
+              );
+            case 'ttd_mukafaah':
+              return (
+                <span className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                  <PenTool className="w-3.5 h-3.5" />
+                </span>
+              );
+            case 'jurnal':
+              return (
+                <span className="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
+                  <BookOpen className="w-3.5 h-3.5" />
+                </span>
+              );
+          }
+        };
+
+        const activeProfile = selectedColleagueProfile;
+        const pDuration = activeProfile
+          ? computeDurationLabel(activeProfile.tanggalMulaiBekerja, activeProfile.tanggalAkhirKontrak)
+          : null;
+        const safeProfilePhoto = activeProfile ? sanitizeSafeUrl(activeProfile.fotoProfilUrl) : null;
+
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 overflow-y-auto">
-            <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
-              <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
-                <div className="flex items-center gap-3 min-w-0">
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto"
+            onClick={() => {
+              setSelectedColleagueProfile(null);
+              setShowStatusFeedModal(false);
+            }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden"
+            >
+              <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
                   <button
                     type="button"
-                    onClick={() => setSelectedColleagueProfile(null)}
-                    title="Kembali"
+                    onClick={() => {
+                      if (activeProfile) {
+                        setSelectedColleagueProfile(null);
+                      } else {
+                        setShowStatusFeedModal(false);
+                      }
+                    }}
+                    title={activeProfile ? 'Kembali ke Status Harian' : 'Kembali'}
                     className="p-1.5 rounded-lg hover:bg-white/15 transition-colors shrink-0"
                   >
                     <ArrowLeft className="w-4 h-4" />
                   </button>
-                  <div className="w-11 h-11 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center overflow-hidden shrink-0">
-                    {safeProfilePhoto ? (
-                      <img src={safeProfilePhoto} alt={p.namaLengkap} className="w-full h-full object-cover" />
-                    ) : (
-                      <User className="w-5 h-5 text-white" />
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <h3 className="font-bold text-sm truncate">Profil Lengkap Pegawai</h3>
-                    <p className="text-xs text-blue-100 truncate">{p.namaLengkap}</p>
-                  </div>
+                  {activeProfile ? (
+                    <>
+                      <div className="w-9 h-9 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center overflow-hidden shrink-0">
+                        {safeProfilePhoto ? (
+                          <img src={safeProfilePhoto} alt={activeProfile.namaLengkap} className="w-full h-full object-cover" />
+                        ) : (
+                          <User className="w-4 h-4 text-white" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="font-bold text-sm sm:text-base truncate">Profil Lengkap Pegawai</h3>
+                        <p className="text-[11px] text-blue-100 truncate">{activeProfile.namaLengkap}</p>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="min-w-0">
+                      <h3 className="font-bold text-sm sm:text-base truncate">Status Harian Aktivitas Pegawai</h3>
+                      <p className="text-[11px] text-blue-100 truncate">
+                        Ketuk foto atau nama pegawai untuk melihat biodata lengkap
+                      </p>
+                    </div>
+                  )}
                 </div>
-                <button type="button" onClick={() => setSelectedColleagueProfile(null)}>
-                  <X className="w-5 h-5" />
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {!activeProfile && (
+                    <button
+                      type="button"
+                      disabled={statusFeedLoading}
+                      onClick={() => void openStatusFeedModal()}
+                      title="Muat Ulang"
+                      className="p-1.5 rounded-lg hover:bg-white/15 transition-colors disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-4 h-4 ${statusFeedLoading ? 'animate-spin' : ''}`} />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedColleagueProfile(null);
+                      setShowStatusFeedModal(false);
+                    }}
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
               </div>
-              <div className="p-5 overflow-y-auto space-y-4 text-xs">
-                <div>
-                  <h4 className="font-bold text-[#093275] uppercase tracking-wider text-[11px] mb-2">
-                    Identitas Pegawai
-                  </h4>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-                    <div>
-                      <span className="text-[#6B7280] block">Nama Lengkap</span>
-                      <strong className="text-[#1F2937]">{p.namaLengkap}</strong>
-                    </div>
-                    <div>
-                      <span className="text-[#6B7280] block">Username / NIY</span>
-                      <strong className="font-mono-tabular text-[#1F2937]">
-                        @{p.username || '-'} · {p.niy || '-'}
-                      </strong>
-                    </div>
-                    <div>
-                      <span className="text-[#6B7280] block">Jabatan</span>
-                      <strong className="text-[#1F2937]">{p.jabatan || '-'}</strong>
-                    </div>
-                    <div>
-                      <span className="text-[#6B7280] block">Jenis Pegawai</span>
-                      <strong className="text-[#1F2937]">
-                        {p.jenisPegawai} ({p.statusPegawai})
-                      </strong>
-                    </div>
-                    <div>
-                      <span className="text-[#6B7280] block">Tanggal Mulai Bekerja</span>
-                      <strong className="text-[#1F2937]">{formatTanggalID(p.tanggalMulaiBekerja)}</strong>
-                    </div>
-                    <div>
-                      <span className="text-[#6B7280] block">Masa Kerja</span>
-                      <strong className="text-[#093275]">{pDuration.masaKerja}</strong>
-                    </div>
-                    <div>
-                      <span className="text-[#6B7280] block">No. WhatsApp</span>
-                      {(() => {
-                        const waUrl = formatWhatsAppUrl(p.noWa);
-                        if (!waUrl) return <strong className="font-mono-tabular text-[#1F2937]">-</strong>;
-                        return (
-                          <a
-                            href={waUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 font-mono-tabular font-bold text-emerald-700 hover:text-emerald-800 underline"
-                            title="Ketuk untuk langsung chat via WhatsApp"
-                          >
-                            <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-                            <span>{p.noWa}</span>
-                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 no-underline">
-                              Chat WA
-                            </span>
-                          </a>
-                        );
-                      })()}
-                    </div>
-                    <div>
-                      <span className="text-[#6B7280] block">Pendidikan Terakhir</span>
-                      <strong className="text-[#1F2937]">{p.pendidikanTerakhir || '-'}</strong>
-                    </div>
-                    <div>
-                      <span className="text-[#6B7280] block">Tempat, Tgl Lahir</span>
-                      <strong className="text-[#1F2937]">
-                        {p.tempatLahir || '-'}, {formatTanggalID(p.tanggalLahir)}
-                      </strong>
-                    </div>
-                    <div>
-                      <span className="text-[#6B7280] block">Email</span>
-                      <strong className="text-[#1F2937]">{p.email || '-'}</strong>
-                    </div>
-                    <div className="sm:col-span-2">
-                      <span className="text-[#6B7280] block">Alamat Rumah</span>
-                      <strong className="text-[#1F2937]">{p.alamatRumah || '-'}</strong>
-                    </div>
-                  </div>
-                </div>
 
-                <div>
-                  <h4 className="font-bold text-[#093275] uppercase tracking-wider text-[11px] mb-2">
-                    Jadwal Kerja Pegawai (Senin – Minggu)
-                  </h4>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    {HARI_LIST.map((h) => {
-                      const slot = p.jadwalKerja?.[h.key];
-                      const libur = !slot || !slot.jamMasuk || !slot.jamPulang;
-                      return (
-                        <div
-                          key={h.key}
-                          className={`p-2 rounded-xl border ${
-                            libur ? 'bg-blue-50/70 border-blue-200' : 'bg-slate-50 border-slate-200'
-                          }`}
-                        >
-                          <div className="font-bold text-[#1F2937]">{h.label}</div>
-                          <div className={`font-mono-tabular text-[11px] font-semibold ${libur ? 'text-blue-700' : 'text-[#093275]'}`}>
-                            {libur ? 'Libur' : `${slot.jamMasuk} - ${slot.jamPulang}`}
-                          </div>
+              <div className="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs">
+                {activeProfile && pDuration ? (
+                  <div className="space-y-4">
+                    <div>
+                      <h4 className="font-bold text-[#093275] uppercase tracking-wider text-[11px] mb-2">
+                        Identitas Pegawai
+                      </h4>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                        <div>
+                          <span className="text-[#6B7280] block">Nama Lengkap</span>
+                          <strong className="text-[#1F2937]">{activeProfile.namaLengkap}</strong>
                         </div>
-                      );
-                    })}
+                        <div>
+                          <span className="text-[#6B7280] block">Username / NIY</span>
+                          <strong className="font-mono-tabular text-[#1F2937]">
+                            @{activeProfile.username || '-'} · {activeProfile.niy || '-'}
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="text-[#6B7280] block">Jabatan</span>
+                          <strong className="text-[#1F2937]">{activeProfile.jabatan || '-'}</strong>
+                        </div>
+                        <div>
+                          <span className="text-[#6B7280] block">Jenis Pegawai</span>
+                          <strong className="text-[#1F2937]">
+                            {activeProfile.jenisPegawai} ({activeProfile.statusPegawai})
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="text-[#6B7280] block">Tanggal Mulai Bekerja</span>
+                          <strong className="text-[#1F2937]">{formatTanggalID(activeProfile.tanggalMulaiBekerja)}</strong>
+                        </div>
+                        <div>
+                          <span className="text-[#6B7280] block">Masa Kerja</span>
+                          <strong className="text-[#093275]">{pDuration.masaKerja}</strong>
+                        </div>
+                        <div>
+                          <span className="text-[#6B7280] block">No. WhatsApp</span>
+                          {(() => {
+                            const waUrl = formatWhatsAppUrl(activeProfile.noWa);
+                            if (!waUrl) return <strong className="font-mono-tabular text-[#1F2937]">-</strong>;
+                            return (
+                              <a
+                                href={waUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 font-mono-tabular font-bold text-emerald-700 hover:text-emerald-800 underline"
+                                title="Ketuk untuk langsung chat via WhatsApp"
+                              >
+                                <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                                <span>{activeProfile.noWa}</span>
+                                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 no-underline">
+                                  Chat WA
+                                </span>
+                              </a>
+                            );
+                          })()}
+                        </div>
+                        <div>
+                          <span className="text-[#6B7280] block">Pendidikan Terakhir</span>
+                          <strong className="text-[#1F2937]">{activeProfile.pendidikanTerakhir || '-'}</strong>
+                        </div>
+                        <div>
+                          <span className="text-[#6B7280] block">Tempat, Tgl Lahir</span>
+                          <strong className="text-[#1F2937]">
+                            {activeProfile.tempatLahir || '-'}, {formatTanggalID(activeProfile.tanggalLahir)}
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="text-[#6B7280] block">Email</span>
+                          <strong className="text-[#1F2937]">{activeProfile.email || '-'}</strong>
+                        </div>
+                        <div className="sm:col-span-2">
+                          <span className="text-[#6B7280] block">Alamat Rumah</span>
+                          <strong className="text-[#1F2937]">{activeProfile.alamatRumah || '-'}</strong>
+                        </div>
+                      </div>
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-[#093275] uppercase tracking-wider text-[11px] mb-2">
+                        Jadwal Kerja Pegawai (Senin – Minggu)
+                      </h4>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        {HARI_LIST.map((h) => {
+                          const slot = activeProfile.jadwalKerja?.[h.key];
+                          const libur = !slot || !slot.jamMasuk || !slot.jamPulang;
+                          return (
+                            <div
+                              key={h.key}
+                              className={`p-2 rounded-xl border ${
+                                libur ? 'bg-blue-50/70 border-blue-200' : 'bg-slate-50 border-slate-200'
+                              }`}
+                            >
+                              <div className="font-bold text-[#1F2937]">{h.label}</div>
+                              <div className={`font-mono-tabular text-[11px] font-semibold ${libur ? 'text-blue-700' : 'text-[#093275]'}`}>
+                                {libur ? 'Libur' : `${slot.jamMasuk} - ${slot.jamPulang}`}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
-                </div>
+                ) : statusFeedLoading && statusFeedItems.length === 0 ? (
+                  <div className="py-10 text-center text-[#6B7280]">Memuat status aktivitas pegawai...</div>
+                ) : groups.length === 0 ? (
+                  <div className="py-10 text-center text-[#6B7280]">Belum ada log aktivitas pegawai.</div>
+                ) : (
+                  groups.map((group) => (
+                    <div key={group.isoDate} className="rounded-2xl border border-slate-200 overflow-hidden bg-white">
+                      <div className="bg-[#F7F9FC] border-b border-slate-200 px-4 py-2.5 flex items-center justify-between text-xs">
+                        <span className="font-bold text-[#093275] flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5" />
+                          {group.isoDate === todayIso
+                            ? `Hari Ini · ${formatTanggalHariID(group.isoDate)}`
+                            : formatTanggalHariID(group.isoDate)}
+                        </span>
+                        <span className="text-[11px] font-semibold text-[#6B7280] tabular-nums">
+                          {group.items.length} aktivitas
+                        </span>
+                      </div>
+                      <div className="divide-y divide-slate-100">
+                        {group.items.map((ev) => {
+                          const matchedStaff =
+                            directory.find(
+                              (d) => d.id === ev.staffId || (ev.staffNama && d.namaLengkap === ev.staffNama)
+                            ) ||
+                            (ev.staffId === staff.id
+                              ? {
+                                  id: staff.id,
+                                  uid: staff.uid,
+                                  username: staff.username,
+                                  namaLengkap: staff.namaLengkap,
+                                  email: staff.email,
+                                  noWa: staff.noWa,
+                                  niy: staff.niy,
+                                  tempatLahir: staff.tempatLahir,
+                                  tanggalLahir: staff.tanggalLahir,
+                                  alamatRumah: staff.alamatRumah,
+                                  pendidikanTerakhir: staff.pendidikanTerakhir,
+                                  jabatan: staff.jabatan,
+                                  jenisPegawai: staff.jenisPegawai,
+                                  statusPegawai: staff.statusPegawai,
+                                  statusAkun: staff.statusAkun,
+                                  isKepalaUnit: staff.isKepalaUnit,
+                                  tanggalMulaiBekerja: staff.tanggalMulaiBekerja,
+                                  tanggalAkhirKontrak: staff.tanggalAkhirKontrak,
+                                  statusKontrak: staff.statusKontrak,
+                                  fotoProfilUrl: staff.fotoProfilUrl,
+                                  jadwalKerja: staff.jadwalKerja,
+                                }
+                              : null);
+
+                          return (
+                            <div key={ev.id} className="p-3.5 hover:bg-slate-50/70 transition-colors">
+                              <div className="flex items-start justify-between gap-3">
+                                <div className="flex items-start gap-2.5 min-w-0">
+                                  {matchedStaff ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => setSelectedColleagueProfile(matchedStaff)}
+                                      title={`Lihat biodata ${ev.staffNama}`}
+                                      className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 hover:border-[#093275] hover:ring-2 hover:ring-[#093275]/20 flex items-center justify-center overflow-hidden shrink-0 transition-all"
+                                    >
+                                      {sanitizeSafeUrl(ev.fotoProfilUrl) ? (
+                                        <img
+                                          src={sanitizeSafeUrl(ev.fotoProfilUrl)!}
+                                          alt={ev.staffNama}
+                                          referrerPolicy="no-referrer"
+                                          className="w-full h-full object-cover"
+                                        />
+                                      ) : (
+                                        <User className="w-4 h-4 text-slate-400" />
+                                      )}
+                                    </button>
+                                  ) : (
+                                    <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
+                                      {sanitizeSafeUrl(ev.fotoProfilUrl) ? (
+                                        <img
+                                          src={sanitizeSafeUrl(ev.fotoProfilUrl)!}
+                                          alt={ev.staffNama}
+                                          referrerPolicy="no-referrer"
+                                          className="w-full h-full object-cover"
+                                        />
+                                      ) : (
+                                        <User className="w-4 h-4 text-slate-400" />
+                                      )}
+                                    </div>
+                                  )}
+                                  <div className="min-w-0 space-y-0.5">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      {renderFeedIcon(ev.iconKind)}
+                                      <p className="text-xs text-[#1F2937] leading-snug">
+                                        {matchedStaff ? (
+                                          <button
+                                            type="button"
+                                            onClick={() => setSelectedColleagueProfile(matchedStaff)}
+                                            title={`Lihat biodata ${ev.staffNama}`}
+                                            className="font-bold text-[#093275] hover:underline text-left"
+                                          >
+                                            {ev.staffNama}
+                                          </button>
+                                        ) : (
+                                          <strong className="font-bold text-[#093275]">{ev.staffNama}</strong>
+                                        )}{' '}
+                                        <span className="font-semibold text-[#111827]">{ev.actionTitle}</span>
+                                      </p>
+                                    </div>
+                                    {ev.detailText && (
+                                      <p className="text-[11px] text-[#6B7280] leading-relaxed pl-9">
+                                        {ev.detailText}
+                                      </p>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="flex flex-col items-end gap-1 shrink-0 text-right">
+                                  <span className="text-[11px] font-bold font-mono-tabular text-[#1F2937]">
+                                    {ev.timeLabel} WIB
+                                  </span>
+                                  <span
+                                    className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
+                                      ev.badgeLabel
+                                    )}`}
+                                  >
+                                    {ev.badgeLabel}
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           </div>
         );
       })()}
+
+      {/* Info Kehadiran Pegawai Card Modal (inline colleague profile switching, no stacked modals) */}
+      {showColleaguesModal && (() => {
+        const activeProfile = selectedColleagueProfile;
+        const pDuration = activeProfile
+          ? computeDurationLabel(activeProfile.tanggalMulaiBekerja, activeProfile.tanggalAkhirKontrak)
+          : null;
+        const safeProfilePhoto = activeProfile ? sanitizeSafeUrl(activeProfile.fotoProfilUrl) : null;
+
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto"
+            onClick={() => {
+              setSelectedColleagueProfile(null);
+              setShowColleaguesModal(false);
+            }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden"
+            >
+              <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (activeProfile) {
+                        setSelectedColleagueProfile(null);
+                      } else {
+                        setShowColleaguesModal(false);
+                      }
+                    }}
+                    title={activeProfile ? 'Kembali ke Info Kehadiran' : 'Kembali'}
+                    className="p-1.5 rounded-lg hover:bg-white/15 transition-colors shrink-0"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                  </button>
+                  {activeProfile ? (
+                    <>
+                      <div className="w-9 h-9 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center overflow-hidden shrink-0">
+                        {safeProfilePhoto ? (
+                          <img src={safeProfilePhoto} alt={activeProfile.namaLengkap} className="w-full h-full object-cover" />
+                        ) : (
+                          <User className="w-4 h-4 text-white" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="font-bold text-sm sm:text-base truncate">Profil Lengkap Pegawai</h3>
+                        <p className="text-[11px] text-blue-100 truncate">{activeProfile.namaLengkap}</p>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="min-w-0">
+                      <h3 className="font-bold text-sm sm:text-base truncate">
+                        Info Kehadiran Pegawai ({clock.formattedDate})
+                      </h3>
+                      <p className="text-[11px] text-blue-100 truncate">
+                        Ketuk foto atau nama pegawai untuk membuka profil &amp; jadwal lengkap
+                      </p>
+                    </div>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {!activeProfile && (
+                    <button
+                      type="button"
+                      onClick={loadAll}
+                      disabled={loading}
+                      title="Refresh"
+                      className="p-1.5 rounded-lg hover:bg-white/15 transition-colors disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedColleagueProfile(null);
+                      setShowColleaguesModal(false);
+                    }}
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="p-4 sm:p-5 overflow-y-auto space-y-2.5 text-xs">
+                {activeProfile && pDuration ? (
+                  <div className="space-y-4">
+                    <div>
+                      <h4 className="font-bold text-[#093275] uppercase tracking-wider text-[11px] mb-2">
+                        Identitas Pegawai
+                      </h4>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                        <div>
+                          <span className="text-[#6B7280] block">Nama Lengkap</span>
+                          <strong className="text-[#1F2937]">{activeProfile.namaLengkap}</strong>
+                        </div>
+                        <div>
+                          <span className="text-[#6B7280] block">Username / NIY</span>
+                          <strong className="font-mono-tabular text-[#1F2937]">
+                            @{activeProfile.username || '-'} · {activeProfile.niy || '-'}
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="text-[#6B7280] block">Jabatan</span>
+                          <strong className="text-[#1F2937]">{activeProfile.jabatan || '-'}</strong>
+                        </div>
+                        <div>
+                          <span className="text-[#6B7280] block">Jenis Pegawai</span>
+                          <strong className="text-[#1F2937]">
+                            {activeProfile.jenisPegawai} ({activeProfile.statusPegawai})
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="text-[#6B7280] block">Tanggal Mulai Bekerja</span>
+                          <strong className="text-[#1F2937]">{formatTanggalID(activeProfile.tanggalMulaiBekerja)}</strong>
+                        </div>
+                        <div>
+                          <span className="text-[#6B7280] block">Masa Kerja</span>
+                          <strong className="text-[#093275]">{pDuration.masaKerja}</strong>
+                        </div>
+                        <div>
+                          <span className="text-[#6B7280] block">No. WhatsApp</span>
+                          {(() => {
+                            const waUrl = formatWhatsAppUrl(activeProfile.noWa);
+                            if (!waUrl) return <strong className="font-mono-tabular text-[#1F2937]">-</strong>;
+                            return (
+                              <a
+                                href={waUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 font-mono-tabular font-bold text-emerald-700 hover:text-emerald-800 underline"
+                                title="Ketuk untuk langsung chat via WhatsApp"
+                              >
+                                <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                                <span>{activeProfile.noWa}</span>
+                                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 no-underline">
+                                  Chat WA
+                                </span>
+                              </a>
+                            );
+                          })()}
+                        </div>
+                        <div>
+                          <span className="text-[#6B7280] block">Pendidikan Terakhir</span>
+                          <strong className="text-[#1F2937]">{activeProfile.pendidikanTerakhir || '-'}</strong>
+                        </div>
+                        <div>
+                          <span className="text-[#6B7280] block">Tempat, Tgl Lahir</span>
+                          <strong className="text-[#1F2937]">
+                            {activeProfile.tempatLahir || '-'}, {formatTanggalID(activeProfile.tanggalLahir)}
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="text-[#6B7280] block">Email</span>
+                          <strong className="text-[#1F2937]">{activeProfile.email || '-'}</strong>
+                        </div>
+                        <div className="sm:col-span-2">
+                          <span className="text-[#6B7280] block">Alamat Rumah</span>
+                          <strong className="text-[#1F2937]">{activeProfile.alamatRumah || '-'}</strong>
+                        </div>
+                      </div>
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-[#093275] uppercase tracking-wider text-[11px] mb-2">
+                        Jadwal Kerja Pegawai (Senin – Minggu)
+                      </h4>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        {HARI_LIST.map((h) => {
+                          const slot = activeProfile.jadwalKerja?.[h.key];
+                          const libur = !slot || !slot.jamMasuk || !slot.jamPulang;
+                          return (
+                            <div
+                              key={h.key}
+                              className={`p-2 rounded-xl border ${
+                                libur ? 'bg-blue-50/70 border-blue-200' : 'bg-slate-50 border-slate-200'
+                              }`}
+                            >
+                              <div className="font-bold text-[#1F2937]">{h.label}</div>
+                              <div className={`font-mono-tabular text-[11px] font-semibold ${libur ? 'text-blue-700' : 'text-[#093275]'}`}>
+                                {libur ? 'Libur' : `${slot.jamMasuk} - ${slot.jamPulang}`}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  directory
+                    .filter((d) => d.statusPegawai === 'Aktif' && d.statusAkun === 'Aktif')
+                    .map((d) => ({ d, rec: colleaguePublicAtt.find((p) => p.staffId === d.id) }))
+                    .sort((a, b) => {
+                      const aTime = a.rec?.jamCheckIn || '';
+                      const bTime = b.rec?.jamCheckIn || '';
+                      if (aTime && bTime) {
+                        const cmp = bTime.localeCompare(aTime);
+                        if (cmp !== 0) return cmp;
+                      } else if (bTime) {
+                        return 1;
+                      } else if (aTime) {
+                        return -1;
+                      }
+                      return a.d.namaLengkap.localeCompare(b.d.namaLengkap, 'id');
+                    })
+                    .map(({ d, rec }) => {
+                      const slot = d.jadwalKerja?.[clock.dayKey];
+                      const hasWorkToday = Boolean(slot?.jamMasuk && slot?.jamPulang);
+                      const scheduleText = hasWorkToday ? `${slot!.jamMasuk} - ${slot!.jamPulang}` : 'Libur';
+                      const safeColleaguePhoto = sanitizeSafeUrl(d.fotoProfilUrl);
+
+                      let statusLabel = 'Belum Check In';
+                      let cardColorClass = 'bg-red-50/75 border-red-200';
+                      let badgeColorClass = 'bg-red-600 text-white';
+
+                      if (rec?.statusIzinCuti === 'Cuti' || rec?.statusIzinCuti === 'Izin') {
+                        statusLabel = rec.statusIzinCuti;
+                        cardColorClass = 'bg-blue-50/80 border-blue-200';
+                        badgeColorClass = 'bg-blue-600 text-white';
+                      } else if (rec?.jamCheckIn) {
+                        const isLate = (rec.statusMasuk || '').toLowerCase().includes('terlambat');
+                        if (isLate) {
+                          statusLabel = 'Terlambat';
+                          cardColorClass = 'bg-amber-50/90 border-amber-300';
+                          badgeColorClass = 'bg-amber-400 text-amber-950';
+                        } else {
+                          statusLabel = 'Tepat Waktu';
+                          cardColorClass = 'bg-emerald-50/80 border-emerald-200';
+                          badgeColorClass = 'bg-emerald-600 text-white';
+                        }
+                      } else if (!hasWorkToday) {
+                        statusLabel = 'Libur';
+                        cardColorClass = 'bg-blue-50/80 border-blue-200';
+                        badgeColorClass = 'bg-blue-600 text-white';
+                      }
+
+                      return (
+                        <div
+                          key={d.id}
+                          className={`p-3.5 rounded-2xl border flex items-center justify-between gap-2.5 transition-colors ${cardColorClass}`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedColleagueProfile(d)}
+                              title={`Buka Profil Lengkap ${d.namaLengkap}`}
+                              className="w-10 h-10 rounded-xl bg-white border border-slate-200 hover:border-[#093275] shadow-sm flex items-center justify-center shrink-0 overflow-hidden text-[#093275] hover:bg-blue-50 transition-colors"
+                            >
+                              {safeColleaguePhoto ? (
+                                <img src={safeColleaguePhoto} alt={d.namaLengkap} className="w-full h-full object-cover" />
+                              ) : (
+                                <User className="w-5 h-5" />
+                              )}
+                            </button>
+                            <div className="min-w-0">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedColleagueProfile(d)}
+                                className="font-bold text-[#1F2937] hover:text-[#093275] text-left truncate block max-w-full"
+                              >
+                                {d.namaLengkap}
+                              </button>
+                              <p className="text-[11px] text-[#4B5563] truncate">
+                                {d.jabatan} · {d.jenisPegawai}
+                              </p>
+                              <p className="text-[11px] font-semibold text-[#093275] font-mono-tabular mt-0.5">
+                                Jadwal: {scheduleText}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0 space-y-1">
+                            <span className={`inline-block px-2.5 py-0.5 rounded-lg text-[10px] font-bold ${badgeColorClass}`}>
+                              {statusLabel}
+                            </span>
+                            {rec?.jamCheckIn && (
+                              <p className="text-[10px] text-[#374151] font-mono-tabular">
+                                In: {rec.jamCheckIn} {rec.jamCheckOut ? `· Out: ${rec.jamCheckOut}` : ''}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Tanggal Penting Card Modal */}
+      {showTanggalPentingModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto"
+          onClick={() => setShowTanggalPentingModal(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden"
+          >
+            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setShowTanggalPentingModal(false)}
+                  title="Kembali"
+                  className="p-1.5 rounded-lg hover:bg-white/15 transition-colors shrink-0"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+                <div className="min-w-0">
+                  <h3 className="font-bold text-sm sm:text-base truncate">
+                    Tanggal Penting ({importantDates.length} agenda)
+                  </h3>
+                  <p className="text-[11px] text-blue-100 truncate">
+                    Agenda &amp; jadwal penting lembaga beserta tanda tangan kegiatan
+                  </p>
+                </div>
+              </div>
+              <button type="button" onClick={() => setShowTanggalPentingModal(false)} className="shrink-0">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-4 sm:p-5 overflow-y-auto space-y-3 text-xs">
+              {importantDates.length === 0 ? (
+                <div className="p-8 rounded-2xl bg-[#F7F9FC] border border-slate-100 text-xs text-[#6B7280] text-center">
+                  Belum ada agenda Tanggal Penting mendatang.
+                </div>
+              ) : (
+                importantDates.map((item) => {
+                  const isToday = item.tanggalMulai <= todayIso && (item.tanggalSelesai || item.tanggalMulai) >= todayIso;
+                  const parsedLoc = parseLocationWithLink(item.lokasi || '', item.lokasiUrl);
+                  const linkedActivity = item.activityId
+                    ? myActivities.find((a) => a.id === item.activityId) || null
+                    : null;
+                  const linkedAction = linkedActivity ? activityActionMap.get(linkedActivity.id) : undefined;
+                  const isLegacyAutoKet = Boolean(item.activityId && item.keterangan && /^Kegiatan\s*·/i.test(item.keterangan));
+                  const displayKeterangan = isLegacyAutoKet
+                    ? linkedActivity
+                      ? `Waktu: ${linkedActivity.jamMulai}–${linkedActivity.jamSelesai} WIB`
+                      : ''
+                    : item.keterangan || '';
+
+                  return (
+                    <div
+                      key={item.id}
+                      className={`p-4 rounded-2xl border space-y-3 text-xs ${
+                        isToday ? 'bg-amber-50/80 border-amber-300' : 'bg-[#F7F9FC] border-slate-200'
+                      }`}
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                        <div className="flex items-center gap-2 flex-wrap min-w-0">
+                          <span className="font-bold text-sm text-[#1F2937] break-words">{item.namaKegiatan}</span>
+                          {isToday && (
+                            <span className="px-2 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-bold shrink-0">
+                              Hari Ini
+                            </span>
+                          )}
+                          {item.activityId && (
+                            <span className="px-2 py-0.5 rounded-md bg-blue-50 text-[#093275] border border-blue-200 text-[10px] font-bold shrink-0">
+                              Kegiatan Pegawai
+                            </span>
+                          )}
+                          {linkedActivity && (
+                            <span
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${getStatusBadgeClass(
+                                linkedAction ? linkedAction.tipeAksi : 'BELUM'
+                              )}`}
+                            >
+                              {linkedAction ? linkedAction.tipeAksi : 'BELUM'}
+                            </span>
+                          )}
+                        </div>
+                        <span className="inline-flex items-center self-start px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-mono-tabular font-bold text-[11px] text-[#093275] shrink-0">
+                          {formatTanggalRentangHariID(item.tanggalMulai, item.tanggalSelesai)}
+                        </span>
+                      </div>
+
+                      <div className="flex items-start gap-3 min-w-0">
+                        {item.fotoUrl && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowTanggalPentingModal(false);
+                              setReturnToTanggalPenting(true);
+                              setPreviewActivityPhoto({ url: item.fotoUrl!, title: item.namaKegiatan });
+                            }}
+                            className="w-16 h-16 rounded-xl overflow-hidden border border-slate-200 bg-white shrink-0 hover:ring-2 hover:ring-[#093275] transition-all"
+                            title="Ketuk untuk perbesar foto"
+                          >
+                            <img
+                              src={item.fotoUrl}
+                              alt={item.namaKegiatan}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover"
+                            />
+                          </button>
+                        )}
+                        <div className="space-y-1.5 min-w-0 flex-1">
+                          {displayKeterangan && (
+                            <p className="text-[#374151] font-medium whitespace-pre-line break-words">
+                              {displayKeterangan}
+                            </p>
+                          )}
+                          {(item.lokasi || item.lokasiUrl) && (
+                            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#374151]">
+                              <MapPin className="w-3.5 h-3.5 text-[#093275] shrink-0" />
+                              {parsedLoc.label && parsedLoc.label !== parsedLoc.url && (
+                                <span className="break-words">{parsedLoc.label}</span>
+                              )}
+                              {parsedLoc.url && (
+                                <a
+                                  href={parsedLoc.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-[#093275] font-semibold hover:bg-blue-50"
+                                >
+                                  <ExternalLink className="w-3 h-3" />
+                                  Buka Lokasi
+                                </a>
+                              )}
+                            </div>
+                          )}
+                          {linkedAction && (
+                            <div className="space-y-1 pt-0.5">
+                              <p className="text-[11px] text-[#6B7280]">
+                                Tercatat pada {linkedAction.actedAt}
+                                {linkedAction.alasanIzin ? ` · Alasan: ${linkedAction.alasanIzin}` : ''}
+                              </p>
+                              {linkedAction.saran && (
+                                <p className="text-[11px] text-[#374151] bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 break-words">
+                                  <strong>Saran Anda:</strong> {linkedAction.saran}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {linkedActivity && (
+                        <div className="pt-2.5 border-t border-slate-200/80 flex flex-wrap items-center justify-end gap-2">
+                          {!linkedAction ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setShowTanggalPentingModal(false);
+                                  setReturnToTanggalPenting(true);
+                                  setActivityIzinReason('');
+                                  setActivitySaran('');
+                                  setIzinActivityTarget(linkedActivity);
+                                }}
+                                className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 font-semibold hover:bg-slate-100 transition-colors"
+                              >
+                                Izin
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setShowTanggalPentingModal(false);
+                                  setReturnToTanggalPenting(true);
+                                  setActivitySaran('');
+                                  setSigningActivity(linkedActivity);
+                                }}
+                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#093275] text-white font-semibold hover:bg-[#062152] shadow-sm transition-colors"
+                              >
+                                <PenTool className="w-3.5 h-3.5" />
+                                Tanda Tangan
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowTanggalPentingModal(false);
+                                setReturnToTanggalPenting(true);
+                                setSaranActivityTarget({
+                                  activity: linkedActivity,
+                                  saran: linkedAction.saran || '',
+                                });
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-blue-200 bg-white text-[#093275] font-semibold hover:bg-blue-50 transition-colors"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              {linkedAction.saran ? 'Edit Saran' : 'Tulis Saran'}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Profil Saya Modal */}
       {showProfileModal && (
@@ -4389,6 +4622,10 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 onClick={() => {
                   setIzinActivityTarget(null);
                   setActivitySaran('');
+                  if (returnToTanggalPenting) {
+                    setReturnToTanggalPenting(false);
+                    setShowTanggalPentingModal(true);
+                  }
                 }}
               >
                 <X className="w-5 h-5" />
@@ -4422,6 +4659,10 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   onClick={() => {
                     setIzinActivityTarget(null);
                     setActivitySaran('');
+                    if (returnToTanggalPenting) {
+                      setReturnToTanggalPenting(false);
+                      setShowTanggalPentingModal(true);
+                    }
                   }}
                   className="px-4 py-2 rounded-xl border border-slate-200 font-semibold"
                 >
@@ -4449,7 +4690,16 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 <h3 className="font-bold text-base truncate">Saran Kegiatan</h3>
                 <p className="text-[11px] text-blue-100 truncate">{saranActivityTarget.activity.namaKegiatan}</p>
               </div>
-              <button type="button" onClick={() => setSaranActivityTarget(null)}>
+              <button
+                type="button"
+                onClick={() => {
+                  setSaranActivityTarget(null);
+                  if (returnToTanggalPenting) {
+                    setReturnToTanggalPenting(false);
+                    setShowTanggalPentingModal(true);
+                  }
+                }}
+              >
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -4470,7 +4720,13 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setSaranActivityTarget(null)}
+                  onClick={() => {
+                    setSaranActivityTarget(null);
+                    if (returnToTanggalPenting) {
+                      setReturnToTanggalPenting(false);
+                      setShowTanggalPentingModal(true);
+                    }
+                  }}
                   className="px-4 py-2 rounded-xl border border-slate-200 font-semibold"
                 >
                   Batal
@@ -4519,12 +4775,14 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         onClose={() => {
           setSigningActivity(null);
           setActivitySaran('');
+          if (returnToTanggalPenting) {
+            setReturnToTanggalPenting(false);
+            setShowTanggalPentingModal(true);
+          }
         }}
         onConfirm={handleConfirmActivitySignature}
         submitting={submitting}
       />
-
-      {/* (Tanggal Penting is now a dedicated in-page view above to prevent stacked modals) */}
 
       {/* Force Check Out Confirmation Modal */}
       {showForceCheckOutConfirm && (
@@ -4671,7 +4929,13 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
       {previewActivityPhoto && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-          onClick={() => setPreviewActivityPhoto(null)}
+          onClick={() => {
+            setPreviewActivityPhoto(null);
+            if (returnToTanggalPenting) {
+              setReturnToTanggalPenting(false);
+              setShowTanggalPentingModal(true);
+            }
+          }}
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -4679,7 +4943,16 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
           >
             <div className="flex justify-between items-center gap-2">
               <strong className="text-sm text-[#1F2937] truncate">{previewActivityPhoto.title}</strong>
-              <button type="button" onClick={() => setPreviewActivityPhoto(null)}>
+              <button
+                type="button"
+                onClick={() => {
+                  setPreviewActivityPhoto(null);
+                  if (returnToTanggalPenting) {
+                    setReturnToTanggalPenting(false);
+                    setShowTanggalPentingModal(true);
+                  }
+                }}
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>

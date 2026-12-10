@@ -250,6 +250,89 @@ export function computeDurationLabel(startIso?: string, endIso?: string): {
   return { masaKerja, durasiKontrak, sisaKontrak };
 }
 
+export function formatCalendarDiffID(fromIso: string, toIso: string): string {
+  const [fy, fm, fd] = fromIso.split('-').map(Number);
+  const [ty, tm, td] = toIso.split('-').map(Number);
+  if (!fy || !fm || !fd || !ty || !tm || !td) return '-';
+
+  let years = ty - fy;
+  let months = tm - fm;
+  let days = td - fd;
+
+  if (days < 0) {
+    const prevMonthDays = new Date(Date.UTC(ty, tm - 1, 0)).getUTCDate();
+    days += prevMonthDays;
+    months -= 1;
+  }
+  if (months < 0) {
+    months += 12;
+    years -= 1;
+  }
+
+  const parts: string[] = [];
+  if (years > 0) parts.push(`${years} tahun`);
+  if (months > 0) parts.push(`${months} bulan`);
+  if (days > 0 || parts.length === 0) parts.push(`${days} hari`);
+  return parts.join(' ');
+}
+
+export function getContractCountdownInfo(startIso?: string, endIso?: string): {
+  status: 'none' | 'permanent' | 'active' | 'expiring_soon' | 'today' | 'expired';
+  headline: string;
+  subline?: string;
+} {
+  const today = getJakartaDateParts().isoDate;
+  const cleanStart = (startIso || '').trim();
+  const cleanEnd = (endIso || '').trim();
+
+  const totalDurasi =
+    cleanStart && cleanEnd && cleanEnd >= cleanStart ? formatCalendarDiffID(cleanStart, cleanEnd) : '';
+
+  if (!cleanEnd) {
+    if (cleanStart && cleanStart <= today) {
+      return {
+        status: 'permanent',
+        headline: `Masa kerja ${formatCalendarDiffID(cleanStart, today)}`,
+        subline: 'Tanpa batas akhir kontrak',
+      };
+    }
+    return {
+      status: 'none',
+      headline: 'Durasi kontrak belum diatur',
+    };
+  }
+
+  if (cleanEnd < today) {
+    const overdue = formatCalendarDiffID(cleanEnd, today);
+    return {
+      status: 'expired',
+      headline: `Kontrak berakhir · lewat ${overdue}`,
+      subline: totalDurasi ? `Durasi ${totalDurasi} · s/d ${formatTanggalID(cleanEnd)}` : `s/d ${formatTanggalID(cleanEnd)}`,
+    };
+  }
+
+  if (cleanEnd === today) {
+    return {
+      status: 'today',
+      headline: 'Kontrak berakhir hari ini',
+      subline: totalDurasi ? `Durasi ${totalDurasi} · s/d ${formatTanggalID(cleanEnd)}` : `s/d ${formatTanggalID(cleanEnd)}`,
+    };
+  }
+
+  const [fy, fm, fd] = today.split('-').map(Number);
+  const [ty, tm, td] = cleanEnd.split('-').map(Number);
+  const diffDays = Math.floor(
+    (Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / (1000 * 60 * 60 * 24)
+  );
+  const remainingText = formatCalendarDiffID(today, cleanEnd);
+
+  return {
+    status: diffDays <= 30 ? 'expiring_soon' : 'active',
+    headline: `Kontrak kurang ${remainingText}`,
+    subline: totalDurasi ? `Durasi ${totalDurasi} · s/d ${formatTanggalID(cleanEnd)}` : `s/d ${formatTanggalID(cleanEnd)}`,
+  };
+}
+
 export function computePayrollTotal(row: {
   gajiPokok: number;
   tarifKehadiran: number;

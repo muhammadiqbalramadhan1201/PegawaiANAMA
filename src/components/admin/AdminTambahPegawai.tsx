@@ -51,6 +51,7 @@ import {
   generateId,
   getAcademicYearOptions,
   getAttendancePeriodDates,
+  getContractCountdownInfo,
   getCurrentAcademicYear,
   getJakartaDateParts,
   getStatusBadgeClass,
@@ -1958,11 +1959,24 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredStaff.map((s) => (
+              {filteredStaff.map((s) => {
+                const contractInfo = getContractCountdownInfo(s.tanggalMulaiBekerja, s.tanggalAkhirKontrak);
+                const contractBadgeClass =
+                  contractInfo.status === 'expired' || contractInfo.status === 'today'
+                    ? 'bg-red-50 text-red-700 border-red-200'
+                    : contractInfo.status === 'expiring_soon'
+                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                    : contractInfo.status === 'active'
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : contractInfo.status === 'permanent'
+                    ? 'bg-blue-50 text-[#093275] border-blue-200'
+                    : 'bg-slate-50 text-slate-600 border-slate-200';
+
+                return (
                 <tr key={s.id} className="hover:bg-slate-50">
                   <td className="p-2.5">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
+                    <div className="flex items-start gap-2.5">
+                      <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0 mt-0.5">
                         {sanitizeSafeUrl(s.fotoProfilUrl) ? (
                           <img
                             src={sanitizeSafeUrl(s.fotoProfilUrl)!}
@@ -1973,10 +1987,23 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                           <User className="w-4 h-4 text-slate-400" />
                         )}
                       </div>
-                      <div className="min-w-0">
+                      <div className="min-w-0 space-y-0.5">
                         <div className="font-semibold text-[#1F2937]">{s.namaLengkap}</div>
                         <div className="text-[11px] text-[#093275] font-mono-tabular">@{s.username || '-'}</div>
                         {s.email && <div className="text-[10px] text-[#6B7280]">{s.email}</div>}
+                        <div className="pt-0.5 space-y-0.5">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-semibold font-mono-tabular ${contractBadgeClass}`}
+                          >
+                            <CalendarClock className="w-3 h-3 shrink-0" />
+                            <span>{contractInfo.headline}</span>
+                          </span>
+                          {contractInfo.subline && (
+                            <div className="text-[10px] text-[#6B7280] font-mono-tabular">
+                              {contractInfo.subline}
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </td>
@@ -2117,7 +2144,8 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
               {filteredStaff.length === 0 && (
                 <tr>
                   <td colSpan={5} className="p-6 text-center text-[#6B7280]">
