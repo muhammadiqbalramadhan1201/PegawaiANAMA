@@ -878,19 +878,23 @@ export async function downloadSlipGajiPdf(
 
   // Optional employee signature on left
   let footerLineY = y + box3H + 8;
-  if (signature?.signatureDataUrl && signature.signatureDataUrl.startsWith('data:image/')) {
+  const sigSource = signature?.signatureDataUrl || signature?.signatureStoragePath || '';
+  if (sigSource) {
+    const loadedSig = await fetchImageAsDataUrl(sigSource);
     const sigY = y + box3H + 8;
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8.5);
     doc.setTextColor(107, 114, 128);
     doc.text('Tanda Tangan Penerima', marginX, sigY);
-    try {
-      doc.addImage(signature.signatureDataUrl, 'PNG', marginX, sigY + 2, 42, 16);
-    } catch {
-      // ignore invalid image
+    if (loadedSig) {
+      try {
+        drawFittedImage(doc, loadedSig, marginX, sigY + 2, 42, 16);
+      } catch {
+        // ignore invalid image
+      }
     }
     doc.setFontSize(7.5);
-    doc.text(`${payroll.nama} · ${signature.signedAt}`, marginX, sigY + 21);
+    doc.text(`${payroll.nama} · ${signature?.signedAt || payroll.signedAt || ''}`, marginX, sigY + 21);
     footerLineY = sigY + 26;
   }
 
