@@ -3361,19 +3361,10 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                     <ArrowLeft className="w-4 h-4" />
                   </button>
                   {activeProfile ? (
-                    <>
-                      <div className="w-9 h-9 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center overflow-hidden shrink-0">
-                        {safeProfilePhoto ? (
-                          <img src={safeProfilePhoto} alt={activeProfile.namaLengkap} className="w-full h-full object-cover" />
-                        ) : (
-                          <User className="w-4 h-4 text-white" />
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <h3 className="font-bold text-sm sm:text-base truncate">Profil Lengkap Pegawai</h3>
-                        <p className="text-[11px] text-blue-100 truncate">{activeProfile.namaLengkap}</p>
-                      </div>
-                    </>
+                    <div className="min-w-0">
+                      <h3 className="font-bold text-sm sm:text-base truncate">Profil Lengkap Pegawai</h3>
+                      <p className="text-[11px] text-blue-100 truncate">{activeProfile.namaLengkap}</p>
+                    </div>
                   ) : (
                     <div className="min-w-0">
                       <h3 className="font-bold text-sm sm:text-base truncate">Status Harian Aktivitas Pegawai</h3>
@@ -3408,13 +3399,44 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               </div>
 
               <div className="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs">
-                {activeProfile && pDuration ? (
+                {activeProfile && pDuration ? (() => {
+                  const isTetap = activeProfile.jenisPegawai === 'Pegawai Tetap';
+                  return (
                   <div className="space-y-4">
+                    <div
+                      className={`flex flex-col items-center text-center p-4 rounded-2xl border ${
+                        isTetap ? 'bg-sky-50 border-sky-200' : 'bg-slate-50 border-slate-200'
+                      }`}
+                    >
+                      <div className="w-24 h-24 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center justify-center overflow-hidden">
+                        {safeProfilePhoto ? (
+                          <img src={safeProfilePhoto} alt={activeProfile.namaLengkap} className="w-full h-full object-cover" />
+                        ) : (
+                          <User className="w-10 h-10 text-slate-400" />
+                        )}
+                      </div>
+                      <h4 className="font-bold text-sm text-[#1F2937] mt-2.5">{activeProfile.namaLengkap}</h4>
+                      <p className="text-[11px] text-[#6B7280]">{activeProfile.jabatan || '-'}</p>
+                      <span
+                        className={`mt-1.5 inline-flex items-center px-2.5 py-0.5 rounded-lg text-[11px] font-bold border ${
+                          isTetap
+                            ? 'bg-sky-100 text-[#093275] border-sky-200'
+                            : 'bg-white text-[#1F2937] border-slate-200'
+                        }`}
+                      >
+                        {activeProfile.jenisPegawai} ({activeProfile.statusPegawai})
+                      </span>
+                    </div>
+
                     <div>
                       <h4 className="font-bold text-[#093275] uppercase tracking-wider text-[11px] mb-2">
                         Identitas Pegawai
                       </h4>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                      <div
+                        className={`grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3.5 rounded-xl border ${
+                          isTetap ? 'bg-sky-50/90 border-sky-200' : 'bg-slate-50 border-slate-200'
+                        }`}
+                      >
                         <div>
                           <span className="text-[#6B7280] block">Nama Lengkap</span>
                           <strong className="text-[#1F2937]">{activeProfile.namaLengkap}</strong>
@@ -3431,7 +3453,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                         </div>
                         <div>
                           <span className="text-[#6B7280] block">Jenis Pegawai</span>
-                          <strong className="text-[#1F2937]">
+                          <strong className={isTetap ? 'text-[#093275]' : 'text-[#1F2937]'}>
                             {activeProfile.jenisPegawai} ({activeProfile.statusPegawai})
                           </strong>
                         </div>
@@ -3510,7 +3532,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                       </div>
                     </div>
                   </div>
-                ) : statusFeedLoading && statusFeedItems.length === 0 ? (
+                  );
+                })() : statusFeedLoading && statusFeedItems.length === 0 ? (
                   <div className="py-10 text-center text-[#6B7280]">Memuat status aktivitas pegawai...</div>
                 ) : groups.length === 0 ? (
                   <div className="py-10 text-center text-[#6B7280]">Belum ada log aktivitas pegawai.</div>
@@ -3686,19 +3709,10 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                     <ArrowLeft className="w-4 h-4" />
                   </button>
                   {activeProfile ? (
-                    <>
-                      <div className="w-9 h-9 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center overflow-hidden shrink-0">
-                        {safeProfilePhoto ? (
-                          <img src={safeProfilePhoto} alt={activeProfile.namaLengkap} className="w-full h-full object-cover" />
-                        ) : (
-                          <User className="w-4 h-4 text-white" />
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <h3 className="font-bold text-sm sm:text-base truncate">Profil Lengkap Pegawai</h3>
-                        <p className="text-[11px] text-blue-100 truncate">{activeProfile.namaLengkap}</p>
-                      </div>
-                    </>
+                    <div className="min-w-0">
+                      <h3 className="font-bold text-sm sm:text-base truncate">Profil Lengkap Pegawai</h3>
+                      <p className="text-[11px] text-blue-100 truncate">{activeProfile.namaLengkap}</p>
+                    </div>
                   ) : (
                     <div className="min-w-0">
                       <h3 className="font-bold text-sm sm:text-base truncate">
@@ -3735,13 +3749,44 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               </div>
 
               <div className="p-4 sm:p-5 overflow-y-auto space-y-2.5 text-xs">
-                {activeProfile && pDuration ? (
+                {activeProfile && pDuration ? (() => {
+                  const isTetap = activeProfile.jenisPegawai === 'Pegawai Tetap';
+                  return (
                   <div className="space-y-4">
+                    <div
+                      className={`flex flex-col items-center text-center p-4 rounded-2xl border ${
+                        isTetap ? 'bg-sky-50 border-sky-200' : 'bg-slate-50 border-slate-200'
+                      }`}
+                    >
+                      <div className="w-24 h-24 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center justify-center overflow-hidden">
+                        {safeProfilePhoto ? (
+                          <img src={safeProfilePhoto} alt={activeProfile.namaLengkap} className="w-full h-full object-cover" />
+                        ) : (
+                          <User className="w-10 h-10 text-slate-400" />
+                        )}
+                      </div>
+                      <h4 className="font-bold text-sm text-[#1F2937] mt-2.5">{activeProfile.namaLengkap}</h4>
+                      <p className="text-[11px] text-[#6B7280]">{activeProfile.jabatan || '-'}</p>
+                      <span
+                        className={`mt-1.5 inline-flex items-center px-2.5 py-0.5 rounded-lg text-[11px] font-bold border ${
+                          isTetap
+                            ? 'bg-sky-100 text-[#093275] border-sky-200'
+                            : 'bg-white text-[#1F2937] border-slate-200'
+                        }`}
+                      >
+                        {activeProfile.jenisPegawai} ({activeProfile.statusPegawai})
+                      </span>
+                    </div>
+
                     <div>
                       <h4 className="font-bold text-[#093275] uppercase tracking-wider text-[11px] mb-2">
                         Identitas Pegawai
                       </h4>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                      <div
+                        className={`grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3.5 rounded-xl border ${
+                          isTetap ? 'bg-sky-50/90 border-sky-200' : 'bg-slate-50 border-slate-200'
+                        }`}
+                      >
                         <div>
                           <span className="text-[#6B7280] block">Nama Lengkap</span>
                           <strong className="text-[#1F2937]">{activeProfile.namaLengkap}</strong>
@@ -3758,7 +3803,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                         </div>
                         <div>
                           <span className="text-[#6B7280] block">Jenis Pegawai</span>
-                          <strong className="text-[#1F2937]">
+                          <strong className={isTetap ? 'text-[#093275]' : 'text-[#1F2937]'}>
                             {activeProfile.jenisPegawai} ({activeProfile.statusPegawai})
                           </strong>
                         </div>
@@ -3837,7 +3882,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                       </div>
                     </div>
                   </div>
-                ) : (
+                  );
+                })() : (
                   directory
                     .filter((d) => d.statusPegawai === 'Aktif' && d.statusAkun === 'Aktif')
                     .map((d) => ({ d, rec: colleaguePublicAtt.find((p) => p.staffId === d.id) }))
@@ -4149,11 +4195,21 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
       )}
 
       {/* Profil Saya Modal */}
-      {showProfileModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+      {showProfileModal && (() => {
+        const isTetap = staff.jenisPegawai === 'Pegawai Tetap';
+        const displayPhotoUrl = sanitizeSafeUrl(editFotoUrl) || safeOwnPhotoUrl;
+
+        return (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto"
+          onClick={() => setShowProfileModal(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden"
+          >
             <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
+              <div className="flex items-center gap-2.5 min-w-0">
                 <button
                   type="button"
                   onClick={() => setShowProfileModal(false)}
@@ -4162,13 +4218,6 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 >
                   <ArrowLeft className="w-4 h-4" />
                 </button>
-                <div className="w-11 h-11 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center overflow-hidden shrink-0">
-                  {safeOwnPhotoUrl ? (
-                    <img src={safeOwnPhotoUrl} alt={staff.namaLengkap} className="w-full h-full object-cover" />
-                  ) : (
-                    <User className="w-5 h-5 text-white" />
-                  )}
-                </div>
                 <div className="min-w-0">
                   <h3 className="font-bold text-base truncate">Profil Lengkap Pegawai</h3>
                   <p className="text-xs text-blue-100 truncate">{staff.namaLengkap}</p>
@@ -4179,11 +4228,115 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               </button>
             </div>
             <div className="p-5 overflow-y-auto space-y-4 text-xs">
+              {/* Foto Profil Pegawai di atas Identitas Pegawai */}
+              <div
+                className={`flex flex-col items-center text-center p-4 rounded-2xl border ${
+                  isTetap ? 'bg-sky-50 border-sky-200' : 'bg-slate-50 border-slate-200'
+                }`}
+              >
+                <div className="w-24 h-24 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center justify-center overflow-hidden">
+                  {displayPhotoUrl ? (
+                    <img
+                      src={displayPhotoUrl}
+                      alt={staff.namaLengkap}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <User className="w-10 h-10 text-slate-400" />
+                  )}
+                </div>
+                <h4 className="font-bold text-sm text-[#1F2937] mt-2.5">{staff.namaLengkap}</h4>
+                <p className="text-[11px] text-[#6B7280]">{staff.jabatan || '-'}</p>
+                <span
+                  className={`mt-1.5 inline-flex items-center px-2.5 py-0.5 rounded-lg text-[11px] font-bold border ${
+                    isTetap
+                      ? 'bg-sky-100 text-[#093275] border-sky-200'
+                      : 'bg-white text-[#1F2937] border-slate-200'
+                  }`}
+                >
+                  {staff.jenisPegawai} ({staff.statusPegawai})
+                </span>
+
+                <div className="flex flex-wrap items-center justify-center gap-2 mt-3">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#093275] hover:bg-[#062152] text-white font-semibold cursor-pointer text-[11px]">
+                    <Camera className="w-3.5 h-3.5" />
+                    <span>{uploadingFoto ? 'Mengompres...' : editFotoUrl ? 'Ganti Foto' : 'Unggah Foto'}</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="hidden"
+                      disabled={uploadingFoto || submitting}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        setUploadingFoto(true);
+                        try {
+                          const url = await uploadStaffDocument(file, 'profile_photo');
+                          setEditFotoUrl(url);
+                          await updateOwnProfile(staff.id, {
+                            noWa: editNoWa,
+                            alamatRumah: editAlamat,
+                            pendidikanTerakhir: editPendidikan,
+                            fotoProfilUrl: url,
+                          });
+                          await onRefreshProfile();
+                          setFeedback({ type: 'ok', text: 'Foto profil berhasil diperbarui.' });
+                        } catch (err) {
+                          setFeedback({
+                            type: 'err',
+                            text: err instanceof Error ? err.message : 'Gagal mengunggah foto profil.',
+                          });
+                        } finally {
+                          setUploadingFoto(false);
+                        }
+                      }}
+                    />
+                  </label>
+                  {editFotoUrl && (
+                    <button
+                      type="button"
+                      disabled={uploadingFoto || submitting}
+                      onClick={async () => {
+                        setUploadingFoto(true);
+                        try {
+                          setEditFotoUrl('');
+                          await updateOwnProfile(staff.id, {
+                            noWa: editNoWa,
+                            alamatRumah: editAlamat,
+                            pendidikanTerakhir: editPendidikan,
+                            fotoProfilUrl: '',
+                          });
+                          await onRefreshProfile();
+                          setFeedback({ type: 'ok', text: 'Foto profil dihapus.' });
+                        } catch (err) {
+                          setFeedback({
+                            type: 'err',
+                            text: err instanceof Error ? err.message : 'Gagal menghapus foto profil.',
+                          });
+                        } finally {
+                          setUploadingFoto(false);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-red-200 bg-white text-red-600 hover:bg-red-50 font-semibold text-[11px]"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      Hapus Foto
+                    </button>
+                  )}
+                </div>
+                <p className="text-[10px] text-[#6B7280] mt-1.5">Otomatis diperkecil agar hemat penyimpanan.</p>
+              </div>
+
               <div>
                 <h4 className="font-bold text-[#093275] uppercase tracking-wider text-[11px] mb-2">
                   Identitas Pegawai
                 </h4>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                <div
+                  className={`grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl border ${
+                    isTetap ? 'bg-sky-50/90 border-sky-200' : 'bg-slate-50 border-slate-200'
+                  }`}
+                >
                   <div>
                     <span className="text-[#6B7280] block">Nama Lengkap</span>
                     <strong>{staff.namaLengkap}</strong>
@@ -4200,7 +4353,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   </div>
                   <div>
                     <span className="text-[#6B7280] block">Jenis Pegawai</span>
-                    <strong>
+                    <strong className={isTetap ? 'text-[#093275]' : ''}>
                       {staff.jenisPegawai} ({staff.statusPegawai})
                     </strong>
                   </div>
@@ -4220,7 +4373,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   </div>
                   <div>
                     <span className="text-[#6B7280] block">Email</span>
-                    <strong>{staff.email || '-'}</strong>
+                    <strong className="break-all">{staff.email || '-'}</strong>
                   </div>
                   <div>
                     <span className="text-[#6B7280] block">No. WhatsApp</span>
@@ -4245,6 +4398,10 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                     })()}
                   </div>
                   <div>
+                    <span className="text-[#6B7280] block">Pendidikan Terakhir</span>
+                    <strong>{staff.pendidikanTerakhir || '-'}</strong>
+                  </div>
+                  <div>
                     <span className="text-[#6B7280] block">Status Kontrak / Sisa</span>
                     <strong>
                       {staff.statusKontrak || '-'} ({durationInfo.sisaKontrak})
@@ -4252,9 +4409,13 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   </div>
                   <div>
                     <span className="text-[#6B7280] block">Rekening</span>
-                    <strong>
+                    <strong className="font-mono-tabular">
                       {staff.namaBank || '-'} {staff.noRekening || ''}
                     </strong>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <span className="text-[#6B7280] block">Alamat Rumah</span>
+                    <strong>{staff.alamatRumah || '-'}</strong>
                   </div>
                 </div>
               </div>
@@ -4300,95 +4461,9 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 </div>
               )}
 
-              {/* Editable Permitted Fields + Self Profile Photo */}
+              {/* Editable Permitted Fields */}
               <div className="space-y-3 border-t border-slate-200 pt-3">
-                <p className="font-bold text-[#1F2937]">Foto Profil &amp; Pembaruan Data Pribadi</p>
-
-                <div className="flex items-center gap-3.5 p-3 rounded-xl bg-slate-50 border border-slate-200">
-                  <div className="w-16 h-16 rounded-2xl bg-white border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
-                    {sanitizeSafeUrl(editFotoUrl) ? (
-                      <img
-                        src={sanitizeSafeUrl(editFotoUrl)!}
-                        alt={staff.namaLengkap}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <User className="w-7 h-7 text-slate-400" />
-                    )}
-                  </div>
-                  <div className="space-y-1.5 min-w-0 flex-1">
-                    <p className="text-[11px] font-semibold text-[#1F2937]">Foto Profil Pegawai</p>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#093275] hover:bg-[#062152] text-white font-semibold cursor-pointer text-[11px]">
-                        <Camera className="w-3.5 h-3.5" />
-                        <span>{uploadingFoto ? 'Mengompres...' : editFotoUrl ? 'Ganti Foto' : 'Unggah Foto'}</span>
-                        <input
-                          type="file"
-                          accept="image/png,image/jpeg,image/webp"
-                          className="hidden"
-                          disabled={uploadingFoto || submitting}
-                          onChange={async (e) => {
-                            const file = e.target.files?.[0];
-                            e.target.value = '';
-                            if (!file) return;
-                            setUploadingFoto(true);
-                            try {
-                              const url = await uploadStaffDocument(file, 'profile_photo');
-                              setEditFotoUrl(url);
-                              await updateOwnProfile(staff.id, {
-                                noWa: editNoWa,
-                                alamatRumah: editAlamat,
-                                pendidikanTerakhir: editPendidikan,
-                                fotoProfilUrl: url,
-                              });
-                              await onRefreshProfile();
-                              setFeedback({ type: 'ok', text: 'Foto profil berhasil diperbarui.' });
-                            } catch (err) {
-                              setFeedback({
-                                type: 'err',
-                                text: err instanceof Error ? err.message : 'Gagal mengunggah foto profil.',
-                              });
-                            } finally {
-                              setUploadingFoto(false);
-                            }
-                          }}
-                        />
-                      </label>
-                      {editFotoUrl && (
-                        <button
-                          type="button"
-                          disabled={uploadingFoto || submitting}
-                          onClick={async () => {
-                            setUploadingFoto(true);
-                            try {
-                              setEditFotoUrl('');
-                              await updateOwnProfile(staff.id, {
-                                noWa: editNoWa,
-                                alamatRumah: editAlamat,
-                                pendidikanTerakhir: editPendidikan,
-                                fotoProfilUrl: '',
-                              });
-                              await onRefreshProfile();
-                              setFeedback({ type: 'ok', text: 'Foto profil dihapus.' });
-                            } catch (err) {
-                              setFeedback({
-                                type: 'err',
-                                text: err instanceof Error ? err.message : 'Gagal menghapus foto profil.',
-                              });
-                            } finally {
-                              setUploadingFoto(false);
-                            }
-                          }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-red-200 text-red-600 hover:bg-red-50 font-semibold text-[11px]"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                          Hapus Foto
-                        </button>
-                      )}
-                    </div>
-                    <p className="text-[10px] text-[#6B7280]">Otomatis diperkecil agar hemat penyimpanan.</p>
-                  </div>
-                </div>
+                <p className="font-bold text-[#1F2937]">Pembaruan Data Pribadi</p>
 
                 <div>
                   <label className="block font-semibold mb-1">Nomor WhatsApp</label>
@@ -4472,7 +4547,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Teaching Journal Modal */}
       {showJournalModal && (

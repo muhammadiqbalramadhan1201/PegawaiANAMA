@@ -430,6 +430,16 @@ async function resolveAdminStaffIds(db: DbAdapter): Promise<string[]> {
   return res.results.map((r) => String(r.id)).filter(Boolean);
 }
 
+async function resolveNonFreelanceStaffIds(db: DbAdapter, excludeIds: string[] = []): Promise<string[]> {
+  const excludeSet = new Set(excludeIds.map((id) => sanitizeId(String(id || ''))).filter(Boolean));
+  const res = await db
+    .prepare(
+      "SELECT id FROM staff WHERE statusPegawai = 'Aktif' AND statusAkun = 'Aktif' AND COALESCE(jenisPegawai, '') != 'Pegawai Freelance'"
+    )
+    .all<{ id: string }>();
+  return res.results.map((r) => String(r.id)).filter((id) => Boolean(id) && !excludeSet.has(id));
+}
+
 async function resolveStaffInfo(
   db: DbAdapter,
   staffId: string,
@@ -2474,6 +2484,25 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         tag: `izin-task-${id}`,
       }).catch(() => {});
     }
+    if (body.decision === 'DISETUJUI') {
+      const broadcastIds = await resolveNonFreelanceStaffIds(db, [
+        String(existing.staffId),
+        String(existing.penggantiId || ''),
+      ]);
+      if (broadcastIds.length > 0) {
+        const penggantiSuffix = existing.penggantiNama ? ` Pengganti: ${String(existing.penggantiNama)}.` : '';
+        await dispatchNotificationEvent(db, env, {
+          category: 'izin_cuti',
+          staffIds: broadcastIds,
+          title: 'Informasi Izin Pegawai',
+          message: `${String(existing.nama)} telah disetujui izin (${String(existing.jenisIzin || '-')}) pada ${formatTanggalID(String(existing.tanggal || ''))}.${penggantiSuffix}`,
+          type: 'INFO',
+          targetMenu: 'awal',
+          tag: `izin-broadcast-${id}`,
+          createdBy: currentStaff.id,
+        }).catch(() => {});
+      }
+    }
 
     await writeAudit(db, currentStaff, `REVIEW_IZIN_${body.decision}`, 'izinRequests', id, `Izin ${existing.nama}: ${body.decision}`);
     return jsonResponse({ ok: true });
@@ -2745,6 +2774,25 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         targetMenu: 'absensi',
         tag: `cuti-task-${id}`,
       }).catch(() => {});
+    }
+    if (body.decision === 'DISETUJUI') {
+      const broadcastIds = await resolveNonFreelanceStaffIds(db, [
+        String(existing.staffId),
+        String(existing.penggantiId || ''),
+      ]);
+      if (broadcastIds.length > 0) {
+        const penggantiSuffix = existing.penggantiNama ? ` Pengganti: ${String(existing.penggantiNama)}.` : '';
+        await dispatchNotificationEvent(db, env, {
+          category: 'izin_cuti',
+          staffIds: broadcastIds,
+          title: 'Informasi Cuti Pegawai',
+          message: `${String(existing.nama)} telah disetujui cuti (${String(existing.jenisCuti || '-')}) pada ${cutiTanggalLabel} (${Number(existing.jumlahHari || 0)} hari).${penggantiSuffix}`,
+          type: 'INFO',
+          targetMenu: 'awal',
+          tag: `cuti-broadcast-${id}`,
+          createdBy: currentStaff.id,
+        }).catch(() => {});
+      }
     }
 
     await writeAudit(db, currentStaff, `CUTI_STAGE2_${body.decision}`, 'cutiRequests', id, `Tahap 2 (Admin) cuti ${existing.nama}: ${body.decision}`);
