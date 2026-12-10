@@ -5,19 +5,16 @@ import {
   Award,
   BookOpen,
   CalendarClock,
-  CheckCircle2,
   ChevronDown,
   ChevronRight,
   ClipboardCheck,
   Copy,
-  DollarSign,
   Download,
   Edit3,
   ExternalLink,
   Eye,
   FileSpreadsheet,
   FileText,
-  FileUp,
   FolderKanban,
   Lock,
   PenTool,
@@ -39,7 +36,6 @@ import {
   deleteKpiRecord,
   evaluateKpiRecord,
   getAllKinerjaAccess,
-  importRabAccountsBatch,
   listBeritaAcara,
   listKinerjaPeriods,
   listKontrolLogs,
@@ -47,23 +43,19 @@ import {
   listKpis,
   listLpjRecords,
   listProgramKerja,
-  listRabAccounts,
-  listRabRecords,
   reopenKinerjaPeriodForStaff,
   reviewLpjRecord,
   reviewProgramKerja,
-  reviewRabRecord,
   saveBeritaAcara,
   saveKinerjaAccessEntries,
   saveKinerjaModuleConfigs,
   saveKinerjaPeriod,
   saveKontrolTemplate,
   saveKpiRecord,
-  saveRabAccount,
   updateKontrolLog,
   uploadStaffDocument,
 } from '../../lib/apiService';
-import { formatRupiah, formatTanggalID, getJakartaDateParts, getStatusBadgeClass, HARI_LIST, NAMA_BULAN, normalizeSafeDocUrl } from '../../lib/utils';
+import { formatTanggalID, getJakartaDateParts, getStatusBadgeClass, HARI_LIST, NAMA_BULAN, normalizeSafeDocUrl } from '../../lib/utils';
 import {
   buildKontrolScheduleTokens,
   formatKontrolScheduleSummary,
@@ -90,8 +82,6 @@ import type {
   KpiStatusPenilaian,
   LpjRecord,
   ProgramKerjaRecord,
-  RabAccount,
-  RabRecord,
   StaffDirectoryEntry,
   StaffProfile,
   TeachingJournal,
@@ -108,7 +98,6 @@ export type KinerjaAdminSubtab =
   | 'kpi'
   | 'program_kerja'
   | 'lpj'
-  | 'rab'
   | 'rapot'
   | 'berita_acara';
 
@@ -136,64 +125,6 @@ function getTimeOptionsWithValue(val?: string): string[] {
   return [...TIME_SELECT_OPTIONS, val].sort();
 }
 
-function parseSimpleCsv(raw: string): { headers: string[]; rows: Record<string, string>[] } {
-  const lines: string[] = [];
-  let cur = '';
-  let inQuotes = false;
-  for (let i = 0; i < raw.length; i++) {
-    const ch = raw[i];
-    if (ch === '"') {
-      if (inQuotes && raw[i + 1] === '"') {
-        cur += '"';
-        i++;
-      } else {
-        inQuotes = !inQuotes;
-      }
-    } else if ((ch === '\n' || ch === '\r') && !inQuotes) {
-      if (ch === '\r' && raw[i + 1] === '\n') i++;
-      if (cur.trim().length > 0) lines.push(cur);
-      cur = '';
-    } else {
-      cur += ch;
-    }
-  }
-  if (cur.trim().length > 0) lines.push(cur);
-  if (lines.length === 0) return { headers: [], rows: [] };
-  const splitLine = (line: string): string[] => {
-    const out: string[] = [];
-    let cell = '';
-    let q = false;
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i];
-      if (ch === '"') {
-        if (q && line[i + 1] === '"') {
-          cell += '"';
-          i++;
-        } else {
-          q = !q;
-        }
-      } else if (ch === ',' && !q) {
-        out.push(cell.trim());
-        cell = '';
-      } else {
-        cell += ch;
-      }
-    }
-    out.push(cell.trim());
-    return out;
-  };
-  const headers = splitLine(lines[0]);
-  const rows = lines.slice(1).map((line) => {
-    const vals = splitLine(line);
-    const obj: Record<string, string> = {};
-    headers.forEach((h, idx) => {
-      obj[h] = vals[idx] ?? '';
-    });
-    return obj;
-  });
-  return { headers, rows };
-}
-
 export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   adminStaff,
   schoolName,
@@ -216,8 +147,6 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   const [kpis, setKpis] = useState<KpiRecord[]>([]);
   const [programs, setPrograms] = useState<ProgramKerjaRecord[]>([]);
   const [lpjs, setLpjs] = useState<LpjRecord[]>([]);
-  const [rabAccounts, setRabAccounts] = useState<RabAccount[]>([]);
-  const [rabs, setRabs] = useState<RabRecord[]>([]);
   const [beritaAcaraList, setBeritaAcaraList] = useState<BeritaAcaraRecord[]>([]);
 
   // Filters
@@ -227,7 +156,6 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   const [filterUnit, setFilterUnit] = useState('ALL');
   const [filterStatus, setFilterStatus] = useState('ALL');
   const [filterPeriode, setFilterPeriode] = useState('ALL');
-  const [filterAccountId, setFilterAccountId] = useState('ALL');
   const [filterKkMonth, setFilterKkMonth] = useState(now.month);
   const [filterKkYear, setFilterKkYear] = useState(now.year);
   const [showKontrolTemplatesList, setShowKontrolTemplatesList] = useState(false);
@@ -235,7 +163,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   // Confirm delete modal
   const [confirmDelete, setConfirmDelete] = useState<{ label: string; onConfirm: () => Promise<void> } | null>(null);
 
-  // Modals: Period, Kontrol Template, KPI, KPI Eval, Review Decision, RAB Account, Tanggal Penting, Pengumuman
+  // Modals: Period, Kontrol Template, KPI, KPI Eval, Review Decision, Tanggal Penting, Pengumuman
   const [periodModal, setPeriodModal] = useState<Partial<KinerjaPeriod> & { isNew: boolean } | null>(null);
   const [reopenPeriodTarget, setReopenPeriodTarget] = useState<KinerjaPeriod | null>(null);
   const [reopenStaffId, setReopenStaffId] = useState('');
@@ -277,27 +205,19 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   } | null>(null);
 
   const [reviewModal, setReviewModal] = useState<{
-    type: 'program' | 'lpj' | 'rab';
+    type: 'program' | 'lpj';
     id: string;
     title: string;
     decision: 'Disetujui' | 'Perlu Revisi' | 'Ditolak';
     note: string;
   } | null>(null);
 
-  const [accModal, setAccModal] = useState<Partial<RabAccount> & { isNew: boolean } | null>(null);
-  const [showRabAccountsModal, setShowRabAccountsModal] = useState(false);
   const [pelihatTargetModal, setPelihatTargetModal] = useState<{
     staffId: string;
     staffName: string;
     selectedIds: string[];
     search: string;
   } | null>(null);
-  const [rabCsvModal, setRabCsvModal] = useState<{
-    csvText: string;
-    importing: boolean;
-    result: { imported: number; skipped: number; errors: string[] } | null;
-  } | null>(null);
-  const [rabDetailStaffId, setRabDetailStaffId] = useState<string | null>(null);
   const [kkDetailStaffId, setKkDetailStaffId] = useState<string | null>(null);
   const [kkDetailSelectedTplId, setKkDetailSelectedTplId] = useState<string>('ALL');
   const [kkExpandedLogId, setKkExpandedLogId] = useState<string | null>(null);
@@ -338,11 +258,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   useRegisterBackOverlay(Boolean(kpiPullModal), () => setKpiPullModal(null));
   useRegisterBackOverlay(Boolean(kkLogEditModal), () => setKkLogEditModal(null));
   useRegisterBackOverlay(Boolean(reviewModal), () => setReviewModal(null));
-  useRegisterBackOverlay(showRabAccountsModal, () => setShowRabAccountsModal(false));
-  useRegisterBackOverlay(Boolean(accModal), () => setAccModal(null));
   useRegisterBackOverlay(Boolean(pelihatTargetModal), () => setPelihatTargetModal(null));
-  useRegisterBackOverlay(Boolean(rabCsvModal), () => setRabCsvModal(null));
-  useRegisterBackOverlay(Boolean(rabDetailStaffId), () => setRabDetailStaffId(null));
   useRegisterBackOverlay(Boolean(kkDetailStaffId), () => setKkDetailStaffId(null));
   useRegisterBackOverlay(Boolean(baModal), () => setBaModal(null));
   useRegisterBackOverlay(Boolean(baSigInspect), () => setBaSigInspect(null));
@@ -381,7 +297,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [accRes, prdRes, tplRes, logRes, kpiRes, prgRes, lpjRes, rabAccRes, rabRes, baRes] =
+      const [accRes, prdRes, tplRes, logRes, kpiRes, prgRes, lpjRes, baRes] =
         await Promise.all([
           getAllKinerjaAccess(),
           listKinerjaPeriods(true),
@@ -390,8 +306,6 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
           listKpis('all'),
           listProgramKerja(true),
           listLpjRecords(true),
-          listRabAccounts(true),
-          listRabRecords(true),
           listBeritaAcara(true).catch(() => [] as BeritaAcaraRecord[]),
         ]);
 
@@ -407,7 +321,6 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
             kpi: true,
             programKerja: true,
             lpj: true,
-            rab: true,
             rapotKinerja: true,
             verifikatorId: '',
             pelihatJurnal: false,
@@ -415,7 +328,6 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
             pelihatKpi: false,
             pelihatProker: false,
             pelihatLpj: false,
-            pelihatRab: false,
             pelihatTargetStaffIds: [],
             statusAktif: true,
             catatanAdmin: '',
@@ -429,8 +341,6 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
       setKpis(kpiRes);
       setPrograms(prgRes);
       setLpjs(lpjRes);
-      setRabAccounts(rabAccRes);
-      setRabs(rabRes);
       setBeritaAcaraList(baRes);
     } catch (err) {
       onFeedback('err', err instanceof Error ? err.message : 'Gagal memuat data Kinerja.');
@@ -596,39 +506,14 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
     try {
       if (reviewModal.type === 'program') {
         await reviewProgramKerja(reviewModal.id, reviewModal.decision, reviewModal.note);
-      } else if (reviewModal.type === 'lpj') {
-        await reviewLpjRecord(reviewModal.id, reviewModal.decision, reviewModal.note);
       } else {
-        await reviewRabRecord(reviewModal.id, reviewModal.decision, reviewModal.note);
+        await reviewLpjRecord(reviewModal.id, reviewModal.decision, reviewModal.note);
       }
       setReviewModal(null);
       onFeedback('ok', `Status berhasil diperbarui menjadi ${reviewModal.decision}.`);
       await loadData();
     } catch (err) {
       onFeedback('err', err instanceof Error ? err.message : 'Gagal memproses persetujuan.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleSeedDefaultAccounts = async () => {
-    setSaving(true);
-    try {
-      const defaults = [
-        { nomorAkun: '1.2.1', namaAkun: 'Mukafaah', keterangan: 'Pos mukafaah dan honor kegiatan' },
-        { nomorAkun: '1.2.2', namaAkun: 'Kebutuhan Operasional', keterangan: 'ATK, konsumsi, dan operasional harian' },
-        { nomorAkun: '1.2.3', namaAkun: 'Perlengkapan', keterangan: 'Pengadaan perlengkapan pendidikan & asrama' },
-        { nomorAkun: '1.2.4', namaAkun: 'Pemeliharaan Sarana', keterangan: 'Perawatan fasilitas, bangunan, dan inventaris' },
-      ];
-      for (const d of defaults) {
-        if (!rabAccounts.some((a) => a.nomorAkun === d.nomorAkun)) {
-          await saveRabAccount({ ...d, statusAktif: 'Aktif' }, true);
-        }
-      }
-      onFeedback('ok', 'Contoh Master Akun Biaya berhasil ditambahkan.');
-      await loadData();
-    } catch (err) {
-      onFeedback('err', err instanceof Error ? err.message : 'Gagal menambahkan akun default.');
     } finally {
       setSaving(false);
     }
@@ -641,7 +526,6 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
     { key: 'kpi', label: 'KPI', icon: Target },
     { key: 'program_kerja', label: 'Program Kerja', icon: FolderKanban, badge: programs.filter((p) => p.status === 'Diajukan').length },
     { key: 'lpj', label: 'LPJ', icon: FileSpreadsheet, badge: lpjs.filter((l) => l.status === 'Diajukan').length },
-    { key: 'rab', label: 'RAB', icon: DollarSign, badge: rabs.filter((r) => r.status === 'Diajukan').length },
     { key: 'rapot', label: 'Rapot Kinerja', icon: Award },
     { key: 'berita_acara', label: 'Berita Acara', icon: FileText },
   ];
@@ -770,80 +654,6 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
     [lpjs, matchesStaffFilters, filterStatus]
   );
 
-  const filteredRabs = useMemo(
-    () =>
-      rabs.filter((r) => {
-        if (!matchesStaffFilters(r.staffId, [r.namaBarang, r.nomorAkun, r.namaAkun, r.programKerjaNama])) return false;
-        if (filterStatus !== 'ALL' && r.status !== filterStatus) return false;
-        if (filterAccountId !== 'ALL' && r.accountId !== filterAccountId) return false;
-        return true;
-      }),
-    [rabs, matchesStaffFilters, filterStatus, filterAccountId]
-  );
-
-  const rabSummary = useMemo(() => {
-    const totalDiajukan = filteredRabs.reduce((acc, r) => acc + r.totalBiaya, 0);
-    const totalDisetujui = filteredRabs.filter((r) => r.status === 'Disetujui').reduce((acc, r) => acc + r.totalBiaya, 0);
-    const byAccount = new Map<string, { label: string; total: number; count: number }>();
-    for (const r of filteredRabs) {
-      const k = `${r.nomorAkun} - ${r.namaAkun}`;
-      const cur = byAccount.get(k) || { label: k, total: 0, count: 0 };
-      cur.total += r.totalBiaya;
-      cur.count += 1;
-      byAccount.set(k, cur);
-    }
-    return { totalDiajukan, totalDisetujui, byAccount: Array.from(byAccount.values()) };
-  }, [filteredRabs]);
-
-  const rabByStaff = useMemo(() => {
-    const grouped = new Map<
-      string,
-      {
-        staffId: string;
-        staffNama: string;
-        staffJabatan: string;
-        items: RabRecord[];
-        diajukanCount: number;
-        disetujuiCount: number;
-        revisiCount: number;
-        ditolakCount: number;
-        draftCount: number;
-        totalDiajukan: number;
-        totalDisetujui: number;
-      }
-    >();
-    for (const r of filteredRabs) {
-      const st = staffById.get(r.staffId);
-      const cur = grouped.get(r.staffId) || {
-        staffId: r.staffId,
-        staffNama: r.staffNama || st?.namaLengkap || '-',
-        staffJabatan: r.staffJabatan || st?.jabatan || '-',
-        items: [],
-        diajukanCount: 0,
-        disetujuiCount: 0,
-        revisiCount: 0,
-        ditolakCount: 0,
-        draftCount: 0,
-        totalDiajukan: 0,
-        totalDisetujui: 0,
-      };
-      cur.items.push(r);
-      cur.totalDiajukan += r.totalBiaya;
-      if (r.status === 'Diajukan') cur.diajukanCount += 1;
-      else if (r.status === 'Disetujui') {
-        cur.disetujuiCount += 1;
-        cur.totalDisetujui += r.totalBiaya;
-      } else if (r.status === 'Perlu Revisi') cur.revisiCount += 1;
-      else if (r.status === 'Ditolak') cur.ditolakCount += 1;
-      else if (r.status === 'Draft') cur.draftCount += 1;
-      grouped.set(r.staffId, cur);
-    }
-    return Array.from(grouped.values()).sort((a, b) => {
-      if (b.diajukanCount !== a.diajukanCount) return b.diajukanCount - a.diajukanCount;
-      return a.staffNama.localeCompare(b.staffNama);
-    });
-  }, [filteredRabs, staffById]);
-
   const kpiPeriodeOptions = useMemo(() => Array.from(new Set(kpis.map((k) => k.periodePenilaian).filter(Boolean))), [kpis]);
 
   return (
@@ -878,8 +688,8 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
         })}
       </div>
 
-      {/* Shared Search & Filter Bar for KPI, Program Kerja, LPJ, RAB */}
-      {['kpi', 'program_kerja', 'lpj', 'rab'].includes(subtab) && (
+      {/* Shared Search & Filter Bar for KPI, Program Kerja, LPJ */}
+      {['kpi', 'program_kerja', 'lpj'].includes(subtab) && (
         <div className="bg-white rounded-2xl border border-slate-200 p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 text-xs">
           <div className="relative lg:col-span-2">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -945,7 +755,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
           <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-bold text-[#1F2937]">Pengaturan Periode Pengisian (KPI, Program Kerja, LPJ, RAB)</h3>
+                <h3 className="text-sm font-bold text-[#1F2937]">Pengaturan Periode Pengisian (KPI, Program Kerja, LPJ)</h3>
                 <p className="text-xs text-[#6B7280]">
                   Pegawai hanya dapat mengisi atau mengirim modul terkait saat periode dibuka oleh Admin.
                 </p>
@@ -956,7 +766,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                   setPeriodModal({
                     isNew: true,
                     namaPeriode: '',
-                    modul: ['kpi', 'program_kerja', 'lpj', 'rab'],
+                    modul: ['kpi', 'program_kerja', 'lpj'],
                     targetStaffIds: [],
                     tanggalMulai: now.isoDate,
                     jamMulai: '07:00',
@@ -1067,7 +877,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
               <div>
                 <h3 className="text-sm font-bold text-[#1F2937]">Pengaturan Submenu Kinerja &amp; Hak Akses Pegawai</h3>
                 <p className="text-xs text-[#6B7280]">
-                  Menu yang dinonaktifkan tidak ditampilkan di akun pegawai. <strong>Verifikator / Penilai</strong> hanya berwenang menilai pada fitur <strong>KPI</strong>. <strong>Pelihat</strong> dapat memantau data Jurnal, Kontrol Kerja, KPI, Proker, LPJ, dan RAB (read-only).
+                  Menu yang dinonaktifkan tidak ditampilkan di akun pegawai. <strong>Verifikator / Penilai</strong> hanya berwenang menilai pada fitur <strong>KPI</strong>. <strong>Pelihat</strong> dapat memantau data Jurnal, Kontrol Kerja, KPI, Proker, dan LPJ (read-only).
                 </p>
               </div>
               <button
@@ -1080,8 +890,8 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
               </button>
             </div>
 
-            {/* Global 7 Submenu Activation Cards */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 text-xs">
+            {/* Global 6 Submenu Activation Cards */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-xs">
               {moduleConfigs.map((cfg, idx) => (
                 <div key={cfg.modul} className="p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2">
                   <span className="font-bold text-[#1F2937] truncate">{cfg.label}</span>
@@ -1115,7 +925,6 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                     <th className="py-2.5 px-2 text-center">KPI</th>
                     <th className="py-2.5 px-2 text-center">Proker</th>
                     <th className="py-2.5 px-2 text-center">LPJ</th>
-                    <th className="py-2.5 px-2 text-center">RAB</th>
                     <th className="py-2.5 px-2 text-center">Rapot</th>
                     <th className="py-2.5 px-3">Verifikator / Penilai (Khusus KPI)</th>
                     <th className="py-2.5 px-3">Pelihat (Lihat Data · Read-Only)</th>
@@ -1134,7 +943,6 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                       { field: 'pelihatKpi' as const, label: 'KPI' },
                       { field: 'pelihatProker' as const, label: 'Proker' },
                       { field: 'pelihatLpj' as const, label: 'LPJ' },
-                      { field: 'pelihatRab' as const, label: 'RAB' },
                     ];
                     const allPelihatOn = pelihatFields.every((pf) => Boolean(entry[pf.field]));
                     return (
@@ -1151,7 +959,6 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                             'kpi',
                             'programKerja',
                             'lpj',
-                            'rab',
                             'rapotKinerja',
                           ] as const
                         ).map((field) => (
@@ -1211,7 +1018,6 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                                   pelihatKpi: !allPelihatOn,
                                   pelihatProker: !allPelihatOn,
                                   pelihatLpj: !allPelihatOn,
-                                  pelihatRab: !allPelihatOn,
                                 },
                               }))
                             }
@@ -1882,145 +1688,6 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
         </section>
       )}
 
-      {/* SUBTAB 7: RAB & MASTER AKUN BIAYA */}
-      {subtab === 'rab' && (
-        <div className="space-y-4">
-          {/* Master Akun Biaya (Button -> Modal) */}
-          <section className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h3 className="text-sm font-bold text-[#1F2937]">Master Akun Biaya RAB</h3>
-              <p className="text-xs text-[#6B7280]">
-                Kelola pos akun biaya sebagai pilihan resmi pengajuan RAB pegawai ({rabAccounts.length} akun terdaftar).
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowRabAccountsModal(true)}
-              className="px-4 py-2.5 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold inline-flex items-center justify-center gap-2 shrink-0 shadow-sm transition-colors"
-            >
-              <FolderKanban className="w-4 h-4" />
-              Master Akun Biaya RAB ({rabAccounts.length})
-            </button>
-          </section>
-
-          {/* Rekap Pengajuan RAB */}
-          <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-bold text-[#1F2937]">Rekap Pengajuan RAB Pegawai</h3>
-                <p className="text-[11px] text-[#6B7280]">
-                  Catatan: RAB merupakan rencana pengajuan anggaran, bukan transaksi realisasi pengeluaran keuangan.
-                </p>
-              </div>
-              <select
-                value={filterAccountId}
-                onChange={(e) => setFilterAccountId(e.target.value)}
-                className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold"
-              >
-                <option value="ALL">Semua Akun Biaya</option>
-                {rabAccounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.nomorAkun} - {a.namaAkun}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="text-[#6B7280] block">Jumlah Item RAB</span>
-                <strong className="text-base text-[#1F2937] tabular-nums">{filteredRabs.length} item</strong>
-              </div>
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="text-[#6B7280] block">Total Pengajuan RAB</span>
-                <strong className="text-base text-[#093275] tabular-nums">{formatRupiah(rabSummary.totalDiajukan)}</strong>
-              </div>
-              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
-                <span className="text-emerald-800 block">Total RAB Disetujui</span>
-                <strong className="text-base text-emerald-700 tabular-nums">{formatRupiah(rabSummary.totalDisetujui)}</strong>
-              </div>
-            </div>
-
-            {rabByStaff.length === 0 ? (
-              <p className="text-xs text-[#6B7280] py-6 text-center">Belum ada pengajuan RAB pada filter ini.</p>
-            ) : (
-              <div className="overflow-x-auto border border-slate-200 rounded-xl">
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-[#093275] text-white">
-                    <tr>
-                      <th className="py-2.5 px-3">Nama Karyawan</th>
-                      <th className="py-2.5 px-3 text-center">Jumlah Pengajuan</th>
-                      <th className="py-2.5 px-3">Ringkasan Status</th>
-                      <th className="py-2.5 px-3 text-right">Total Pengajuan</th>
-                      <th className="py-2.5 px-3 text-right">Total Disetujui</th>
-                      <th className="py-2.5 px-3 text-right">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {rabByStaff.map((grp) => (
-                      <tr key={grp.staffId} className="hover:bg-slate-50">
-                        <td className="py-2.5 px-3">
-                          <div className="font-bold text-[#1F2937]">{grp.staffNama}</div>
-                          <div className="text-[11px] text-[#6B7280]">{grp.staffJabatan}</div>
-                        </td>
-                        <td className="py-2.5 px-3 text-center font-bold tabular-nums">
-                          {grp.items.length} item
-                        </td>
-                        <td className="py-2.5 px-3">
-                          <div className="flex flex-wrap gap-1">
-                            {grp.diajukanCount > 0 && (
-                              <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-100 text-amber-800">
-                                {grp.diajukanCount} Diajukan
-                              </span>
-                            )}
-                            {grp.disetujuiCount > 0 && (
-                              <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                                {grp.disetujuiCount} Disetujui
-                              </span>
-                            )}
-                            {grp.revisiCount > 0 && (
-                              <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-orange-100 text-orange-800">
-                                {grp.revisiCount} Revisi
-                              </span>
-                            )}
-                            {grp.ditolakCount > 0 && (
-                              <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-red-100 text-red-700">
-                                {grp.ditolakCount} Ditolak
-                              </span>
-                            )}
-                            {grp.draftCount > 0 && (
-                              <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-700">
-                                {grp.draftCount} Draft
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-bold text-[#093275] tabular-nums whitespace-nowrap">
-                          {formatRupiah(grp.totalDiajukan)}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-bold text-emerald-700 tabular-nums whitespace-nowrap">
-                          {formatRupiah(grp.totalDisetujui)}
-                        </td>
-                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={() => setRabDetailStaffId(grp.staffId)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#093275] hover:bg-[#062152] text-white font-bold transition-colors"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                            Cek Pengajuan
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
-        </div>
-      )}
-
       {/* SUBTAB 8: RAPOT KINERJA */}
       {subtab === 'rapot' && (
         <KinerjaRapotView
@@ -2239,8 +1906,8 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
               </div>
               <div>
                 <label className="block font-bold mb-1">Modul yang Dibuka *</label>
-                <div className="grid grid-cols-2 gap-2">
-                  {(['kpi', 'program_kerja', 'lpj', 'rab'] as KinerjaPeriodModule[]).map((m) => {
+                <div className="grid grid-cols-3 gap-2">
+                  {(['kpi', 'program_kerja', 'lpj'] as KinerjaPeriodModule[]).map((m) => {
                     const checked = (periodModal.modul || []).includes(m);
                     return (
                       <label key={m} className="flex items-center gap-2 p-2 rounded-xl border border-slate-200 cursor-pointer">
@@ -3369,7 +3036,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
         );
       })()}
 
-      {/* Review Decision Modal (Program Kerja / LPJ / RAB) */}
+      {/* Review Decision Modal (Program Kerja / LPJ) */}
       {reviewModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden text-xs">
@@ -3397,191 +3064,6 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                 <button type="submit" disabled={saving} className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold">
                   Simpan Keputusan
                 </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Master Akun Biaya RAB List Modal */}
-      {showRabAccountsModal && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/55 p-4">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden text-xs">
-            <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between gap-3">
-              <div>
-                <h3 className="font-bold text-sm">Master Akun Biaya RAB</h3>
-                <p className="text-[11px] text-blue-100">
-                  Daftar pos akun biaya resmi sebagai pilihan pengajuan RAB pegawai ({rabAccounts.length} akun).
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowRabAccountsModal(false)}
-                aria-label="Tutup daftar akun biaya"
-                className="p-1 rounded-lg hover:bg-white/15"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                {rabAccounts.length === 0 && (
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => void handleSeedDefaultAccounts()}
-                    className="px-3 py-2 rounded-xl border border-[#093275] text-[#093275] bg-white text-xs font-bold hover:bg-blue-50"
-                  >
-                    Isi Contoh Akun Standar
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setRabCsvModal({ csvText: '', importing: false, result: null })}
-                  className="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#1F2937] text-xs font-bold inline-flex items-center gap-1.5"
-                >
-                  <FileSpreadsheet className="w-4 h-4 text-[#093275]" />
-                  Migrasi CSV Akun
-                </button>
-              </div>
-              <button
-                type="button"
-                onClick={() => setAccModal({ isNew: true, nomorAkun: '', namaAkun: '', keterangan: '', statusAktif: 'Aktif' })}
-                className="px-3.5 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold inline-flex items-center gap-1.5"
-              >
-                <Plus className="w-4 h-4" />
-                Tambah Akun Biaya
-              </button>
-            </div>
-
-            <div className="p-4 overflow-y-auto flex-1">
-              {rabAccounts.length === 0 ? (
-                <p className="text-xs text-[#6B7280] py-8 text-center">Belum ada Master Akun Biaya.</p>
-              ) : (
-                <div className="overflow-x-auto border border-slate-200 rounded-xl">
-                  <table className="w-full text-xs text-left">
-                    <thead className="bg-slate-100 text-[#1F2937]">
-                      <tr>
-                        <th className="py-2 px-3">Nomor Akun</th>
-                        <th className="py-2 px-3">Nama Akun / Jenis Biaya</th>
-                        <th className="py-2 px-3">Keterangan</th>
-                        <th className="py-2 px-3">Status</th>
-                        <th className="py-2 px-3 text-right">Aksi</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {rabAccounts.map((a) => (
-                        <tr key={a.id} className="hover:bg-slate-50/70">
-                          <td className="py-2 px-3 font-mono font-bold text-[#093275] whitespace-nowrap">{a.nomorAkun}</td>
-                          <td className="py-2 px-3 font-semibold">{a.namaAkun}</td>
-                          <td className="py-2 px-3 text-[#6B7280]">{a.keterangan || '-'}</td>
-                          <td className="py-2 px-3">
-                            <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(a.statusAktif)}`}>
-                              {a.statusAktif}
-                            </span>
-                          </td>
-                          <td className="py-2 px-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() => setAccModal({ ...a, isNew: false })}
-                              title="Edit Akun Biaya"
-                              className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-
-            <div className="px-4 py-3 border-t border-slate-200 bg-slate-50 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setShowRabAccountsModal(false)}
-                className="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-[#1F2937] font-semibold"
-              >
-                Tutup
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* RAB Account Modal */}
-      {accModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden text-xs">
-            <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between">
-              <h3 className="font-bold text-sm">{accModal.isNew ? 'Tambah Master Akun Biaya' : 'Edit Master Akun Biaya'}</h3>
-              <button type="button" onClick={() => setAccModal(null)}><X className="w-5 h-5" /></button>
-            </div>
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                setSaving(true);
-                try {
-                  await saveRabAccount(accModal, accModal.isNew);
-                  setAccModal(null);
-                  onFeedback('ok', 'Master akun biaya disimpan.');
-                  await loadData();
-                } catch (err) {
-                  onFeedback('err', err instanceof Error ? err.message : 'Gagal menyimpan akun.');
-                } finally {
-                  setSaving(false);
-                }
-              }}
-              className="p-5 space-y-3"
-            >
-              <div>
-                <label className="block font-bold mb-1">Nomor Akun *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Misal: 1.2.1"
-                  value={accModal.nomorAkun || ''}
-                  onChange={(e) => setAccModal({ ...accModal, nomorAkun: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
-                />
-              </div>
-              <div>
-                <label className="block font-bold mb-1">Nama Akun / Jenis Biaya *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Misal: Kebutuhan Operasional"
-                  value={accModal.namaAkun || ''}
-                  onChange={(e) => setAccModal({ ...accModal, namaAkun: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
-                />
-              </div>
-              <div>
-                <label className="block font-bold mb-1">Keterangan</label>
-                <textarea
-                  rows={2}
-                  value={accModal.keterangan || ''}
-                  onChange={(e) => setAccModal({ ...accModal, keterangan: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
-                />
-              </div>
-              <div>
-                <label className="block font-bold mb-1">Status</label>
-                <select
-                  value={accModal.statusAktif || 'Aktif'}
-                  onChange={(e) => setAccModal({ ...accModal, statusAktif: e.target.value as 'Aktif' | 'Tidak Aktif' })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
-                >
-                  <option value="Aktif">Aktif</option>
-                  <option value="Tidak Aktif">Tidak Aktif</option>
-                </select>
-              </div>
-              <div className="flex justify-end gap-2">
-                <button type="button" onClick={() => setAccModal(null)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold">Batal</button>
-                <button type="submit" disabled={saving} className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold">Simpan Akun</button>
               </div>
             </form>
           </div>
@@ -3737,358 +3219,6 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                   className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold"
                 >
                   Terapkan Pilihan
-                </button>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
-
-      {/* RAB Akun Biaya CSV Migration Modal */}
-      {rabCsvModal && (() => {
-        const parsed = rabCsvModal.csvText.trim() ? parseSimpleCsv(rabCsvModal.csvText) : null;
-        const existingNumbers = new Set(
-          rabAccounts.map((a) => String(a.nomorAkun || '').trim().toLowerCase()).filter(Boolean)
-        );
-        const validRows: Array<{ nomorAkun: string; namaAkun: string; keterangan: string; statusAktif: 'Aktif' | 'Tidak Aktif' }> = [];
-        const errors: string[] = [];
-
-        if (parsed) {
-          const missingHeaders = ['nomorAkun', 'namaAkun'].filter((h) => !parsed.headers.includes(h));
-          if (missingHeaders.length > 0) {
-            errors.push(`Kolom wajib tidak ditemukan: ${missingHeaders.join(', ')}`);
-          } else {
-            parsed.rows.forEach((r, idx) => {
-              const lineNo = idx + 2;
-              const nomorAkun = String(r.nomorAkun || '').trim();
-              const namaAkun = String(r.namaAkun || '').trim();
-              if (!nomorAkun || !namaAkun) {
-                errors.push(`Baris ${lineNo}: nomorAkun dan namaAkun wajib diisi.`);
-                return;
-              }
-              const key = nomorAkun.toLowerCase();
-              if (existingNumbers.has(key)) {
-                errors.push(`Baris ${lineNo}: Nomor akun "${nomorAkun}" sudah terdaftar (dilewati).`);
-                return;
-              }
-              existingNumbers.add(key);
-              validRows.push({
-                nomorAkun,
-                namaAkun,
-                keterangan: String(r.keterangan || '').trim(),
-                statusAktif: String(r.statusAktif || '').trim() === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif',
-              });
-            });
-          }
-        }
-
-        const downloadTemplate = () => {
-          const content = 'nomorAkun,namaAkun,keterangan,statusAktif\n5.1.01,Biaya Operasional Kegiatan,Konsumsi dan perlengkapan kegiatan rutin,Aktif\n';
-          const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = 'template_akun_biaya_rab.csv';
-          a.click();
-          URL.revokeObjectURL(url);
-        };
-
-        return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
-            <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[85vh] flex flex-col overflow-hidden text-xs">
-              <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between">
-                <div>
-                  <h3 className="font-bold text-sm inline-flex items-center gap-1.5">
-                    <FileSpreadsheet className="w-4 h-4" />
-                    Migrasi Data CSV — Akun Biaya RAB
-                  </h3>
-                  <p className="text-[11px] text-blue-100">Impor massal master akun biaya tanpa menimpa nomor akun yang sudah ada.</p>
-                </div>
-                <button type="button" onClick={() => setRabCsvModal(null)}>
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-              <div className="p-4 space-y-3 overflow-y-auto flex-1">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={downloadTemplate}
-                    className="px-3 py-1.5 rounded-xl border border-slate-300 hover:bg-slate-50 font-semibold inline-flex items-center gap-1.5"
-                  >
-                    <Download className="w-3.5 h-3.5 text-[#093275]" /> Unduh Template CSV
-                  </button>
-                  <label className="px-3 py-1.5 rounded-xl bg-blue-50 text-[#093275] font-semibold cursor-pointer inline-flex items-center gap-1.5">
-                    <FileUp className="w-3.5 h-3.5" /> Pilih File .CSV
-                    <input
-                      type="file"
-                      accept=".csv,text/csv"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-                        const reader = new FileReader();
-                        reader.onload = () =>
-                          setRabCsvModal((prev) =>
-                            prev ? { ...prev, csvText: String(reader.result || ''), result: null } : prev
-                          );
-                        reader.readAsText(file);
-                      }}
-                    />
-                  </label>
-                </div>
-                <p className="text-[11px] text-[#6B7280]">
-                  Header wajib: <code className="font-mono-tabular">nomorAkun, namaAkun</code> · Opsional:{' '}
-                  <code className="font-mono-tabular">keterangan, statusAktif</code>
-                </p>
-                <textarea
-                  rows={5}
-                  value={rabCsvModal.csvText}
-                  onChange={(e) =>
-                    setRabCsvModal({ ...rabCsvModal, csvText: e.target.value, result: null })
-                  }
-                  placeholder={'nomorAkun,namaAkun,keterangan,statusAktif\n5.1.01,Biaya Operasional Kegiatan,Konsumsi & perlengkapan,Aktif'}
-                  className="w-full p-3 rounded-xl border border-slate-300 font-mono-tabular"
-                />
-
-                {parsed && (
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                    <div className="font-bold text-[#1F2937]">
-                      Pratinjau: {validRows.length} akun siap impor · {errors.length} dilewati/error
-                    </div>
-                    {errors.length > 0 && (
-                      <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800 max-h-28 overflow-y-auto space-y-0.5">
-                        {errors.map((err, i) => (
-                          <div key={i}>• {err}</div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {rabCsvModal.result && (
-                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    <span>
-                      Hasil Impor: <strong>{rabCsvModal.result.imported}</strong> akun berhasil masuk,{' '}
-                      <strong>{rabCsvModal.result.skipped}</strong> dilewati.
-                    </span>
-                  </div>
-                )}
-              </div>
-              <div className="px-5 py-3 border-t border-slate-100 bg-slate-50 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setRabCsvModal(null)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white font-semibold"
-                >
-                  Tutup
-                </button>
-                <button
-                  type="button"
-                  disabled={rabCsvModal.importing || validRows.length === 0}
-                  onClick={async () => {
-                    setRabCsvModal({ ...rabCsvModal, importing: true });
-                    try {
-                      const res = await importRabAccountsBatch(validRows);
-                      setRabCsvModal((prev) =>
-                        prev
-                          ? {
-                              ...prev,
-                              importing: false,
-                              result: {
-                                imported: res.imported,
-                                skipped: res.skipped + errors.length,
-                                errors: [...errors, ...res.errors],
-                              },
-                            }
-                          : null
-                      );
-                      await loadData();
-                      onFeedback('ok', `Migrasi CSV Akun Biaya RAB selesai: ${res.imported} akun diimpor.`);
-                    } catch (err) {
-                      setRabCsvModal((prev) => (prev ? { ...prev, importing: false } : null));
-                      onFeedback('err', err instanceof Error ? err.message : 'Gagal mengimpor CSV akun biaya.');
-                    }
-                  }}
-                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold disabled:opacity-50"
-                >
-                  {rabCsvModal.importing ? 'Mengimpor...' : `Konfirmasi Impor (${validRows.length})`}
-                </button>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
-
-      {/* Cek Pengajuan RAB Detail Modal per Karyawan */}
-      {rabDetailStaffId && (() => {
-        const staffObj = staffById.get(rabDetailStaffId);
-        const staffItems = filteredRabs.filter((r) => r.staffId === rabDetailStaffId);
-        const allStaffItems = rabs.filter((r) => r.staffId === rabDetailStaffId);
-        const displayItems = staffItems.length > 0 ? staffItems : allStaffItems;
-        const staffName = displayItems[0]?.staffNama || staffObj?.namaLengkap || 'Pegawai';
-        const staffJabatan = displayItems[0]?.staffJabatan || staffObj?.jabatan || '-';
-        const totalPengajuan = displayItems.reduce((sum, r) => sum + r.totalBiaya, 0);
-        const totalDisetujui = displayItems
-          .filter((r) => r.status === 'Disetujui')
-          .reduce((sum, r) => sum + r.totalBiaya, 0);
-
-        return (
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 sm:p-4"
-            onClick={() => setRabDetailStaffId(null)}
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden text-xs"
-            >
-              <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between gap-3">
-                <div>
-                  <h3 className="font-bold text-sm sm:text-base">Detail Pengajuan RAB — {staffName}</h3>
-                  <p className="text-[11px] text-blue-100">
-                    {staffJabatan} · {displayItems.length} item pengajuan
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setRabDetailStaffId(null)}
-                  className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <div className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                    <span className="text-[#6B7280] block">Total Item RAB</span>
-                    <strong className="text-base text-[#1F2937] tabular-nums">{displayItems.length} item</strong>
-                  </div>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                    <span className="text-[#6B7280] block">Total Pengajuan</span>
-                    <strong className="text-base text-[#093275] tabular-nums">{formatRupiah(totalPengajuan)}</strong>
-                  </div>
-                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
-                    <span className="text-emerald-800 block">Total Disetujui</span>
-                    <strong className="text-base text-emerald-700 tabular-nums">{formatRupiah(totalDisetujui)}</strong>
-                  </div>
-                </div>
-
-                {displayItems.length === 0 ? (
-                  <p className="text-center text-[#6B7280] py-8">Tidak ada item RAB untuk karyawan ini.</p>
-                ) : (
-                  <div className="overflow-x-auto border border-slate-200 rounded-xl">
-                    <table className="w-full text-xs text-left">
-                      <thead className="bg-[#093275] text-white">
-                        <tr>
-                          <th className="py-2.5 px-3">Akun Biaya</th>
-                          <th className="py-2.5 px-3">Barang / Kebutuhan</th>
-                          <th className="py-2.5 px-3 text-right">Vol × Satuan</th>
-                          <th className="py-2.5 px-3 text-right">Biaya Satuan</th>
-                          <th className="py-2.5 px-3 text-right">Total Biaya</th>
-                          <th className="py-2.5 px-3">Status</th>
-                          <th className="py-2.5 px-3 text-right">Aksi</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {displayItems.map((r) => (
-                          <tr key={r.id} className="hover:bg-slate-50 align-top">
-                            <td className="py-2.5 px-3">
-                              <span className="font-mono text-[#093275] font-bold">{r.nomorAkun}</span>
-                              <div className="text-[11px] text-[#4B5563]">{r.namaAkun}</div>
-                            </td>
-                            <td className="py-2.5 px-3 max-w-xs">
-                              <div className="font-bold text-[#1F2937]">{r.namaBarang}</div>
-                              {r.programKerjaNama && (
-                                <div className="text-[10px] text-[#093275] font-medium">Proker: {r.programKerjaNama}</div>
-                              )}
-                              {r.keterangan && (
-                                <div className="text-[11px] text-[#6B7280] mt-0.5">{r.keterangan}</div>
-                              )}
-                              {r.catatanAdmin && (
-                                <div className="text-[10px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-0.5 mt-1">
-                                  Catatan Admin: {r.catatanAdmin}
-                                </div>
-                              )}
-                            </td>
-                            <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">
-                              {r.volume} {r.satuan}
-                            </td>
-                            <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">
-                              {formatRupiah(r.biayaSatuan)}
-                            </td>
-                            <td className="py-2.5 px-3 text-right font-bold text-[#093275] tabular-nums whitespace-nowrap">
-                              {formatRupiah(r.totalBiaya)}
-                            </td>
-                            <td className="py-2.5 px-3 whitespace-nowrap">
-                              <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(r.status)}`}>
-                                {r.status}
-                              </span>
-                            </td>
-                            <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                              <div className="inline-flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setReviewModal({
-                                      type: 'rab',
-                                      id: r.id,
-                                      title: `${r.namaBarang} (${staffName})`,
-                                      decision: 'Disetujui',
-                                      note: '',
-                                    })
-                                  }
-                                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
-                                >
-                                  Setujui
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setReviewModal({
-                                      type: 'rab',
-                                      id: r.id,
-                                      title: `${r.namaBarang} (${staffName})`,
-                                      decision: 'Perlu Revisi',
-                                      note: '',
-                                    })
-                                  }
-                                  className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-semibold"
-                                >
-                                  Revisi
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setReviewModal({
-                                      type: 'rab',
-                                      id: r.id,
-                                      title: `${r.namaBarang} (${staffName})`,
-                                      decision: 'Ditolak',
-                                      note: '',
-                                    })
-                                  }
-                                  className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white font-semibold"
-                                >
-                                  Tolak
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-
-              <div className="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => setRabDetailStaffId(null)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white font-semibold text-[#374151] hover:bg-slate-100"
-                >
-                  Tutup
                 </button>
               </div>
             </div>

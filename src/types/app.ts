@@ -416,10 +416,9 @@ export type KinerjaSubmenuKey =
   | 'kpi'
   | 'program_kerja'
   | 'lpj'
-  | 'rab'
   | 'rapot_kinerja';
 
-export type KinerjaPeriodModule = 'kpi' | 'program_kerja' | 'lpj' | 'rab';
+export type KinerjaPeriodModule = 'kpi' | 'program_kerja' | 'lpj';
 
 export type KinerjaPeriodComputedStatus = 'Belum Dibuka' | 'Sedang Dibuka' | 'Hampir Ditutup' | 'Ditutup';
 
@@ -430,7 +429,6 @@ export interface KinerjaAccessEntry {
   kpi: boolean;
   programKerja: boolean;
   lpj: boolean;
-  rab: boolean;
   rapotKinerja: boolean;
   verifikatorId: string;
   pelihatJurnal?: boolean;
@@ -438,7 +436,6 @@ export interface KinerjaAccessEntry {
   pelihatKpi?: boolean;
   pelihatProker?: boolean;
   pelihatLpj?: boolean;
-  pelihatRab?: boolean;
   pelihatTargetStaffIds?: string[];
   statusAktif: boolean;
   catatanAdmin: string;
@@ -624,44 +621,6 @@ export interface LpjRecord {
   updatedAt?: string;
 }
 
-export interface RabAccount {
-  id: string;
-  nomorAkun: string;
-  namaAkun: string;
-  keterangan: string;
-  statusAktif: 'Aktif' | 'Tidak Aktif';
-  createdAt?: string;
-  updatedAt?: string;
-  createdBy?: string;
-}
-
-export interface RabRecord {
-  id: string;
-  staffId: string;
-  staffNama: string;
-  staffJabatan: string;
-  periodId: string;
-  periodeLabel: string;
-  accountId: string;
-  nomorAkun: string;
-  namaAkun: string;
-  namaBarang: string;
-  volume: number;
-  satuan: string;
-  biayaSatuan: number;
-  totalBiaya: number;
-  programKerjaId: string;
-  programKerjaNama: string;
-  keterangan: string;
-  status: WorkflowStatus;
-  catatanAdmin: string;
-  submittedAt: string;
-  reviewedBy: string;
-  reviewedAt: string;
-  createdAt?: string;
-  updatedAt?: string;
-}
-
 export type RapotJenisPeriode = 'Bulanan' | 'Triwulan' | 'Semester' | 'Tahunan';
 
 export interface RapotEvaluation {
@@ -720,12 +679,6 @@ export interface RapotBundle {
     total: number;
     disetujui: number;
     items: LpjRecord[];
-  };
-  rab: {
-    totalPengajuan: number;
-    totalBiayaDiajukan: number;
-    totalBiayaDisetujui: number;
-    items: RabRecord[];
   };
   kehadiran: {
     hariKerja: number;

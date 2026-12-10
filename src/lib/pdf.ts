@@ -11,7 +11,17 @@ import type {
   StaffDirectoryEntry,
   StaffProfile,
 } from '../types/app';
-import { formatRibuan, formatRupiah, formatTanggalID, formatTanggalRentangID, getJakartaDateParts, NAMA_BULAN } from './utils';
+import {
+  formatRibuan,
+  formatRupiah,
+  formatTanggalID,
+  formatTanggalPanjangID,
+  formatTanggalRentangHariID,
+  formatTanggalRentangID,
+  getJakartaDateParts,
+  NAMA_BULAN,
+  parseLocationWithLink,
+} from './utils';
 
 function addHeader(doc: jsPDF, schoolName: string, title: string, subtitle?: string) {
   doc.setFillColor(10, 58, 130);
@@ -568,16 +578,33 @@ export interface SlipGajiPdfOptions {
   employeePendidikan?: string;
 }
 
-async function fetchImageAsDataUrl(url: string): Promise<{ dataUrl: string; format: 'PNG' | 'JPEG' } | null> {
+interface LoadedImageAsset {
+  dataUrl: string;
+  format: 'PNG' | 'JPEG';
+  width: number;
+  height: number;
+}
+
+function measureImageDimensions(dataUrl: string): Promise<{ width: number; height: number }> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve({ width: img.naturalWidth || img.width || 0, height: img.naturalHeight || img.height || 0 });
+    img.onerror = () => resolve({ width: 0, height: 0 });
+    img.src = dataUrl;
+  });
+}
+
+async function fetchImageAsDataUrl(url: string): Promise<LoadedImageAsset | null> {
   if (!url) return null;
   if (url.startsWith('data:image/')) {
     const format = url.startsWith('data:image/jpeg') || url.startsWith('data:image/jpg') ? 'JPEG' : 'PNG';
-    return { dataUrl: url, format };
+    const dims = await measureImageDimensions(url);
+    return { dataUrl: url, format, width: dims.width, height: dims.height };
   }
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4000);
-    const res = await fetch(url, { signal: controller.signal });
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const res = await fetch(url, { signal: controller.signal, credentials: 'same-origin' });
     clearTimeout(timer);
     if (!res.ok) return null;
     const blob = await res.blob();
@@ -591,30 +618,54 @@ async function fetchImageAsDataUrl(url: string): Promise<{ dataUrl: string; form
     if (!dataUrl.startsWith('data:image/')) return null;
     if (mime.includes('webp')) {
       // Convert WebP to PNG via offscreen canvas so jsPDF supports it cleanly
-      const pngUrl = await new Promise<string>((resolve) => {
+      const converted = await new Promise<LoadedImageAsset | null>((resolve) => {
         const img = new Image();
         img.onload = () => {
+          const w = img.naturalWidth || img.width || 120;
+          const h = img.naturalHeight || img.height || 120;
           const canvas = document.createElement('canvas');
-          canvas.width = img.width || 120;
-          canvas.height = img.height || 120;
+          canvas.width = w;
+          canvas.height = h;
           const ctx = canvas.getContext('2d');
           if (!ctx) {
-            resolve('');
+            resolve(null);
             return;
           }
           ctx.drawImage(img, 0, 0);
-          resolve(canvas.toDataURL('image/png'));
+          resolve({ dataUrl: canvas.toDataURL('image/png'), format: 'PNG', width: w, height: h });
         };
-        img.onerror = () => resolve('');
+        img.onerror = () => resolve(null);
         img.src = dataUrl;
       });
-      return pngUrl ? { dataUrl: pngUrl, format: 'PNG' } : null;
+      return converted;
     }
     const format = mime.includes('jpeg') || mime.includes('jpg') ? 'JPEG' : 'PNG';
-    return { dataUrl, format };
+    const dims = await measureImageDimensions(dataUrl);
+    return { dataUrl, format, width: dims.width, height: dims.height };
   } catch {
     return null;
   }
+}
+
+function drawFittedImage(
+  doc: jsPDF,
+  asset: LoadedImageAsset,
+  boxX: number,
+  boxY: number,
+  boxW: number,
+  boxH: number
+) {
+  const ratio =
+    asset.width > 0 && asset.height > 0 ? asset.width / asset.height : boxW / Math.max(1, boxH);
+  let drawW = boxW;
+  let drawH = drawW / ratio;
+  if (drawH > boxH) {
+    drawH = boxH;
+    drawW = drawH * ratio;
+  }
+  const drawX = boxX + (boxW - drawW) / 2;
+  const drawY = boxY + (boxH - drawH) / 2;
+  doc.addImage(asset.dataUrl, asset.format, drawX, drawY, drawW, drawH);
 }
 
 export async function downloadSlipGajiPdf(
@@ -925,71 +976,358 @@ export async function downloadTtdGajiRecapPdf(
   doc.save(`Rekap_TTD_Gaji_${safeSlug}.pdf`);
 }
 
-export function downloadActivityReportPdf(
+export async function downloadActivityReportPdf(
   schoolName: string,
   activity: Activity,
   targetStaff: StaffProfile[],
   actions: ActivityAction[]
 ) {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  addHeader(
-    doc,
-    schoolName,
-    `LAPORAN KEGIATAN: ${activity.namaKegiatan}`,
-    `${formatTanggalRentangID(activity.tanggal, activity.tanggalSelesai)} · ${activity.jamMulai}-${activity.jamSelesai}`
-  );
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const marginX = 14;
+  const contentW = pageW - marginX * 2; // 182mm
+  const now = getJakartaDateParts();
 
+  // Map actions by staffId & staffUid
+  const actionByStaffId = new Map<string, ActivityAction>();
+  for (const act of actions) {
+    if (act.staffId) actionByStaffId.set(act.staffId, act);
+    if (act.staffUid) actionByStaffId.set(act.staffUid, act);
+  }
+  const getStaffAction = (s: StaffProfile) =>
+    actionByStaffId.get(s.id) || (s.uid ? actionByStaffId.get(s.uid) : undefined);
+
+  // Load activity photo + participant signatures concurrently
+  const [activityPhoto, resolvedSigs] = await Promise.all([
+    activity.fotoUrl ? fetchImageAsDataUrl(activity.fotoUrl) : Promise.resolve(null),
+    Promise.all(
+      targetStaff.map(async (s) => {
+        const act = getStaffAction(s);
+        if (act?.tipeAksi !== 'TTD') return null;
+        const rawUrl = act.signatureDataUrl || act.signatureStoragePath || '';
+        if (!rawUrl) return null;
+        return fetchImageAsDataUrl(rawUrl);
+      })
+    ),
+  ]);
+
+  // Top Header Banner
+  doc.setFillColor(9, 50, 117);
+  doc.rect(0, 0, pageW, 25, 'F');
+  doc.setFillColor(37, 99, 235);
+  doc.rect(0, 25, pageW, 1.4, 'F');
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(13);
+  doc.text((schoolName || 'APP PEGAWAI').toUpperCase(), marginX, 10.5);
+
+  doc.setFontSize(10);
+  doc.setFont('helvetica', 'normal');
+  doc.text('LAPORAN PELAKSANAAN & DAFTAR HADIR KEGIATAN', marginX, 17.8);
+
+  doc.setFontSize(8);
+  doc.setTextColor(219, 234, 254);
+  doc.text(`TA ${activity.tahunAjaran}`, pageW - marginX, 10.5, { align: 'right' });
+  doc.text(`Dicetak: ${formatTanggalID(now.isoDate)} ${now.hhmm} WIB`, pageW - marginX, 17.8, {
+    align: 'right',
+  });
+
+  // Hero Card: Foto Kegiatan + Info Lengkap
+  let y = 31;
+  const parsedLoc = parseLocationWithLink(activity.lokasi, activity.lokasiUrl);
+  const dateRangeText = formatTanggalRentangHariID(activity.tanggal, activity.tanggalSelesai);
+  const timeText = `${activity.jamMulai} – ${activity.jamSelesai} WIB`;
+  const locText =
+    parsedLoc.label && parsedLoc.label !== parsedLoc.url
+      ? parsedLoc.label
+      : parsedLoc.url || '-';
+  const targetGroupLabel =
+    activity.targetJenisPegawai && activity.targetJenisPegawai.length > 0
+      ? activity.targetJenisPegawai.join(', ')
+      : `${targetStaff.length} Pegawai Terpilih`;
+
+  const hasPhoto = Boolean(activityPhoto);
+  const photoBoxW = 48;
+  const photoBoxH = 36;
+  const innerPad = 4;
+  const textColX = hasPhoto ? marginX + innerPad + photoBoxW + 5 : marginX + innerPad;
+  const textColW = hasPhoto ? contentW - innerPad * 2 - photoBoxW - 5 : contentW - innerPad * 2;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11.5);
+  const titleLines = doc.splitTextToSize(activity.namaKegiatan, textColW) as string[];
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  const labelOffset = 22;
+  const valueMaxW = Math.max(40, textColW - labelOffset);
+  const dateLines = doc.splitTextToSize(dateRangeText, valueMaxW) as string[];
+  const locLines = doc.splitTextToSize(locText, valueMaxW) as string[];
+  const targetLines = doc.splitTextToSize(targetGroupLabel, valueMaxW) as string[];
+  const hasSeparateLocUrl = Boolean(parsedLoc.url && parsedLoc.url !== locText);
+  const urlLines = hasSeparateLocUrl ? (doc.splitTextToSize(parsedLoc.url, valueMaxW) as string[]) : [];
+
+  const lineStep = 4.3;
+  const infoHeight =
+    titleLines.length * 5.2 +
+    3.5 +
+    dateLines.length * lineStep +
+    lineStep + // Waktu
+    locLines.length * lineStep +
+    (urlLines.length > 0 ? urlLines.length * 3.8 : 0) +
+    targetLines.length * lineStep +
+    2;
+
+  const cardH = Math.max(hasPhoto ? photoBoxH + innerPad * 2 : 34, infoHeight + innerPad * 2);
+
+  // Draw Hero Card Background
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(203, 213, 225);
+  doc.setLineWidth(0.35);
+  doc.roundedRect(marginX, y, contentW, cardH, 2.5, 2.5, 'FD');
+
+  // Left Accent Strip inside Hero Card
+  doc.setFillColor(9, 50, 117);
+  doc.roundedRect(marginX, y, 2, cardH, 1, 1, 'F');
+
+  if (hasPhoto && activityPhoto) {
+    const pX = marginX + innerPad + 1;
+    const pY = y + (cardH - photoBoxH) / 2;
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(203, 213, 225);
+    doc.roundedRect(pX, pY, photoBoxW, photoBoxH, 2, 2, 'FD');
+    try {
+      drawFittedImage(doc, activityPhoto, pX + 1, pY + 1, photoBoxW - 2, photoBoxH - 2);
+    } catch {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(148, 163, 184);
+      doc.text('Foto Kegiatan', pX + photoBoxW / 2, pY + photoBoxH / 2, { align: 'center' });
+    }
+  }
+
+  let ty = y + innerPad + 4.2;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11.5);
+  doc.setTextColor(9, 50, 117);
+  doc.text(titleLines, textColX, ty);
+  ty += titleLines.length * 5.2 + 2.2;
+
+  // Divider below title
+  doc.setDrawColor(226, 232, 240);
+  doc.setLineWidth(0.25);
+  doc.line(textColX, ty - 1.5, marginX + contentW - innerPad, ty - 1.5);
+  ty += 2.5;
+
+  const drawMetaRow = (lbl: string, lines: string[], isLink?: boolean) => {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.2);
+    doc.setTextColor(75, 85, 99);
+    doc.text(lbl, textColX, ty);
+    doc.text(':', textColX + labelOffset - 3, ty);
+
+    doc.setFont('helvetica', isLink ? 'normal' : 'bold');
+    if (isLink) {
+      doc.setTextColor(29, 78, 216);
+    } else {
+      doc.setTextColor(31, 41, 55);
+    }
+    if (isLink && parsedLoc.url && lines.length === 1) {
+      doc.textWithLink(lines[0], textColX + labelOffset, ty, { url: parsedLoc.url });
+    } else {
+      doc.text(lines, textColX + labelOffset, ty);
+    }
+    ty += lines.length * lineStep;
+  };
+
+  drawMetaRow('Tanggal', dateLines);
+  drawMetaRow('Waktu', [timeText]);
+  drawMetaRow('Lokasi', locLines, !hasSeparateLocUrl && Boolean(parsedLoc.url));
+  if (urlLines.length > 0 && parsedLoc.url) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(29, 78, 216);
+    if (urlLines.length === 1) {
+      doc.textWithLink(urlLines[0], textColX + labelOffset, ty - 0.5, { url: parsedLoc.url });
+    } else {
+      doc.text(urlLines, textColX + labelOffset, ty - 0.5);
+    }
+    ty += urlLines.length * 3.8;
+  }
+  drawMetaRow('Sasaran', targetLines);
+
+  // Statistics Summary Row (4 KPI tiles)
+  y += cardH + 4.5;
+  const totalPeserta = targetStaff.length;
+  let ttdCount = 0;
+  let izinCount = 0;
+  for (const s of targetStaff) {
+    const act = getStaffAction(s);
+    if (act?.tipeAksi === 'TTD') ttdCount++;
+    else if (act?.tipeAksi === 'IZIN') izinCount++;
+  }
+  const belumCount = Math.max(0, totalPeserta - ttdCount - izinCount);
+  const ttdPct = totalPeserta > 0 ? Math.round((ttdCount / totalPeserta) * 100) : 0;
+
+  const statGap = 3;
+  const statW = (contentW - statGap * 3) / 4;
+  const statH = 15;
+  const stats = [
+    {
+      label: 'TOTAL PESERTA',
+      value: `${totalPeserta} Org`,
+      bg: [248, 250, 252] as [number, number, number],
+      border: [203, 213, 225] as [number, number, number],
+      text: [31, 41, 55] as [number, number, number],
+    },
+    {
+      label: 'SUDAH TTD',
+      value: `${ttdCount} (${ttdPct}%)`,
+      bg: [236, 253, 245] as [number, number, number],
+      border: [167, 243, 208] as [number, number, number],
+      text: [4, 120, 87] as [number, number, number],
+    },
+    {
+      label: 'IZIN',
+      value: `${izinCount} Org`,
+      bg: [239, 246, 255] as [number, number, number],
+      border: [191, 219, 254] as [number, number, number],
+      text: [9, 50, 117] as [number, number, number],
+    },
+    {
+      label: 'BELUM RESPON',
+      value: `${belumCount} Org`,
+      bg: [254, 242, 242] as [number, number, number],
+      border: [254, 202, 202] as [number, number, number],
+      text: [185, 28, 28] as [number, number, number],
+    },
+  ];
+
+  stats.forEach((st, idx) => {
+    const sx = marginX + idx * (statW + statGap);
+    doc.setFillColor(...st.bg);
+    doc.setDrawColor(...st.border);
+    doc.setLineWidth(0.3);
+    doc.roundedRect(sx, y, statW, statH, 2, 2, 'FD');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.6);
+    doc.setTextColor(100, 116, 139);
+    doc.text(st.label, sx + statW / 2, y + 5, { align: 'center' });
+
+    doc.setFontSize(10.5);
+    doc.setTextColor(...st.text);
+    doc.text(st.value, sx + statW / 2, y + 11.4, { align: 'center' });
+  });
+
+  // Section Title: Daftar Peserta & TTD
+  y += statH + 6.5;
+  doc.setFont('helvetica', 'bold');
   doc.setFontSize(9.5);
-  doc.text(`Lokasi: ${activity.lokasi}   |   Tahun Ajaran: ${activity.tahunAjaran}`, 14, 31);
+  doc.setTextColor(9, 50, 117);
+  doc.text('DAFTAR PESERTA, STATUS KEHADIRAN & TANDA TANGAN', marginX, y);
 
-  const actionMap = new Map(actions.map((a) => [a.staffId, a]));
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(107, 114, 128);
+  doc.text(`Periode: ${formatTanggalRentangID(activity.tanggal, activity.tanggalSelesai)}`, pageW - marginX, y, {
+    align: 'right',
+  });
 
   autoTable(doc, {
-    startY: 36,
-    head: [['No', 'Nama Pegawai', 'Jenis Pegawai', 'Status', 'Keterangan / Saran', 'Tanda Tangan']],
+    startY: y + 2.5,
+    margin: { left: marginX, right: marginX, bottom: 18 },
+    head: [['No', 'Nama Pegawai & Jabatan', 'Status', 'Waktu, Keterangan & Saran', 'Tanda Tangan']],
     body: targetStaff.map((s, i) => {
-      const act = actionMap.get(s.id);
-      const sigUrl =
-        act?.tipeAksi === 'TTD' ? act.signatureDataUrl || act.signatureStoragePath || '' : '';
-      const baseKet = act
-        ? act.tipeAksi === 'IZIN'
-          ? `${act.alasanIzin || '-'} (${act.actedAt})`
-          : `TTD (${act.actedAt})`
-        : '-';
-      const ketWithSaran = act?.saran ? `${baseKet}\nSaran: ${act.saran}` : baseKet;
+      const act = getStaffAction(s);
+      const statusLabel = act ? act.tipeAksi : 'BELUM';
+      const detailParts: string[] = [];
+      if (act?.tipeAksi === 'TTD') {
+        detailParts.push(`Hadir & TTD: ${act.actedAt || '-'}`);
+      } else if (act?.tipeAksi === 'IZIN') {
+        detailParts.push(`Izin (${act.actedAt || '-'})`);
+        detailParts.push(`Alasan: ${act.alasanIzin || '-'}`);
+      } else {
+        detailParts.push('Belum melakukan konfirmasi');
+      }
+      if (act?.saran && act.saran.trim()) {
+        detailParts.push(`Saran: ${act.saran.trim()}`);
+      }
+      const subIdent = [s.jabatan || s.jenisPegawai, s.niy ? `NIY ${s.niy}` : '']
+        .filter(Boolean)
+        .join(' · ');
       return [
         String(i + 1),
-        s.namaLengkap,
-        s.jenisPegawai,
-        act ? act.tipeAksi : 'BELUM',
-        ketWithSaran,
-        sigUrl && sigUrl.startsWith('data:image/') ? '' : '-',
+        `${s.namaLengkap}\n${subIdent}`,
+        statusLabel,
+        detailParts.join('\n'),
+        resolvedSigs[i] ? '' : statusLabel === 'IZIN' ? 'Izin' : 'Belum TTD',
       ];
     }),
-    styles: { fontSize: 8.5 },
-    bodyStyles: { minCellHeight: 14, valign: 'middle' },
-    columnStyles: {
-      0: { cellWidth: 10 },
-      5: { cellWidth: 34, halign: 'center' },
+    theme: 'grid',
+    styles: {
+      fontSize: 8,
+      cellPadding: 2.4,
+      textColor: [31, 41, 55],
+      lineColor: [203, 213, 225],
+      lineWidth: 0.25,
+      valign: 'middle',
     },
-    headStyles: { fillColor: [10, 58, 130], textColor: 255 },
+    bodyStyles: { minCellHeight: 16 },
+    headStyles: {
+      fillColor: [9, 50, 117],
+      textColor: 255,
+      fontStyle: 'bold',
+      fontSize: 8.2,
+    },
+    alternateRowStyles: {
+      fillColor: [248, 250, 252],
+    },
+    columnStyles: {
+      0: { cellWidth: 9, halign: 'center' },
+      1: { cellWidth: 46 },
+      2: { cellWidth: 18, halign: 'center', fontStyle: 'bold' },
+      3: { cellWidth: 71 },
+      4: { cellWidth: 38, halign: 'center' },
+    },
+    didParseCell: (data) => {
+      if (data.section === 'body' && data.column.index === 2) {
+        const val = String(data.cell.raw || '');
+        if (val === 'TTD') {
+          data.cell.styles.textColor = [4, 120, 87];
+          data.cell.styles.fillColor = [236, 253, 245];
+        } else if (val === 'IZIN') {
+          data.cell.styles.textColor = [9, 50, 117];
+          data.cell.styles.fillColor = [239, 246, 255];
+        } else {
+          data.cell.styles.textColor = [185, 28, 28];
+          data.cell.styles.fillColor = [254, 242, 242];
+        }
+      }
+      if (data.section === 'body' && data.column.index === 4) {
+        const val = String(data.cell.raw || '');
+        if (val) {
+          data.cell.styles.textColor = val === 'Izin' ? [9, 50, 117] : [148, 163, 184];
+          data.cell.styles.fontSize = 7.5;
+        }
+      }
+    },
     didDrawCell: (data) => {
-      if (data.section === 'body' && data.column.index === 5) {
-        const s = targetStaff[data.row.index];
-        const act = s ? actionMap.get(s.id) : undefined;
-        const sigUrl =
-          act?.tipeAksi === 'TTD' ? act.signatureDataUrl || act.signatureStoragePath || '' : '';
-        if (sigUrl && sigUrl.startsWith('data:image/')) {
+      if (data.section === 'body' && data.column.index === 4) {
+        const sigAsset = resolvedSigs[data.row.index];
+        if (sigAsset) {
           try {
-            const format = sigUrl.includes('image/jpeg') ? 'JPEG' : 'PNG';
-            const pad = 1.5;
-            const maxW = Math.max(4, data.cell.width - pad * 2);
-            const maxH = Math.max(4, data.cell.height - pad * 2);
-            const imgW = Math.min(maxW, 28);
-            const imgH = Math.min(maxH, 11);
-            const x = data.cell.x + (data.cell.width - imgW) / 2;
-            const y = data.cell.y + (data.cell.height - imgH) / 2;
-            doc.addImage(sigUrl, format, x, y, imgW, imgH);
+            const pad = 1.6;
+            drawFittedImage(
+              doc,
+              sigAsset,
+              data.cell.x + pad,
+              data.cell.y + pad,
+              Math.max(4, data.cell.width - pad * 2),
+              Math.max(4, data.cell.height - pad * 2)
+            );
           } catch {
             // ignore invalid signature image
           }
@@ -998,7 +1336,50 @@ export function downloadActivityReportPdf(
     },
   });
 
-  doc.save(`Laporan_Kegiatan_${activity.namaKegiatan.replace(/\s+/g, '_')}.pdf`);
+  // Pengesahan / Signature Block at bottom
+  let finalY = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || 180) + 8;
+  if (finalY > pageH - 46) {
+    doc.addPage();
+    finalY = 20;
+  }
+
+  const signCenterX = pageW - marginX - 32;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.2);
+  doc.setTextColor(75, 85, 99);
+  doc.text(`Dicetak tanggal ${formatTanggalPanjangID(now.isoDate)}`, signCenterX, finalY, { align: 'center' });
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(31, 41, 55);
+  doc.text('Penanggung Jawab / Administrator,', signCenterX, finalY + 4.5, { align: 'center' });
+
+  doc.setDrawColor(148, 163, 184);
+  doc.setLineWidth(0.25);
+  doc.line(signCenterX - 28, finalY + 22, signCenterX + 28, finalY + 22);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.2);
+  doc.setTextColor(9, 50, 117);
+  doc.text(schoolName || 'APP PEGAWAI', signCenterX, finalY + 26.5, { align: 'center' });
+
+  // Page footer on every page
+  const totalPages = doc.getNumberOfPages();
+  for (let p = 1; p <= totalPages; p++) {
+    doc.setPage(p);
+    doc.setDrawColor(226, 232, 240);
+    doc.setLineWidth(0.25);
+    doc.line(marginX, pageH - 12, pageW - marginX, pageH - 12);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(107, 114, 128);
+    doc.text(
+      `${schoolName || 'APP PEGAWAI'} · ${activity.namaKegiatan}`.slice(0, 75),
+      marginX,
+      pageH - 7.5
+    );
+    doc.text(`Halaman ${p} dari ${totalPages}`, pageW - marginX, pageH - 7.5, { align: 'right' });
+  }
+
+  const safeSlug = activity.namaKegiatan.replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'Kegiatan';
+  doc.save(`Laporan_Kegiatan_${safeSlug}.pdf`);
 }
 
 function getPdfPredikatInfo(score: number): {
@@ -1329,17 +1710,12 @@ export async function downloadRapotKinerjaPdf(
         { content: `${bundle.lpj.disetujui}/${bundle.lpj.total} Disetujui`, styles: { textColor: [4, 120, 87] } },
       ],
       [
-        '4. Rencana Anggaran Biaya (RAB)',
-        `${bundle.rab.totalPengajuan} item · Total Diajukan: ${formatRupiah(bundle.rab.totalBiayaDiajukan)}`,
-        { content: `Disetujui ${formatRupiah(bundle.rab.totalBiayaDisetujui)}`, styles: { textColor: [4, 120, 87] } },
-      ],
-      [
-        '5. Rekap Kehadiran (Absensi)',
+        '4. Rekap Kehadiran (Absensi)',
         `Hari Kerja: ${bundle.kehadiran.hariKerja} · Hadir: ${bundle.kehadiran.hadir} (TW: ${bundle.kehadiran.tepatWaktu}, Telat: ${bundle.kehadiran.terlambat}) · Izin/Sakit/Cuti: ${bundle.kehadiran.izin}/${bundle.kehadiran.sakit}/${bundle.kehadiran.cuti} · Alpa: ${bundle.kehadiran.tanpaKeterangan}`,
         { content: hadirPct, styles: { textColor: [9, 50, 117] } },
       ],
       [
-        '6. Keaktifan Mengikuti Kegiatan',
+        '5. Keaktifan Mengikuti Kegiatan',
         `Hadir (TTD): ${bundle.kegiatan?.hadir ?? 0} dari ${bundle.kegiatan?.total ?? 0} kegiatan · Izin: ${bundle.kegiatan?.izin ?? 0} · Belum Respon: ${bundle.kegiatan?.belumRespon ?? 0}`,
         {
           content:

@@ -89,8 +89,8 @@ export const DEFAULT_NOTIFICATION_CONTROLS: NotificationControlSettings = {
     ),
     tugas_kinerja: makeDefaultCategory(
       'tugas_kinerja',
-      'Tugas KPI, Proker, LPJ, RAB & Kontrol Kerja',
-      'Notifikasi penugasan, penilaian KPI, dan status review Proker/LPJ/RAB.'
+      'Tugas KPI, Proker, LPJ & Kontrol Kerja',
+      'Notifikasi penugasan, penilaian KPI, dan status review Proker/LPJ.'
     ),
     pengingat_absensi: makeDefaultCategory(
       'pengingat_absensi',

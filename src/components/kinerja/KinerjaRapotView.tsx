@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Award, CheckCircle2, Download, Lock, Printer, RefreshCw, Save, Unlock, User } from 'lucide-react';
 import { finalizeRapotEvaluation, getRapotBundle, saveRapotEvaluation } from '../../lib/apiService';
 import { downloadRapotKinerjaPdf } from '../../lib/pdf';
-import { formatRupiah, formatTanggalID, getJakartaDateParts, getStatusBadgeClass, NAMA_BULAN, sanitizeSafeUrl } from '../../lib/utils';
+import { formatTanggalID, getJakartaDateParts, getStatusBadgeClass, NAMA_BULAN, sanitizeSafeUrl } from '../../lib/utils';
 import type { RapotBundle, RapotEvaluation, RapotJenisPeriode, StaffDirectoryEntry } from '../../types/app';
 import { buildRapotPeriodPresets } from './KinerjaPeriodUtils';
 
@@ -473,16 +473,7 @@ export const KinerjaRapotView: React.FC<KinerjaRapotViewProps> = ({
                     </td>
                   </tr>
                   <tr>
-                    <td className="py-2 px-3 font-bold text-[#111827]">4. Rencana Anggaran Biaya (RAB)</td>
-                    <td className="py-2 px-3 text-[#374151]">
-                      {bundle.rab.totalPengajuan} item · Total Diajukan: {formatRupiah(bundle.rab.totalBiayaDiajukan)}
-                    </td>
-                    <td className="py-2 px-3 text-right font-bold text-emerald-700 tabular-nums">
-                      Disetujui {formatRupiah(bundle.rab.totalBiayaDisetujui)}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="py-2 px-3 font-bold text-[#111827]">5. Rekap Kehadiran (Absensi)</td>
+                    <td className="py-2 px-3 font-bold text-[#111827]">4. Rekap Kehadiran (Absensi)</td>
                     <td className="py-2 px-3 text-[#374151]">
                       Hari Kerja: {bundle.kehadiran.hariKerja} · Hadir: <strong>{bundle.kehadiran.hadir}</strong> (TW:{' '}
                       {bundle.kehadiran.tepatWaktu}, Telat: {bundle.kehadiran.terlambat}) · Izin/Sakit/Cuti:{' '}
@@ -495,7 +486,7 @@ export const KinerjaRapotView: React.FC<KinerjaRapotViewProps> = ({
                     </td>
                   </tr>
                   <tr>
-                    <td className="py-2 px-3 font-bold text-[#111827]">6. Keaktifan Mengikuti Kegiatan</td>
+                    <td className="py-2 px-3 font-bold text-[#111827]">5. Keaktifan Mengikuti Kegiatan</td>
                     <td className="py-2 px-3 text-[#374151]">
                       Hadir (TTD): <strong>{bundle.kegiatan?.hadir ?? 0}</strong> dari <strong>{bundle.kegiatan?.total ?? 0}</strong> kegiatan · Izin:{' '}
                       {bundle.kegiatan?.izin ?? 0} · Belum Respon: {bundle.kegiatan?.belumRespon ?? 0}

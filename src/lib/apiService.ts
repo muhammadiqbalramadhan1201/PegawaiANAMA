@@ -31,8 +31,6 @@ import type {
   LpjRecord,
   PengumumanItem,
   ProgramKerjaRecord,
-  RabAccount,
-  RabRecord,
   RapotBundle,
   RapotEvaluation,
   RapotJenisPeriode,
@@ -666,7 +664,6 @@ export interface DashboardSummaryResponse {
     kpiFilled: number;
     programCount: number;
     lpjCount: number;
-    rabCount: number;
   };
   supervisoryAccess?: {
     isPenilai: boolean;
@@ -678,7 +675,6 @@ export interface DashboardSummaryResponse {
     unfilledKpiStaffCount: number;
     pendingProgramCount: number;
     pendingLpjCount: number;
-    pendingRabCount: number;
     kontrolTotalAssignedToday: number;
     kontrolCompletedToday: number;
   };
@@ -866,49 +862,6 @@ export async function reviewLpjRecord(
 
 export async function deleteLpjRecord(id: string): Promise<void> {
   await apiDelete(`/api/kinerja/lpj/${encodeURIComponent(id)}`);
-}
-
-// RAB & Master Akun
-export async function listRabAccounts(all = false): Promise<RabAccount[]> {
-  return apiGet(`/api/kinerja/rab/accounts${all ? '?scope=all' : ''}`);
-}
-
-export async function saveRabAccount(account: Partial<RabAccount>, isNew: boolean): Promise<{ id: string }> {
-  return apiPost('/api/kinerja/rab/accounts', { account, isNew });
-}
-
-export async function importRabAccountsBatch(
-  accounts: Array<Partial<RabAccount>>
-): Promise<{ imported: number; skipped: number; errors: string[] }> {
-  return apiPost('/api/kinerja/rab/accounts/import', { accounts });
-}
-
-export async function listRabRecords(all = false): Promise<RabRecord[]> {
-  return apiGet(`/api/kinerja/rab${all ? '?scope=all' : ''}`);
-}
-
-export async function listPelihatRabRecords(): Promise<RabRecord[]> {
-  return apiGet('/api/kinerja/rab?scope=pelihat');
-}
-
-export async function saveRabRecord(rab: Partial<RabRecord>, isNew: boolean): Promise<{ id: string; totalBiaya: number }> {
-  return apiPost('/api/kinerja/rab', { rab, isNew });
-}
-
-export async function submitAllDraftRab(): Promise<{ count: number }> {
-  return apiPost('/api/kinerja/rab/submit-drafts', {});
-}
-
-export async function reviewRabRecord(
-  id: string,
-  decision: 'Disetujui' | 'Perlu Revisi' | 'Ditolak',
-  catatanAdmin: string
-): Promise<void> {
-  await apiPost(`/api/kinerja/rab/${encodeURIComponent(id)}/review`, { decision, catatanAdmin });
-}
-
-export async function deleteRabRecord(id: string): Promise<void> {
-  await apiDelete(`/api/kinerja/rab/${encodeURIComponent(id)}`);
 }
 
 // Rapot Kinerja

@@ -73,6 +73,7 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
   const [previewFotoUrl, setPreviewFotoUrl] = useState<{ url: string; title: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null);
 
   // Tanggal Penting state (now managed inside Menu Kegiatan)
   const [tanggalPentingList, setTanggalPentingList] = useState<TanggalPentingItem[]>([]);
@@ -246,6 +247,21 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
     window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
   };
 
+  const handleDownloadActivityPdf = async (
+    act: Activity,
+    targetStaffObjs: StaffProfile[],
+    actsForThis: ActivityAction[]
+  ) => {
+    setDownloadingPdfId(act.id);
+    try {
+      await downloadActivityReportPdf(schoolName, act, targetStaffObjs, actsForThis);
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal membuat laporan PDF kegiatan.');
+    } finally {
+      setDownloadingPdfId((prev) => (prev === act.id ? null : prev));
+    }
+  };
+
   const handleSaveTanggalPenting = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!tgpModal) return;
@@ -304,11 +320,12 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
             </div>
             <button
               type="button"
-              onClick={() => downloadActivityReportPdf(schoolName, inspectActivity, targetStaffObjs, actsForThis)}
-              className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-semibold whitespace-nowrap self-start sm:self-auto"
+              disabled={downloadingPdfId === inspectActivity.id}
+              onClick={() => void handleDownloadActivityPdf(inspectActivity, targetStaffObjs, actsForThis)}
+              className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-semibold whitespace-nowrap self-start sm:self-auto disabled:opacity-60"
             >
               <Download className="w-3.5 h-3.5" />
-              Unduh PDF
+              {downloadingPdfId === inspectActivity.id ? 'Menyiapkan PDF...' : 'Unduh PDF'}
             </button>
           </div>
 
@@ -329,9 +346,7 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
 
           <div className="space-y-2.5 text-xs">
             {targetStaffObjs.map((s, idx) => {
-              const act = activityActions.find(
-                (a) => a.activityId === inspectActivity.id && a.staffId === s.id
-              );
+              const act = actsForThis.find((a) => a.staffId === s.id || (s.uid && a.staffUid === s.uid));
               const status = act ? act.tipeAksi : 'BELUM';
               const sigUrl =
                 act?.tipeAksi === 'TTD' ? act.signatureDataUrl || act.signatureStoragePath || '' : '';
@@ -608,12 +623,13 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() => downloadActivityReportPdf(schoolName, act, targetStaffObjs, actsForThis)}
-                        className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-[#093275] text-white text-xs font-semibold hover:bg-[#062152] whitespace-nowrap"
+                        disabled={downloadingPdfId === act.id}
+                        onClick={() => void handleDownloadActivityPdf(act, targetStaffObjs, actsForThis)}
+                        className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-[#093275] text-white text-xs font-semibold hover:bg-[#062152] whitespace-nowrap disabled:opacity-60"
                         title="Unduh Laporan PDF"
                       >
                         <Download className="w-3.5 h-3.5" />
-                        PDF
+                        {downloadingPdfId === act.id ? 'Memuat...' : 'PDF'}
                       </button>
                       <button
                         type="button"

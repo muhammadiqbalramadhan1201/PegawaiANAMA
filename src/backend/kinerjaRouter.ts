@@ -18,8 +18,6 @@ import type {
   LpjRecord,
   PengumumanItem,
   ProgramKerjaRecord,
-  RabAccount,
-  RabRecord,
   RapotBundle,
   RapotEvaluation,
   RapotJenisPeriode,
@@ -44,7 +42,6 @@ const DEFAULT_MODULES: { modul: KinerjaSubmenuKey; label: string }[] = [
   { modul: 'kpi', label: 'KPI' },
   { modul: 'program_kerja', label: 'Program Kerja' },
   { modul: 'lpj', label: 'LPJ' },
-  { modul: 'rab', label: 'RAB' },
   { modul: 'rapot_kinerja', label: 'Rapot Kinerja' },
 ];
 
@@ -165,7 +162,9 @@ function mapPeriodRow(row: Record<string, unknown>, staffId: string, nowInfo: { 
   const p: KinerjaPeriod = {
     id: String(row.id),
     namaPeriode: String(row.namaPeriode || ''),
-    modul: safeParse<KinerjaPeriodModule[]>(row.modulJson, []),
+    modul: safeParse<string[]>(row.modulJson, []).filter(
+      (m): m is KinerjaPeriodModule => m === 'kpi' || m === 'program_kerja' || m === 'lpj'
+    ),
     targetStaffIds: safeParse<string[]>(row.targetStaffIdsJson, []),
     tanggalMulai: String(row.tanggalMulai || ''),
     jamMulai: String(row.jamMulai || '00:00'),
@@ -322,48 +321,6 @@ function mapLpjRow(row: Record<string, unknown>): LpjRecord {
   };
 }
 
-function mapRabAccountRow(row: Record<string, unknown>): RabAccount {
-  return {
-    id: String(row.id),
-    nomorAkun: String(row.nomorAkun || ''),
-    namaAkun: String(row.namaAkun || ''),
-    keterangan: String(row.keterangan || ''),
-    statusAktif: row.statusAktif === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif',
-    createdAt: String(row.createdAt || ''),
-    updatedAt: String(row.updatedAt || ''),
-    createdBy: String(row.createdBy || ''),
-  };
-}
-
-function mapRabRow(row: Record<string, unknown>): RabRecord {
-  return {
-    id: String(row.id),
-    staffId: String(row.staffId || ''),
-    staffNama: String(row.staffNama || ''),
-    staffJabatan: String(row.staffJabatan || ''),
-    periodId: String(row.periodId || ''),
-    periodeLabel: String(row.periodeLabel || ''),
-    accountId: String(row.accountId || ''),
-    nomorAkun: String(row.nomorAkun || ''),
-    namaAkun: String(row.namaAkun || ''),
-    namaBarang: String(row.namaBarang || ''),
-    volume: Number(row.volume || 0),
-    satuan: String(row.satuan || 'Unit'),
-    biayaSatuan: Number(row.biayaSatuan || 0),
-    totalBiaya: Number(row.totalBiaya || 0),
-    programKerjaId: String(row.programKerjaId || ''),
-    programKerjaNama: String(row.programKerjaNama || ''),
-    keterangan: String(row.keterangan || ''),
-    status: (row.status as WorkflowStatus) || 'Draft',
-    catatanAdmin: String(row.catatanAdmin || ''),
-    submittedAt: String(row.submittedAt || ''),
-    reviewedBy: String(row.reviewedBy || ''),
-    reviewedAt: String(row.reviewedAt || ''),
-    createdAt: String(row.createdAt || ''),
-    updatedAt: String(row.updatedAt || ''),
-  };
-}
-
 function mapRapotEvalRow(row: Record<string, unknown>): RapotEvaluation {
   return {
     id: String(row.id),
@@ -418,7 +375,6 @@ function mapAccessRow(row: Record<string, unknown>): KinerjaAccessEntry {
     kpi: Boolean(row.kpi),
     programKerja: Boolean(row.programKerja),
     lpj: Boolean(row.lpj),
-    rab: Boolean(row.rab),
     rapotKinerja: Boolean(row.rapotKinerja),
     verifikatorId: String(row.verifikatorId || ''),
     pelihatJurnal: Boolean(row.pelihatJurnal),
@@ -426,7 +382,6 @@ function mapAccessRow(row: Record<string, unknown>): KinerjaAccessEntry {
     pelihatKpi: Boolean(row.pelihatKpi),
     pelihatProker: Boolean(row.pelihatProker),
     pelihatLpj: Boolean(row.pelihatLpj),
-    pelihatRab: Boolean(row.pelihatRab),
     pelihatTargetStaffIds: safeParse<string[]>(row.pelihatTargetStaffIdsJson, [])
       .map((id) => String(id).trim())
       .filter(Boolean),
@@ -445,7 +400,6 @@ function defaultAccessForStaff(staffId: string): KinerjaAccessEntry {
     kpi: true,
     programKerja: true,
     lpj: true,
-    rab: true,
     rapotKinerja: true,
     verifikatorId: '',
     pelihatJurnal: false,
@@ -453,7 +407,6 @@ function defaultAccessForStaff(staffId: string): KinerjaAccessEntry {
     pelihatKpi: false,
     pelihatProker: false,
     pelihatLpj: false,
-    pelihatRab: false,
     pelihatTargetStaffIds: [],
     statusAktif: true,
     catatanAdmin: '',
@@ -466,7 +419,6 @@ const PELIHAT_COL_MAP = {
   kpi: 'pelihatKpi',
   proker: 'pelihatProker',
   lpj: 'pelihatLpj',
-  rab: 'pelihatRab',
 } as const;
 
 async function getPelihatPermission(
@@ -668,14 +620,12 @@ export async function handleKinerjaApiRequest(
       kpi: access.statusAktif && access.kpi && Boolean(modMap.get('kpi')?.isActive ?? true),
       programKerja: access.statusAktif && access.programKerja && Boolean(modMap.get('program_kerja')?.isActive ?? true),
       lpj: access.statusAktif && access.lpj && Boolean(modMap.get('lpj')?.isActive ?? true),
-      rab: access.statusAktif && access.rab && Boolean(modMap.get('rab')?.isActive ?? true),
       rapotKinerja: access.statusAktif && access.rapotKinerja && Boolean(modMap.get('rapot_kinerja')?.isActive ?? true),
       pelihatJurnal: access.statusAktif && Boolean(access.pelihatJurnal),
       pelihatKontrol: access.statusAktif && Boolean(access.pelihatKontrol),
       pelihatKpi: access.statusAktif && Boolean(access.pelihatKpi),
       pelihatProker: access.statusAktif && Boolean(access.pelihatProker),
       pelihatLpj: access.statusAktif && Boolean(access.pelihatLpj),
-      pelihatRab: access.statusAktif && Boolean(access.pelihatRab),
       pelihatTargetStaffIds: access.statusAktif ? (access.pelihatTargetStaffIds || []) : [],
     };
     return jsonRes({
@@ -730,7 +680,7 @@ export async function handleKinerjaApiRequest(
             e.kpi ? 1 : 0,
             e.programKerja ? 1 : 0,
             e.lpj ? 1 : 0,
-            e.rab ? 1 : 0,
+            0,
             e.rapotKinerja ? 1 : 0,
             String(e.verifikatorId || ''),
             e.pelihatJurnal ? 1 : 0,
@@ -738,7 +688,7 @@ export async function handleKinerjaApiRequest(
             e.pelihatKpi ? 1 : 0,
             e.pelihatProker ? 1 : 0,
             e.pelihatLpj ? 1 : 0,
-            e.pelihatRab ? 1 : 0,
+            0,
             JSON.stringify(pelihatTargetIds),
             e.statusAktif !== false ? 1 : 0,
             String(e.catatanAdmin || '').slice(0, 300),
@@ -773,7 +723,6 @@ export async function handleKinerjaApiRequest(
       if (e.kpi && (!prev.statusAktif || !prev.kpi)) newlyEnabled.push({ key: 'kpi', label: 'KPI' });
       if (e.programKerja && (!prev.statusAktif || !prev.programKerja)) newlyEnabled.push({ key: 'program_kerja', label: 'Program Kerja' });
       if (e.lpj && (!prev.statusAktif || !prev.lpj)) newlyEnabled.push({ key: 'lpj', label: 'LPJ' });
-      if (e.rab && (!prev.statusAktif || !prev.rab)) newlyEnabled.push({ key: 'rab', label: 'RAB' });
       if (e.rapotKinerja && (!prev.statusAktif || !prev.rapotKinerja)) newlyEnabled.push({ key: 'rapot_kinerja', label: 'Rapot Kinerja' });
 
       if (newlyEnabled.length > 0) {
@@ -860,7 +809,9 @@ export async function handleKinerjaApiRequest(
     const jamMulai = String(p.jamMulai || '00:00').slice(0, 5);
     const tanggalAkhir = String(p.tanggalAkhir || '');
     const batasWaktuJam = String(p.batasWaktuJam || '23:59').slice(0, 5);
-    const modul = Array.isArray(p.modul) ? p.modul : [];
+    const modul = (Array.isArray(p.modul) ? p.modul : []).filter(
+      (m): m is KinerjaPeriodModule => m === 'kpi' || m === 'program_kerja' || m === 'lpj'
+    );
 
     if (!namaPeriode || !tanggalMulai || !tanggalAkhir || modul.length === 0) {
       return errRes('Nama periode, modul, tanggal mulai, dan tanggal akhir wajib diisi.');
@@ -995,7 +946,9 @@ export async function handleKinerjaApiRequest(
       .bind(JSON.stringify(Array.from(list)), new Date().toISOString(), id)
       .run();
     if (body.reopen !== false) {
-      const modList = safeParse<string[]>(row.modulJson, []);
+      const modList = safeParse<string[]>(row.modulJson, []).filter(
+        (m) => m === 'kpi' || m === 'program_kerja' || m === 'lpj'
+      );
       await dispatchNotificationEvent(db, env, {
         category: 'periode_kinerja',
         staffIds: [targetStaffId],
@@ -2195,341 +2148,6 @@ export async function handleKinerjaApiRequest(
   }
 
   // ==========================================================
-  // 7. RAB & MASTER AKUN BIAYA (F)
-  // ==========================================================
-  if (method === 'GET' && path === '/api/kinerja/rab/accounts') {
-    if (isAdmin && url.searchParams.get('scope') === 'all') {
-      const res = await db.prepare('SELECT * FROM rabAccounts ORDER BY nomorAkun ASC').all<Record<string, unknown>>();
-      return jsonRes(res.results.map(mapRabAccountRow));
-    }
-    const res = await db.prepare("SELECT * FROM rabAccounts WHERE statusAktif = 'Aktif' ORDER BY nomorAkun ASC").all<Record<string, unknown>>();
-    return jsonRes(res.results.map(mapRabAccountRow));
-  }
-
-  if (method === 'POST' && path === '/api/kinerja/rab/accounts') {
-    if (!isAdmin) return errRes('Akses khusus Administrator.', 403);
-    const body = await readJsonBody<{ account?: Partial<RabAccount>; isNew?: boolean }>(request);
-    const a = body.account || {};
-    const nomorAkun = String(a.nomorAkun || '').trim();
-    const namaAkun = String(a.namaAkun || '').trim();
-    if (!nomorAkun || !namaAkun) return errRes('Nomor akun dan nama akun biaya wajib diisi.');
-    const id = sanitizeId(String(a.id || generateId('acc')));
-    const nowIso = new Date().toISOString();
-
-    const dup = await db
-      .prepare('SELECT id FROM rabAccounts WHERE nomorAkun = ? AND id != ? LIMIT 1')
-      .bind(nomorAkun, id)
-      .first();
-    if (dup) return errRes(`Nomor akun ${nomorAkun} sudah terdaftar.`, 409);
-
-    if (body.isNew) {
-      await db
-        .prepare(
-          'INSERT INTO rabAccounts (id, nomorAkun, namaAkun, keterangan, statusAktif, createdAt, updatedAt, createdBy) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-        )
-        .bind(
-          id,
-          nomorAkun.slice(0, 40),
-          namaAkun.slice(0, 120),
-          String(a.keterangan || '').slice(0, 300),
-          a.statusAktif === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif',
-          nowIso,
-          nowIso,
-          currentStaff.id
-        )
-        .run();
-    } else {
-      await db
-        .prepare('UPDATE rabAccounts SET nomorAkun = ?, namaAkun = ?, keterangan = ?, statusAktif = ?, updatedAt = ? WHERE id = ?')
-        .bind(
-          nomorAkun.slice(0, 40),
-          namaAkun.slice(0, 120),
-          String(a.keterangan || '').slice(0, 300),
-          a.statusAktif === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif',
-          nowIso,
-          id
-        )
-        .run();
-    }
-    return jsonRes({ ok: true, id });
-  }
-
-  if (method === 'POST' && path === '/api/kinerja/rab/accounts/import') {
-    if (!isAdmin) return errRes('Akses khusus Administrator.', 403);
-    const body = await readJsonBody<{ accounts?: Array<Partial<RabAccount>> }>(request);
-    const incoming = Array.isArray(body.accounts) ? body.accounts : [];
-    if (incoming.length === 0) {
-      return errRes('Data CSV akun biaya kosong.');
-    }
-    const existingRes = await db.prepare('SELECT nomorAkun FROM rabAccounts').all<{ nomorAkun: string }>();
-    const existingNumbers = new Set(existingRes.results.map((r) => String(r.nomorAkun || '').trim().toLowerCase()).filter(Boolean));
-    const nowIso = new Date().toISOString();
-    const stmts: ReturnType<DbAdapter['prepare']>[] = [];
-    const errors: string[] = [];
-    let skipped = 0;
-
-    incoming.slice(0, 500).forEach((item, idx) => {
-      const nomorAkun = String(item.nomorAkun || '').trim().slice(0, 40);
-      const namaAkun = String(item.namaAkun || '').trim().slice(0, 120);
-      if (!nomorAkun || !namaAkun) {
-        skipped++;
-        errors.push(`Baris ${idx + 1}: nomorAkun dan namaAkun wajib diisi.`);
-        return;
-      }
-      const key = nomorAkun.toLowerCase();
-      if (existingNumbers.has(key)) {
-        skipped++;
-        errors.push(`Baris ${idx + 1}: Nomor akun "${nomorAkun}" sudah terdaftar (dilewati).`);
-        return;
-      }
-      existingNumbers.add(key);
-      const statusAktif = String(item.statusAktif || '').trim() === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif';
-      const keterangan = String(item.keterangan || '').trim().slice(0, 300);
-      const id = sanitizeId(generateId('acc'));
-      stmts.push(
-        db
-          .prepare(
-            'INSERT INTO rabAccounts (id, nomorAkun, namaAkun, keterangan, statusAktif, createdAt, updatedAt, createdBy) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-          )
-          .bind(id, nomorAkun, namaAkun, keterangan, statusAktif, nowIso, nowIso, currentStaff.id)
-      );
-    });
-
-    if (stmts.length > 0) {
-      await db.batch(stmts);
-    }
-
-    return jsonRes({ ok: true, imported: stmts.length, skipped, errors });
-  }
-
-  if (method === 'GET' && path === '/api/kinerja/rab') {
-    const scope = url.searchParams.get('scope');
-    if (isAdmin && scope === 'all') {
-      const res = await db.prepare('SELECT * FROM rabRecords ORDER BY updatedAt DESC').all<Record<string, unknown>>();
-      return jsonRes(res.results.map(mapRabRow));
-    }
-    if (scope === 'pelihat') {
-      let targetIds: string[] = [];
-      if (!isAdmin) {
-        const perm = await getPelihatPermission(db, currentStaff.id, 'rab');
-        if (!perm.allowed) {
-          return errRes('Anda tidak memiliki hak akses Pelihat RAB.', 403);
-        }
-        targetIds = perm.targetStaffIds;
-      }
-      const res = await db.prepare('SELECT * FROM rabRecords ORDER BY updatedAt DESC').all<Record<string, unknown>>();
-      const rows = res.results.map(mapRabRow);
-      if (targetIds.length === 0) return jsonRes(rows);
-      const allowedSet = new Set(targetIds);
-      return jsonRes(rows.filter((r) => allowedSet.has(r.staffId)));
-    }
-    const res = await db
-      .prepare('SELECT * FROM rabRecords WHERE staffId = ? ORDER BY updatedAt DESC')
-      .bind(currentStaff.id)
-      .all<Record<string, unknown>>();
-    return jsonRes(res.results.map(mapRabRow));
-  }
-
-  if (method === 'POST' && path === '/api/kinerja/rab') {
-    const body = await readJsonBody<{ rab?: Partial<RabRecord>; isNew?: boolean }>(request);
-    const r = body.rab || {};
-    const accountId = sanitizeId(String(r.accountId || ''));
-    const namaBarang = String(r.namaBarang || '').trim();
-    const satuan = String(r.satuan || '').trim();
-    const volume = Number(r.volume || 0);
-    const biayaSatuan = Number(r.biayaSatuan || 0);
-
-    if (!accountId || !namaBarang || !satuan || volume <= 0 || biayaSatuan < 0) {
-      return errRes('Akun biaya, nama barang/kebutuhan, volume (>0), satuan, dan biaya satuan wajib diisi.');
-    }
-
-    const accRow = await db.prepare('SELECT * FROM rabAccounts WHERE id = ? LIMIT 1').bind(accountId).first<Record<string, unknown>>();
-    if (!accRow) return errRes('Master akun biaya tidak ditemukan.', 404);
-    const acc = mapRabAccountRow(accRow);
-    if (acc.statusAktif !== 'Aktif' && body.isNew) {
-      return errRes('Akun biaya yang dipilih sedang nonaktif.');
-    }
-
-    const desiredStatus: WorkflowStatus = r.status === 'Diajukan' ? 'Diajukan' : 'Draft';
-    const id = sanitizeId(String(r.id || generateId('rab')));
-    const nowIso = new Date().toISOString();
-
-    let existingStatus = '';
-    if (!body.isNew) {
-      const exRow = await db.prepare('SELECT staffId, status FROM rabRecords WHERE id = ? LIMIT 1').bind(id).first<{ staffId: string; status: string }>();
-      if (!exRow) return errRes('Item RAB tidak ditemukan.', 404);
-      if (exRow.staffId !== currentStaff.id && !isAdmin) return errRes('Akses ditolak.', 403);
-      if (exRow.status === 'Disetujui' && !isAdmin) return errRes('RAB yang sudah disetujui tidak dapat diubah.');
-      existingStatus = exRow.status;
-    }
-
-    if (!isAdmin && existingStatus !== 'Perlu Revisi') {
-      const periodCheck = await checkOpenPeriodForModule(db, 'rab', currentStaff.id, r.periodId || undefined);
-      if (!periodCheck.ok) {
-        return errRes(periodCheck.message || 'Periode pengisian RAB sedang ditutup.');
-      }
-    }
-
-    let programKerjaNama = '';
-    const programKerjaId = r.programKerjaId ? sanitizeId(String(r.programKerjaId)) : '';
-    if (programKerjaId) {
-      const pkRow = await db.prepare('SELECT namaProgram FROM programKerja WHERE id = ? LIMIT 1').bind(programKerjaId).first<{ namaProgram: string }>();
-      if (pkRow) programKerjaNama = pkRow.namaProgram;
-    }
-
-    const totalBiaya = Math.round(volume * biayaSatuan);
-    const submittedAt = desiredStatus === 'Diajukan' ? `${nowInfo.formattedDate} ${nowInfo.hhmm}` : '';
-
-    if (body.isNew) {
-      await db
-        .prepare(
-          `INSERT INTO rabRecords (
-            id, staffId, staffNama, staffJabatan, periodId, periodeLabel, accountId, nomorAkun, namaAkun,
-            namaBarang, volume, satuan, biayaSatuan, totalBiaya, programKerjaId, programKerjaNama,
-            keterangan, status, submittedAt, createdAt, updatedAt
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-        )
-        .bind(
-          id,
-          currentStaff.id,
-          currentStaff.namaLengkap,
-          currentStaff.jabatan,
-          String(r.periodId || ''),
-          String(r.periodeLabel || '').slice(0, 80),
-          acc.id,
-          acc.nomorAkun,
-          acc.namaAkun,
-          namaBarang.slice(0, 180),
-          volume,
-          satuan.slice(0, 40),
-          biayaSatuan,
-          totalBiaya,
-          programKerjaId,
-          programKerjaNama,
-          String(r.keterangan || '').slice(0, 400),
-          desiredStatus,
-          submittedAt,
-          nowIso,
-          nowIso
-        )
-        .run();
-    } else {
-      await db
-        .prepare(
-          `UPDATE rabRecords SET
-            periodId = ?, periodeLabel = ?, accountId = ?, nomorAkun = ?, namaAkun = ?,
-            namaBarang = ?, volume = ?, satuan = ?, biayaSatuan = ?, totalBiaya = ?,
-            programKerjaId = ?, programKerjaNama = ?, keterangan = ?, status = ?,
-            submittedAt = CASE WHEN ? != '' THEN ? ELSE submittedAt END, updatedAt = ?
-           WHERE id = ?`
-        )
-        .bind(
-          String(r.periodId || ''),
-          String(r.periodeLabel || '').slice(0, 80),
-          acc.id,
-          acc.nomorAkun,
-          acc.namaAkun,
-          namaBarang.slice(0, 180),
-          volume,
-          satuan.slice(0, 40),
-          biayaSatuan,
-          totalBiaya,
-          programKerjaId,
-          programKerjaNama,
-          String(r.keterangan || '').slice(0, 400),
-          desiredStatus,
-          submittedAt,
-          submittedAt,
-          nowIso,
-          id
-        )
-        .run();
-    }
-
-    await addKinerjaHistory(db, {
-      entityType: 'rab',
-      entityId: id,
-      staffId: currentStaff.id,
-      actor: currentStaff,
-      action: desiredStatus === 'Diajukan' ? 'SUBMIT' : body.isNew ? 'CREATE' : 'UPDATE',
-      fromStatus: existingStatus,
-      toStatus: desiredStatus,
-      note: `${namaBarang} (${volume} ${satuan}) = Rp ${totalBiaya.toLocaleString('id-ID')}`,
-    });
-
-    return jsonRes({ ok: true, id, totalBiaya });
-  }
-
-  if (method === 'POST' && path === '/api/kinerja/rab/submit-drafts') {
-    const periodCheck = await checkOpenPeriodForModule(db, 'rab', currentStaff.id);
-    if (!periodCheck.ok) {
-      return errRes(periodCheck.message || 'Periode pengisian RAB sedang ditutup.');
-    }
-    const submittedAt = `${nowInfo.formattedDate} ${nowInfo.hhmm}`;
-    const res = await db
-      .prepare("UPDATE rabRecords SET status = 'Diajukan', submittedAt = ?, updatedAt = ? WHERE staffId = ? AND status = 'Draft'")
-      .bind(submittedAt, new Date().toISOString(), currentStaff.id)
-      .run();
-    return jsonRes({ ok: true, count: Number(res.meta?.changes || 0) });
-  }
-
-  if (method === 'POST' && path.startsWith('/api/kinerja/rab/') && path.endsWith('/review')) {
-    if (!isAdmin) return errRes('Akses khusus Administrator.', 403);
-    const id = sanitizeId(path.slice('/api/kinerja/rab/'.length, -'/review'.length));
-    const exRow = await db.prepare('SELECT * FROM rabRecords WHERE id = ? LIMIT 1').bind(id).first<Record<string, unknown>>();
-    if (!exRow) return errRes('Data RAB tidak ditemukan.', 404);
-    const rab = mapRabRow(exRow);
-    const body = await readJsonBody<{ decision?: 'Disetujui' | 'Perlu Revisi' | 'Ditolak'; catatanAdmin?: string }>(request);
-    const decision = body.decision;
-    if (!decision || !['Disetujui', 'Perlu Revisi', 'Ditolak'].includes(decision)) {
-      return errRes('Keputusan review RAB tidak valid.');
-    }
-    const catatanAdmin = String(body.catatanAdmin || '').trim().slice(0, 500);
-    if ((decision === 'Perlu Revisi' || decision === 'Ditolak') && !catatanAdmin) {
-      return errRes('Alasan/catatan wajib diisi saat meminta revisi atau menolak RAB.');
-    }
-    const reviewedAt = `${nowInfo.formattedDate} ${nowInfo.hhmm}`;
-    await db
-      .prepare('UPDATE rabRecords SET status = ?, catatanAdmin = ?, reviewedBy = ?, reviewedAt = ?, updatedAt = ? WHERE id = ?')
-      .bind(decision, catatanAdmin, currentStaff.namaLengkap, reviewedAt, new Date().toISOString(), id)
-      .run();
-
-    await addKinerjaHistory(db, {
-      entityType: 'rab',
-      entityId: id,
-      staffId: rab.staffId,
-      actor: currentStaff,
-      action: decision === 'Disetujui' ? 'APPROVE' : decision === 'Ditolak' ? 'REJECT' : 'REVISE',
-      fromStatus: rab.status,
-      toStatus: decision,
-      note: catatanAdmin || `RAB ${decision}`,
-    });
-
-    await dispatchNotificationEvent(db, env, {
-      category: 'tugas_kinerja',
-      staffIds: [rab.staffId],
-      title: `RAB ${decision}`,
-      message: `Pengajuan RAB "${rab.namaBarang}" berstatus ${decision}${catatanAdmin ? `: ${catatanAdmin}` : '.'}`,
-      type: decision === 'Disetujui' ? 'APPROVED' : decision === 'Ditolak' ? 'REJECTED' : 'REVISION',
-      targetMenu: 'rab',
-      tag: `rab-review-${id}`,
-      createdBy: currentStaff.id,
-    });
-
-    return jsonRes({ ok: true });
-  }
-
-  if (method === 'DELETE' && path.startsWith('/api/kinerja/rab/')) {
-    const id = sanitizeId(path.slice('/api/kinerja/rab/'.length));
-    const exRow = await db.prepare('SELECT staffId, status FROM rabRecords WHERE id = ? LIMIT 1').bind(id).first<{ staffId: string; status: string }>();
-    if (!exRow) return errRes('Item RAB tidak ditemukan.', 404);
-    if (!isAdmin && exRow.staffId !== currentStaff.id) return errRes('Akses ditolak.', 403);
-    if (!isAdmin && exRow.status === 'Disetujui') return errRes('RAB yang sudah disetujui tidak dapat dihapus.');
-    await db.prepare('DELETE FROM rabRecords WHERE id = ?').bind(id).run();
-    return jsonRes({ ok: true });
-  }
-
-  // ==========================================================
   // 8. RAPOT KINERJA (G)
   // ==========================================================
   if (method === 'GET' && path === '/api/kinerja/rapot/list') {
@@ -2561,14 +2179,13 @@ export async function handleKinerjaApiRequest(
     const jadwal = safeParse<WeeklySchedule>(staffRow.jadwalKerjaJson, createDefaultSchedule());
 
     const rapotId = sanitizeId(`${targetStaffId}_${jenisPeriode}_${periodeKey}`);
-    const [evalRow, kpiRes, tplRes, kkLogRes, progRes, lpjRes, rabRes, attRes, izinRes, cutiRes, accessRow, kpiModRow, actRes, actActionsRes] = await Promise.all([
+    const [evalRow, kpiRes, tplRes, kkLogRes, progRes, lpjRes, attRes, izinRes, cutiRes, accessRow, kpiModRow, actRes, actActionsRes] = await Promise.all([
       db.prepare('SELECT * FROM rapotEvaluations WHERE id = ? LIMIT 1').bind(rapotId).first<Record<string, unknown>>(),
       db.prepare("SELECT * FROM kpis WHERE staffId = ? AND statusAktif = 'Aktif' ORDER BY namaKpi ASC").bind(targetStaffId).all<Record<string, unknown>>(),
       db.prepare("SELECT * FROM kontrolKerjaTemplates WHERE statusAktif = 'Aktif'").all<Record<string, unknown>>(),
       db.prepare('SELECT * FROM kontrolKerjaLogs WHERE staffId = ? AND tanggal >= ? AND tanggal <= ?').bind(targetStaffId, startDate, endDate).all<Record<string, unknown>>(),
       db.prepare('SELECT * FROM programKerja WHERE staffId = ? ORDER BY updatedAt DESC').bind(targetStaffId).all<Record<string, unknown>>(),
       db.prepare('SELECT * FROM lpjRecords WHERE staffId = ? ORDER BY updatedAt DESC').bind(targetStaffId).all<Record<string, unknown>>(),
-      db.prepare('SELECT * FROM rabRecords WHERE staffId = ? ORDER BY updatedAt DESC').bind(targetStaffId).all<Record<string, unknown>>(),
       db.prepare('SELECT tanggal, statusMasuk FROM attendance WHERE staffId = ? AND tanggal >= ? AND tanggal <= ?').bind(targetStaffId, startDate, endDate).all<{ tanggal: string; statusMasuk: string }>(),
       db.prepare("SELECT tanggal, jenisIzin, status FROM izinRequests WHERE staffId = ? AND status = 'DISETUJUI' AND tanggal >= ? AND tanggal <= ?").bind(targetStaffId, startDate, endDate).all<{ tanggal: string; jenisIzin: string }>(),
       db.prepare("SELECT tanggalMulai, tanggalBerakhir FROM cutiRequests WHERE staffId = ? AND statusAkhir = 'DISETUJUI'").bind(targetStaffId).all<{ tanggalMulai: string; tanggalBerakhir: string }>(),
@@ -2638,7 +2255,6 @@ export async function handleKinerjaApiRequest(
 
     const programs = progRes.results.map(mapProgramRow);
     const lpjs = lpjRes.results.map(mapLpjRow);
-    const rabs = rabRes.results.map(mapRabRow);
 
     const lpjDoneProgIds = new Set(lpjs.filter((l) => l.status === 'Disetujui' && l.programKerjaId).map((l) => l.programKerjaId));
     const progDisetujui = programs.filter((p) => p.status === 'Disetujui').length;
@@ -2752,12 +2368,6 @@ export async function handleKinerjaApiRequest(
         total: lpjs.length,
         disetujui: lpjs.filter((l) => l.status === 'Disetujui').length,
         items: lpjs,
-      },
-      rab: {
-        totalPengajuan: rabs.length,
-        totalBiayaDiajukan: rabs.reduce((acc, r) => acc + (Number(r.totalBiaya) || 0), 0),
-        totalBiayaDisetujui: rabs.filter((r) => r.status === 'Disetujui').reduce((acc, r) => acc + (Number(r.totalBiaya) || 0), 0),
-        items: rabs,
       },
       kehadiran: {
         hariKerja,
@@ -3386,7 +2996,6 @@ export async function handleKinerjaApiRequest(
       kpiRes,
       progRes,
       lpjRes,
-      rabRes,
       tgpRes,
       actRes,
       pgmRes,
@@ -3401,7 +3010,6 @@ export async function handleKinerjaApiRequest(
       db.prepare("SELECT * FROM kpis WHERE statusAktif = 'Aktif'").all<Record<string, unknown>>(),
       db.prepare('SELECT * FROM programKerja').all<Record<string, unknown>>(),
       db.prepare('SELECT * FROM lpjRecords').all<Record<string, unknown>>(),
-      db.prepare('SELECT * FROM rabRecords').all<Record<string, unknown>>(),
       db.prepare("SELECT * FROM tanggalPenting WHERE statusAktif = 'Aktif' ORDER BY tanggalMulai ASC").all<Record<string, unknown>>(),
       db.prepare('SELECT id, lokasi, lokasiUrl, fotoUrl FROM activities').all<Record<string, unknown>>(),
       db.prepare("SELECT * FROM pengumuman WHERE statusAktif = 'Aktif' ORDER BY updatedAt DESC").all<Record<string, unknown>>(),
@@ -3439,7 +3047,6 @@ export async function handleKinerjaApiRequest(
     const myKpis = allKpis.filter((k) => k.staffId === currentStaff.id);
     const myProgs = progRes.results.map(mapProgramRow).filter((p) => p.staffId === currentStaff.id);
     const myLpjs = lpjRes.results.map(mapLpjRow).filter((l) => l.staffId === currentStaff.id);
-    const myRabs = rabRes.results.map(mapRabRow).filter((r) => r.staffId === currentStaff.id);
 
     const access = accessRow ? mapAccessRow(accessRow) : defaultAccessForStaff(currentStaff.id);
     const penilaiKpis = allKpis.filter(
@@ -3460,7 +3067,6 @@ export async function handleKinerjaApiRequest(
           access.pelihatKpi,
           access.pelihatProker,
           access.pelihatLpj,
-          access.pelihatRab,
         ].filter(Boolean).length
       : 0;
 
@@ -3515,7 +3121,6 @@ export async function handleKinerjaApiRequest(
       const staffWithUnfilledKpi = new Set(allKpis.filter((k) => !k.realisasi).map((k) => k.staffId)).size;
       const allProgs = progRes.results.map(mapProgramRow);
       const allLpjs = lpjRes.results.map(mapLpjRow);
-      const allRabs = rabRes.results.map(mapRabRow);
 
       let totalAssignedPairs = 0;
       let totalDonePairs = 0;
@@ -3533,7 +3138,6 @@ export async function handleKinerjaApiRequest(
         unfilledKpiStaffCount: staffWithUnfilledKpi,
         pendingProgramCount: allProgs.filter((p) => p.status === 'Diajukan').length,
         pendingLpjCount: allLpjs.filter((l) => l.status === 'Diajukan').length,
-        pendingRabCount: allRabs.filter((r) => r.status === 'Diajukan').length,
         kontrolTotalAssignedToday: totalAssignedPairs,
         kontrolCompletedToday: totalDonePairs,
       };
@@ -3553,7 +3157,6 @@ export async function handleKinerjaApiRequest(
         kpiFilled: myKpis.filter((k) => Boolean(k.realisasi)).length,
         programCount: myProgs.length,
         lpjCount: myLpjs.length,
-        rabCount: myRabs.length,
       },
       supervisoryAccess: {
         isPenilai,

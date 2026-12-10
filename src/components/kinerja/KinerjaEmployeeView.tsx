@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
-  DollarSign,
   Edit3,
   ExternalLink,
   Eye,
@@ -29,7 +28,6 @@ import {
 import {
   deleteLpjRecord,
   deleteProgramKerja,
-  deleteRabRecord,
   evaluateKpiRecord,
   getDashboardSummary,
   getMyKinerjaAccess,
@@ -44,25 +42,19 @@ import {
   listPelihatKontrolTemplates,
   listPelihatLpjRecords,
   listPelihatProgramKerja,
-  listPelihatRabRecords,
   listPenilaiKontrolLogs,
   listPenilaiKontrolTemplates,
   listProgramKerja,
-  listRabAccounts,
-  listRabRecords,
   markKinerjaNotificationRead,
   saveLpjRecord,
   saveProgramKerja,
-  saveRabRecord,
   signBeritaAcara,
-  submitAllDraftRab,
   submitKontrolLog,
   submitKpiRealisasi,
   uploadStaffDocument,
   type DashboardSummaryResponse,
 } from '../../lib/apiService';
 import {
-  formatRupiah,
   formatTanggalID,
   getAcademicYearOptions,
   getJakartaDateParts,
@@ -81,8 +73,6 @@ import type {
   KpiStatusPenilaian,
   LpjRecord,
   ProgramKerjaRecord,
-  RabAccount,
-  RabRecord,
   SchoolSettings,
   StaffDirectoryEntry,
   StaffProfile,
@@ -109,12 +99,11 @@ export type KinerjaEmployeeSubtab =
   | 'penilaian_kpi'
   | 'program_kerja'
   | 'lpj'
-  | 'rab'
   | 'rapot_kinerja'
   | 'berita_acara'
   | 'pelihat';
 
-type PelihatModuleKey = 'jurnal' | 'kontrol' | 'kpi' | 'proker' | 'lpj' | 'rab';
+type PelihatModuleKey = 'jurnal' | 'kontrol' | 'kpi' | 'proker' | 'lpj';
 
 interface KinerjaEmployeeViewProps {
   staff: StaffProfile;
@@ -228,8 +217,6 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
   const [penilaiKontrolLogs, setPenilaiKontrolLogs] = useState<KontrolKerjaLog[]>([]);
   const [myPrograms, setMyPrograms] = useState<ProgramKerjaRecord[]>([]);
   const [myLpjs, setMyLpjs] = useState<LpjRecord[]>([]);
-  const [rabAccounts, setRabAccounts] = useState<RabAccount[]>([]);
-  const [myRabs, setMyRabs] = useState<RabRecord[]>([]);
   const [beritaAcaraList, setBeritaAcaraList] = useState<BeritaAcaraRecord[]>([]);
   const [dashboardSummary, setDashboardSummary] = useState<DashboardSummaryResponse | null>(null);
 
@@ -240,7 +227,6 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
   const [pelihatKpis, setPelihatKpis] = useState<KpiRecord[]>([]);
   const [pelihatPrograms, setPelihatPrograms] = useState<ProgramKerjaRecord[]>([]);
   const [pelihatLpjs, setPelihatLpjs] = useState<LpjRecord[]>([]);
-  const [pelihatRabs, setPelihatRabs] = useState<RabRecord[]>([]);
   const [pelihatModule, setPelihatModule] = useState<PelihatModuleKey>('jurnal');
   const [pelihatStaffFilter, setPelihatStaffFilter] = useState('ALL');
   const [pelihatSearch, setPelihatSearch] = useState('');
@@ -331,22 +317,6 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
     existingStatus?: WorkflowStatus;
   } | null>(null);
 
-  // RAB modal
-  const [rabModal, setRabModal] = useState<{
-    isNew: boolean;
-    id?: string;
-    periodId: string;
-    periodeLabel: string;
-    accountId: string;
-    namaBarang: string;
-    volume: number;
-    satuan: string;
-    biayaSatuan: number;
-    programKerjaId: string;
-    keterangan: string;
-    existingStatus?: WorkflowStatus;
-  } | null>(null);
-
   const [docPreview, setDocPreview] = useState<DokumentasiPreviewItem | null>(null);
   const seenBaStorageKey = `app_pegawai_seen_ba_${staff.id}`;
   const [seenBaKeys, setSeenBaKeys] = useState<string[]>([]);
@@ -370,7 +340,6 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
   useRegisterBackOverlay(Boolean(penilaiKkRekapModal), () => setPenilaiKkRekapModal(null));
   useRegisterBackOverlay(Boolean(prokerModal), () => setProkerModal(null));
   useRegisterBackOverlay(Boolean(lpjModal), () => setLpjModal(null));
-  useRegisterBackOverlay(Boolean(rabModal), () => setRabModal(null));
   useRegisterBackOverlay(Boolean(confirmDelete), () => setConfirmDelete(null));
   useRegisterBackOverlay(Boolean(docPreview), () => setDocPreview(null));
   useRegisterBackOverlay(Boolean(signingBa), () => setSigningBa(null));
@@ -381,7 +350,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
   const loadAllKinerja = useCallback(async () => {
     setLoading(true);
     try {
-      const [accRes, prdRes, tplRes, logRes, kpiRes, pkRes, lpjRes, accListRes, rabRes, baRes, dashSumRes] = await Promise.all([
+      const [accRes, prdRes, tplRes, logRes, kpiRes, pkRes, lpjRes, baRes, dashSumRes] = await Promise.all([
         getMyKinerjaAccess(),
         listKinerjaPeriods(false),
         listKontrolTemplates(false),
@@ -389,8 +358,6 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
         listKpis('mine'),
         listProgramKerja(false),
         listLpjRecords(false),
-        listRabAccounts(false),
-        listRabRecords(false),
         listBeritaAcara(false).catch(() => [] as BeritaAcaraRecord[]),
         getDashboardSummary().catch(() => null),
       ]);
@@ -402,12 +369,10 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       setMyKpis(kpiRes);
       setMyPrograms(pkRes);
       setMyLpjs(lpjRes);
-      setRabAccounts(accListRes);
-      setMyRabs(rabRes);
       setBeritaAcaraList(baRes);
       setDashboardSummary(dashSumRes);
 
-      const [pKpis, pKkTpls, pKkLogs, pJrn, pTpl, pLogs, pKpiAll, pProgs, pLpjs, pRabs] = await Promise.all([
+      const [pKpis, pKkTpls, pKkLogs, pJrn, pTpl, pLogs, pKpiAll, pProgs, pLpjs] = await Promise.all([
         accRes.isPenilai ? listKpis('penilai') : Promise.resolve([] as KpiRecord[]),
         accRes.isPenilai ? listPenilaiKontrolTemplates().catch(() => [] as KontrolKerjaTemplate[]) : Promise.resolve([] as KontrolKerjaTemplate[]),
         accRes.isPenilai ? listPenilaiKontrolLogs().catch(() => [] as KontrolKerjaLog[]) : Promise.resolve([] as KontrolKerjaLog[]),
@@ -423,7 +388,6 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
           ? listPelihatProgramKerja().catch(() => [] as ProgramKerjaRecord[])
           : Promise.resolve([] as ProgramKerjaRecord[]),
         accRes.access.pelihatLpj ? listPelihatLpjRecords().catch(() => [] as LpjRecord[]) : Promise.resolve([] as LpjRecord[]),
-        accRes.access.pelihatRab ? listPelihatRabRecords().catch(() => [] as RabRecord[]) : Promise.resolve([] as RabRecord[]),
       ]);
       setPenilaiKpis(pKpis);
       setPenilaiKontrolTemplates(pKkTpls);
@@ -434,7 +398,6 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       setPelihatKpis(pKpiAll);
       setPelihatPrograms(pProgs);
       setPelihatLpjs(pLpjs);
-      setPelihatRabs(pRabs);
     } catch (err) {
       onFeedbackRef.current('err', err instanceof Error ? err.message : 'Gagal memuat data modul Kinerja.');
     } finally {
@@ -454,7 +417,6 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
     if (access.pelihatKpi) list.push({ key: 'kpi', label: 'KPI' });
     if (access.pelihatProker) list.push({ key: 'proker', label: 'Program Kerja' });
     if (access.pelihatLpj) list.push({ key: 'lpj', label: 'LPJ' });
-    if (access.pelihatRab) list.push({ key: 'rab', label: 'RAB' });
     return list;
   }, [access]);
 
@@ -466,7 +428,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
 
   const getNotifSubtabs = useCallback((n: { targetMenu?: string; title?: string; message?: string }): KinerjaEmployeeSubtab[] => {
     const tm = String(n.targetMenu || '').toLowerCase();
-    if (tm === 'kpi' || tm === 'program_kerja' || tm === 'lpj' || tm === 'rab' || tm === 'rapot_kinerja' || tm === 'berita_acara') {
+    if (tm === 'kpi' || tm === 'program_kerja' || tm === 'lpj' || tm === 'rapot_kinerja' || tm === 'berita_acara') {
       return [tm as KinerjaEmployeeSubtab];
     }
     const text = `${n.title || ''} ${n.message || ''}`.toLowerCase();
@@ -475,7 +437,6 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       matched.push('program_kerja');
     }
     if (text.includes('lpj')) matched.push('lpj');
-    if (text.includes('rab')) matched.push('rab');
     if (text.includes('rapot')) matched.push('rapot_kinerja');
     if (text.includes('berita acara')) matched.push('berita_acara');
     if (text.includes('kpi')) matched.push('kpi');
@@ -489,7 +450,6 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
         'kpi',
         'program_kerja',
         'lpj',
-        'rab',
         'rapot_kinerja',
         'berita_acara',
         'periode_kinerja',
@@ -502,7 +462,6 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       kpi: [],
       program_kerja: [],
       lpj: [],
-      rab: [],
       rapot_kinerja: [],
       berita_acara: [],
     };
@@ -592,17 +551,6 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
         badge: badgeCount > 0 ? badgeCount : undefined,
       });
     }
-    if (access.rab) {
-      const revCount = myRabs.filter((r) => r.status === 'Perlu Revisi').length;
-      const badgeCount = Math.max(notifIdsBySubtab.rab?.length || 0, revCount);
-      moduleTabs.push({
-        key: 'rab',
-        label: 'RAB',
-        subtitle: myRabs.length > 0 ? `${myRabs.length} item anggaran` : 'Pengajuan biaya',
-        icon: DollarSign,
-        badge: badgeCount > 0 ? badgeCount : undefined,
-      });
-    }
     if (access.rapotKinerja) {
       const notifCount = notifIdsBySubtab.rapot_kinerja?.length || 0;
       moduleTabs.push({
@@ -634,7 +582,6 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
     myKpis,
     myPrograms,
     myLpjs,
-    myRabs,
     beritaAcaraList,
     seenBaKeys,
     notifIdsBySubtab,
@@ -720,7 +667,6 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
   const kpiPeriod = useMemo(() => periodFor('kpi'), [periods]);
   const prokerPeriod = useMemo(() => periodFor('program_kerja'), [periods]);
   const lpjPeriod = useMemo(() => periodFor('lpj'), [periods]);
-  const rabPeriod = useMemo(() => periodFor('rab'), [periods]);
 
   // Filtered Journals
   const filteredJournals = useMemo(
@@ -737,14 +683,6 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       totalNilaiTertimbang: Number(totalNilaiTertimbang.toFixed(2)),
     };
   }, [myKpis]);
-
-  // RAB totals
-  const rabSummary = useMemo(() => {
-    const totalSemua = myRabs.reduce((s, r) => s + Number(r.totalBiaya || 0), 0);
-    const totalDisetujui = myRabs.filter((r) => r.status === 'Disetujui').reduce((s, r) => s + Number(r.totalBiaya || 0), 0);
-    const draftCount = myRabs.filter((r) => r.status === 'Draft').length;
-    return { totalSemua, totalDisetujui, draftCount };
-  }, [myRabs]);
 
   // Rapot selectable staff: strictly self only (Verifikator/Penilai is KPI-only)
   const rapotSelectableStaff = useMemo(() => {
@@ -918,54 +856,6 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
     }
   };
 
-  const handleSaveRab = async (status: 'Draft' | 'Diajukan') => {
-    if (!rabModal) return;
-    setSaving(true);
-    try {
-      const res = await saveRabRecord(
-        {
-          id: rabModal.id,
-          periodId: rabModal.periodId,
-          periodeLabel: rabModal.periodeLabel,
-          accountId: rabModal.accountId,
-          namaBarang: rabModal.namaBarang,
-          volume: Number(rabModal.volume),
-          satuan: rabModal.satuan,
-          biayaSatuan: Number(rabModal.biayaSatuan),
-          programKerjaId: rabModal.programKerjaId,
-          keterangan: rabModal.keterangan,
-          status,
-        },
-        rabModal.isNew
-      );
-      onFeedback(
-        'ok',
-        status === 'Diajukan'
-          ? `Item RAB diajukan (${formatRupiah(res.totalBiaya)}).`
-          : `Draft RAB disimpan (${formatRupiah(res.totalBiaya)}).`
-      );
-      setRabModal(null);
-      await notifyChanged();
-    } catch (err) {
-      onFeedback('err', err instanceof Error ? err.message : 'Gagal menyimpan item RAB.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleSubmitAllDraftRab = async () => {
-    setSaving(true);
-    try {
-      const res = await submitAllDraftRab();
-      onFeedback('ok', `${res.count} item draft RAB berhasil diajukan ke Admin.`);
-      await notifyChanged();
-    } catch (err) {
-      onFeedback('err', err instanceof Error ? err.message : 'Gagal mengajukan draft RAB.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
   if (loading && !access) {
     return (
       <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-[#6B7280]">
@@ -1028,7 +918,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
         <Lock className="w-8 h-8 text-slate-400 mx-auto" />
         <h3 className="font-bold text-sm text-[#1F2937]">Akses Pelihat Data Belum Aktif</h3>
         <p className="text-xs text-[#6B7280]">
-          Anda belum ditunjuk sebagai Pelihat untuk modul Jurnal, Kontrol Kerja, KPI, Proker, LPJ, maupun RAB.
+          Anda belum ditunjuk sebagai Pelihat untuk modul Jurnal, Kontrol Kerja, KPI, Proker, maupun LPJ.
         </p>
       </div>
     );
@@ -1067,7 +957,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
             ) : (
               <div className="space-y-4">
                 {/* Quick Summary Counters */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {access?.kontrolKerja && (
                     <button
                       type="button"
@@ -1118,23 +1008,6 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                       </strong>
                     </button>
                   )}
-                  {access?.rab && (
-                    <button
-                      type="button"
-                      onClick={() => openModuleSubtab('rab')}
-                      className="relative p-3 rounded-2xl bg-[#F7F9FC] border border-slate-100 hover:border-[#093275] text-left transition-colors"
-                    >
-                      {(notifIdsBySubtab.rab?.length || 0) > 0 && (
-                        <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow ring-2 ring-white tabular-nums">
-                          {notifIdsBySubtab.rab.length}
-                        </span>
-                      )}
-                      <span className="text-[10px] font-semibold text-[#6B7280] block">Item RAB</span>
-                      <strong className="text-sm font-extrabold text-[#093275] font-mono-tabular">
-                        {dashboardSummary.mySummary.rabCount}
-                      </strong>
-                    </button>
-                  )}
                 </div>
 
                 {/* Jadwal & Batas Pengisian */}
@@ -1153,8 +1026,6 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                             ? 'program_kerja'
                             : firstMod === 'lpj'
                             ? 'lpj'
-                            : firstMod === 'rab'
-                            ? 'rab'
                             : 'kpi';
                         return (
                           <div
@@ -2218,190 +2089,6 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
         </section>
       )}
 
-      {/* 7. RAB */}
-      {effectiveSubtab === 'rab' && (
-        <section className="space-y-4">
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h3 className="text-base font-bold text-[#1F2937]">RAB (Rencana Anggaran Biaya)</h3>
-                <p className="text-xs text-[#6B7280]">
-                  Perencanaan kebutuhan anggaran berbasis Master Akun Biaya. Terpisah dari data penggajian/mukafaah.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {rabSummary.draftCount > 0 && isPeriodWritable(rabPeriod) && (
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => void handleSubmitAllDraftRab()}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    Ajukan Semua Draft ({rabSummary.draftCount})
-                  </button>
-                )}
-                <button
-                  type="button"
-                  disabled={!isPeriodWritable(rabPeriod) || rabAccounts.length === 0}
-                  onClick={() =>
-                    setRabModal({
-                      isNew: true,
-                      periodId: rabPeriod?.id || '',
-                      periodeLabel: rabPeriod?.namaPeriode || `${now.year}`,
-                      accountId: rabAccounts[0]?.id || '',
-                      namaBarang: '',
-                      volume: 1,
-                      satuan: 'Unit',
-                      biayaSatuan: 0,
-                      programKerjaId: '',
-                      keterangan: '',
-                    })
-                  }
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#093275] text-white text-xs font-bold hover:bg-[#062152] disabled:opacity-40"
-                >
-                  <Plus className="w-4 h-4" />
-                  Tambah Item RAB
-                </button>
-              </div>
-            </div>
-
-            <PeriodBanner
-              period={rabPeriod}
-              moduleLabel="RAB"
-              hasRevisionItem={myRabs.some((r) => r.status === 'Perlu Revisi')}
-            />
-
-            {rabAccounts.length === 0 && (
-              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
-                Master Akun Biaya belum tersedia. Silakan hubungi Administrator untuk menambahkan akun biaya terlebih dahulu.
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="text-[11px] font-semibold text-[#6B7280] block">Total Keseluruhan RAB Diajukan/Draft</span>
-                <strong className="text-lg font-extrabold text-[#093275] font-mono-tabular">
-                  {formatRupiah(rabSummary.totalSemua)}
-                </strong>
-              </div>
-              <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200">
-                <span className="text-[11px] font-semibold text-emerald-800 block">Total RAB Disetujui</span>
-                <strong className="text-lg font-extrabold text-emerald-700 font-mono-tabular">
-                  {formatRupiah(rabSummary.totalDisetujui)}
-                </strong>
-              </div>
-            </div>
-
-            {myRabs.length === 0 ? (
-              <div className="p-8 text-center text-xs text-[#6B7280]">Belum ada usulan item RAB.</div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-slate-50 text-[#6B7280] border-b">
-                    <tr>
-                      <th className="py-2.5 px-3">Akun Biaya</th>
-                      <th className="py-2.5 px-3">Nama Barang / Kebutuhan</th>
-                      <th className="py-2.5 px-3">Vol &amp; Satuan</th>
-                      <th className="py-2.5 px-3 text-right">Biaya Satuan</th>
-                      <th className="py-2.5 px-3 text-right">Total Biaya</th>
-                      <th className="py-2.5 px-3">Status</th>
-                      <th className="py-2.5 px-3 text-right">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y">
-                    {myRabs.map((r) => {
-                      const lockedApproved = r.status === 'Disetujui';
-                      const canEdit = !lockedApproved && (isPeriodWritable(rabPeriod) || r.status === 'Perlu Revisi');
-                      return (
-                        <tr key={r.id} className="align-top">
-                          <td className="py-2.5 px-3">
-                            <span className="font-mono-tabular font-bold text-[#093275]">{r.nomorAkun}</span>
-                            <p className="text-[11px] text-[#6B7280]">{r.namaAkun}</p>
-                          </td>
-                          <td className="py-2.5 px-3">
-                            <p className="font-bold text-[#1F2937]">{r.namaBarang}</p>
-                            {r.programKerjaNama && (
-                              <p className="text-[10px] text-[#093275]">Proker: {r.programKerjaNama}</p>
-                            )}
-                            {r.keterangan && <p className="text-[11px] text-[#6B7280]">{r.keterangan}</p>}
-                            {r.catatanAdmin && (
-                              <p className="text-[11px] text-amber-800 bg-amber-50 px-2 py-0.5 rounded mt-1">
-                                Catatan Admin: {r.catatanAdmin}
-                              </p>
-                            )}
-                          </td>
-                          <td className="py-2.5 px-3 font-mono-tabular whitespace-nowrap">
-                            {r.volume} {r.satuan}
-                          </td>
-                          <td className="py-2.5 px-3 text-right font-mono-tabular whitespace-nowrap">
-                            {formatRupiah(r.biayaSatuan)}
-                          </td>
-                          <td className="py-2.5 px-3 text-right font-mono-tabular font-bold text-[#093275] whitespace-nowrap">
-                            {formatRupiah(r.totalBiaya)}
-                          </td>
-                          <td className="py-2.5 px-3">
-                            <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(r.status)}`}>
-                              {r.status}
-                            </span>
-                          </td>
-                          <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                            <div className="inline-flex items-center gap-1">
-                              {canEdit && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setRabModal({
-                                      isNew: false,
-                                      id: r.id,
-                                      periodId: r.periodId,
-                                      periodeLabel: r.periodeLabel,
-                                      accountId: r.accountId,
-                                      namaBarang: r.namaBarang,
-                                      volume: r.volume,
-                                      satuan: r.satuan,
-                                      biayaSatuan: r.biayaSatuan,
-                                      programKerjaId: r.programKerjaId,
-                                      keterangan: r.keterangan,
-                                      existingStatus: r.status,
-                                    })
-                                  }
-                                  className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50"
-                                >
-                                  <Edit3 className="w-3.5 h-3.5" />
-                                </button>
-                              )}
-                              {!lockedApproved && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setConfirmDelete({
-                                      label: `item RAB "${r.namaBarang}"`,
-                                      onConfirm: async () => {
-                                        await deleteRabRecord(r.id);
-                                        onFeedback('ok', 'Item RAB dihapus.');
-                                        await notifyChanged();
-                                      },
-                                    })
-                                  }
-                                  className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </section>
-      )}
-
       {/* 8. RAPOT KINERJA */}
       {effectiveSubtab === 'rapot_kinerja' && (
         <KinerjaRapotView
@@ -2554,13 +2241,6 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
         const visiblePelihatLpj = pelihatLpjs.filter((l) =>
           matchesPelihatStaff(l.staffId, [l.staffNama, l.namaKegiatan, l.programKerjaNama, l.ringkasanPelaksanaan])
         );
-        const visiblePelihatRab = pelihatRabs.filter((r) =>
-          matchesPelihatStaff(r.staffId, [r.staffNama, r.namaBarang, r.nomorAkun, r.namaAkun, r.programKerjaNama])
-        );
-        const rabTotalDiajukan = visiblePelihatRab.reduce((acc, r) => acc + (Number(r.totalBiaya) || 0), 0);
-        const rabTotalDisetujui = visiblePelihatRab
-          .filter((r) => r.status === 'Disetujui')
-          .reduce((acc, r) => acc + (Number(r.totalBiaya) || 0), 0);
 
         return (
           <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
@@ -2897,73 +2577,6 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
               )
             )}
 
-            {/* 9F. RAB */}
-            {pelihatModule === 'rab' && (
-              <div className="space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                    <span className="text-[11px] text-[#6B7280] block">Total RAB (Sesuai Filter)</span>
-                    <strong className="text-base font-extrabold text-[#093275] font-mono-tabular">
-                      {formatRupiah(rabTotalDiajukan)}
-                    </strong>
-                  </div>
-                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
-                    <span className="text-[11px] text-emerald-800 block">Total RAB Disetujui</span>
-                    <strong className="text-base font-extrabold text-emerald-700 font-mono-tabular">
-                      {formatRupiah(rabTotalDisetujui)}
-                    </strong>
-                  </div>
-                </div>
-                {visiblePelihatRab.length === 0 ? (
-                  <p className="py-8 text-center text-xs text-[#6B7280]">Tidak ada data RAB sesuai filter.</p>
-                ) : (
-                  <div className="overflow-x-auto border border-slate-200 rounded-xl">
-                    <table className="w-full text-xs text-left">
-                      <thead className="bg-[#093275] text-white">
-                        <tr>
-                          <th className="py-2 px-3">Pegawai</th>
-                          <th className="py-2 px-3">Akun Biaya</th>
-                          <th className="py-2 px-3">Nama Barang / Kebutuhan</th>
-                          <th className="py-2 px-3">Vol</th>
-                          <th className="py-2 px-3 text-right">Biaya Satuan</th>
-                          <th className="py-2 px-3 text-right">Total Biaya</th>
-                          <th className="py-2 px-3">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {visiblePelihatRab.map((r) => (
-                          <tr key={r.id} className="hover:bg-slate-50 align-top">
-                            <td className="py-2 px-3 font-semibold text-[#1F2937]">{r.staffNama}</td>
-                            <td className="py-2 px-3">
-                              <span className="font-mono-tabular font-bold text-[#093275]">{r.nomorAkun}</span>
-                              <p className="text-[11px] text-[#6B7280]">{r.namaAkun}</p>
-                            </td>
-                            <td className="py-2 px-3">
-                              <p className="font-bold text-[#1F2937]">{r.namaBarang}</p>
-                              {r.programKerjaNama && <p className="text-[10px] text-[#093275]">Proker: {r.programKerjaNama}</p>}
-                            </td>
-                            <td className="py-2 px-3 font-mono-tabular whitespace-nowrap">
-                              {r.volume} {r.satuan}
-                            </td>
-                            <td className="py-2 px-3 text-right font-mono-tabular whitespace-nowrap">
-                              {formatRupiah(r.biayaSatuan)}
-                            </td>
-                            <td className="py-2 px-3 text-right font-mono-tabular font-bold text-[#093275] whitespace-nowrap">
-                              {formatRupiah(r.totalBiaya)}
-                            </td>
-                            <td className="py-2 px-3">
-                              <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(r.status)}`}>
-                                {r.status}
-                              </span>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-            )}
           </section>
         );
       })()}
@@ -4794,136 +4407,6 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
           </div>
         );
       })()}
-
-      {/* RAB Modal */}
-      {rabModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
-            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setRabModal(null)}
-                  title="Kembali"
-                  className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                </button>
-                <h3 className="font-bold text-sm">{rabModal.isNew ? 'Tambah Item RAB' : 'Edit Item RAB'}</h3>
-              </div>
-              <button type="button" onClick={() => setRabModal(null)}>
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="p-5 overflow-y-auto space-y-3 text-xs">
-              <div>
-                <label className="block font-bold mb-1">Akun Biaya (Master Akun) *</label>
-                <select
-                  value={rabModal.accountId}
-                  onChange={(e) => setRabModal({ ...rabModal, accountId: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
-                >
-                  {rabAccounts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.nomorAkun} — {a.namaAkun}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block font-bold mb-1">Nama Barang / Kebutuhan *</label>
-                <input
-                  type="text"
-                  value={rabModal.namaBarang}
-                  onChange={(e) => setRabModal({ ...rabModal, namaBarang: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
-                />
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="block font-bold mb-1">Volume *</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={rabModal.volume}
-                    onChange={(e) => setRabModal({ ...rabModal, volume: Number(e.target.value) })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold mb-1">Satuan *</label>
-                  <input
-                    type="text"
-                    value={rabModal.satuan}
-                    onChange={(e) => setRabModal({ ...rabModal, satuan: e.target.value })}
-                    placeholder="Rim / Unit / Paket"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold mb-1">Biaya Satuan (Rp) *</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={rabModal.biayaSatuan}
-                    onChange={(e) => setRabModal({ ...rabModal, biayaSatuan: Number(e.target.value) })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
-                  />
-                </div>
-              </div>
-              <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-between">
-                <span className="font-bold text-[#093275]">Total Biaya Otomatis (Volume × Satuan):</span>
-                <strong className="text-base font-extrabold text-[#093275] font-mono-tabular">
-                  {formatRupiah(Math.round((Number(rabModal.volume) || 0) * (Number(rabModal.biayaSatuan) || 0)))}
-                </strong>
-              </div>
-              <div>
-                <label className="block font-bold mb-1">Tautkan Program Kerja (Opsional)</label>
-                <select
-                  value={rabModal.programKerjaId}
-                  onChange={(e) => setRabModal({ ...rabModal, programKerjaId: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
-                >
-                  <option value="">-- Umum / Tidak Tertaut --</option>
-                  {myPrograms.map((p) => (
-                    <option key={p.id} value={p.id}>{p.namaProgram}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block font-bold mb-1">Keterangan</label>
-                <textarea
-                  rows={2}
-                  value={rabModal.keterangan}
-                  onChange={(e) => setRabModal({ ...rabModal, keterangan: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
-                />
-              </div>
-              <div className="flex flex-wrap justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setRabModal(null)} className="px-3.5 py-2 rounded-xl border border-slate-200 font-semibold">
-                  Batal
-                </button>
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => void handleSaveRab('Draft')}
-                  className="px-3.5 py-2 rounded-xl border border-[#093275] text-[#093275] font-bold hover:bg-blue-50"
-                >
-                  Simpan Draft
-                </button>
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => void handleSaveRab('Diajukan')}
-                  className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold hover:bg-[#062152]"
-                >
-                  Ajukan ke Admin
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Delete Confirmation Modal */}
       {confirmDelete && (

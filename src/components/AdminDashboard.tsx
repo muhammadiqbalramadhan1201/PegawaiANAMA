@@ -286,8 +286,7 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
     const pendingAkun = staffList.filter((s) => s.statusAkun === 'Pending').length;
     const pendingKinerja = dashboardSummary?.adminStats
       ? dashboardSummary.adminStats.pendingProgramCount +
-        dashboardSummary.adminStats.pendingLpjCount +
-        dashboardSummary.adminStats.pendingRabCount
+        dashboardSummary.adminStats.pendingLpjCount
       : 0;
     return {
       izinCuti: pendingIzin + pendingCuti,
@@ -598,7 +597,7 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
                   <div>
                     <h2 className="text-sm font-bold text-[#1F2937]">Ringkasan Kinerja &amp; Tanggal Penting</h2>
                     <p className="text-[11px] text-[#6B7280]">
-                      Pemantauan KPI, Kontrol Kerja, pengajuan Program Kerja/LPJ/RAB, dan agenda terdekat
+                      Pemantauan KPI, Kontrol Kerja, pengajuan Program Kerja/LPJ, dan agenda terdekat
                     </p>
                   </div>
                   <button
@@ -614,7 +613,7 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 text-xs">
                   <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
                     <span className="text-[11px] text-[#6B7280] block">Pegawai Aktif</span>
                     <strong className="text-lg font-extrabold text-[#1F2937] font-mono-tabular">
@@ -672,19 +671,6 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
                     <span className="text-[11px] text-[#093275] block">LPJ Menunggu</span>
                     <strong className="text-lg font-extrabold text-[#093275] font-mono-tabular">
                       {dashboardSummary.adminStats.pendingLpjCount}
-                    </strong>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setKinerjaInitialSubtab('rab');
-                      navigateMenu('kinerja');
-                    }}
-                    className="p-3 rounded-xl bg-blue-50/70 border border-blue-200 text-left hover:border-[#093275]"
-                  >
-                    <span className="text-[11px] text-[#093275] block">RAB Menunggu</span>
-                    <strong className="text-lg font-extrabold text-[#093275] font-mono-tabular">
-                      {dashboardSummary.adminStats.pendingRabCount}
                     </strong>
                   </button>
                 </div>

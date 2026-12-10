@@ -713,11 +713,10 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         key === 'kpi' ||
         key === 'program_kerja' ||
         key === 'lpj' ||
-        key === 'rab' ||
         key === 'rapot_kinerja'
       ) {
         openKinerjaFromAlert(key as KinerjaEmployeeSubtab);
-      } else if (key === 'kinerja') {
+      } else if (key === 'kinerja' || key === 'rab') {
         openKinerjaFromAlert();
       } else if (key === 'tanggal_penting') {
         openTanggalPentingModal();
@@ -858,7 +857,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   const kinerjaUnreadNotifs = useMemo(
     () =>
       unreadNotifs.filter((n) =>
-        ['kinerja', 'kpi', 'program_kerja', 'lpj', 'rab', 'rapot_kinerja', 'berita_acara', 'periode_kinerja'].includes(
+        ['kinerja', 'kpi', 'program_kerja', 'lpj', 'rapot_kinerja', 'berita_acara', 'periode_kinerja'].includes(
           String(n.targetMenu || '').toLowerCase()
         )
       ),
@@ -1552,7 +1551,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
             new Set(
               nonPeriodKinerjaNotifs
                 .map((n) => String(n.targetMenu || '').toLowerCase())
-                .filter((m) => ['kpi', 'program_kerja', 'lpj', 'rab', 'rapot_kinerja'].includes(m))
+                .filter((m) => ['kpi', 'program_kerja', 'lpj', 'rapot_kinerja'].includes(m))
             )
           );
           const directKinerjaSubtab: KinerjaEmployeeSubtab | undefined =
