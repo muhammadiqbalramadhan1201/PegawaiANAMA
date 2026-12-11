@@ -3,6 +3,7 @@ import { ensureInitialPayrollSeed } from './seedPayroll';
 import { ensureInitialKegiatanSeed } from './seedKegiatan';
 import { ensureInitialJurnalSeed } from './seedJurnal';
 import { ensureInitialAbsensiSeed } from './seedAbsensi';
+import { ensureInitialIzinCutiSeed } from './seedIzinCuti';
 
 export const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS staff (
@@ -772,5 +773,6 @@ export async function ensureSchema(db: DbAdapter): Promise<void> {
   await ensureInitialKegiatanSeed(db);
   await ensureInitialJurnalSeed(db);
   await ensureInitialAbsensiSeed(db);
+  await ensureInitialIzinCutiSeed(db);
   schemaBootstrapped = true;
 }
