@@ -125,6 +125,13 @@ export async function ensureInitialAbsensiSeed(db: DbAdapter): Promise<void> {
 
   await runInBatches(db, missingStaffStmts, 25);
 
+  const existingAttRes = await db
+    .prepare('SELECT staffId, tanggal FROM attendance')
+    .all<{ staffId: string; tanggal: string }>();
+  const existingAttKeys = new Set(
+    (existingAttRes.results || []).map((r) => `${String(r.staffId)}|${String(r.tanggal)}`)
+  );
+
   const insertAttendanceSql = `INSERT OR IGNORE INTO attendance (
     id, staffId, staffUid, staffNama, tanggal, jadwalMasuk, jadwalPulang,
     jamCheckIn, jamCheckOut, statusMasuk, statusPulang, statusHari,
@@ -138,6 +145,9 @@ export async function ensureInitialAbsensiSeed(db: DbAdapter): Promise<void> {
   for (const a of SEED_ATTENDANCE_ENTRIES) {
     const staff = staffByKey.get(a.staffKey);
     if (!staff) continue;
+    const dedupKey = `${staff.id}|${a.tanggal}`;
+    if (existingAttKeys.has(dedupKey)) continue;
+    existingAttKeys.add(dedupKey);
     const attId = sanitizeId(a.id);
 
     attendanceStmts.push(

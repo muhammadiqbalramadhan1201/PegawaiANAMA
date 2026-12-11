@@ -779,5 +779,24 @@ export async function ensureSchema(db: DbAdapter): Promise<void> {
   await ensureInitialJurnalSeed(db);
   await ensureInitialAbsensiSeed(db);
   await ensureInitialIzinCutiSeed(db);
+  try {
+    const dupGroups = await db
+      .prepare('SELECT staffId, tanggal FROM attendance GROUP BY staffId, tanggal HAVING COUNT(*) > 1')
+      .all<{ staffId: string; tanggal: string }>();
+    for (const grp of dupGroups.results || []) {
+      const rows = await db
+        .prepare(
+          "SELECT id FROM attendance WHERE staffId = ? AND tanggal = ? ORDER BY CASE WHEN id LIKE 'att_%' THEN 0 ELSE 1 END, CASE WHEN COALESCE(jamCheckOut, '') = '' THEN 0 ELSE 1 END, updatedAt DESC, createdAt DESC"
+        )
+        .bind(grp.staffId, grp.tanggal)
+        .all<{ id: string }>();
+      const toDelete = (rows.results || []).slice(1);
+      for (const del of toDelete) {
+        await db.prepare('DELETE FROM attendance WHERE id = ?').bind(del.id).run();
+      }
+    }
+  } catch {
+    // Ignore deduplication error
+  }
   schemaBootstrapped = true;
 }

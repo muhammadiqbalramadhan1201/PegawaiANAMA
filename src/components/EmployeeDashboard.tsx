@@ -419,10 +419,10 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   const todayIso = clock.isoDate;
   const todaySchedule = staff.jadwalKerja?.[clock.dayKey];
   const isLiburToday = !todaySchedule || !todaySchedule.jamMasuk || !todaySchedule.jamPulang;
-  const todayAttendance = useMemo(
-    () => myAttendance.find((a) => a.tanggal === todayIso) || null,
-    [myAttendance, todayIso]
-  );
+  const todayAttendance = useMemo(() => {
+    const todayRows = myAttendance.filter((a) => a.tanggal === todayIso);
+    return todayRows.find((a) => !a.jamCheckOut) || todayRows[0] || null;
+  }, [myAttendance, todayIso]);
 
   const seenAttStorageKey = `app_pegawai_seen_att_${staff.id}_${todayIso}`;
   const seenTgpStorageKey = `app_pegawai_seen_tgp_${staff.id}`;

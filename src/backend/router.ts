@@ -1972,7 +1972,10 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
 
     const now = getJakartaNow();
     const attId = sanitizeId(`${currentStaff.id}_${now.isoDate}`);
-    const existing = await db.prepare('SELECT id FROM attendance WHERE id = ? LIMIT 1').bind(attId).first();
+    const existing = await db
+      .prepare('SELECT id FROM attendance WHERE staffId = ? AND tanggal = ? LIMIT 1')
+      .bind(currentStaff.id, now.isoDate)
+      .first<{ id: string }>();
     if (existing) {
       return errorResponse('Anda sudah melakukan Check In pada hari ini.');
     }
@@ -2122,8 +2125,12 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     }
 
     const now = getJakartaNow();
-    const attId = sanitizeId(`${currentStaff.id}_${now.isoDate}`);
-    const existingRow = await db.prepare('SELECT * FROM attendance WHERE id = ? LIMIT 1').bind(attId).first<Record<string, unknown>>();
+    const existingRow = await db
+      .prepare(
+        "SELECT * FROM attendance WHERE staffId = ? AND tanggal = ? ORDER BY CASE WHEN COALESCE(jamCheckOut, '') = '' THEN 0 ELSE 1 END, updatedAt DESC, createdAt DESC LIMIT 1"
+      )
+      .bind(currentStaff.id, now.isoDate)
+      .first<Record<string, unknown>>();
     if (!existingRow) {
       return errorResponse('Anda belum melakukan Check In hari ini.');
     }
@@ -2187,7 +2194,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         lat,
         lng,
         nowIso,
-        attId
+        existing.id
       )
       .run();
 
@@ -2205,8 +2212,13 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     let skipped = 0;
     const nowIso = new Date().toISOString();
     for (const r of rows) {
-      const attId = sanitizeId(`${r.staffId}_${r.tanggal}`);
-      const exist = await db.prepare('SELECT id FROM attendance WHERE id = ? LIMIT 1').bind(attId).first();
+      const staffIdStr = String(r.staffId || '').trim();
+      const tanggalStr = String(r.tanggal || '').trim();
+      const attId = sanitizeId(`${staffIdStr}_${tanggalStr}`);
+      const exist = await db
+        .prepare('SELECT id FROM attendance WHERE id = ? OR (staffId = ? AND tanggal = ?) LIMIT 1')
+        .bind(attId, staffIdStr, tanggalStr)
+        .first();
       if (exist) {
         skipped++;
         continue;

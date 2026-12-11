@@ -62,7 +62,7 @@ export default defineConfig(() => {
             'assets/aistudio/Paste_*',
             'assets/aistudio/icon-192__*',
           ],
-          navigateFallbackDenylist: [/^\/api\//],
+          navigateFallbackDenylist: [/^\/api\//, /\.pptx$/i],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
