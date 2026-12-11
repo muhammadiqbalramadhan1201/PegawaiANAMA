@@ -766,6 +766,11 @@ export async function ensureSchema(db: DbAdapter): Promise<void> {
     if (!izinCols.results.some((c) => c.name === 'lampiranUrl')) {
       await db.prepare("ALTER TABLE izinRequests ADD COLUMN lampiranUrl TEXT NOT NULL DEFAULT ''").run();
     }
+    await db
+      .prepare(
+        "DELETE FROM kinerjaNotifications WHERE LOWER(COALESCE(targetMenu, '')) = 'rab' OR title LIKE '%RAB%' OR message LIKE 'Pengajuan RAB %'"
+      )
+      .run();
   } catch {
     // Ignore if already exists
   }

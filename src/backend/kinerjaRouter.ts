@@ -2957,7 +2957,9 @@ export async function handleKinerjaApiRequest(
 
   if (method === 'GET' && path === '/api/kinerja/notifications') {
     const res = await db
-      .prepare('SELECT * FROM kinerjaNotifications WHERE staffId = ? ORDER BY createdAt DESC LIMIT 40')
+      .prepare(
+        "SELECT * FROM kinerjaNotifications WHERE staffId = ? AND LOWER(COALESCE(targetMenu, '')) != 'rab' AND title NOT LIKE '%RAB%' AND message NOT LIKE 'Pengajuan RAB %' ORDER BY createdAt DESC LIMIT 40"
+      )
       .bind(currentStaff.id)
       .all<Record<string, unknown>>();
     return jsonRes(
@@ -3013,7 +3015,12 @@ export async function handleKinerjaApiRequest(
       db.prepare("SELECT * FROM tanggalPenting WHERE statusAktif = 'Aktif' ORDER BY tanggalMulai ASC").all<Record<string, unknown>>(),
       db.prepare('SELECT id, lokasi, lokasiUrl, fotoUrl FROM activities').all<Record<string, unknown>>(),
       db.prepare("SELECT * FROM pengumuman WHERE statusAktif = 'Aktif' ORDER BY updatedAt DESC").all<Record<string, unknown>>(),
-      db.prepare('SELECT * FROM kinerjaNotifications WHERE staffId = ? ORDER BY createdAt DESC LIMIT 20').bind(currentStaff.id).all<Record<string, unknown>>(),
+      db
+        .prepare(
+          "SELECT * FROM kinerjaNotifications WHERE staffId = ? AND LOWER(COALESCE(targetMenu, '')) != 'rab' AND title NOT LIKE '%RAB%' AND message NOT LIKE 'Pengajuan RAB %' ORDER BY createdAt DESC LIMIT 20"
+        )
+        .bind(currentStaff.id)
+        .all<Record<string, unknown>>(),
       db.prepare('SELECT * FROM kinerjaAccess WHERE staffId = ? LIMIT 1').bind(currentStaff.id).first<Record<string, unknown>>(),
       getVerifikatorTargetStaffIds(db, currentStaff.id),
       getNotificationControls(db),
