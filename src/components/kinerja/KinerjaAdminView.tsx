@@ -5,6 +5,7 @@ import {
   Award,
   BookOpen,
   CalendarClock,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
   ClipboardCheck,
@@ -3881,7 +3882,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
 
       {/* Delete Confirmation Modal */}
       {confirmDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-4">
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm p-5 space-y-3 text-xs">
             <div className="flex items-center gap-2 text-red-700 font-bold text-sm">
               <AlertTriangle className="w-5 h-5" />
@@ -4094,10 +4095,330 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
         </div>
       )}
 
+      {/* Rekap Kontrol Kerja Detail Modal per Pegawai */}
+      {kkDetailStaffId && (() => {
+        const staffObj = staffById.get(kkDetailStaffId);
+        const targetMonthPrefix = `${filterKkYear}-${String(filterKkMonth).padStart(2, '0')}`;
+        const monthLabel = `${NAMA_BULAN[filterKkMonth - 1] || filterKkMonth} ${filterKkYear}`;
+
+        const allStaffLogs = kontrolLogs
+          .filter((l) => l.staffId === kkDetailStaffId && l.tanggal.startsWith(targetMonthPrefix))
+          .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
+
+        const assignedTpls = kontrolTemplates.filter((t) => t.assignedStaffIds.includes(kkDetailStaffId));
+        const loggedTplIds = new Set(allStaffLogs.map((l) => l.templateId));
+        const extraLoggedTpls = kontrolTemplates.filter(
+          (t) => loggedTplIds.has(t.id) && !assignedTpls.some((at) => at.id === t.id)
+        );
+        const staffTpls = [...assignedTpls, ...extraLoggedTpls];
+
+        const staffName = staffObj?.namaLengkap || allStaffLogs[0]?.staffNama || kkDetailStaffId;
+        const staffJabatan = staffObj?.jabatan || '-';
+
+        const filteredStaffLogs =
+          kkDetailSelectedTplId === 'ALL'
+            ? allStaffLogs
+            : allStaffLogs.filter((l) => l.templateId === kkDetailSelectedTplId);
+
+        const activeTpl =
+          kkDetailSelectedTplId !== 'ALL'
+            ? staffTpls.find((t) => t.id === kkDetailSelectedTplId)
+            : undefined;
+
+        const completedCount = filteredStaffLogs.filter((l) => l.status === 'Selesai' || l.status === 'Sudah Diisi').length;
+        const avgPct =
+          filteredStaffLogs.length > 0
+            ? Math.round(
+                filteredStaffLogs.reduce((acc, l) => acc + (Number(l.persentase) || 0), 0) /
+                  filteredStaffLogs.length
+              )
+            : 0;
+
+        const renderLogChecklistDetail = (log: KontrolKerjaLog, tpl?: KontrolKerjaTemplate) => {
+          const items = tpl?.checklist || log.checkedItems.map((_, idx) => `Kegiatan ${idx + 1}`);
+          return (
+            <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
+              <table className="w-full text-[11px] text-left">
+                <thead className="bg-slate-100 text-[#374151] border-b border-slate-200">
+                  <tr>
+                    <th className="py-1.5 px-2.5 w-10 text-center">No</th>
+                    <th className="py-1.5 px-2.5">Kegiatan</th>
+                    <th className="py-1.5 px-2.5 w-40 text-center">Isian Pegawai</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {items.map((raw, idx) => {
+                    const parsed = parseKontrolChecklistItem(raw);
+                    if (parsed.mode === 'quantity') {
+                      const qVal = Number(log.itemValues?.[idx] ?? (log.checkedItems[idx] ? parsed.maxQuantity : 0));
+                      const qPct = parsed.maxQuantity > 0 ? Math.round((qVal / parsed.maxQuantity) * 100) : 0;
+                      const badgeCls =
+                        qPct >= 80
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : qPct >= 50
+                            ? 'bg-amber-50 text-amber-800 border-amber-200'
+                            : 'bg-rose-50 text-rose-700 border-rose-200';
+                      return (
+                        <tr key={idx}>
+                          <td className="py-1.5 px-2.5 text-center font-mono-tabular text-[#6B7280]">{idx + 1}</td>
+                          <td className="py-1.5 px-2.5 font-medium text-[#1F2937]">{parsed.kegiatan}</td>
+                          <td className="py-1.5 px-2.5 text-center">
+                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-bold tabular-nums ${badgeCls}`}>
+                              {qVal}/{parsed.maxQuantity}{parsed.satuan ? ` ${parsed.satuan}` : ''} ({qPct}%)
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    }
+                    const checked = Boolean(log.checkedItems[idx]);
+                    return (
+                      <tr key={idx}>
+                        <td className="py-1.5 px-2.5 text-center font-mono-tabular text-[#6B7280]">{idx + 1}</td>
+                        <td className="py-1.5 px-2.5 font-medium text-[#1F2937]">{parsed.kegiatan}</td>
+                        <td className="py-1.5 px-2.5 text-center">
+                          {checked ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
+                              <CheckCircle2 className="w-3 h-3" />
+                              {parsed.positifLabel}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 font-bold">
+                              <X className="w-3 h-3" />
+                              {parsed.negatifLabel}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          );
+        };
+
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 sm:p-5"
+            onClick={() => setKkDetailStaffId(null)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden text-xs"
+            >
+              <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between gap-3 shrink-0">
+                <div>
+                  <h3 className="font-bold text-sm sm:text-base">Rekap Kontrol Kerja — {staffName}</h3>
+                  <p className="text-[11px] text-blue-100 mt-0.5">
+                    {staffJabatan} · {monthLabel} · {staffTpls.length} tugas · {allStaffLogs.length} pengisian
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setKkDetailStaffId(null)}
+                  className="p-1.5 rounded-lg hover:bg-white/15 text-white"
+                  title="Tutup"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <span className="text-[#6B7280] block">Jumlah Pengisian ({monthLabel})</span>
+                    <strong className="text-base text-[#093275] tabular-nums">{filteredStaffLogs.length} Kali</strong>
+                  </div>
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                    <span className="text-emerald-800 block">Status Selesai / Sudah Diisi</span>
+                    <strong className="text-base text-emerald-700 tabular-nums">{completedCount} Kali</strong>
+                  </div>
+                  <div className="p-3 rounded-xl bg-blue-50 border border-blue-200">
+                    <span className="text-[#093275] block">Rata-rata Ketercapaian</span>
+                    <strong className="text-base text-[#093275] tabular-nums">{avgPct}%</strong>
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2.5">
+                  <p className="font-bold text-[#093275]">Filter Form Kontrol Kerja:</p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setKkDetailSelectedTplId('ALL');
+                        setKkExpandedLogId(null);
+                      }}
+                      className={`px-3 py-1.5 rounded-xl border font-semibold text-[11px] transition-colors ${
+                        kkDetailSelectedTplId === 'ALL'
+                          ? 'bg-[#093275] text-white border-[#093275]'
+                          : 'bg-white text-[#1F2937] border-slate-200 hover:bg-blue-50'
+                      }`}
+                    >
+                      Semua Kontrol Kerja ({allStaffLogs.length})
+                    </button>
+                    {staffTpls.map((t) => {
+                      const tplLogs = allStaffLogs.filter((l) => l.templateId === t.id);
+                      const active = kkDetailSelectedTplId === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => {
+                            setKkDetailSelectedTplId(t.id);
+                            setKkExpandedLogId(tplLogs[0]?.id || null);
+                          }}
+                          className={`px-3 py-1.5 rounded-xl border text-left transition-colors ${
+                            active
+                              ? 'bg-[#093275] text-white border-[#093275]'
+                              : 'bg-white text-[#1F2937] border-slate-200 hover:bg-blue-50'
+                          }`}
+                        >
+                          <span className="font-bold text-[11px] block">
+                            {t.nama} ({tplLogs.length} isian)
+                          </span>
+                          <span className={`text-[10px] block ${active ? 'text-blue-100' : 'text-[#6B7280]'}`}>
+                            {formatKontrolScheduleSummary(t)} · {t.jamMulai}–{t.jamAkhir} WIB
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {filteredStaffLogs.length === 0 ? (
+                  <div className="py-8 text-center text-[#6B7280] bg-slate-50 rounded-xl border border-slate-200">
+                    Pegawai ini belum mengisi{' '}
+                    {kkDetailSelectedTplId === 'ALL' ? 'Kontrol Kerja' : activeTpl?.nama || 'Kontrol Kerja ini'} pada bulan{' '}
+                    {monthLabel}.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {filteredStaffLogs.map((l) => {
+                      const tpl = kontrolTemplates.find((t) => t.id === l.templateId);
+                      const safeDoc = normalizeSafeDocUrl(l.dokumentasiUrl);
+                      const isExpanded = kkDetailSelectedTplId !== 'ALL' || kkExpandedLogId === l.id;
+                      return (
+                        <div key={l.id} className="rounded-xl border border-slate-200 overflow-hidden bg-slate-50/40">
+                          <div className="p-3 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div className="space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-bold text-xs text-[#1F2937]">{tpl?.nama || l.templateId}</span>
+                                <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(l.status)}`}>
+                                  {l.status}
+                                </span>
+                                {l.isTerlambat && (
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                                    Terlambat
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-[#6B7280] tabular-nums">
+                                {formatTanggalID(l.tanggal)} · Submit {l.submittedAt || '-'} · Capaian{' '}
+                                <strong className="text-[#093275]">
+                                  {l.completedItems}/{l.totalItems} ({l.persentase}%)
+                                </strong>
+                              </p>
+                              {l.catatan && (
+                                <p className="text-[11px] text-[#374151]">Catatan: {l.catatan}</p>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                              {safeDoc && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDocPreview({
+                                      url: safeDoc,
+                                      title: `Dokumentasi Kontrol Kerja — ${staffName} (${tpl?.nama || l.templateId})`,
+                                    })
+                                  }
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-[#093275] font-semibold hover:bg-blue-100 text-[11px]"
+                                >
+                                  <ExternalLink className="w-3 h-3" />
+                                  Dokumentasi
+                                </button>
+                              )}
+                              {kkDetailSelectedTplId === 'ALL' && (
+                                <button
+                                  type="button"
+                                  onClick={() => setKkExpandedLogId(isExpanded ? null : l.id)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#093275] hover:bg-[#062152] text-white font-semibold text-[11px]"
+                                >
+                                  <Eye className="w-3 h-3" />
+                                  {isExpanded ? 'Tutup Isian' : 'Cek Isian'}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setKkLogEditModal({
+                                    log: l,
+                                    tpl,
+                                    tanggal: l.tanggal,
+                                    checkedItems: [...l.checkedItems],
+                                    itemValues: [...(l.itemValues || l.checkedItems.map(() => null))],
+                                    catatan: l.catatan || '',
+                                    dokumentasiUrl: l.dokumentasiUrl || '',
+                                    isTerlambat: Boolean(l.isTerlambat),
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-[#374151] font-semibold text-[11px]"
+                                title="Edit isian kontrol kerja"
+                              >
+                                <Edit3 className="w-3 h-3" />
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setConfirmDelete({
+                                    label: `Hapus isian Kontrol Kerja "${tpl?.nama || l.templateId}" milik ${staffName} tanggal ${formatTanggalID(l.tanggal)}?`,
+                                    onConfirm: async () => {
+                                      await deleteKontrolLog(l.id);
+                                      onFeedback('ok', 'Catatan Kontrol Kerja dihapus.');
+                                      await loadData();
+                                    },
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-600 font-semibold text-[11px]"
+                                title="Hapus isian kontrol kerja"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                Hapus
+                              </button>
+                            </div>
+                          </div>
+
+                          {isExpanded && (
+                            <div className="p-3 border-t border-slate-200 bg-slate-50">
+                              {renderLogChecklistDetail(l, tpl)}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setKkDetailStaffId(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white font-semibold text-[#374151] hover:bg-slate-100"
+                >
+                  Tutup
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Edit Kontrol Kerja Log Modal */}
       {kkLogEditModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 sm:p-4"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-3 sm:p-4"
           onClick={() => setKkLogEditModal(null)}
         >
           <div
