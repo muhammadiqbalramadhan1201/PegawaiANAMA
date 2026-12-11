@@ -5,6 +5,7 @@ import {
   Award,
   BarChart3,
   Bell,
+  BookOpen,
   Calendar,
   CalendarDays,
   CheckCircle2,
@@ -62,6 +63,7 @@ import { AdminTtdGaji } from './admin/AdminTtdGaji';
 import { KinerjaAdminView, type KinerjaAdminSubtab } from './kinerja/KinerjaAdminView';
 import { PWAInstallButton } from './PWAInstallButton';
 import { PushNotificationButton } from './PushNotificationButton';
+import { UserGuideModal } from './UserGuideModal';
 import {
   BackNavigationProvider,
   useBackNavigationContext,
@@ -101,6 +103,7 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
   const [kinerjaInitialSubtab, setKinerjaInitialSubtab] = useState<KinerjaAdminSubtab>('akses_periode');
   const [kegiatanInitialTab, setKegiatanInitialTab] = useState<'kegiatan' | 'tanggal_penting'>('kegiatan');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showUserGuide, setShowUserGuide] = useState(false);
   const { overlayCount, closeAllOverlays, setDashboardHandler, setStepBackHandler, goBack } =
     useBackNavigationContext();
   useRegisterBackOverlay(mobileMenuOpen, () => setMobileMenuOpen(false));
@@ -519,6 +522,15 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowUserGuide(true)}
+              title="Buku Panduan Aplikasi"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/20 hover:bg-white/30 border border-white/25 text-white text-xs font-bold transition-colors shrink-0"
+            >
+              <BookOpen className="w-4 h-4" />
+              <span className="hidden sm:inline">Panduan</span>
+            </button>
             <PushNotificationButton staffId={adminStaff.id} variant="header" onFeedback={handleFeedback} />
             <PWAInstallButton variant="header" />
             <button
@@ -802,6 +814,8 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
         )}
         </main>
       </div>
+
+      <UserGuideModal isOpen={showUserGuide} onClose={() => setShowUserGuide(false)} userRole="admin" />
     </div>
   );
 };

@@ -1,6 +1,8 @@
 import type { DbAdapter } from './db';
 import { ensureInitialPayrollSeed } from './seedPayroll';
 import { ensureInitialKegiatanSeed } from './seedKegiatan';
+import { ensureInitialJurnalSeed } from './seedJurnal';
+import { ensureInitialAbsensiSeed } from './seedAbsensi';
 
 export const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS staff (
@@ -768,5 +770,7 @@ export async function ensureSchema(db: DbAdapter): Promise<void> {
   }
   await ensureInitialPayrollSeed(db);
   await ensureInitialKegiatanSeed(db);
+  await ensureInitialJurnalSeed(db);
+  await ensureInitialAbsensiSeed(db);
   schemaBootstrapped = true;
 }

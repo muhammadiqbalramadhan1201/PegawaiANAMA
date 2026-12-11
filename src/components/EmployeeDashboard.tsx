@@ -107,6 +107,7 @@ import { ChangePasswordModal } from './ChangePasswordModal';
 import { DokumentasiModal, type DokumentasiPreviewItem } from './DokumentasiModal';
 import { SignaturePadModal } from './SignaturePadModal';
 import { SlipGajiModal } from './SlipGajiModal';
+import { UserGuideModal } from './UserGuideModal';
 import { KinerjaEmployeeView, type KinerjaEmployeeSubtab } from './kinerja/KinerjaEmployeeView';
 import { PWAInstallButton } from './PWAInstallButton';
 import { PushNotificationButton } from './PushNotificationButton';
@@ -172,6 +173,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   // Modals & Interactive states
   const [showChangePwd, setShowChangePwd] = useState(Boolean(staff.mustChangePassword) && !isAdminPreview);
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showUserGuide, setShowUserGuide] = useState(false);
   const [showStatusFeedModal, setShowStatusFeedModal] = useState(false);
   const [showColleaguesModal, setShowColleaguesModal] = useState(false);
   const [showTanggalPentingModal, setShowTanggalPentingModal] = useState(false);
@@ -1459,6 +1461,15 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 className="w-full justify-center"
                 onFeedback={(t, msg) => setFeedback({ type: t, text: msg })}
               />
+              <button
+                type="button"
+                onClick={() => setShowUserGuide(true)}
+                title="Buku Panduan Aplikasi"
+                className="w-full justify-center px-2.5 py-1.5 rounded-xl border bg-blue-500/25 hover:bg-blue-500/40 border-blue-300/40 text-blue-100 text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              >
+                <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                <span>Panduan</span>
+              </button>
               <PWAInstallButton variant="header" />
               <button
                 type="button"
@@ -5341,6 +5352,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
           setFeedback({ type: 'ok', text: 'Password berhasil diperbarui.' });
         }}
       />
+
+      <UserGuideModal isOpen={showUserGuide} onClose={() => setShowUserGuide(false)} userRole="pegawai" />
     </div>
   );
 };
