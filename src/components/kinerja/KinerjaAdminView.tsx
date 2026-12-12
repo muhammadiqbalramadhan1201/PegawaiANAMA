@@ -2399,7 +2399,11 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                             const next = new Set(tplModal.assignedStaffIds);
                             if (e.target.checked) next.add(s.id);
                             else next.delete(s.id);
-                            setTplModal({ ...tplModal, assignedStaffIds: Array.from(next) });
+                            const nextAssigned = Array.from(next);
+                            const linkedKpi = tplModal.kpiId ? kpis.find((k) => k.id === tplModal.kpiId) : undefined;
+                            const nextKpiId =
+                              linkedKpi && !nextAssigned.includes(linkedKpi.staffId) ? '' : tplModal.kpiId;
+                            setTplModal({ ...tplModal, assignedStaffIds: nextAssigned, kpiId: nextKpiId });
                           }}
                         />
                         <span className="truncate">{s.namaLengkap}</span>
@@ -2746,16 +2750,38 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div>
                   <label className="block font-bold mb-1">Kaitkan dengan KPI (Opsional)</label>
-                  <select
-                    value={tplModal.kpiId}
-                    onChange={(e) => setTplModal({ ...tplModal, kpiId: e.target.value })}
-                    className="w-full px-2.5 py-2 rounded-xl border border-slate-300"
-                  >
-                    <option value="">-- Tidak dikaitkan --</option>
-                    {kpis.map((k) => (
-                      <option key={k.id} value={k.id}>{k.namaKpi} ({k.staffNama})</option>
-                    ))}
-                  </select>
+                  {(() => {
+                    const selectedStaffSet = new Set(tplModal.assignedStaffIds);
+                    const matchingKpis = kpis
+                      .filter((k) => selectedStaffSet.has(k.staffId))
+                      .sort(
+                        (a, b) =>
+                          a.staffNama.localeCompare(b.staffNama) ||
+                          (Number(b.bobot) || 0) - (Number(a.bobot) || 0) ||
+                          a.namaKpi.localeCompare(b.namaKpi)
+                      );
+                    return (
+                      <select
+                        value={tplModal.kpiId}
+                        onChange={(e) => setTplModal({ ...tplModal, kpiId: e.target.value })}
+                        disabled={tplModal.assignedStaffIds.length === 0}
+                        className="w-full px-2.5 py-2 rounded-xl border border-slate-300 disabled:bg-slate-100 disabled:text-slate-500"
+                      >
+                        <option value="">
+                          {tplModal.assignedStaffIds.length === 0
+                            ? '-- Pilih Pegawai Penanggung Jawab dahulu --'
+                            : matchingKpis.length === 0
+                            ? '-- Belum ada KPI untuk pegawai terpilih --'
+                            : '-- Tidak dikaitkan --'}
+                        </option>
+                        {matchingKpis.map((k) => (
+                          <option key={k.id} value={k.id}>
+                            {k.namaKpi} · {k.periodePenilaian} ({k.staffNama})
+                          </option>
+                        ))}
+                      </select>
+                    );
+                  })()}
                 </div>
                 <div>
                   <label className="block font-bold mb-1">Status</label>
