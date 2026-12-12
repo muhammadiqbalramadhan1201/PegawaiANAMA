@@ -366,7 +366,9 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       setPeriods(prdRes);
       setKontrolTemplates(tplRes);
       setKontrolLogs(logRes);
-      setMyKpis(kpiRes);
+      setMyKpis(
+        [...kpiRes].sort((a, b) => (Number(b.bobot) || 0) - (Number(a.bobot) || 0) || a.namaKpi.localeCompare(b.namaKpi))
+      );
       setMyPrograms(pkRes);
       setMyLpjs(lpjRes);
       setBeritaAcaraList(baRes);
@@ -389,13 +391,15 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
           : Promise.resolve([] as ProgramKerjaRecord[]),
         accRes.access.pelihatLpj ? listPelihatLpjRecords().catch(() => [] as LpjRecord[]) : Promise.resolve([] as LpjRecord[]),
       ]);
-      setPenilaiKpis(pKpis);
+      const sortKpiByWeight = (list: KpiRecord[]) =>
+        [...list].sort((a, b) => (Number(b.bobot) || 0) - (Number(a.bobot) || 0) || a.namaKpi.localeCompare(b.namaKpi));
+      setPenilaiKpis(sortKpiByWeight(pKpis));
       setPenilaiKontrolTemplates(pKkTpls);
       setPenilaiKontrolLogs(pKkLogs);
       setPelihatJournals(pJrn);
       setPelihatKontrolTemplates(pTpl);
       setPelihatKontrolLogs(pLogs);
-      setPelihatKpis(pKpiAll);
+      setPelihatKpis(sortKpiByWeight(pKpiAll));
       setPelihatPrograms(pProgs);
       setPelihatLpjs(pLpjs);
     } catch (err) {
@@ -3011,7 +3015,9 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
 
       {/* Penilai Staff KPI List Modal (when clicking an employee in Penilaian KPI Pegawai Binaan) */}
       {penilaiDetailStaffId && (() => {
-        const staffItems = penilaiKpis.filter((k) => k.staffId === penilaiDetailStaffId);
+        const staffItems = penilaiKpis
+          .filter((k) => k.staffId === penilaiDetailStaffId)
+          .sort((a, b) => (Number(b.bobot) || 0) - (Number(a.bobot) || 0) || a.namaKpi.localeCompare(b.namaKpi));
         const staffName = staffItems[0]?.staffNama || 'Pegawai';
         const totalBobot = staffItems.reduce((sum, k) => sum + (Number(k.bobot) || 0), 0);
         const totalNilaiTertimbang = Number(

@@ -1370,7 +1370,7 @@ export async function handleKinerjaApiRequest(
   if (method === 'GET' && path === '/api/kinerja/kpis') {
     const scope = url.searchParams.get('scope');
     if (isAdmin && scope === 'all') {
-      const res = await db.prepare('SELECT * FROM kpis ORDER BY periodePenilaian DESC, staffNama ASC').all<Record<string, unknown>>();
+      const res = await db.prepare('SELECT * FROM kpis ORDER BY periodePenilaian DESC, staffNama ASC, bobot DESC, namaKpi ASC').all<Record<string, unknown>>();
       return jsonRes(res.results.map(mapKpiRow));
     }
     if (scope === 'pelihat') {
@@ -1382,7 +1382,7 @@ export async function handleKinerjaApiRequest(
         }
         targetIds = perm.targetStaffIds;
       }
-      const res = await db.prepare('SELECT * FROM kpis ORDER BY periodePenilaian DESC, staffNama ASC').all<Record<string, unknown>>();
+      const res = await db.prepare('SELECT * FROM kpis ORDER BY periodePenilaian DESC, staffNama ASC, bobot DESC, namaKpi ASC').all<Record<string, unknown>>();
       const rows = res.results.map(mapKpiRow);
       if (targetIds.length === 0) return jsonRes(rows);
       const allowedSet = new Set(targetIds);
@@ -1390,7 +1390,7 @@ export async function handleKinerjaApiRequest(
     }
     if (scope === 'penilai') {
       const [res, verifTargets] = await Promise.all([
-        db.prepare("SELECT * FROM kpis WHERE statusAktif = 'Aktif' AND staffId != ? ORDER BY staffNama ASC, namaKpi ASC").bind(currentStaff.id).all<Record<string, unknown>>(),
+        db.prepare("SELECT * FROM kpis WHERE statusAktif = 'Aktif' AND staffId != ? ORDER BY staffNama ASC, bobot DESC, namaKpi ASC").bind(currentStaff.id).all<Record<string, unknown>>(),
         getVerifikatorTargetStaffIds(db, currentStaff.id),
       ]);
       const matched = res.results
@@ -1399,7 +1399,7 @@ export async function handleKinerjaApiRequest(
       return jsonRes(matched);
     }
     const res = await db
-      .prepare("SELECT * FROM kpis WHERE staffId = ? AND statusAktif = 'Aktif' ORDER BY periodePenilaian DESC, namaKpi ASC")
+      .prepare("SELECT * FROM kpis WHERE staffId = ? AND statusAktif = 'Aktif' ORDER BY periodePenilaian DESC, bobot DESC, namaKpi ASC")
       .bind(currentStaff.id)
       .all<Record<string, unknown>>();
     return jsonRes(res.results.map(mapKpiRow));
@@ -2181,7 +2181,7 @@ export async function handleKinerjaApiRequest(
     const rapotId = sanitizeId(`${targetStaffId}_${jenisPeriode}_${periodeKey}`);
     const [evalRow, kpiRes, tplRes, kkLogRes, progRes, lpjRes, attRes, izinRes, cutiRes, accessRow, kpiModRow, actRes, actActionsRes] = await Promise.all([
       db.prepare('SELECT * FROM rapotEvaluations WHERE id = ? LIMIT 1').bind(rapotId).first<Record<string, unknown>>(),
-      db.prepare("SELECT * FROM kpis WHERE staffId = ? AND statusAktif = 'Aktif' ORDER BY namaKpi ASC").bind(targetStaffId).all<Record<string, unknown>>(),
+      db.prepare("SELECT * FROM kpis WHERE staffId = ? AND statusAktif = 'Aktif' ORDER BY bobot DESC, namaKpi ASC").bind(targetStaffId).all<Record<string, unknown>>(),
       db.prepare("SELECT * FROM kontrolKerjaTemplates WHERE statusAktif = 'Aktif'").all<Record<string, unknown>>(),
       db.prepare('SELECT * FROM kontrolKerjaLogs WHERE staffId = ? AND tanggal >= ? AND tanggal <= ?').bind(targetStaffId, startDate, endDate).all<Record<string, unknown>>(),
       db.prepare('SELECT * FROM programKerja WHERE staffId = ? ORDER BY updatedAt DESC').bind(targetStaffId).all<Record<string, unknown>>(),

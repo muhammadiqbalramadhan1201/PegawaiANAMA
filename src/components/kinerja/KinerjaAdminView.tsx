@@ -534,12 +534,14 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   // Filtered datasets
   const filteredKpis = useMemo(
     () =>
-      kpis.filter((k) => {
-        if (!matchesStaffFilters(k.staffId, [k.namaKpi, k.sasaran, k.indikator, k.periodePenilaian])) return false;
-        if (filterStatus !== 'ALL' && k.statusPenilaian !== filterStatus) return false;
-        if (filterPeriode !== 'ALL' && k.periodePenilaian !== filterPeriode) return false;
-        return true;
-      }),
+      kpis
+        .filter((k) => {
+          if (!matchesStaffFilters(k.staffId, [k.namaKpi, k.sasaran, k.indikator, k.periodePenilaian])) return false;
+          if (filterStatus !== 'ALL' && k.statusPenilaian !== filterStatus) return false;
+          if (filterPeriode !== 'ALL' && k.periodePenilaian !== filterPeriode) return false;
+          return true;
+        })
+        .sort((a, b) => (Number(b.bobot) || 0) - (Number(a.bobot) || 0) || a.namaKpi.localeCompare(b.namaKpi)),
     [kpis, matchesStaffFilters, filterStatus, filterPeriode]
   );
 
@@ -587,7 +589,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
         });
       }
     }
-    return Array.from(map.values()).sort((a, b) => a.namaKpi.localeCompare(b.namaKpi));
+    return Array.from(map.values()).sort((a, b) => b.bobot - a.bobot || a.namaKpi.localeCompare(b.namaKpi));
   }, [kpis]);
 
   const kpiByStaff = useMemo(() => {
@@ -3249,7 +3251,9 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
         const staffObj = staffById.get(kpiDetailStaffId);
         const filteredItems = filteredKpis.filter((k) => k.staffId === kpiDetailStaffId);
         const allStaffItems = kpis.filter((k) => k.staffId === kpiDetailStaffId);
-        const displayItems = filteredItems.length > 0 ? filteredItems : allStaffItems;
+        const displayItems = [...(filteredItems.length > 0 ? filteredItems : allStaffItems)].sort(
+          (a, b) => (Number(b.bobot) || 0) - (Number(a.bobot) || 0) || a.namaKpi.localeCompare(b.namaKpi)
+        );
         const staffName = displayItems[0]?.staffNama || staffObj?.namaLengkap || 'Pegawai';
         const staffJabatan = staffObj?.jabatan || '-';
         const totalBobot = displayItems.reduce((sum, k) => sum + (Number(k.bobot) || 0), 0);
