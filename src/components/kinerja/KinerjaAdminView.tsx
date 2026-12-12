@@ -1147,33 +1147,91 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
               kontrolTemplates.length === 0 ? (
                 <p className="text-xs text-[#6B7280] py-4 text-center">Belum ada daftar Kontrol Kerja.</p>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs pt-2 border-t border-slate-100">
-                  {kontrolTemplates.map((tpl) => (
-                    <button
-                      key={tpl.id}
-                      type="button"
-                      onClick={() => setKkTemplateDetail(tpl)}
-                      className="text-left p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-blue-50/70 hover:border-[#093275]/40 transition-all flex items-center justify-between gap-2.5 group"
-                    >
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-bold text-sm text-[#1F2937] group-hover:text-[#093275] truncate">
-                            {tpl.nama}
-                          </span>
-                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${getStatusBadgeClass(tpl.statusAktif)}`}>
-                            {tpl.statusAktif}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-[#6B7280] truncate">
-                          {formatKontrolScheduleSummary(tpl)} · {tpl.jamMulai}–{tpl.jamAkhir} WIB
-                        </p>
-                        <p className="text-[11px] font-semibold text-[#093275]">
-                          {tpl.checklist.length} kegiatan · {tpl.assignedStaffIds.length} pegawai
-                        </p>
-                      </div>
-                      <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#093275] shrink-0" />
-                    </button>
-                  ))}
+                <div className="overflow-x-auto border border-slate-300 rounded-xl mt-2">
+                  <table className="w-full border-collapse text-xs text-left">
+                    <thead className="bg-[#093275] text-white">
+                      <tr>
+                        <th className="py-2.5 px-3 w-12 text-center border border-[#1E4B94]">No</th>
+                        <th className="py-2.5 px-3 border border-[#1E4B94]">Nama Kontrol Kerja</th>
+                        <th className="py-2.5 px-3 border border-[#1E4B94]">Jadwal &amp; Waktu</th>
+                        <th className="py-2.5 px-3 text-center border border-[#1E4B94] whitespace-nowrap">Kegiatan</th>
+                        <th className="py-2.5 px-3 border border-[#1E4B94]">Pegawai Penanggung Jawab</th>
+                        <th className="py-2.5 px-3 text-center border border-[#1E4B94]">Status</th>
+                        <th className="py-2.5 px-3 text-right border border-[#1E4B94]">Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {kontrolTemplates.map((tpl, idx) => {
+                        const assignedNames = tpl.assignedStaffIds.map(
+                          (sid) => staffById.get(sid)?.namaLengkap || sid
+                        );
+                        return (
+                          <tr
+                            key={tpl.id}
+                            onClick={() => setKkTemplateDetail(tpl)}
+                            className={`cursor-pointer align-top transition-colors hover:bg-blue-50/50 ${
+                              idx % 2 === 0 ? 'bg-white' : 'bg-slate-100'
+                            }`}
+                          >
+                            <td className="py-2.5 px-3 text-center font-mono-tabular text-[#4B5563] border border-slate-300">
+                              {idx + 1}
+                            </td>
+                            <td className="py-2.5 px-3 border border-slate-300">
+                              <div className="font-bold text-[#1F2937]">{tpl.nama}</div>
+                              {tpl.deskripsi && (
+                                <p className="text-[11px] text-[#6B7280] mt-0.5 line-clamp-2">{tpl.deskripsi}</p>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 border border-slate-300 whitespace-nowrap">
+                              <div className="font-medium text-[#1F2937]">{formatKontrolScheduleSummary(tpl)}</div>
+                              <div className="text-[11px] text-[#6B7280] font-mono-tabular">
+                                {tpl.jamMulai}–{tpl.jamAkhir} WIB
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-3 text-center font-semibold text-[#093275] border border-slate-300 whitespace-nowrap tabular-nums">
+                              {tpl.checklist.length} item
+                            </td>
+                            <td className="py-2.5 px-3 border border-slate-300 min-w-[200px]">
+                              {assignedNames.length === 0 ? (
+                                <span className="text-[#6B7280] italic">Belum ada pegawai</span>
+                              ) : (
+                                <div className="space-y-0.5">
+                                  {assignedNames.map((name, sIdx) => (
+                                    <div key={sIdx} className="text-[11px] font-medium text-[#1F2937] leading-snug">
+                                      {assignedNames.length > 1 ? `${sIdx + 1}. ` : ''}
+                                      {name}
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-center border border-slate-300 whitespace-nowrap">
+                              <span
+                                className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold ${getStatusBadgeClass(
+                                  tpl.statusAktif
+                                )}`}
+                              >
+                                {tpl.statusAktif}
+                              </span>
+                            </td>
+                            <td
+                              className="py-2.5 px-3 text-right border border-slate-300 whitespace-nowrap"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => setKkTemplateDetail(tpl)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#093275] hover:bg-[#062152] text-white font-semibold text-[11px]"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                Detail
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               )
             )}
