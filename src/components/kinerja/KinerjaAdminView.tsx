@@ -2175,22 +2175,25 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                     </button>
                   </div>
                 </div>
-                <div className="border border-slate-200 rounded-xl overflow-hidden">
-                  <div className="hidden sm:grid grid-cols-[28px_1.1fr_1.4fr_84px] bg-[#093275] text-white text-[11px] font-bold px-2.5 py-2 gap-2">
-                    <span className="text-center">No</span>
-                    <span>Kegiatan</span>
-                    <span>Pengaturan Isian (Checklist / Kuantitas)</span>
-                    <span className="text-center">Sisip / Hapus</span>
+                <div className="border border-slate-300 rounded-xl overflow-hidden">
+                  <div className="hidden sm:grid grid-cols-[42px_1.1fr_1.4fr_88px] bg-[#093275] text-white text-[11px] font-bold border-b border-slate-300 divide-x divide-[#1E4B94]">
+                    <span className="text-center py-2 px-2">No</span>
+                    <span className="py-2 px-2.5">Kegiatan</span>
+                    <span className="py-2 px-2.5">Pengaturan Isian (Checklist / Kuantitas)</span>
+                    <span className="text-center py-2 px-2">Sisip / Hapus</span>
                   </div>
-                  <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto bg-white">
+                  <div className="divide-y divide-slate-300 max-h-72 overflow-y-auto bg-white">
                     {tplModal.checklistRows.map((row, idx) => (
                       <div
                         key={idx}
-                        className="grid grid-cols-1 sm:grid-cols-[28px_1.1fr_1.4fr_84px] items-start gap-2 px-2.5 py-2.5"
+                        className={`grid grid-cols-1 sm:grid-cols-[42px_1.1fr_1.4fr_88px] items-stretch sm:divide-x sm:divide-slate-300 ${
+                          idx % 2 === 0 ? 'bg-white' : 'bg-slate-100'
+                        }`}
                       >
-                        <span className="hidden sm:block text-center font-mono-tabular text-[#6B7280] font-semibold pt-1.5">
+                        <div className="hidden sm:flex items-start justify-center font-mono-tabular text-[#4B5563] font-semibold py-2.5 px-2">
                           {idx + 1}
-                        </span>
+                        </div>
+                        <div className="p-2.5">
                         <input
                           ref={(el) => {
                             checklistInputRefs.current[idx] = el;
@@ -2220,9 +2223,10 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                               setTimeout(() => checklistInputRefs.current[idx + 1]?.focus(), 30);
                             }
                           }}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs"
                         />
-                        <div className="space-y-1.5">
+                        </div>
+                        <div className="p-2.5 space-y-1.5">
                           <div className="flex items-center gap-1">
                             <button
                               type="button"
@@ -2320,7 +2324,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                             </div>
                           )}
                         </div>
-                        <div className="flex items-center justify-end sm:justify-center gap-1 pt-0.5">
+                        <div className="flex items-center justify-end sm:justify-center gap-1 p-2.5">
                           <button
                             type="button"
                             onClick={() => {
@@ -3958,23 +3962,23 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                 <p className="font-bold text-[#093275] mb-1.5">
                   Daftar Lengkap Kegiatan &amp; Checklist ({kkTemplateDetail.checklist.length} item):
                 </p>
-                <div className="overflow-x-auto border border-slate-200 rounded-xl">
-                  <table className="w-full text-xs text-left">
+                <div className="overflow-x-auto border border-slate-300 rounded-xl">
+                  <table className="w-full border-collapse text-xs text-left">
                     <thead className="bg-[#093275] text-white">
                       <tr>
-                        <th className="py-2 px-3 w-12 text-center">No</th>
-                        <th className="py-2 px-3">Kegiatan</th>
-                        <th className="py-2 px-3">Checklist</th>
+                        <th className="py-2 px-3 w-12 text-center border border-[#1E4B94]">No</th>
+                        <th className="py-2 px-3 border border-[#1E4B94]">Kegiatan</th>
+                        <th className="py-2 px-3 border border-[#1E4B94]">Checklist</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody>
                       {kkTemplateDetail.checklist.map((raw, idx) => {
                         const parsed = parseKontrolChecklistItem(raw);
                         return (
-                          <tr key={idx} className="hover:bg-slate-50">
-                            <td className="py-2 px-3 text-center font-mono-tabular text-[#6B7280]">{idx + 1}</td>
-                            <td className="py-2 px-3 font-semibold text-[#1F2937]">{parsed.kegiatan}</td>
-                            <td className="py-2 px-3">
+                          <tr key={idx} className={`${idx % 2 === 0 ? 'bg-white' : 'bg-slate-100'} hover:bg-blue-50/40`}>
+                            <td className="py-2 px-3 text-center font-mono-tabular text-[#4B5563] border border-slate-300">{idx + 1}</td>
+                            <td className="py-2 px-3 font-semibold text-[#1F2937] border border-slate-300">{parsed.kegiatan}</td>
+                            <td className="py-2 px-3 border border-slate-300">
                               {parsed.mode === 'quantity' ? (
                                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-blue-50 text-[#093275] border border-blue-200 text-[11px] font-bold">
                                   Kuantitas: 0 s/d {parsed.maxQuantity}{parsed.satuan ? ` ${parsed.satuan}` : ''}
@@ -4137,18 +4141,19 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
         const renderLogChecklistDetail = (log: KontrolKerjaLog, tpl?: KontrolKerjaTemplate) => {
           const items = tpl?.checklist || log.checkedItems.map((_, idx) => `Kegiatan ${idx + 1}`);
           return (
-            <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
-              <table className="w-full text-[11px] text-left">
-                <thead className="bg-slate-100 text-[#374151] border-b border-slate-200">
+            <div className="border border-slate-300 rounded-xl overflow-hidden bg-white">
+              <table className="w-full border-collapse text-[11px] text-left">
+                <thead className="bg-slate-200 text-[#1F2937]">
                   <tr>
-                    <th className="py-1.5 px-2.5 w-10 text-center">No</th>
-                    <th className="py-1.5 px-2.5">Kegiatan</th>
-                    <th className="py-1.5 px-2.5 w-40 text-center">Isian Pegawai</th>
+                    <th className="py-1.5 px-2.5 w-10 text-center border border-slate-300">No</th>
+                    <th className="py-1.5 px-2.5 border border-slate-300">Kegiatan</th>
+                    <th className="py-1.5 px-2.5 w-40 text-center border border-slate-300">Isian Pegawai</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody>
                   {items.map((raw, idx) => {
                     const parsed = parseKontrolChecklistItem(raw);
+                    const rowClass = idx % 2 === 0 ? 'bg-white' : 'bg-slate-100';
                     if (parsed.mode === 'quantity') {
                       const qVal = Number(log.itemValues?.[idx] ?? (log.checkedItems[idx] ? parsed.maxQuantity : 0));
                       const qPct = parsed.maxQuantity > 0 ? Math.round((qVal / parsed.maxQuantity) * 100) : 0;
@@ -4159,10 +4164,10 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                             ? 'bg-amber-50 text-amber-800 border-amber-200'
                             : 'bg-rose-50 text-rose-700 border-rose-200';
                       return (
-                        <tr key={idx}>
-                          <td className="py-1.5 px-2.5 text-center font-mono-tabular text-[#6B7280]">{idx + 1}</td>
-                          <td className="py-1.5 px-2.5 font-medium text-[#1F2937]">{parsed.kegiatan}</td>
-                          <td className="py-1.5 px-2.5 text-center">
+                        <tr key={idx} className={rowClass}>
+                          <td className="py-1.5 px-2.5 text-center font-mono-tabular text-[#4B5563] border border-slate-300">{idx + 1}</td>
+                          <td className="py-1.5 px-2.5 font-medium text-[#1F2937] border border-slate-300">{parsed.kegiatan}</td>
+                          <td className="py-1.5 px-2.5 text-center border border-slate-300">
                             <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-bold tabular-nums ${badgeCls}`}>
                               {qVal}/{parsed.maxQuantity}{parsed.satuan ? ` ${parsed.satuan}` : ''} ({qPct}%)
                             </span>
@@ -4172,10 +4177,10 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                     }
                     const checked = Boolean(log.checkedItems[idx]);
                     return (
-                      <tr key={idx}>
-                        <td className="py-1.5 px-2.5 text-center font-mono-tabular text-[#6B7280]">{idx + 1}</td>
-                        <td className="py-1.5 px-2.5 font-medium text-[#1F2937]">{parsed.kegiatan}</td>
-                        <td className="py-1.5 px-2.5 text-center">
+                      <tr key={idx} className={rowClass}>
+                        <td className="py-1.5 px-2.5 text-center font-mono-tabular text-[#4B5563] border border-slate-300">{idx + 1}</td>
+                        <td className="py-1.5 px-2.5 font-medium text-[#1F2937] border border-slate-300">{parsed.kegiatan}</td>
+                        <td className="py-1.5 px-2.5 text-center border border-slate-300">
                           {checked ? (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
                               <CheckCircle2 className="w-3 h-3" />
@@ -4483,17 +4488,18 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                 </div>
               </div>
 
-              <div className="border border-slate-200 rounded-xl overflow-hidden">
-                <table className="w-full text-[11px] text-left">
-                  <thead className="bg-slate-100 text-[#374151] border-b border-slate-200">
+              <div className="border border-slate-300 rounded-xl overflow-hidden">
+                <table className="w-full border-collapse text-[11px] text-left">
+                  <thead className="bg-slate-200 text-[#1F2937]">
                     <tr>
-                      <th className="py-2 px-2.5 w-8 text-center">No</th>
-                      <th className="py-2 px-2.5">Kegiatan</th>
-                      <th className="py-2 px-2.5 text-center w-52">Checklist / Kuantitas</th>
+                      <th className="py-2 px-2.5 w-8 text-center border border-slate-300">No</th>
+                      <th className="py-2 px-2.5 border border-slate-300">Kegiatan</th>
+                      <th className="py-2 px-2.5 text-center w-52 border border-slate-300">Checklist / Kuantitas</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody>
                     {kkLogEditModal.checkedItems.map((checked, idx) => {
+                      const rowBgClass = idx % 2 === 0 ? 'bg-white' : 'bg-slate-100';
                       const raw = kkLogEditModal.tpl?.checklist[idx] || `Kegiatan ${idx + 1}`;
                       const parsed = parseKontrolChecklistItem(raw);
                       if (parsed.mode === 'quantity') {
@@ -4503,10 +4509,10 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                             ? Array.from({ length: parsed.maxQuantity + 1 }, (_, n) => n)
                             : null;
                         return (
-                          <tr key={idx}>
-                            <td className="py-2 px-2.5 text-center font-mono-tabular text-[#6B7280]">{idx + 1}</td>
-                            <td className="py-2 px-2.5 font-medium text-[#1F2937]">{parsed.kegiatan}</td>
-                            <td className="py-2 px-2.5 text-center">
+                          <tr key={idx} className={rowBgClass}>
+                            <td className="py-2 px-2.5 text-center font-mono-tabular text-[#4B5563] border border-slate-300">{idx + 1}</td>
+                            <td className="py-2 px-2.5 font-medium text-[#1F2937] border border-slate-300">{parsed.kegiatan}</td>
+                            <td className="py-2 px-2.5 text-center border border-slate-300">
                               {qtyOpts ? (
                                 <select
                                   value={String(Math.max(0, Math.min(parsed.maxQuantity, qVal)))}
@@ -4559,10 +4565,10 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                         );
                       }
                       return (
-                        <tr key={idx}>
-                          <td className="py-2 px-2.5 text-center font-mono-tabular text-[#6B7280]">{idx + 1}</td>
-                          <td className="py-2 px-2.5 font-medium text-[#1F2937]">{parsed.kegiatan}</td>
-                          <td className="py-2 px-2.5">
+                        <tr key={idx} className={rowBgClass}>
+                          <td className="py-2 px-2.5 text-center font-mono-tabular text-[#4B5563] border border-slate-300">{idx + 1}</td>
+                          <td className="py-2 px-2.5 font-medium text-[#1F2937] border border-slate-300">{parsed.kegiatan}</td>
+                          <td className="py-2 px-2.5 border border-slate-300">
                             <div className="grid grid-cols-2 gap-1.5">
                               <button
                                 type="button"

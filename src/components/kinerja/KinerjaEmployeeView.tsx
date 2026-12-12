@@ -2627,17 +2627,18 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
 
               <div className="space-y-2">
                 <p className="font-bold text-[#1F2937]">Daftar Kegiatan &amp; Checklist:</p>
-                <div className="border border-slate-200 rounded-xl overflow-hidden">
-                  <table className="w-full text-xs text-left">
+                <div className="border border-slate-300 rounded-xl overflow-hidden">
+                  <table className="w-full border-collapse text-xs text-left">
                     <thead className="bg-[#093275] text-white">
                       <tr>
-                        <th className="py-2 px-3 w-10 text-center">No</th>
-                        <th className="py-2 px-3">Kegiatan</th>
-                        <th className="py-2 px-3 text-center">Checklist</th>
+                        <th className="py-2 px-3 w-10 text-center border border-[#1E4B94]">No</th>
+                        <th className="py-2 px-3 border border-[#1E4B94]">Kegiatan</th>
+                        <th className="py-2 px-3 text-center border border-[#1E4B94]">Checklist</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 bg-white">
+                    <tbody>
                       {kkModal.template.checklist.map((raw, idx) => {
+                        const rowBgClass = idx % 2 === 0 ? 'bg-white' : 'bg-slate-100';
                         const parsed = parseKontrolChecklistItem(raw);
                         if (parsed.mode === 'quantity') {
                           const rawQty = kkModal.itemValues[idx];
@@ -2655,16 +2656,16 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                               : null;
 
                           return (
-                            <tr key={`${idx}_${raw}`} className="hover:bg-slate-50/70">
-                              <td className="py-2.5 px-3 text-center font-mono-tabular text-[#6B7280]">{idx + 1}</td>
-                              <td className="py-2.5 px-3">
+                            <tr key={`${idx}_${raw}`} className={`${rowBgClass} hover:bg-blue-50/40`}>
+                              <td className="py-2.5 px-3 text-center font-mono-tabular text-[#4B5563] border border-slate-300">{idx + 1}</td>
+                              <td className="py-2.5 px-3 border border-slate-300">
                                 <p className="font-medium text-[#1F2937]">{parsed.kegiatan}</p>
                                 <p className="text-[10px] text-[#6B7280]">
                                   Target maksimal: {parsed.maxQuantity}
                                   {parsed.satuan ? ` ${parsed.satuan}` : ''}
                                 </p>
                               </td>
-                              <td className="py-2.5 px-3">
+                              <td className="py-2.5 px-3 border border-slate-300">
                                 <div className="flex flex-wrap items-center justify-center gap-2">
                                   {qtySelectOptions ? (
                                     <select
@@ -2757,10 +2758,10 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                         }
                         const sel = kkModal.itemSelections[idx] ?? (kkModal.locked ? (kkModal.checkedItems[idx] ? 'yes' : 'no') : null);
                         return (
-                          <tr key={`${idx}_${raw}`} className="hover:bg-slate-50/70">
-                            <td className="py-2.5 px-3 text-center font-mono-tabular text-[#6B7280]">{idx + 1}</td>
-                            <td className="py-2.5 px-3 font-medium text-[#1F2937]">{parsed.kegiatan}</td>
-                            <td className="py-2.5 px-3">
+                          <tr key={`${idx}_${raw}`} className={`${rowBgClass} hover:bg-blue-50/40`}>
+                            <td className="py-2.5 px-3 text-center font-mono-tabular text-[#4B5563] border border-slate-300">{idx + 1}</td>
+                            <td className="py-2.5 px-3 font-medium text-[#1F2937] border border-slate-300">{parsed.kegiatan}</td>
+                            <td className="py-2.5 px-3 border border-slate-300">
                               <div className="flex flex-wrap items-center justify-center gap-1.5">
                                 <button
                                   type="button"
@@ -3553,20 +3554,20 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                         </div>
                       </div>
 
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-xs text-left">
+                      <div className="overflow-x-auto border border-slate-300 rounded-xl">
+                        <table className="w-full border-collapse text-xs text-left">
                           <thead className="bg-[#093275] text-white">
                             <tr>
-                              <th className="py-2.5 px-3 w-12 text-center">No</th>
-                              <th className="py-2.5 px-3">Kegiatan</th>
-                              <th className="py-2.5 px-3 w-64">Ringkasan Persentase Terlaksana</th>
-                              <th className="py-2.5 px-3 w-36 text-right">Aksi</th>
+                              <th className="py-2.5 px-3 w-12 text-center border border-[#1E4B94]">No</th>
+                              <th className="py-2.5 px-3 border border-[#1E4B94]">Kegiatan</th>
+                              <th className="py-2.5 px-3 w-64 border border-[#1E4B94]">Ringkasan Persentase Terlaksana</th>
+                              <th className="py-2.5 px-3 w-36 text-right border border-[#1E4B94]">Aksi</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-slate-100">
+                          <tbody>
                             {t.checklist.length === 0 ? (
                               <tr>
-                                <td colSpan={4} className="py-5 px-3 text-center text-[#6B7280]">
+                                <td colSpan={4} className="py-5 px-3 text-center text-[#6B7280] border border-slate-300 bg-white">
                                   Belum ada daftar kegiatan pada form kontrol kerja ini.
                                 </td>
                               </tr>
@@ -3607,9 +3608,9 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                                       : 'bg-rose-500';
 
                                 return (
-                                  <tr key={idx} className="hover:bg-slate-50">
-                                    <td className="py-2.5 px-3 text-center font-mono-tabular text-[#6B7280]">{idx + 1}</td>
-                                    <td className="py-2.5 px-3">
+                                  <tr key={idx} className={`${idx % 2 === 0 ? 'bg-white' : 'bg-slate-100'} hover:bg-blue-50/40`}>
+                                    <td className="py-2.5 px-3 text-center font-mono-tabular text-[#4B5563] border border-slate-300">{idx + 1}</td>
+                                    <td className="py-2.5 px-3 border border-slate-300">
                                       <p className="font-semibold text-[#1F2937]">{parsed.kegiatan}</p>
                                       <p className="text-[10px] text-[#6B7280]">
                                         {parsed.mode === 'quantity'
@@ -3617,9 +3618,9 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                                           : `Opsi: ${parsed.positifLabel} / ${parsed.negatifLabel}`}
                                       </p>
                                     </td>
-                                    <td className="py-2.5 px-3">
+                                    <td className="py-2.5 px-3 border border-slate-300">
                                       {totalSub === 0 ? (
-                                        <span className="inline-block px-2 py-0.5 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-600">
+                                        <span className="inline-block px-2 py-0.5 rounded-lg text-[10px] font-bold bg-slate-200 text-slate-700">
                                           Belum ada pengisian
                                         </span>
                                       ) : (
@@ -3632,13 +3633,13 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                                               {summarySubLabel}
                                             </span>
                                           </div>
-                                          <div className="h-1.5 w-full max-w-[190px] rounded-full bg-slate-100 overflow-hidden">
+                                          <div className="h-1.5 w-full max-w-[190px] rounded-full bg-slate-200 overflow-hidden">
                                             <div className={`h-full rounded-full ${barColorClass}`} style={{ width: `${itemPct}%` }} />
                                           </div>
                                         </div>
                                       )}
                                     </td>
-                                    <td className="py-2.5 px-3 text-right">
+                                    <td className="py-2.5 px-3 text-right border border-slate-300">
                                       <button
                                         type="button"
                                         onClick={() => {
@@ -3746,21 +3747,22 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
         const renderLogChecklistDetail = (log: KontrolKerjaLog, tpl?: KontrolKerjaTemplate) => {
           const items = tpl?.checklist || log.checkedItems.map((_, idx) => `Kegiatan ${idx + 1}`);
           return (
-            <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
-              <table className="w-full text-[11px] text-left">
-                <thead className="bg-slate-100 text-[#374151] border-b border-slate-200">
+            <div className="border border-slate-300 rounded-xl overflow-hidden bg-white">
+              <table className="w-full border-collapse text-[11px] text-left">
+                <thead className="bg-slate-200 text-[#1F2937]">
                   <tr>
-                    <th className="py-1.5 px-2.5 w-10 text-center">No</th>
-                    <th className="py-1.5 px-2.5">Kegiatan</th>
-                    <th className="py-1.5 px-2.5 w-36 text-center">Isian Pegawai</th>
+                    <th className="py-1.5 px-2.5 w-10 text-center border border-slate-300">No</th>
+                    <th className="py-1.5 px-2.5 border border-slate-300">Kegiatan</th>
+                    <th className="py-1.5 px-2.5 w-36 text-center border border-slate-300">Isian Pegawai</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody>
                   {items.map((raw, idx) => {
                     const parsed = parseKontrolChecklistItem(raw);
                     const isHighlighted =
                       penilaiKkRekapModal.selectedTemplateId === log.templateId &&
                       penilaiKkRekapModal.highlightKegiatanIndex === idx;
+                    const rowClass = isHighlighted ? 'bg-blue-50' : idx % 2 === 0 ? 'bg-white' : 'bg-slate-100';
                     if (parsed.mode === 'quantity') {
                       const qVal = Number(log.itemValues?.[idx] ?? (log.checkedItems[idx] ? parsed.maxQuantity : 0));
                       const qPct = parsed.maxQuantity > 0 ? Math.round((qVal / parsed.maxQuantity) * 100) : 0;
@@ -3771,12 +3773,12 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                             ? 'bg-amber-50 text-amber-800 border-amber-200'
                             : 'bg-rose-50 text-rose-700 border-rose-200';
                       return (
-                        <tr key={idx} className={isHighlighted ? 'bg-blue-50/80' : ''}>
-                          <td className="py-1.5 px-2.5 text-center font-mono-tabular text-[#6B7280]">{idx + 1}</td>
-                          <td className={`py-1.5 px-2.5 font-medium ${isHighlighted ? 'text-[#093275] font-bold' : 'text-[#1F2937]'}`}>
+                        <tr key={idx} className={rowClass}>
+                          <td className="py-1.5 px-2.5 text-center font-mono-tabular text-[#4B5563] border border-slate-300">{idx + 1}</td>
+                          <td className={`py-1.5 px-2.5 font-medium border border-slate-300 ${isHighlighted ? 'text-[#093275] font-bold' : 'text-[#1F2937]'}`}>
                             {parsed.kegiatan}
                           </td>
-                          <td className="py-1.5 px-2.5 text-center">
+                          <td className="py-1.5 px-2.5 text-center border border-slate-300">
                             <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-bold tabular-nums ${badgeCls}`}>
                               {qVal}/{parsed.maxQuantity}{parsed.satuan ? ` ${parsed.satuan}` : ''} ({qPct}%)
                             </span>
@@ -3786,12 +3788,12 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                     }
                     const checked = Boolean(log.checkedItems[idx]);
                     return (
-                      <tr key={idx} className={isHighlighted ? 'bg-blue-50/80' : ''}>
-                        <td className="py-1.5 px-2.5 text-center font-mono-tabular text-[#6B7280]">{idx + 1}</td>
-                        <td className={`py-1.5 px-2.5 font-medium ${isHighlighted ? 'text-[#093275] font-bold' : 'text-[#1F2937]'}`}>
+                      <tr key={idx} className={rowClass}>
+                        <td className="py-1.5 px-2.5 text-center font-mono-tabular text-[#4B5563] border border-slate-300">{idx + 1}</td>
+                        <td className={`py-1.5 px-2.5 font-medium border border-slate-300 ${isHighlighted ? 'text-[#093275] font-bold' : 'text-[#1F2937]'}`}>
                           {parsed.kegiatan}
                         </td>
-                        <td className="py-1.5 px-2.5 text-center">
+                        <td className="py-1.5 px-2.5 text-center border border-slate-300">
                           {checked ? (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
                               <CheckCircle2 className="w-3 h-3" />
