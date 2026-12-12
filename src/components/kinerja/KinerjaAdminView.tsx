@@ -2176,17 +2176,17 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                   </div>
                 </div>
                 <div className="border border-slate-300 rounded-xl overflow-hidden">
-                  <div className="hidden sm:grid grid-cols-[42px_1.1fr_1.4fr_88px] bg-[#093275] text-white text-[11px] font-bold border-b border-slate-300 divide-x divide-[#1E4B94]">
+                  <div className="hidden sm:grid grid-cols-[42px_1.1fr_1.4fr_118px] bg-[#093275] text-white text-[11px] font-bold border-b border-slate-300 divide-x divide-[#1E4B94]">
                     <span className="text-center py-2 px-2">No</span>
                     <span className="py-2 px-2.5">Kegiatan</span>
                     <span className="py-2 px-2.5">Pengaturan Isian (Checklist / Kuantitas)</span>
-                    <span className="text-center py-2 px-2">Sisip / Hapus</span>
+                    <span className="text-center py-2 px-2">Aksi</span>
                   </div>
                   <div className="divide-y divide-slate-300 max-h-72 overflow-y-auto bg-white">
                     {tplModal.checklistRows.map((row, idx) => (
                       <div
                         key={idx}
-                        className={`grid grid-cols-1 sm:grid-cols-[42px_1.1fr_1.4fr_88px] items-stretch sm:divide-x sm:divide-slate-300 ${
+                        className={`grid grid-cols-1 sm:grid-cols-[42px_1.1fr_1.4fr_118px] items-stretch sm:divide-x sm:divide-slate-300 ${
                           idx % 2 === 0 ? 'bg-white' : 'bg-slate-100'
                         }`}
                       >
@@ -2360,6 +2360,19 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                             title="Hapus baris"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = [...tplModal.checklistRows];
+                              next.splice(idx + 1, 0, { ...row });
+                              setTplModal({ ...tplModal, checklistRows: next });
+                              setTimeout(() => checklistInputRefs.current[idx + 1]?.focus(), 30);
+                            }}
+                            className="p-1.5 rounded-lg text-[#093275] hover:bg-blue-50"
+                            title="Duplikat baris"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       </div>
@@ -4085,6 +4098,48 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   Hapus
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const tpl = kkTemplateDetail;
+                    setKkTemplateDetail(null);
+                    setTplModal({
+                      isNew: true,
+                      nama: `${tpl.nama} (Salinan)`.slice(0, 140),
+                      deskripsi: tpl.deskripsi,
+                      checklistRows:
+                        tpl.checklist.length > 0
+                          ? tpl.checklist.map(parseKontrolChecklistItem)
+                          : [
+                              {
+                                mode: 'boolean',
+                                kegiatan: '',
+                                positifLabel: DEFAULT_CHECKLIST_POSITIF,
+                                negatifLabel: DEFAULT_CHECKLIST_NEGATIF,
+                                maxQuantity: 30,
+                                satuan: 'santri',
+                              },
+                            ],
+                      assignedStaffIds: [...tpl.assignedStaffIds],
+                      frekuensi: tpl.frekuensi,
+                      hariPelaksanaan: [...tpl.hariPelaksanaan],
+                      tanggalKhususMulai: tpl.tanggalKhususMulai,
+                      tanggalKhususAkhir: tpl.tanggalKhususAkhir,
+                      jamMulai: tpl.jamMulai,
+                      jamAkhir: tpl.jamAkhir,
+                      wajibCatatan: tpl.wajibCatatan,
+                      wajibDokumentasi: tpl.wajibDokumentasi,
+                      kpiId: tpl.kpiId,
+                      programKerjaId: tpl.programKerjaId,
+                      statusAktif: tpl.statusAktif,
+                    });
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50 text-[#093275] hover:bg-blue-100 font-semibold"
+                  title="Duplikat Kontrol Kerja Rutin ini menjadi baru"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  Duplikat
                 </button>
               </div>
               <button
