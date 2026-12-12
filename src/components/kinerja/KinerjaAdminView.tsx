@@ -2780,7 +2780,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
 
       {/* KPI Create/Edit Modal */}
       {kpiModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
             <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between">
               <h3 className="font-bold text-sm">{kpiModal.isNew ? 'Tetapkan KPI Pegawai' : 'Edit KPI Pegawai'}</h3>
@@ -2967,7 +2967,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
         const totalItems = linkedLogs.reduce((acc, l) => acc + (Number(l.totalItems) || 0), 0);
 
         return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
           <div className={`bg-white rounded-2xl shadow-xl border border-slate-200 w-full ${linkedTpls.length > 0 ? 'max-w-2xl' : 'max-w-md'} max-h-[90vh] flex flex-col overflow-hidden text-xs`}>
             <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between shrink-0">
               <h3 className="font-bold text-sm">Penilaian KPI Pegawai</h3>
@@ -3524,7 +3524,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
 
         return (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 sm:p-4"
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-3 sm:p-4"
             onClick={() => setKpiPullModal(null)}
           >
             <div
