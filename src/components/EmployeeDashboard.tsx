@@ -1898,7 +1898,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                         </p>
                       )}
                     </div>
-                    <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                    <div className="shrink-0">
                       {todayApprovedCuti || todayApprovedIzin ? (
                         <span className="text-xs font-extrabold uppercase tracking-wide">{badgeRightText}</span>
                       ) : !todayAttendance ? (
@@ -1910,7 +1910,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                               setShowHolidayCheckInModal(true);
                             }}
                             disabled={submitting}
-                            className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-2.5 sm:px-3 py-1.5 inline-flex items-center justify-center gap-1.5 text-[11px] sm:text-xs font-extrabold whitespace-nowrap transition-colors disabled:opacity-50 shadow-sm"
+                            className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 inline-flex items-center justify-center gap-1.5 text-xs font-extrabold whitespace-nowrap transition-colors disabled:opacity-50 shadow-sm"
                           >
                             <Calendar className="w-3.5 h-3.5 shrink-0" />
                             <span>{submitting ? 'Memvalidasi...' : 'Check In Libur'}</span>
@@ -1927,7 +1927,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                               }
                             }}
                             disabled={submitting}
-                            className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 inline-flex items-center justify-center gap-1.5 text-[11px] sm:text-xs font-extrabold whitespace-nowrap transition-colors disabled:opacity-50 shadow-sm"
+                            className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 inline-flex items-center justify-center gap-1.5 text-xs font-extrabold whitespace-nowrap transition-colors disabled:opacity-50 shadow-sm"
                           >
                             <MapPin className="w-3.5 h-3.5 shrink-0" />
                             <span>{submitting ? 'Memvalidasi...' : 'Check In'}</span>
@@ -1945,7 +1945,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                             }
                           }}
                           disabled={submitting}
-                          className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white px-2.5 sm:px-3 py-1.5 inline-flex items-center justify-center gap-1.5 text-[11px] sm:text-xs font-extrabold whitespace-nowrap transition-colors disabled:opacity-50 shadow-sm"
+                          className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white px-3 py-2 inline-flex items-center justify-center gap-1.5 text-xs font-extrabold whitespace-nowrap transition-colors disabled:opacity-50 shadow-sm"
                         >
                           <MapPin className="w-3.5 h-3.5 shrink-0" />
                           <span>
@@ -1957,20 +1957,11 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                           </span>
                         </button>
                       ) : (
-                        <span className="rounded-xl bg-white/80 border border-[#9CE8BD] text-[#065F46] px-2.5 py-1 inline-flex items-center gap-1 text-[11px] font-extrabold whitespace-nowrap">
+                        <span className="rounded-xl bg-white/80 border border-[#9CE8BD] text-[#065F46] px-3 py-1.5 inline-flex items-center gap-1.5 text-xs font-extrabold whitespace-nowrap">
                           <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                           <span>Sudah Check Out</span>
                         </span>
                       )}
-                      <button
-                        type="button"
-                        onClick={loadAll}
-                        disabled={loading}
-                        title="Muat ulang status"
-                        className="p-1.5 rounded-lg bg-white/60 hover:bg-white transition-colors"
-                      >
-                        <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-                      </button>
                     </div>
                   </div>
                 );

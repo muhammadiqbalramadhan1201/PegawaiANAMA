@@ -1024,7 +1024,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
             ) : (
               <div className="space-y-4">
                 {/* Quick Summary Counters */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                   {access?.kontrolKerja && (
                     <button
                       type="button"
@@ -1067,7 +1067,9 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                     <button
                       type="button"
                       onClick={() => openModuleSubtab(access?.programKerja ? 'program_kerja' : 'lpj')}
-                      className="relative p-3 rounded-2xl bg-[#F7F9FC] border border-slate-100 hover:border-[#093275] text-left transition-colors"
+                      className={`relative p-3 rounded-2xl bg-[#F7F9FC] border border-slate-100 hover:border-[#093275] text-left transition-colors ${
+                        access?.kontrolKerja && access?.kpi ? 'col-span-2 sm:col-span-1' : ''
+                      }`}
                     >
                       {openPeriodCounts.prokerPending + openPeriodCounts.lpjPending > 0 && (
                         <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow ring-2 ring-white tabular-nums">
