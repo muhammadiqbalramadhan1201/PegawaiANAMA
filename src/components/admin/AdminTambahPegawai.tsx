@@ -77,9 +77,11 @@ import type {
 } from '../../types/app';
 import { useRegisterBackOverlay } from '../../hooks/useDashboardBackNavigation';
 import { DokumentasiModal, type DokumentasiPreviewItem } from '../DokumentasiModal';
+import { SuratPerizinanModal, type SuratPerizinanTarget } from '../SuratPerizinanModal';
 
 interface AdminTambahPegawaiProps {
   schoolName?: string;
+  schoolLogoUrl?: string;
   staffList: StaffProfile[];
   geofences: GeofenceLocation[];
   attendanceList?: AttendanceRecord[];
@@ -142,6 +144,7 @@ const INITIAL_FORM = () => ({
 
 export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
   schoolName = "Ma'had An-Nama'",
+  schoolLogoUrl = '',
   staffList,
   geofences,
   attendanceList = [],
@@ -211,6 +214,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
   const [deletingCuti, setDeletingCuti] = useState(false);
   const [reviewBusyId, setReviewBusyId] = useState<string | null>(null);
   const [docPreview, setDocPreview] = useState<DokumentasiPreviewItem | null>(null);
+  const [viewingPermitForm, setViewingPermitForm] = useState<SuratPerizinanTarget | null>(null);
   const [confirmDeleteStaff, setConfirmDeleteStaff] = useState<StaffProfile | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [showFormPassword, setShowFormPassword] = useState(false);
@@ -251,6 +255,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
   useRegisterBackOverlay(Boolean(viewProfile), () => setViewProfile(null));
   useRegisterBackOverlay(Boolean(viewSalaryStaff), () => setViewSalaryStaff(null));
   useRegisterBackOverlay(Boolean(viewRiwayatStaff), () => setViewRiwayatStaff(null));
+  useRegisterBackOverlay(Boolean(viewingPermitForm), () => setViewingPermitForm(null));
   useRegisterBackOverlay(Boolean(editingAtt), () => setEditingAtt(null));
   useRegisterBackOverlay(Boolean(confirmDeleteAtt), () => setConfirmDeleteAtt(null));
   useRegisterBackOverlay(Boolean(editingIzin), () => setEditingIzin(null));
@@ -1117,6 +1122,13 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                                           </button>
                                         </>
                                       )}
+                                      <button
+                                        type="button"
+                                        onClick={() => setViewingPermitForm({ kind: 'cuti', data: c })}
+                                        className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[#1F2937] text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                                      >
+                                        <Eye className="w-3 h-3" /> Lihat Form
+                                      </button>
                                       {sanitizeSafeUrl(c.lampiranUrl) && (
                                         <button
                                           type="button"
@@ -1134,7 +1146,15 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                                       {c.statusAkhir === 'DISETUJUI' && (
                                         <button
                                           type="button"
-                                          onClick={() => downloadSuratCutiPdf(schoolName, c, staffList, viewRiwayatStaff)}
+                                          onClick={() =>
+                                            void downloadSuratCutiPdf(
+                                              schoolName,
+                                              c,
+                                              staffList,
+                                              viewRiwayatStaff,
+                                              { schoolLogoUrl: sanitizeSafeUrl(schoolLogoUrl) || undefined }
+                                            )
+                                          }
                                           className="px-2.5 py-1 rounded-lg bg-[#093275] hover:bg-[#062152] text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
                                         >
                                           <Download className="w-3 h-3" /> Unduh PDF
@@ -1270,6 +1290,13 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                                         </button>
                                       </>
                                     )}
+                                    <button
+                                      type="button"
+                                      onClick={() => setViewingPermitForm({ kind: 'izin', data: i })}
+                                      className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[#1F2937] text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                                    >
+                                      <Eye className="w-3 h-3" /> Lihat Form
+                                    </button>
                                     {sanitizeSafeUrl(i.lampiranUrl) && (
                                       <button
                                         type="button"
@@ -1287,7 +1314,15 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                                     {i.status === 'DISETUJUI' && (
                                       <button
                                         type="button"
-                                        onClick={() => downloadSuratIzinPdf(schoolName, i, staffList, viewRiwayatStaff)}
+                                        onClick={() =>
+                                          void downloadSuratIzinPdf(
+                                            schoolName,
+                                            i,
+                                            staffList,
+                                            viewRiwayatStaff,
+                                            { schoolLogoUrl: sanitizeSafeUrl(schoolLogoUrl) || undefined }
+                                          )
+                                        }
                                         className="px-2.5 py-1 rounded-lg bg-[#093275] hover:bg-[#062152] text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
                                       >
                                         <Download className="w-3 h-3" /> Unduh PDF
@@ -3235,6 +3270,15 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
       )}
 
       <DokumentasiModal doc={docPreview} onClose={() => setDocPreview(null)} />
+
+      <SuratPerizinanModal
+        target={viewingPermitForm}
+        school={{ namaSekolah: schoolName, logoHeaderUrl: schoolLogoUrl }}
+        directory={staffList}
+        currentStaff={viewRiwayatStaff ?? undefined}
+        canDownload={true}
+        onClose={() => setViewingPermitForm(null)}
+      />
     </div>
   );
 };

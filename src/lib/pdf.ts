@@ -169,56 +169,249 @@ function findDirectoryPerson(
   return undefined;
 }
 
-function drawPengesahanColumn(
+async function createWatermarkedLogoDataUrl(
+  asset: LoadedImageAsset,
+  opacity = 0.085
+): Promise<LoadedImageAsset | null> {
+  if (typeof document === 'undefined') return null;
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const targetW = Math.min(720, Math.max(240, img.naturalWidth || img.width || 360));
+      const aspect =
+        (img.naturalWidth || img.width || 1) / Math.max(1, img.naturalHeight || img.height || 1);
+      const targetH = Math.max(120, Math.round(targetW / aspect));
+      const canvas = document.createElement('canvas');
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        resolve(null);
+        return;
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, targetW, targetH);
+      ctx.globalAlpha = opacity;
+      ctx.drawImage(img, 0, 0, targetW, targetH);
+      resolve({
+        dataUrl: canvas.toDataURL('image/png'),
+        format: 'PNG',
+        width: targetW,
+        height: targetH,
+      });
+    };
+    img.onerror = () => resolve(null);
+    img.src = asset.dataUrl;
+  });
+}
+
+function drawFormalSuratKopAndWatermark(
   doc: jsPDF,
-  centerX: number,
+  params: {
+    schoolName: string;
+    formTitle: string;
+    requestId: string;
+    statusLabel: string;
+    logoData: LoadedImageAsset | null;
+    watermarkData: LoadedImageAsset | null;
+    marginX: number;
+  }
+): number {
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const contentW = pageW - params.marginX * 2;
+
+  // Background centered logo watermark (drawn first so transparent boxes/tables show it cleanly)
+  if (params.watermarkData) {
+    try {
+      const wmSize = 104;
+      drawFittedImage(
+        doc,
+        params.watermarkData,
+        (pageW - wmSize) / 2,
+        (pageH - wmSize) / 2 + 4,
+        wmSize,
+        wmSize
+      );
+    } catch {
+      // skip invalid watermark image
+    }
+  }
+
+  // Outer formal page frame
+  doc.setDrawColor(203, 213, 225);
+  doc.setLineWidth(0.35);
+  doc.rect(params.marginX - 4, 10, contentW + 8, pageH - 20, 'S');
+
+  // Kop Surat
+  const topY = 15;
+  if (params.logoData) {
+    try {
+      drawFittedImage(doc, params.logoData, params.marginX, topY, 17, 17);
+    } catch {
+      // skip invalid logo
+    }
+  }
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12.5);
+  doc.setTextColor(9, 50, 117);
+  doc.text((params.schoolName || 'LEMBAGA').toUpperCase(), pageW / 2, topY + 5.2, {
+    align: 'center',
+  });
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10.5);
+  doc.setTextColor(17, 24, 39);
+  doc.text(params.formTitle, pageW / 2, topY + 11.2, { align: 'center' });
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(75, 85, 99);
+  doc.text('Dokumen Resmi Kepegawaian · Sistem Informasi Pegawai', pageW / 2, topY + 16, {
+    align: 'center',
+  });
+
+  // Formal double horizontal rule
+  const ruleY = topY + 20.5;
+  doc.setDrawColor(9, 50, 117);
+  doc.setLineWidth(0.8);
+  doc.line(params.marginX, ruleY, pageW - params.marginX, ruleY);
+  doc.setLineWidth(0.25);
+  doc.line(params.marginX, ruleY + 1.2, pageW - params.marginX, ruleY + 1.2);
+
+  // Meta bar: ID Pengajuan & Status stamp
+  const metaY = ruleY + 5.5;
+  doc.setDrawColor(203, 213, 225);
+  doc.setLineWidth(0.3);
+  doc.rect(params.marginX, metaY, contentW, 9.5, 'S');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(75, 85, 99);
+  doc.text('ID Pengajuan :', params.marginX + 3, metaY + 6.1);
+  doc.setFont('courier', 'bold');
+  doc.setTextColor(17, 24, 39);
+  doc.text(params.requestId, params.marginX + 30, metaY + 6.1);
+
+  const badgeW = 30;
+  const badgeX = pageW - params.marginX - badgeW - 2.5;
+  const isApproved = params.statusLabel === 'DISETUJUI';
+  const isRejected = params.statusLabel === 'DITOLAK';
+  if (isApproved) {
+    doc.setDrawColor(5, 150, 105);
+    doc.setTextColor(4, 120, 87);
+  } else if (isRejected) {
+    doc.setDrawColor(220, 38, 38);
+    doc.setTextColor(185, 28, 28);
+  } else {
+    doc.setDrawColor(217, 119, 6);
+    doc.setTextColor(180, 83, 9);
+  }
+  doc.setLineWidth(0.45);
+  doc.rect(badgeX, metaY + 1.8, badgeW, 5.9, 'S');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.8);
+  doc.text(params.statusLabel, badgeX + badgeW / 2, metaY + 5.8, { align: 'center' });
+
+  return metaY + 13.5;
+}
+
+function drawFormalPengesahanBox(
+  doc: jsPDF,
+  x: number,
   y: number,
+  w: number,
+  h: number,
   roleLabel: string,
+  statusWord: string,
   timestamp: string,
   personName: string,
   niy: string
 ) {
+  doc.setDrawColor(203, 213, 225);
+  doc.setLineWidth(0.28);
+  doc.rect(x, y, w, h, 'S');
+
+  const cx = x + w / 2;
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.5);
-  doc.setTextColor(31, 41, 55);
-  doc.text(roleLabel, centerX, y, { align: 'center' });
+  doc.setFontSize(8);
+  doc.setTextColor(55, 65, 81);
+  doc.text(roleLabel, cx, y + 5.2, { align: 'center' });
+
+  // Verification stamp
+  const isRejected = statusWord === 'DITOLAK';
+  const isPending = statusWord === 'MENUNGGU';
+  if (isRejected) {
+    doc.setDrawColor(220, 38, 38);
+    doc.setTextColor(185, 28, 28);
+  } else if (isPending) {
+    doc.setDrawColor(217, 119, 6);
+    doc.setTextColor(180, 83, 9);
+  } else {
+    doc.setDrawColor(5, 150, 105);
+    doc.setTextColor(4, 120, 87);
+  }
+  const stampW = Math.min(w - 10, 30);
+  doc.setLineWidth(0.35);
+  doc.rect(cx - stampW / 2, y + 8, stampW, 5.5, 'S');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.2);
+  doc.text(statusWord, cx, y + 11.8, { align: 'center' });
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
-  doc.setTextColor(75, 85, 99);
-  doc.text(timestamp || '-', centerX, y + 4.8, { align: 'center' });
+  doc.setFontSize(7.3);
+  doc.setTextColor(107, 114, 128);
+  doc.text(timestamp || '-', cx, y + 17.5, { align: 'center' });
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.5);
+  doc.setFontSize(8.3);
   doc.setTextColor(9, 50, 117);
   const safeName = personName || '-';
-  doc.text(safeName, centerX, y + 10.5, { align: 'center' });
-  const textW = Math.min(54, Math.max(24, doc.getTextWidth(safeName)));
+  doc.text(safeName, cx, y + h - 7.5, { align: 'center', maxWidth: w - 5 });
+  const textW = Math.min(w - 8, Math.max(22, doc.getTextWidth(safeName)));
   doc.setDrawColor(9, 50, 117);
-  doc.setLineWidth(0.3);
-  doc.line(centerX - textW / 2, y + 11.4, centerX + textW / 2, y + 11.4);
+  doc.setLineWidth(0.28);
+  doc.line(cx - textW / 2, y + h - 6.5, cx + textW / 2, y + h - 6.5);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
+  doc.setFontSize(7.5);
   doc.setTextColor(75, 85, 99);
-  doc.text(`NIY : ${niy || '-'}`, centerX, y + 15.8, { align: 'center' });
+  doc.text(`NIY : ${niy || '-'}`, cx, y + h - 2.6, { align: 'center' });
 }
 
-export function downloadSuratIzinPdf(
+export interface SuratPdfOptions {
+  schoolLogoUrl?: string;
+}
+
+export async function downloadSuratIzinPdf(
   schoolName: string,
   izin: IzinRequest,
   directory?: Array<StaffDirectoryEntry | StaffProfile>,
-  currentStaff?: StaffProfile
+  currentStaff?: StaffProfile | StaffDirectoryEntry,
+  options?: SuratPdfOptions
 ) {
   if (izin.status !== 'DISETUJUI') {
     throw new Error('PDF izin hanya dapat diunduh setelah disetujui administrator.');
   }
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageW = doc.internal.pageSize.getWidth();
-  const marginX = 14;
+  const pageH = doc.internal.pageSize.getHeight();
+  const marginX = 16;
   const contentW = pageW - marginX * 2;
 
-  addHeader(doc, schoolName, 'FORM PENGAJUAN IZIN', 'Dokumen resmi pengajuan izin pegawai');
+  const logoData = options?.schoolLogoUrl ? await fetchImageAsDataUrl(options.schoolLogoUrl) : null;
+  const watermarkData = logoData ? await createWatermarkedLogoDataUrl(logoData, 0.085) : null;
+
+  let y = drawFormalSuratKopAndWatermark(doc, {
+    schoolName,
+    formTitle: 'FORMULIR PENGAJUAN IZIN TIDAK MASUK',
+    requestId: izin.id,
+    statusLabel: izin.status,
+    logoData,
+    watermarkData,
+    marginX,
+  });
 
   const applicant =
     findDirectoryPerson(directory, { id: izin.staffId, usernameOrName: izin.nama }) ||
@@ -233,128 +426,157 @@ export function downloadSuratIzinPdf(
   const adminName = adminPerson?.namaLengkap || izin.reviewedBy || 'Administrator';
   const adminNiy = adminPerson?.niy || '-';
 
-  // ID Pengajuan box
-  let y = 29;
-  doc.setFillColor(248, 250, 252);
-  doc.setDrawColor(203, 213, 225);
-  doc.setLineWidth(0.35);
-  doc.roundedRect(marginX, y, contentW, 9, 1.5, 1.5, 'FD');
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9);
-  doc.setTextColor(9, 50, 117);
-  doc.text('ID Pengajuan :', marginX + 3, y + 5.8);
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(31, 41, 55);
-  doc.text(izin.id, marginX + 52, y + 5.8);
-
   const sectionRows = new Set([0, 4]);
   const statusRowIndex = 11;
+  const bodyRows: Array<Array<string | { content: string; colSpan: number }>> = [
+    [{ content: 'I. DATA PEGAWAI', colSpan: 2 }],
+    ['Nama Pegawai', `: ${applicantName}`],
+    ['NIY', `: ${applicantNiy}`],
+    ['Jabatan', `: ${applicantJabatan}`],
+    [{ content: 'II. DATA IZIN', colSpan: 2 }],
+    ['Jenis Izin', `: ${izin.jenisIzin}`],
+    ['Tanggal Izin', `: ${formatTanggalID(izin.tanggal)}`],
+    ['Keterangan / Alasan', `: ${izin.alasan || '-'}`],
+    ['Pelimpahan Tugas', `: ${izin.penggantiNama || '-'}`],
+    ['NIY Pengganti', `: ${penggantiNiy}`],
+    ['Tugas Pelimpahan', `: ${izin.tugasDilimpahkan || '-'}`],
+    ['Status', `: ${izin.status}`],
+  ];
+  if (izin.catatanAdmin) {
+    bodyRows.push(['Catatan Admin', `: ${izin.catatanAdmin}`]);
+  }
 
   autoTable(doc, {
-    startY: y + 12,
+    startY: y,
     margin: { left: marginX, right: marginX },
-    body: [
-      [{ content: 'DATA PEGAWAI', colSpan: 2 }],
-      ['Nama Pegawai :', applicantName],
-      ['NIY :', applicantNiy],
-      ['Jabatan :', applicantJabatan],
-      [{ content: 'DATA IZIN', colSpan: 2 }],
-      ['Jenis Izin :', izin.jenisIzin],
-      ['Tanggal Izin :', formatTanggalID(izin.tanggal)],
-      ['Keterangan / Alasan :', izin.alasan || '-'],
-      ['Pelimpahan Tugas :', izin.penggantiNama || '-'],
-      ['NIY :', penggantiNiy],
-      ['Tugas Pelimpahan :', izin.tugasDilimpahkan || '-'],
-      ['Status :', izin.status],
-    ],
+    body: bodyRows,
     theme: 'grid',
     styles: {
-      fontSize: 9,
-      cellPadding: 2.6,
+      fontSize: 8.8,
+      cellPadding: { top: 2.3, bottom: 2.3, left: 2.8, right: 2.8 },
       lineColor: [203, 213, 225],
       lineWidth: 0.25,
       textColor: [31, 41, 55],
+      fillColor: false as unknown as [number, number, number],
     },
     columnStyles: {
-      0: { cellWidth: 50, fontStyle: 'bold', textColor: [55, 65, 81] },
+      0: { cellWidth: 46, fontStyle: 'bold', textColor: [55, 65, 81] },
     },
     didParseCell: (data) => {
+      // Keep cell fills transparent so background logo watermark shows cleanly
+      data.cell.styles.fillColor = false as unknown as [number, number, number];
       if (sectionRows.has(data.row.index)) {
-        data.cell.styles.fillColor = [239, 246, 255];
         data.cell.styles.textColor = [9, 50, 117];
         data.cell.styles.fontStyle = 'bold';
         data.cell.styles.fontSize = 9;
       }
       if (data.row.index === statusRowIndex && data.column.index === 1) {
         data.cell.styles.fontStyle = 'bold';
-        data.cell.styles.textColor = [5, 150, 105];
+        data.cell.styles.textColor = [4, 120, 87];
       }
     },
   });
 
-  y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || 140) + 5;
-  if (y > 240) {
+  y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || 145) + 5;
+  if (y > 230) {
     doc.addPage();
     y = 20;
   }
 
-  // Pernyataan box
-  doc.setFillColor(248, 250, 252);
+  // III. Pernyataan box (border only, transparent background)
   doc.setDrawColor(203, 213, 225);
-  doc.roundedRect(marginX, y, contentW, 14, 1.5, 1.5, 'FD');
+  doc.setLineWidth(0.3);
+  doc.rect(marginX, y, contentW, 16, 'S');
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(9, 50, 117);
-  doc.text('Pernyataan :', marginX + 3, y + 5.2);
+  doc.text('III. PERNYATAAN PEMOHON', marginX + 3, y + 5.5);
   doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
   doc.setTextColor(31, 41, 55);
-  doc.text('Saya mengisi form izin dengan jujur dan bertanggungjawab.', marginX + 3, y + 10.5);
+  doc.text('Saya mengisi form izin ini dengan jujur dan bertanggungjawab.', marginX + 3, y + 11.4);
 
-  // Pengesahan
+  // IV. Pengesahan
   y += 22;
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9.5);
+  doc.setFontSize(9);
   doc.setTextColor(9, 50, 117);
-  doc.text('Pengesahan', marginX, y);
+  doc.text('IV. PENGESAHAN', marginX, y);
 
-  y += 7;
-  drawPengesahanColumn(
+  y += 3.5;
+  const colGap = 6;
+  const colW = (contentW - colGap) / 2;
+  const boxH = 34;
+  drawFormalPengesahanBox(
     doc,
-    marginX + contentW * 0.25,
+    marginX,
     y,
-    'Diajukan',
+    colW,
+    boxH,
+    'Diajukan Oleh',
+    'DIAJUKAN',
     formatJakartaDateTime(izin.createdAt),
     applicantName,
     applicantNiy
   );
-  drawPengesahanColumn(
+  drawFormalPengesahanBox(
     doc,
-    marginX + contentW * 0.75,
+    marginX + colW + colGap,
     y,
+    colW,
+    boxH,
     'Disetujui Admin / Kepegawaian',
+    izin.status,
     formatJakartaDateTime(izin.reviewedAt),
     adminName,
     adminNiy
   );
 
+  // Footer
+  doc.setDrawColor(226, 232, 240);
+  doc.setLineWidth(0.25);
+  doc.line(marginX, pageH - 18, pageW - marginX, pageH - 18);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(107, 114, 128);
+  doc.text(
+    `Dokumen resmi kepegawaian ${schoolName || 'APP PEGAWAI'} · Diverifikasi secara elektronik`,
+    pageW / 2,
+    pageH - 13.5,
+    { align: 'center' }
+  );
+
   doc.save(`Form_Izin_${applicantName.replace(/\s+/g, '_')}_${izin.tanggal}.pdf`);
 }
 
-export function downloadSuratCutiPdf(
+export async function downloadSuratCutiPdf(
   schoolName: string,
   cuti: CutiRequest,
   directory?: Array<StaffDirectoryEntry | StaffProfile>,
-  currentStaff?: StaffProfile
+  currentStaff?: StaffProfile | StaffDirectoryEntry,
+  options?: SuratPdfOptions
 ) {
   if (cuti.statusAkhir !== 'DISETUJUI' || cuti.statusAdmin !== 'DISETUJUI' || cuti.statusKepalaUnit !== 'DISETUJUI') {
     throw new Error('PDF cuti hanya dapat diunduh setelah persetujuan Administrator dan Kepala Unit lengkap.');
   }
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageW = doc.internal.pageSize.getWidth();
-  const marginX = 14;
+  const pageH = doc.internal.pageSize.getHeight();
+  const marginX = 16;
   const contentW = pageW - marginX * 2;
 
-  addHeader(doc, schoolName, 'FORM PENGAJUAN CUTI', 'Dokumen resmi pengajuan cuti pegawai');
+  const logoData = options?.schoolLogoUrl ? await fetchImageAsDataUrl(options.schoolLogoUrl) : null;
+  const watermarkData = logoData ? await createWatermarkedLogoDataUrl(logoData, 0.085) : null;
+
+  let y = drawFormalSuratKopAndWatermark(doc, {
+    schoolName,
+    formTitle: 'FORMULIR PENGAJUAN CUTI PEGAWAI',
+    requestId: cuti.id,
+    statusLabel: cuti.statusAkhir,
+    logoData,
+    watermarkData,
+    marginX,
+  });
 
   const applicant =
     findDirectoryPerson(directory, { id: cuti.staffId, usernameOrName: cuti.nama }) ||
@@ -375,119 +597,140 @@ export function downloadSuratCutiPdf(
   const kepalaUnitName = kepalaUnitPerson?.namaLengkap || cuti.kepalaUnitNama || cuti.kepalaUnitReviewedBy || '-';
   const kepalaUnitNiy = kepalaUnitPerson?.niy || '-';
 
-  // ID Pengajuan box
-  let y = 29;
-  doc.setFillColor(248, 250, 252);
-  doc.setDrawColor(203, 213, 225);
-  doc.setLineWidth(0.35);
-  doc.roundedRect(marginX, y, contentW, 9, 1.5, 1.5, 'FD');
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9);
-  doc.setTextColor(9, 50, 117);
-  doc.text('ID Pengajuan :', marginX + 3, y + 5.8);
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(31, 41, 55);
-  doc.text(cuti.id, marginX + 52, y + 5.8);
-
   const sectionRows = new Set([0, 4]);
   const statusRowIndex = 13;
+  const bodyRows: Array<Array<string | { content: string; colSpan: number }>> = [
+    [{ content: 'I. DATA PEGAWAI', colSpan: 2 }],
+    ['Nama Pegawai', `: ${applicantName}`],
+    ['NIY', `: ${applicantNiy}`],
+    ['Jabatan', `: ${applicantJabatan}`],
+    [{ content: 'II. DATA CUTI', colSpan: 2 }],
+    ['Jenis Cuti', `: ${cuti.jenisCuti}`],
+    ['Tanggal Mulai Cuti', `: ${formatTanggalID(cuti.tanggalMulai)}`],
+    ['Tanggal Berakhir Cuti', `: ${formatTanggalID(cuti.tanggalBerakhir)}`],
+    ['Lama Cuti', `: ${cuti.jumlahHari} hari`],
+    ['Keterangan / Alasan', `: ${cuti.alasan || '-'}`],
+    ['Pelimpahan Tugas', `: ${cuti.penggantiNama || '-'}`],
+    ['NIY Pengganti', `: ${penggantiNiy}`],
+    ['Tugas Pelimpahan', `: ${cuti.tugasDilimpahkan || '-'}`],
+    ['Status', `: ${cuti.statusAkhir}`],
+  ];
+  if (cuti.catatanKepalaUnit) {
+    bodyRows.push(['Catatan Kepala Unit', `: ${cuti.catatanKepalaUnit}`]);
+  }
+  if (cuti.catatanAdmin) {
+    bodyRows.push(['Catatan Admin', `: ${cuti.catatanAdmin}`]);
+  }
 
   autoTable(doc, {
-    startY: y + 12,
+    startY: y,
     margin: { left: marginX, right: marginX },
-    body: [
-      [{ content: 'DATA PEGAWAI', colSpan: 2 }],
-      ['Nama Pegawai :', applicantName],
-      ['NIY :', applicantNiy],
-      ['Jabatan :', applicantJabatan],
-      [{ content: 'DATA CUTI', colSpan: 2 }],
-      ['Jenis Cuti :', cuti.jenisCuti],
-      ['Tanggal Mulai Cuti :', formatTanggalID(cuti.tanggalMulai)],
-      ['Tanggal Berakhir Cuti :', formatTanggalID(cuti.tanggalBerakhir)],
-      ['Lama Cuti :', `${cuti.jumlahHari} hari`],
-      ['Keterangan / Alasan :', cuti.alasan || '-'],
-      ['Pelimpahan Tugas :', cuti.penggantiNama || '-'],
-      ['NIY :', penggantiNiy],
-      ['Tugas Pelimpahan :', cuti.tugasDilimpahkan || '-'],
-      ['Status :', cuti.statusAkhir],
-    ],
+    body: bodyRows,
     theme: 'grid',
     styles: {
-      fontSize: 9,
-      cellPadding: 2.6,
+      fontSize: 8.8,
+      cellPadding: { top: 2.2, bottom: 2.2, left: 2.8, right: 2.8 },
       lineColor: [203, 213, 225],
       lineWidth: 0.25,
       textColor: [31, 41, 55],
+      fillColor: false as unknown as [number, number, number],
     },
     columnStyles: {
-      0: { cellWidth: 50, fontStyle: 'bold', textColor: [55, 65, 81] },
+      0: { cellWidth: 46, fontStyle: 'bold', textColor: [55, 65, 81] },
     },
     didParseCell: (data) => {
+      data.cell.styles.fillColor = false as unknown as [number, number, number];
       if (sectionRows.has(data.row.index)) {
-        data.cell.styles.fillColor = [239, 246, 255];
         data.cell.styles.textColor = [9, 50, 117];
         data.cell.styles.fontStyle = 'bold';
         data.cell.styles.fontSize = 9;
       }
       if (data.row.index === statusRowIndex && data.column.index === 1) {
         data.cell.styles.fontStyle = 'bold';
-        data.cell.styles.textColor = [5, 150, 105];
+        data.cell.styles.textColor = [4, 120, 87];
       }
     },
   });
 
   y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || 160) + 5;
-  if (y > 240) {
+  if (y > 230) {
     doc.addPage();
     y = 20;
   }
 
-  // Pernyataan box
-  doc.setFillColor(248, 250, 252);
+  // III. Pernyataan box
   doc.setDrawColor(203, 213, 225);
-  doc.roundedRect(marginX, y, contentW, 14, 1.5, 1.5, 'FD');
+  doc.setLineWidth(0.3);
+  doc.rect(marginX, y, contentW, 16, 'S');
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(9, 50, 117);
-  doc.text('Pernyataan :', marginX + 3, y + 5.2);
+  doc.text('III. PERNYATAAN PEMOHON', marginX + 3, y + 5.5);
   doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
   doc.setTextColor(31, 41, 55);
-  doc.text('Saya mengisi form cuti dengan jujur dan bertanggungjawab.', marginX + 3, y + 10.5);
+  doc.text('Saya mengisi form cuti ini dengan jujur dan bertanggungjawab.', marginX + 3, y + 11.4);
 
-  // Pengesahan (3 columns)
+  // IV. Pengesahan (3 columns)
   y += 22;
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9.5);
+  doc.setFontSize(9);
   doc.setTextColor(9, 50, 117);
-  doc.text('Pengesahan', marginX, y);
+  doc.text('IV. PENGESAHAN', marginX, y);
 
-  y += 7;
-  drawPengesahanColumn(
+  y += 3.5;
+  const colGap = 4;
+  const colW = (contentW - colGap * 2) / 3;
+  const boxH = 34;
+  drawFormalPengesahanBox(
     doc,
-    marginX + contentW * 0.165,
+    marginX,
     y,
-    'Diajukan',
+    colW,
+    boxH,
+    'Diajukan Oleh',
+    'DIAJUKAN',
     formatJakartaDateTime(cuti.createdAt),
     applicantName,
     applicantNiy
   );
-  drawPengesahanColumn(
+  drawFormalPengesahanBox(
     doc,
-    marginX + contentW * 0.5,
+    marginX + colW + colGap,
     y,
+    colW,
+    boxH,
+    'Disetujui Kepala Unit',
+    cuti.statusKepalaUnit,
+    formatJakartaDateTime(cuti.kepalaUnitReviewedAt),
+    kepalaUnitName,
+    kepalaUnitNiy
+  );
+  drawFormalPengesahanBox(
+    doc,
+    marginX + (colW + colGap) * 2,
+    y,
+    colW,
+    boxH,
     'Disetujui Admin / Kepegawaian',
+    cuti.statusAdmin,
     formatJakartaDateTime(cuti.adminReviewedAt),
     adminName,
     adminNiy
   );
-  drawPengesahanColumn(
-    doc,
-    marginX + contentW * 0.835,
-    y,
-    'Disetujui Kepala Unit',
-    formatJakartaDateTime(cuti.kepalaUnitReviewedAt),
-    kepalaUnitName,
-    kepalaUnitNiy
+
+  // Footer
+  doc.setDrawColor(226, 232, 240);
+  doc.setLineWidth(0.25);
+  doc.line(marginX, pageH - 18, pageW - marginX, pageH - 18);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(107, 114, 128);
+  doc.text(
+    `Dokumen resmi kepegawaian ${schoolName || 'APP PEGAWAI'} · Diverifikasi secara elektronik`,
+    pageW / 2,
+    pageH - 13.5,
+    { align: 'center' }
   );
 
   doc.save(`Form_Cuti_${applicantName.replace(/\s+/g, '_')}_${cuti.tanggalMulai}.pdf`);

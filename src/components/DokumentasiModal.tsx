@@ -15,6 +15,7 @@ import { normalizeSafeDocUrl } from '../lib/utils';
 export interface DokumentasiPreviewItem {
   url: string;
   title?: string;
+  hideDownload?: boolean;
 }
 
 interface DokumentasiModalProps {
@@ -202,21 +203,27 @@ export const DokumentasiModal: React.FC<DokumentasiModalProps> = ({ doc, onClose
             ) : blobUrl && mimeType.includes('pdf') ? (
               <div className="space-y-2">
                 <iframe
-                  src={blobUrl}
+                  src={doc.hideDownload ? `${blobUrl}#toolbar=0&navpanes=0` : blobUrl}
                   title={title}
                   className="w-full h-[60vh] rounded-xl border border-slate-200 bg-white"
                 />
-                <p className="text-[11px] text-[#6B7280] text-center">
-                  Jika pratinjau PDF tidak tampil pada perangkat mobile Anda, gunakan tombol{' '}
-                  <strong>Unduh Berkas</strong> di bawah.
-                </p>
+                {!doc.hideDownload && (
+                  <p className="text-[11px] text-[#6B7280] text-center">
+                    Jika pratinjau PDF tidak tampil pada perangkat mobile Anda, gunakan tombol{' '}
+                    <strong>Unduh Berkas</strong> di bawah.
+                  </p>
+                )}
               </div>
             ) : blobUrl ? (
               <div className="p-6 rounded-xl bg-white border border-slate-200 text-center space-y-2">
                 <FileText className="w-8 h-8 text-[#093275] mx-auto" />
-                <p className="font-bold text-[#1F2937]">Berkas Siap Diunduh</p>
+                <p className="font-bold text-[#1F2937]">
+                  {doc.hideDownload ? 'Pratinjau Tidak Tersedia' : 'Berkas Siap Diunduh'}
+                </p>
                 <p className="text-[11px] text-[#6B7280]">
-                  Tipe berkas ({mimeType || 'dokumen'}) tidak dapat dipratinjau langsung. Silakan unduh berkas di bawah ini.
+                  {doc.hideDownload
+                    ? `Tipe berkas (${mimeType || 'dokumen'}) tidak mendukung pratinjau langsung di layar.`
+                    : `Tipe berkas (${mimeType || 'dokumen'}) tidak dapat dipratinjau langsung. Silakan unduh berkas di bawah ini.`}
                 </p>
               </div>
             ) : null
@@ -265,7 +272,7 @@ export const DokumentasiModal: React.FC<DokumentasiModalProps> = ({ doc, onClose
         {/* Footer */}
         <div className="px-4 sm:px-5 py-3 border-t border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            {safeUrl && isInternalFile && downloadHref && !errorText && (
+            {!doc.hideDownload && safeUrl && isInternalFile && downloadHref && !errorText && (
               <a
                 href={downloadHref}
                 download={title.replace(/[^\w\s.-]+/g, '_')}
@@ -275,7 +282,7 @@ export const DokumentasiModal: React.FC<DokumentasiModalProps> = ({ doc, onClose
                 Unduh Berkas
               </a>
             )}
-            {safeUrl && !isInternalFile && (
+            {!doc.hideDownload && safeUrl && !isInternalFile && (
               <a
                 href={safeUrl}
                 target="_blank"
@@ -286,7 +293,7 @@ export const DokumentasiModal: React.FC<DokumentasiModalProps> = ({ doc, onClose
                 Buka Tautan
               </a>
             )}
-            {safeUrl && (
+            {!doc.hideDownload && safeUrl && (
               <button
                 type="button"
                 onClick={() => void handleCopyUrl()}
@@ -295,6 +302,11 @@ export const DokumentasiModal: React.FC<DokumentasiModalProps> = ({ doc, onClose
                 {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
                 {copied ? 'Tautan Disalin' : 'Salin Tautan'}
               </button>
+            )}
+            {doc.hideDownload && (
+              <span className="text-[11px] font-semibold text-[#6B7280]">
+                Mode lihat saja (tanpa unduh)
+              </span>
             )}
           </div>
           <button

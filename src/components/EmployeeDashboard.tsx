@@ -28,8 +28,10 @@ import {
   Paperclip,
   PenTool,
   RefreshCw,
+  Search,
   Trash2,
   User,
+  Users,
   X,
 } from 'lucide-react';
 import {
@@ -105,6 +107,7 @@ import { ChangePasswordModal } from './ChangePasswordModal';
 import { DokumentasiModal, type DokumentasiPreviewItem } from './DokumentasiModal';
 import { SignaturePadModal } from './SignaturePadModal';
 import { SlipGajiModal } from './SlipGajiModal';
+import { SuratPerizinanModal, type SuratPerizinanTarget } from './SuratPerizinanModal';
 import { KinerjaEmployeeView, type KinerjaEmployeeSubtab } from './kinerja/KinerjaEmployeeView';
 import { PWAInstallButton } from './PWAInstallButton';
 import { PushNotificationButton } from './PushNotificationButton';
@@ -172,6 +175,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showStatusFeedModal, setShowStatusFeedModal] = useState(false);
   const [showColleaguesModal, setShowColleaguesModal] = useState(false);
+  const [colleagueSearch, setColleagueSearch] = useState('');
   const [showTanggalPentingModal, setShowTanggalPentingModal] = useState(false);
   const [returnToTanggalPenting, setReturnToTanggalPenting] = useState(false);
   const [selectedColleagueProfile, setSelectedColleagueProfile] = useState<StaffDirectoryEntry | null>(null);
@@ -179,7 +183,10 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   const [showCutiModal, setShowCutiModal] = useState(false);
   const [statusFeedItems, setStatusFeedItems] = useState<EmployeeActivityFeedItem[]>([]);
   const [statusFeedLoading, setStatusFeedLoading] = useState(false);
-  const [expandedFeedDocId, setExpandedFeedDocId] = useState<string | null>(null);
+  const [viewingPermitForm, setViewingPermitForm] = useState<{
+    target: SuratPerizinanTarget;
+    canDownload: boolean;
+  } | null>(null);
   const [showForceCheckOutConfirm, setShowForceCheckOutConfirm] = useState(false);
   const [earlyOutReason, setEarlyOutReason] = useState('');
   const [showLateCheckInModal, setShowLateCheckInModal] = useState(false);
@@ -289,6 +296,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   useRegisterBackOverlay(Boolean(signingPayroll), () => setSigningPayroll(null));
   useRegisterBackOverlay(Boolean(signingBeritaAcara), () => setSigningBeritaAcara(null));
   useRegisterBackOverlay(Boolean(baDocPreview), () => setBaDocPreview(null));
+  useRegisterBackOverlay(Boolean(viewingPermitForm), () => setViewingPermitForm(null));
   useRegisterBackOverlay(Boolean(signingActivity), () => {
     setSigningActivity(null);
     setActivitySaran('');
@@ -573,6 +581,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     } catch {
       // ignore storage quota errors
     }
+    setColleagueSearch('');
     setSelectedColleagueProfile(null);
     setShowColleaguesModal(true);
   };
@@ -1419,7 +1428,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               {staff.namaLengkap}
             </h1>
             <p className="text-xs font-medium text-blue-100/90 leading-snug break-words">
-              {staff.jabatan || '-'} - {staff.jenisPegawai || '-'} - Sisa Kontrak: {durationInfo.sisaKontrak}
+              {staff.jabatan || '-'} - Sisa Kontrak: {durationInfo.sisaKontrak}
             </p>
             <p className="text-xs font-medium text-blue-100/95 truncate">
               {school.namaSekolah} (V.{school.versiAplikasi || '4.2.0'})
@@ -1636,8 +1645,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               })()}
 
               {/* Baris 1: Jam Masuk | Jam Pulang | Check In / Check Out (tetap sejajar HP & Laptop) */}
-              <div className="grid grid-cols-3 gap-2 sm:gap-3 items-stretch">
-                <div className="bg-[#F7F9FC] rounded-2xl py-2.5 px-2 sm:px-3 text-center border border-slate-100 flex flex-col justify-center">
+              <div className="grid grid-cols-[1fr_1fr_1.35fr] sm:grid-cols-3 gap-2 sm:gap-3 items-stretch">
+                <div className="bg-[#F7F9FC] rounded-2xl py-2 px-2 sm:px-3 text-center border border-slate-100 flex flex-col justify-center">
                   <span className="text-[10px] sm:text-[11px] font-semibold text-[#6B7280] leading-tight block">
                     Jam Masuk Hari Ini
                   </span>
@@ -1645,7 +1654,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                     {todayAttendance?.jamCheckIn || '--:--'}
                   </span>
                 </div>
-                <div className="bg-[#F7F9FC] rounded-2xl py-2.5 px-2 sm:px-3 text-center border border-slate-100 flex flex-col justify-center">
+                <div className="bg-[#F7F9FC] rounded-2xl py-2 px-2 sm:px-3 text-center border border-slate-100 flex flex-col justify-center">
                   <span className="text-[10px] sm:text-[11px] font-semibold text-[#6B7280] leading-tight block">
                     Jam Pulang Hari Ini
                   </span>
@@ -1663,7 +1672,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                           setShowHolidayCheckInModal(true);
                         }}
                         disabled={submitting}
-                        className="w-full rounded-2xl bg-blue-100 hover:bg-blue-200 border border-blue-300 text-blue-900 px-2 py-2 flex flex-col items-center justify-center text-center gap-1 text-[11px] sm:text-xs font-extrabold leading-tight transition-colors disabled:opacity-50 shadow-sm"
+                        className="w-full min-h-[54px] sm:min-h-[58px] rounded-2xl bg-blue-100 hover:bg-blue-200 border border-blue-300 text-blue-900 px-2 py-2 flex flex-col items-center justify-center text-center gap-1 text-[10.5px] sm:text-xs font-extrabold leading-tight transition-colors disabled:opacity-50 shadow-sm"
                       >
                         <Calendar className="w-4 h-4 shrink-0 text-blue-700" />
                         <span>{submitting ? 'Memvalidasi...' : 'Check In (Hari Libur)'}</span>
@@ -1688,7 +1697,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                             }
                           }}
                           disabled={submitting}
-                          className="w-full rounded-2xl bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 text-emerald-900 px-2 py-2 flex flex-col items-center justify-center text-center gap-1 text-[11px] sm:text-xs font-extrabold leading-tight transition-colors disabled:opacity-50 shadow-sm"
+                          className="w-full min-h-[54px] sm:min-h-[58px] rounded-2xl bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 text-emerald-900 px-2 py-2 flex flex-col items-center justify-center text-center gap-1 text-[10.5px] sm:text-xs font-extrabold leading-tight transition-colors disabled:opacity-50 shadow-sm"
                         >
                           <MapPin className="w-4 h-4 shrink-0 text-emerald-700" />
                           <span>{submitting ? 'Memvalidasi...' : 'Check In Sekarang'}</span>
@@ -1710,7 +1719,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                             }
                           }}
                           disabled={submitting}
-                          className="w-full rounded-2xl bg-rose-100 hover:bg-rose-200 border border-rose-300 text-rose-900 px-2 py-2 flex flex-col items-center justify-center text-center gap-1 text-[11px] sm:text-xs font-extrabold leading-tight transition-colors disabled:opacity-50 shadow-sm"
+                          className="w-full min-h-[54px] sm:min-h-[58px] rounded-2xl bg-rose-100 hover:bg-rose-200 border border-rose-300 text-rose-900 px-2 py-2 flex flex-col items-center justify-center text-center gap-1 text-[10.5px] sm:text-xs font-extrabold leading-tight transition-colors disabled:opacity-50 shadow-sm"
                         >
                           <MapPin className="w-4 h-4 shrink-0 text-rose-700" />
                           <span>
@@ -1724,7 +1733,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                       );
                     })()
                   ) : (
-                    <div className="w-full rounded-2xl bg-[#D7FBE6] border border-[#9CE8BD] text-[#065F46] px-2 py-2 flex flex-col items-center justify-center text-center gap-1 text-[11px] sm:text-xs font-bold leading-tight">
+                    <div className="w-full min-h-[54px] sm:min-h-[58px] rounded-2xl bg-[#D7FBE6] border border-[#9CE8BD] text-[#065F46] px-2 py-2 flex flex-col items-center justify-center text-center gap-1 text-[10.5px] sm:text-xs font-bold leading-tight">
                       <CheckCircle2 className="w-4 h-4 shrink-0" />
                       <span>Sudah Check Out</span>
                     </div>
@@ -1732,8 +1741,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 </div>
               </div>
 
-              {/* Baris 2: Jadwal Masuk | Jadwal Pulang | Status Harian Pegawai (tetap sejajar HP & Laptop) */}
-              <div className="grid grid-cols-3 gap-2 sm:gap-3 items-stretch">
+              {/* Baris 2: Jadwal Masuk | Jadwal Pulang | Status & Daftar Pegawai (tetap sejajar HP & Laptop) */}
+              <div className="grid grid-cols-[1fr_1fr_1.35fr] sm:grid-cols-3 gap-2 sm:gap-3 items-stretch">
                 <div className="py-1.5 px-1 text-center flex flex-col justify-center">
                   <span className="text-[10px] sm:text-[11px] font-semibold text-[#6B7280] leading-tight block">
                     Jadwal Masuk Hari Ini
@@ -1750,18 +1759,27 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                     {isLiburToday ? 'Libur' : todaySchedule.jamPulang}
                   </span>
                 </div>
-                <div className="flex">
+                <div className="grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
                     onClick={() => void openStatusFeedModal()}
                     title="Status Harian Aktivitas Pegawai"
-                    className="relative w-full rounded-2xl bg-[#093275] hover:bg-[#062152] text-white px-2 py-2 sm:px-3 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 shadow-sm transition-colors text-center sm:text-left"
+                    className="w-full min-h-[54px] sm:min-h-[58px] rounded-2xl bg-[#093275] hover:bg-[#062152] text-white px-1.5 py-1.5 sm:px-2.5 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 shadow-sm transition-colors text-center"
                   >
-                    <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-[#062152] border border-white/15 flex items-center justify-center shrink-0">
-                      <ActivityIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-300" />
-                    </div>
-                    <span className="text-[10px] sm:text-xs font-bold leading-tight">
+                    <ActivityIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-300 shrink-0" />
+                    <span className="text-[9.5px] sm:text-[11px] font-bold leading-[1.1]">
                       Status
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openColleaguesModal}
+                    title="Daftar Semua Pegawai"
+                    className="w-full min-h-[54px] sm:min-h-[58px] rounded-2xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[#093275] px-1.5 py-1.5 sm:px-2.5 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 shadow-sm transition-colors text-center"
+                  >
+                    <Users className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#093275] shrink-0" />
+                    <span className="text-[9.5px] sm:text-[11px] font-bold leading-[1.1]">
+                      Daftar Pegawai
                     </span>
                   </button>
                 </div>
@@ -2533,8 +2551,24 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                               <strong>Tahap 2 (Admin):</strong> {c.statusAdmin}
                               {c.catatanAdmin ? ` (${c.catatanAdmin})` : ''}
                             </p>
-                            {sanitizeSafeUrl(c.lampiranUrl) && (
-                              <div className="pt-1">
+                            <div className="pt-1 flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setViewingPermitForm({
+                                    target: { kind: 'cuti', data: c },
+                                    canDownload:
+                                      c.statusAkhir === 'DISETUJUI' &&
+                                      c.statusAdmin === 'DISETUJUI' &&
+                                      c.statusKepalaUnit === 'DISETUJUI',
+                                  })
+                                }
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-[#1F2937] text-[11px] font-semibold hover:bg-slate-100"
+                              >
+                                <Eye className="w-3 h-3" />
+                                Lihat Form Cuti
+                              </button>
+                              {sanitizeSafeUrl(c.lampiranUrl) && (
                                 <button
                                   type="button"
                                   onClick={() =>
@@ -2548,8 +2582,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                                   <Paperclip className="w-3 h-3" />
                                   Lihat Lampiran Cuti
                                 </button>
-                              </div>
-                            )}
+                              )}
+                            </div>
                           </div>
 
                           {isReadyStage1 ? (
@@ -2887,6 +2921,22 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                                   </td>
                                   <td className="py-2.5 px-3 text-right">
                                     <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setViewingPermitForm({
+                                            target: { kind: 'cuti', data: c },
+                                            canDownload:
+                                              c.statusAkhir === 'DISETUJUI' &&
+                                              c.statusAdmin === 'DISETUJUI' &&
+                                              c.statusKepalaUnit === 'DISETUJUI',
+                                          })
+                                        }
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[#1F2937] text-[11px] font-semibold whitespace-nowrap"
+                                      >
+                                        <Eye className="w-3 h-3" />
+                                        Lihat Form
+                                      </button>
                                       {sanitizeSafeUrl(c.lampiranUrl) && (
                                         <button
                                           type="button"
@@ -2905,15 +2955,19 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                                       {c.statusAkhir === 'DISETUJUI' && (
                                         <button
                                           type="button"
-                                          onClick={() => downloadSuratCutiPdf(school.namaSekolah, c, directory, staff)}
+                                          onClick={() =>
+                                            void downloadSuratCutiPdf(school.namaSekolah, c, directory, staff, {
+                                              schoolLogoUrl:
+                                                sanitizeSafeUrl(school.logoHeaderUrl) ||
+                                                sanitizeSafeUrl(school.logoLoginUrl) ||
+                                                undefined,
+                                            })
+                                          }
                                           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#093275] hover:bg-[#062152] text-white text-[11px] font-semibold whitespace-nowrap"
                                         >
                                           <Download className="w-3 h-3" />
                                           Unduh PDF Cuti
                                         </button>
-                                      )}
-                                      {!sanitizeSafeUrl(c.lampiranUrl) && c.statusAkhir !== 'DISETUJUI' && (
-                                        <span className="text-[10px] text-[#9CA3AF]">-</span>
                                       )}
                                     </div>
                                   </td>
@@ -2975,6 +3029,19 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                                   </td>
                                   <td className="py-2.5 px-3 text-right">
                                     <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setViewingPermitForm({
+                                            target: { kind: 'izin', data: i },
+                                            canDownload: i.status === 'DISETUJUI',
+                                          })
+                                        }
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[#1F2937] text-[11px] font-semibold whitespace-nowrap"
+                                      >
+                                        <Eye className="w-3 h-3" />
+                                        Lihat Form
+                                      </button>
                                       {sanitizeSafeUrl(i.lampiranUrl) && (
                                         <button
                                           type="button"
@@ -2993,15 +3060,19 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                                       {i.status === 'DISETUJUI' && (
                                         <button
                                           type="button"
-                                          onClick={() => downloadSuratIzinPdf(school.namaSekolah, i, directory, staff)}
+                                          onClick={() =>
+                                            void downloadSuratIzinPdf(school.namaSekolah, i, directory, staff, {
+                                              schoolLogoUrl:
+                                                sanitizeSafeUrl(school.logoHeaderUrl) ||
+                                                sanitizeSafeUrl(school.logoLoginUrl) ||
+                                                undefined,
+                                            })
+                                          }
                                           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#093275] hover:bg-[#062152] text-white text-[11px] font-semibold whitespace-nowrap"
                                         >
                                           <Download className="w-3 h-3" />
                                           Unduh PDF Izin
                                         </button>
-                                      )}
-                                      {!sanitizeSafeUrl(i.lampiranUrl) && i.status !== 'DISETUJUI' && (
-                                        <span className="text-[10px] text-[#9CA3AF]">-</span>
                                       )}
                                     </div>
                                   </td>
@@ -3861,119 +3932,52 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                                       </p>
                                     )}
                                     {(ev.attachmentUrl || ev.izinRecord || ev.cutiRecord) && (
-                                      <div className="pl-9 pt-1.5 space-y-2">
-                                        <div className="flex flex-wrap items-center gap-1.5">
-                                          {ev.attachmentUrl && sanitizeSafeUrl(ev.attachmentUrl) && (
-                                            <button
-                                              type="button"
-                                              onClick={() =>
-                                                setBaDocPreview({
-                                                  url: sanitizeSafeUrl(ev.attachmentUrl)!,
-                                                  title: `Berkas Lampiran ${ev.iconKind === 'cuti' ? 'Cuti' : 'Izin'} · ${ev.staffNama}`,
-                                                })
-                                              }
-                                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[#093275] text-[11px] font-semibold transition-colors"
-                                            >
-                                              <Paperclip className="w-3.5 h-3.5 shrink-0" />
-                                              Lihat Berkas Lampiran
-                                            </button>
-                                          )}
-                                          {ev.izinRecord?.status === 'DISETUJUI' && (
-                                            <button
-                                              type="button"
-                                              onClick={() =>
-                                                downloadSuratIzinPdf(
-                                                  school.namaSekolah,
-                                                  ev.izinRecord!,
-                                                  directory,
-                                                  staff
-                                                )
-                                              }
-                                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#093275] hover:bg-[#062152] text-white text-[11px] font-semibold transition-colors"
-                                            >
-                                              <Download className="w-3.5 h-3.5 shrink-0" />
-                                              Surat Izin (PDF)
-                                            </button>
-                                          )}
-                                          {ev.cutiRecord?.statusAkhir === 'DISETUJUI' &&
-                                            ev.cutiRecord.statusAdmin === 'DISETUJUI' &&
-                                            ev.cutiRecord.statusKepalaUnit === 'DISETUJUI' && (
-                                              <button
-                                                type="button"
-                                                onClick={() =>
-                                                  downloadSuratCutiPdf(
-                                                    school.namaSekolah,
-                                                    ev.cutiRecord!,
-                                                    directory,
-                                                    staff
-                                                  )
-                                                }
-                                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#093275] hover:bg-[#062152] text-white text-[11px] font-semibold transition-colors"
-                                              >
-                                                <Download className="w-3.5 h-3.5 shrink-0" />
-                                                Surat Cuti (PDF)
-                                              </button>
-                                            )}
-                                          {(ev.izinRecord || ev.cutiRecord) && (
-                                            <button
-                                              type="button"
-                                              onClick={() =>
-                                                setExpandedFeedDocId((prev) => (prev === ev.id ? null : ev.id))
-                                              }
-                                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[#374151] text-[11px] font-semibold transition-colors"
-                                            >
-                                              <Eye className="w-3.5 h-3.5 shrink-0" />
-                                              {expandedFeedDocId === ev.id ? 'Tutup Berkas' : 'Lihat Detail Berkas'}
-                                            </button>
-                                          )}
-                                        </div>
-
-                                        {expandedFeedDocId === ev.id && ev.izinRecord && (
-                                          <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-[#374151] space-y-1">
-                                            <div>
-                                              <span className="font-bold text-[#093275]">Formulir Izin:</span>{' '}
-                                              {ev.izinRecord.jenisIzin} · {formatTanggalID(ev.izinRecord.tanggal)}
-                                            </div>
-                                            <div>
-                                              <strong>Alasan:</strong> {ev.izinRecord.alasan || '-'}
-                                            </div>
-                                            <div>
-                                              <strong>Pengganti:</strong> {ev.izinRecord.penggantiNama || '-'}
-                                            </div>
-                                            <div>
-                                              <strong>Pelimpahan Tugas:</strong> {ev.izinRecord.tugasDilimpahkan || '-'}
-                                            </div>
-                                            {ev.izinRecord.catatanAdmin && (
-                                              <div>
-                                                <strong>Catatan Admin:</strong> {ev.izinRecord.catatanAdmin}
-                                              </div>
-                                            )}
-                                          </div>
+                                      <div className="pl-9 pt-1.5 flex flex-wrap items-center gap-1.5">
+                                        {ev.attachmentUrl && sanitizeSafeUrl(ev.attachmentUrl) && (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setBaDocPreview({
+                                                url: sanitizeSafeUrl(ev.attachmentUrl)!,
+                                                title: `Berkas Lampiran ${ev.iconKind === 'cuti' ? 'Cuti' : 'Izin'} · ${ev.staffNama}`,
+                                                hideDownload: true,
+                                              })
+                                            }
+                                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[#093275] text-[11px] font-semibold transition-colors"
+                                          >
+                                            <Paperclip className="w-3.5 h-3.5 shrink-0" />
+                                            Lihat Berkas Lampiran
+                                          </button>
                                         )}
-
-                                        {expandedFeedDocId === ev.id && ev.cutiRecord && (
-                                          <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-[#374151] space-y-1">
-                                            <div>
-                                              <span className="font-bold text-[#093275]">Formulir Cuti:</span>{' '}
-                                              {ev.cutiRecord.jenisCuti} ({ev.cutiRecord.jumlahHari} hari ·{' '}
-                                              {formatTanggalID(ev.cutiRecord.tanggalMulai)} s/d{' '}
-                                              {formatTanggalID(ev.cutiRecord.tanggalBerakhir)})
-                                            </div>
-                                            <div>
-                                              <strong>Alasan:</strong> {ev.cutiRecord.alasan || '-'}
-                                            </div>
-                                            <div>
-                                              <strong>Pengganti:</strong> {ev.cutiRecord.penggantiNama || '-'} (
-                                              {ev.cutiRecord.penggantiJabatan || '-'})
-                                            </div>
-                                            <div>
-                                              <strong>Pelimpahan Tugas:</strong> {ev.cutiRecord.tugasDilimpahkan || '-'}
-                                            </div>
-                                            <div>
-                                              <strong>Persetujuan:</strong> Kepala Unit ({ev.cutiRecord.kepalaUnitNama}):{' '}
-                                              {ev.cutiRecord.statusKepalaUnit} · Admin: {ev.cutiRecord.statusAdmin}
-                                            </div>
-                                          </div>
+                                        {ev.izinRecord && (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setViewingPermitForm({
+                                                target: { kind: 'izin', data: ev.izinRecord! },
+                                                canDownload: false,
+                                              })
+                                            }
+                                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[#374151] text-[11px] font-semibold transition-colors"
+                                          >
+                                            <Eye className="w-3.5 h-3.5 shrink-0" />
+                                            Lihat Form Izin
+                                          </button>
+                                        )}
+                                        {ev.cutiRecord && (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setViewingPermitForm({
+                                                target: { kind: 'cuti', data: ev.cutiRecord! },
+                                                canDownload: false,
+                                              })
+                                            }
+                                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[#374151] text-[11px] font-semibold transition-colors"
+                                          >
+                                            <Eye className="w-3.5 h-3.5 shrink-0" />
+                                            Lihat Form Cuti
+                                          </button>
                                         )}
                                       </div>
                                     )}
@@ -4006,7 +4010,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         );
       })()}
 
-      {/* Info Kehadiran Pegawai Card Modal (inline colleague profile switching, no stacked modals) */}
+      {/* Daftar Pegawai Card Modal (semua pegawai dalam bentuk tabel + masa kerja + lihat profil) */}
       {showColleaguesModal && (() => {
         const activeProfile = selectedColleagueProfile;
         const pDuration = activeProfile
@@ -4014,9 +4018,27 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
           : null;
         const safeProfilePhoto = activeProfile ? sanitizeSafeUrl(activeProfile.fotoProfilUrl) : null;
 
+        const q = colleagueSearch.trim().toLowerCase();
+        const sortedAllStaff = [...directory]
+          .filter((d) => {
+            if (!q) return true;
+            return (
+              d.namaLengkap.toLowerCase().includes(q) ||
+              (d.jabatan || '').toLowerCase().includes(q) ||
+              (d.niy || '').toLowerCase().includes(q) ||
+              (d.jenisPegawai || '').toLowerCase().includes(q)
+            );
+          })
+          .sort((a, b) => {
+            const aActive = a.statusPegawai === 'Aktif' && a.statusAkun === 'Aktif' ? 0 : 1;
+            const bActive = b.statusPegawai === 'Aktif' && b.statusAkun === 'Aktif' ? 0 : 1;
+            if (aActive !== bActive) return aActive - bActive;
+            return a.namaLengkap.localeCompare(b.namaLengkap, 'id');
+          });
+
         return (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4 overflow-y-auto"
             onClick={() => {
               setSelectedColleagueProfile(null);
               setShowColleaguesModal(false);
@@ -4024,9 +4046,9 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden"
+              className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden"
             >
-              <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between gap-3">
+              <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <button
                     type="button"
@@ -4037,7 +4059,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                         setShowColleaguesModal(false);
                       }
                     }}
-                    title={activeProfile ? 'Kembali ke Info Kehadiran' : 'Kembali'}
+                    title={activeProfile ? 'Kembali ke Daftar Pegawai' : 'Kembali'}
                     className="p-1.5 rounded-lg hover:bg-white/15 transition-colors shrink-0"
                   >
                     <ArrowLeft className="w-4 h-4" />
@@ -4050,10 +4072,10 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   ) : (
                     <div className="min-w-0">
                       <h3 className="font-bold text-sm sm:text-base truncate">
-                        Info Kehadiran Pegawai ({clock.formattedDate})
+                        Daftar Pegawai ({directory.length} Pegawai)
                       </h3>
                       <p className="text-[11px] text-blue-100 truncate">
-                        Ketuk foto atau nama pegawai untuk membuka profil &amp; jadwal lengkap
+                        Ketuk nama atau tombol Lihat Profil untuk membuka biodata &amp; jadwal kerja
                       </p>
                     </div>
                   )}
@@ -4082,7 +4104,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 </div>
               </div>
 
-              <div className="p-4 sm:p-5 overflow-y-auto space-y-2.5 text-xs">
+              <div className="p-4 sm:p-5 overflow-y-auto space-y-3 text-xs">
                 {activeProfile && pDuration ? (() => {
                   const isTetap = activeProfile.jenisPegawai === 'Pegawai Tetap';
                   return (
@@ -4218,100 +4240,109 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   </div>
                   );
                 })() : (
-                  directory
-                    .filter((d) => d.statusPegawai === 'Aktif' && d.statusAkun === 'Aktif')
-                    .map((d) => ({ d, rec: colleaguePublicAtt.find((p) => p.staffId === d.id) }))
-                    .sort((a, b) => {
-                      const aTime = a.rec?.jamCheckIn || '';
-                      const bTime = b.rec?.jamCheckIn || '';
-                      if (aTime && bTime) {
-                        const cmp = bTime.localeCompare(aTime);
-                        if (cmp !== 0) return cmp;
-                      } else if (bTime) {
-                        return 1;
-                      } else if (aTime) {
-                        return -1;
-                      }
-                      return a.d.namaLengkap.localeCompare(b.d.namaLengkap, 'id');
-                    })
-                    .map(({ d, rec }) => {
-                      const slot = d.jadwalKerja?.[clock.dayKey];
-                      const hasWorkToday = Boolean(slot?.jamMasuk && slot?.jamPulang);
-                      const scheduleText = hasWorkToday ? `${slot!.jamMasuk} - ${slot!.jamPulang}` : 'Libur';
-                      const safeColleaguePhoto = sanitizeSafeUrl(d.fotoProfilUrl);
+                  <div className="space-y-3">
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={colleagueSearch}
+                        onChange={(e) => setColleagueSearch(e.target.value)}
+                        placeholder="Cari nama, jabatan, atau NIY pegawai..."
+                        className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-[#093275] text-xs"
+                      />
+                    </div>
 
-                      let statusLabel = 'Belum Check In';
-                      let cardColorClass = 'bg-red-50/75 border-red-200';
-                      let badgeColorClass = 'bg-red-600 text-white';
-
-                      if (rec?.statusIzinCuti === 'Cuti' || rec?.statusIzinCuti === 'Izin') {
-                        statusLabel = rec.statusIzinCuti;
-                        cardColorClass = 'bg-blue-50/80 border-blue-200';
-                        badgeColorClass = 'bg-blue-600 text-white';
-                      } else if (rec?.jamCheckIn) {
-                        const isLate = (rec.statusMasuk || '').toLowerCase().includes('terlambat');
-                        if (isLate) {
-                          statusLabel = 'Terlambat';
-                          cardColorClass = 'bg-amber-50/90 border-amber-300';
-                          badgeColorClass = 'bg-amber-400 text-amber-950';
-                        } else {
-                          statusLabel = 'Tepat Waktu';
-                          cardColorClass = 'bg-emerald-50/80 border-emerald-200';
-                          badgeColorClass = 'bg-emerald-600 text-white';
-                        }
-                      } else if (!hasWorkToday) {
-                        statusLabel = 'Libur';
-                        cardColorClass = 'bg-blue-50/80 border-blue-200';
-                        badgeColorClass = 'bg-blue-600 text-white';
-                      }
-
-                      return (
-                        <div
-                          key={d.id}
-                          className={`p-3.5 rounded-2xl border flex items-center justify-between gap-2.5 transition-colors ${cardColorClass}`}
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <button
-                              type="button"
-                              onClick={() => setSelectedColleagueProfile(d)}
-                              title={`Buka Profil Lengkap ${d.namaLengkap}`}
-                              className="w-10 h-10 rounded-xl bg-white border border-slate-200 hover:border-[#093275] shadow-sm flex items-center justify-center shrink-0 overflow-hidden text-[#093275] hover:bg-blue-50 transition-colors"
-                            >
-                              {safeColleaguePhoto ? (
-                                <img src={safeColleaguePhoto} alt={d.namaLengkap} className="w-full h-full object-cover" />
-                              ) : (
-                                <User className="w-5 h-5" />
-                              )}
-                            </button>
-                            <div className="min-w-0">
-                              <button
-                                type="button"
-                                onClick={() => setSelectedColleagueProfile(d)}
-                                className="font-bold text-[#1F2937] hover:text-[#093275] text-left truncate block max-w-full"
-                              >
-                                {d.namaLengkap}
-                              </button>
-                              <p className="text-[11px] text-[#4B5563] truncate">
-                                {d.jabatan} · {d.jenisPegawai}
-                              </p>
-                              <p className="text-[11px] font-semibold text-[#093275] font-mono-tabular mt-0.5">
-                                Jadwal: {scheduleText}
-                              </p>
-                            </div>
-                          </div>
-                          <div className="text-right shrink-0 space-y-1">
-                            <span className={`inline-block px-2.5 py-0.5 rounded-lg text-[10px] font-bold ${badgeColorClass}`}>
-                              {statusLabel}
-                            </span>
-                            {rec?.jamCheckIn && (
-                              <p className="text-[10px] text-[#374151] font-mono-tabular">
-                                In: {rec.jamCheckIn} {rec.jamCheckOut ? `· Out: ${rec.jamCheckOut}` : ''}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })
+                    {sortedAllStaff.length === 0 ? (
+                      <div className="py-10 text-center text-xs text-[#6B7280] border border-slate-200 rounded-2xl bg-slate-50">
+                        Tidak ada pegawai yang sesuai dengan pencarian.
+                      </div>
+                    ) : (
+                      <div className="overflow-x-auto border border-slate-200 rounded-2xl">
+                        <table className="w-full text-xs text-left border-collapse">
+                          <thead className="bg-[#093275] text-white">
+                            <tr>
+                              <th className="py-2.5 px-3 w-10 text-center">No</th>
+                              <th className="py-2.5 px-3">Nama Pegawai</th>
+                              <th className="py-2.5 px-3">Jabatan</th>
+                              <th className="py-2.5 px-3 whitespace-nowrap">Masa Kerja</th>
+                              <th className="py-2.5 px-3 text-right">Profil</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-200">
+                            {sortedAllStaff.map((d, idx) => {
+                              const safeColleaguePhoto = sanitizeSafeUrl(d.fotoProfilUrl);
+                              const dDuration = computeDurationLabel(
+                                d.tanggalMulaiBekerja,
+                                d.tanggalAkhirKontrak
+                              );
+                              const isInactive = d.statusPegawai !== 'Aktif' || d.statusAkun !== 'Aktif';
+                              return (
+                                <tr
+                                  key={d.id}
+                                  className={`${
+                                    idx % 2 === 1 ? 'bg-slate-50/80' : 'bg-white'
+                                  } hover:bg-blue-50/50 transition-colors`}
+                                >
+                                  <td className="py-2.5 px-3 text-center font-mono-tabular text-[#6B7280] font-semibold">
+                                    {idx + 1}
+                                  </td>
+                                  <td className="py-2.5 px-3">
+                                    <button
+                                      type="button"
+                                      onClick={() => setSelectedColleagueProfile(d)}
+                                      className="flex items-center gap-2.5 text-left group"
+                                    >
+                                      <span className="w-8 h-8 rounded-lg bg-slate-100 border border-slate-200 group-hover:border-[#093275] flex items-center justify-center shrink-0 overflow-hidden text-[#093275]">
+                                        {safeColleaguePhoto ? (
+                                          <img
+                                            src={safeColleaguePhoto}
+                                            alt={d.namaLengkap}
+                                            className="w-full h-full object-cover"
+                                          />
+                                        ) : (
+                                          <User className="w-4 h-4" />
+                                        )}
+                                      </span>
+                                      <span className="min-w-0">
+                                        <span className="font-bold text-[#1F2937] group-hover:text-[#093275] block leading-tight">
+                                          {d.namaLengkap}
+                                        </span>
+                                        <span className="text-[10px] text-[#6B7280] font-mono-tabular block mt-0.5">
+                                          NIY: {d.niy || '-'}
+                                          {isInactive ? ` · ${d.statusPegawai}` : ''}
+                                        </span>
+                                      </span>
+                                    </button>
+                                  </td>
+                                  <td className="py-2.5 px-3 text-[#374151]">
+                                    <span className="font-semibold block leading-tight">
+                                      {d.jabatan || '-'}
+                                    </span>
+                                    <span className="text-[10px] text-[#6B7280] block mt-0.5">
+                                      {d.jenisPegawai}
+                                    </span>
+                                  </td>
+                                  <td className="py-2.5 px-3 whitespace-nowrap font-semibold text-[#093275]">
+                                    {dDuration.masaKerja}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                                    <button
+                                      type="button"
+                                      onClick={() => setSelectedColleagueProfile(d)}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[#093275] text-[11px] font-semibold transition-colors"
+                                    >
+                                      <Eye className="w-3 h-3" />
+                                      Lihat Profil
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
             </div>
@@ -5434,8 +5465,18 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         submitting={submitting}
       />
 
-      {/* Berita Acara Dokumentasi Modal */}
+      {/* Berita Acara & Lampiran Dokumentasi Modal */}
       <DokumentasiModal doc={baDocPreview} onClose={() => setBaDocPreview(null)} />
+
+      {/* Formal Surat Izin / Cuti Preview Modal */}
+      <SuratPerizinanModal
+        target={viewingPermitForm?.target ?? null}
+        school={school}
+        directory={directory}
+        currentStaff={staff}
+        canDownload={viewingPermitForm?.canDownload ?? true}
+        onClose={() => setViewingPermitForm(null)}
+      />
 
       {/* Activity Photo Preview Modal */}
       {previewActivityPhoto && (
