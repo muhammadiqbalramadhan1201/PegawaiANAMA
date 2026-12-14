@@ -1975,8 +1975,14 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       });
     }
 
-    feed.sort((a, b) => b.sortKey - a.sortKey);
-    return jsonResponse(feed.slice(0, 150));
+    const yesterdayIso = new Date(Date.parse(`${todayIso}T00:00:00Z`) - 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    const recentFeed = feed.filter(
+      (item) => item.isoDate === todayIso || item.isoDate === yesterdayIso
+    );
+    recentFeed.sort((a, b) => b.sortKey - a.sortKey);
+    return jsonResponse(recentFeed.slice(0, 250));
   }
 
   if (method === 'POST' && path === '/api/attendance/check-in') {

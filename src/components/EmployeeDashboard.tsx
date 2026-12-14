@@ -21,6 +21,7 @@ import {
   Home,
   Image as ImageIcon,
   KeyRound,
+  Lock,
   LogIn,
   LogOut,
   MapPin,
@@ -152,6 +153,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   const { overlayCount, closeAllOverlays, setDashboardHandler, setStepBackHandler, goBack } =
     useBackNavigationContext();
   const [clock, setClock] = useState(() => getJakartaDateParts());
+  const isFreelance = staff.jenisPegawai === 'Pegawai Freelance';
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -626,6 +628,10 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   );
 
   const openTanggalPentingModal = useCallback(() => {
+    if (isFreelance) {
+      setFeedback({ type: 'err', text: 'Akses Tanggal Penting dibatasi untuk Pegawai Freelance.' });
+      return;
+    }
     const allSigs = Array.from(new Set([...seenTgpKeys, ...importantDates.map(getTgpSignature)]));
     setSeenTgpKeys(allSigs);
     try {
@@ -635,10 +641,14 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     }
     markNotificationsByMenus(['tanggal_penting']);
     setShowTanggalPentingModal(true);
-  }, [seenTgpKeys, importantDates, seenTgpStorageKey, markNotificationsByMenus]);
+  }, [isFreelance, seenTgpKeys, importantDates, seenTgpStorageKey, markNotificationsByMenus]);
 
   const openKinerjaFromAlert = useCallback(
     (subtab?: KinerjaEmployeeSubtab) => {
+      if (isFreelance) {
+        setFeedback({ type: 'err', text: 'Menu Kinerja terkunci untuk Pegawai Freelance.' });
+        return;
+      }
       const allPrdSigs = Array.from(new Set([...seenPeriodKeys, ...openKinerjaPeriods.map(getPeriodSignature)]));
       setSeenPeriodKeys(allPrdSigs);
       try {
@@ -655,7 +665,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
       navigateTab('kinerja');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
-    [seenPeriodKeys, openKinerjaPeriods, seenPeriodStorageKey, navigateTab]
+    [isFreelance, seenPeriodKeys, openKinerjaPeriods, seenPeriodStorageKey, navigateTab]
   );
 
   const openKegiatanTab = useCallback(() => {
@@ -673,6 +683,10 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
 
   const openRiwayatTab = useCallback(
     (preferredSubtab?: 'absensi' | 'perizinan') => {
+      if (isFreelance) {
+        setFeedback({ type: 'err', text: 'Akses Riwayat dibatasi untuk Pegawai Freelance.' });
+        return;
+      }
       const unreadRiwayat = (dashboardSummary?.notifications || []).filter(
         (n) => !n.isRead && ['riwayat', 'absensi', 'perizinan'].includes(String(n.targetMenu || '').toLowerCase())
       );
@@ -691,14 +705,18 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
       navigateTab('riwayat');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
-    [dashboardSummary?.notifications, markNotificationsByMenus, navigateTab]
+    [isFreelance, dashboardSummary?.notifications, markNotificationsByMenus, navigateTab]
   );
 
   const openKontrolKerjaTab = useCallback(() => {
+    if (isFreelance) {
+      setFeedback({ type: 'err', text: 'Menu Kinerja & Kontrol Kerja terkunci untuk Pegawai Freelance.' });
+      return;
+    }
     markNotificationsByMenus(['kontrol_kerja']);
     navigateTab('kontrol_kerja');
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [markNotificationsByMenus, navigateTab]);
+  }, [isFreelance, markNotificationsByMenus, navigateTab]);
 
   const openTtdTab = useCallback(() => {
     markNotificationsByMenus(['ttd', 'payroll', 'berita_acara']);
@@ -735,11 +753,17 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
       } else if (key === 'riwayat' || key === 'absensi') {
         openRiwayatTab('absensi');
       } else if (key === 'penilaian_kpi' || key === 'kepala_unit') {
+        if (isFreelance) {
+          navigateTab('awal');
+          return;
+        }
         markNotificationsByMenus(['penilaian_kpi', 'kepala_unit']);
         setKepalaUnitSection('penilaian_kpi');
         navigateTab('kepala_unit');
       } else if (key === 'perizinan') {
-        if (staff.isKepalaUnit) {
+        if (isFreelance) {
+          navigateTab('awal');
+        } else if (staff.isKepalaUnit) {
           setKepalaUnitSection('cuti');
           navigateTab('kepala_unit');
         } else {
@@ -750,6 +774,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
       }
     },
     [
+      isFreelance,
       closeAllOverlays,
       navigateTab,
       openKegiatanTab,
@@ -963,11 +988,11 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   const kontrolPendingCount = dashboardSummary?.mySummary?.kontrolPendingToday || 0;
   const kontrolBadgeCount = Math.max(kontrolPendingCount, kontrolUnreadNotifs.length);
   const kinerjaBadgeCount = useMemo(() => {
-    if (!dashboardSummary) return 0;
+    if (isFreelance || !dashboardSummary) return 0;
     const unreadNotif = kinerjaUnreadNotifs.length;
     const extraOpenPeriod = Math.max(0, unseenOpenPeriods.length - unreadPeriodNotifs.length);
     return unreadNotif + extraOpenPeriod;
-  }, [dashboardSummary, kinerjaUnreadNotifs.length, unseenOpenPeriods.length, unreadPeriodNotifs.length]);
+  }, [isFreelance, dashboardSummary, kinerjaUnreadNotifs.length, unseenOpenPeriods.length, unreadPeriodNotifs.length]);
 
   // Active colleagues & Kepala Unit choices
   const activeColleagues = useMemo(
@@ -1566,7 +1591,41 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         })()}
 
         {/* TAB: AWAL */}
-        {tab === 'awal' && (
+        {tab === 'awal' && (isFreelance ? (
+          <div className="space-y-4">
+            <section className="bg-white rounded-[24px] shadow-[0_6px_24px_rgba(6,33,82,0.18)] p-4 sm:p-5">
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={openColleaguesModal}
+                  className="p-4 rounded-2xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[#093275] text-left transition-colors min-h-[76px] shadow-sm flex flex-col justify-between"
+                >
+                  <Users className="w-5 h-5 text-[#093275] mb-2" />
+                  <div>
+                    <span className="block text-sm font-bold leading-tight">Daftar Pegawai</span>
+                    <span className="block text-[11px] text-[#4B5563] mt-0.5">
+                      Lihat profil &amp; masa kerja
+                    </span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => navigateTab('jurnal_mengajar')}
+                  className="p-4 rounded-2xl bg-[#093275] hover:bg-[#062152] text-white text-left transition-colors min-h-[76px] shadow-sm flex flex-col justify-between"
+                >
+                  <BookOpen className="w-5 h-5 text-blue-200 mb-2" />
+                  <div>
+                    <span className="block text-sm font-bold leading-tight">Jurnal Mengajar</span>
+                    <span className="block text-[11px] text-blue-100/80 mt-0.5">
+                      {myJournals.length > 0 ? `${myJournals.length} catatan mengajar` : 'Catatan KBM harian'}
+                    </span>
+                  </div>
+                </button>
+              </div>
+            </section>
+          </div>
+        ) : (
           <div className="space-y-4">
             {/* Card 1: Status Hari Ini + Jam Masuk/Pulang + Jadwal + Info Kehadiran Pegawai + Check In */}
             <section className="bg-white rounded-[24px] shadow-[0_6px_24px_rgba(6,33,82,0.18)] p-4 sm:p-5 space-y-4">
@@ -2053,7 +2112,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               </div>
             </section>
           </div>
-        )}
+        ))}
 
         {/* TAB: TTD (2 Kotak: Slip Gaji & Berita Acara) */}
         {tab === 'ttd' && (
@@ -2405,7 +2464,29 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         )}
 
         {/* TAB: KINERJA / KONTROL KERJA / JURNAL MENGAJAR */}
-        {(tab === 'kinerja' || tab === 'kontrol_kerja' || tab === 'jurnal_mengajar') && (
+        {(tab === 'kinerja' || tab === 'kontrol_kerja') && isFreelance && (
+          <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-8 text-center space-y-3">
+            <div className="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200 text-[#093275] mx-auto flex items-center justify-center">
+              <Lock className="w-6 h-6" />
+            </div>
+            <div className="space-y-1">
+              <h2 className="text-base font-bold text-[#1F2937]">Menu Kinerja Terkunci</h2>
+              <p className="text-xs text-[#6B7280]">
+                Akses menu Kinerja dan Kontrol Kerja dikunci khusus untuk Pegawai Tetap &amp; Kontrak.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigateTab('awal')}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-semibold transition-colors"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Kembali ke Menu Awal
+            </button>
+          </section>
+        )}
+
+        {((tab === 'kinerja' || tab === 'kontrol_kerja') && !isFreelance || tab === 'jurnal_mengajar') && (
           <KinerjaEmployeeView
             staff={staff}
             school={school}
@@ -3093,13 +3174,25 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
 
       {/* Bottom Floating Capsule Navigation Bar (Icons only, blue theme) */}
       {(() => {
-        const navItems: Array<{ id: EmpTab; label: string; icon: React.ComponentType<{ className?: string }>; badge: number }> = [
+        const navItems: Array<{
+          id: EmpTab;
+          label: string;
+          icon: React.ComponentType<{ className?: string }>;
+          badge: number;
+          locked?: boolean;
+        }> = [
           { id: 'awal', label: 'Awal', icon: Home, badge: 0 },
           { id: 'ttd', label: 'TTD', icon: PenTool, badge: totalTtdBadgeCount },
           { id: 'kegiatan', label: 'Kegiatan', icon: ClipboardList, badge: activityBadgeCount },
-          { id: 'kinerja', label: 'Kinerja', icon: Award, badge: kinerjaBadgeCount },
+          {
+            id: 'kinerja',
+            label: isFreelance ? 'Kinerja Terkunci' : 'Kinerja',
+            icon: Award,
+            badge: kinerjaBadgeCount,
+            locked: isFreelance,
+          },
         ];
-        if (hasKepalaUnitAccess) {
+        if (hasKepalaUnitAccess && !isFreelance) {
           navItems.push({ id: 'kepala_unit', label: 'Kepala Unit', icon: FileCheck2, badge: kepalaUnitBadgeTotal });
         }
         return (
@@ -3110,7 +3203,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
             >
               <div
                 className={`grid ${
-                  hasKepalaUnitAccess ? 'grid-cols-5' : 'grid-cols-4'
+                  navItems.length === 5 ? 'grid-cols-5' : 'grid-cols-4'
                 } items-center gap-1`}
               >
                 {navItems.map((item) => {
@@ -3123,6 +3216,10 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                       aria-label={item.label}
                       title={item.label}
                       onClick={() => {
+                        if (item.locked) {
+                          setFeedback({ type: 'err', text: 'Menu Kinerja terkunci untuk Pegawai Freelance.' });
+                          return;
+                        }
                         if (item.id === 'ttd') {
                           openTtdTab();
                         } else if (item.id === 'kegiatan') {
@@ -3134,18 +3231,24 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                         }
                       }}
                       className={`relative h-11 min-h-[44px] flex items-center justify-center rounded-full transition-all duration-150 ${
-                        active
+                        item.locked
+                          ? 'text-blue-200/55 bg-white/5 cursor-not-allowed'
+                          : active
                           ? 'bg-white text-[#093275] shadow-sm'
                           : 'text-blue-100/90 hover:bg-white/15 hover:text-white'
                       }`}
                     >
                       <div className="relative flex items-center justify-center">
                         <Icon className="w-5 h-5" />
-                        {item.badge > 0 && (
+                        {item.locked ? (
+                          <span className="absolute -top-1.5 -right-2 w-4 h-4 rounded-full bg-slate-700 text-amber-300 flex items-center justify-center shadow ring-2 ring-[#093275]">
+                            <Lock className="w-2.5 h-2.5" />
+                          </span>
+                        ) : item.badge > 0 ? (
                           <span className="absolute -top-2 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center shadow ring-2 ring-[#093275] tabular-nums">
                             {item.badge}
                           </span>
-                        )}
+                        ) : null}
                       </div>
                     </button>
                   );
@@ -3555,10 +3658,16 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         </div>
       )}
 
-      {/* Status Harian Aktivitas Pegawai Card Modal (inline colleague profile switching, no stacked modals) */}
+      {/* Status Harian Aktivitas Pegawai Card Modal (maksimal 2 hari: kemarin + hari ini) */}
       {showStatusFeedModal && (() => {
+        const yesterdayIso = new Date(Date.parse(`${todayIso}T00:00:00Z`) - 86_400_000)
+          .toISOString()
+          .slice(0, 10);
+        const recentFeedItems = statusFeedItems.filter(
+          (item) => item.isoDate === todayIso || item.isoDate === yesterdayIso
+        );
         const groups: Array<{ isoDate: string; items: EmployeeActivityFeedItem[] }> = [];
-        for (const item of statusFeedItems) {
+        for (const item of recentFeedItems) {
           const last = groups[groups.length - 1];
           if (!last || last.isoDate !== item.isoDate) {
             groups.push({ isoDate: item.isoDate, items: [item] });
@@ -3657,7 +3766,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                     <div className="min-w-0">
                       <h3 className="font-bold text-sm sm:text-base truncate">Status Harian Aktivitas Pegawai</h3>
                       <p className="text-[11px] text-blue-100 truncate">
-                        Ketuk foto atau nama pegawai untuk melihat biodata lengkap
+                        Hari ini &amp; kemarin (maks. 2 hari) · Ketuk foto atau nama untuk biodata
                       </p>
                     </div>
                   )}
@@ -3824,7 +3933,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 })() : statusFeedLoading && statusFeedItems.length === 0 ? (
                   <div className="py-10 text-center text-[#6B7280]">Memuat status aktivitas pegawai...</div>
                 ) : groups.length === 0 ? (
-                  <div className="py-10 text-center text-[#6B7280]">Belum ada log aktivitas pegawai.</div>
+                  <div className="py-10 text-center text-[#6B7280]">Belum ada log aktivitas pegawai hari ini atau kemarin.</div>
                 ) : (
                   groups.map((group) => (
                     <div key={group.isoDate} className="rounded-2xl border border-slate-200 overflow-hidden bg-white">
@@ -3833,6 +3942,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                           <Clock className="w-3.5 h-3.5" />
                           {group.isoDate === todayIso
                             ? `Hari Ini · ${formatTanggalHariID(group.isoDate)}`
+                            : group.isoDate === yesterdayIso
+                            ? `Kemarin · ${formatTanggalHariID(group.isoDate)}`
                             : formatTanggalHariID(group.isoDate)}
                         </span>
                         <span className="text-[11px] font-semibold text-[#6B7280] tabular-nums">
@@ -4075,7 +4186,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                         Daftar Pegawai ({directory.length} Pegawai)
                       </h3>
                       <p className="text-[11px] text-blue-100 truncate">
-                        Ketuk nama atau tombol Lihat Profil untuk membuka biodata &amp; jadwal kerja
+                        Ketuk nama pegawai untuk membuka profil &amp; jadwal kerja lengkap
                       </p>
                     </div>
                   )}
@@ -4264,8 +4375,6 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                               <th className="py-2.5 px-3 w-10 text-center">No</th>
                               <th className="py-2.5 px-3">Nama Pegawai</th>
                               <th className="py-2.5 px-3">Jabatan</th>
-                              <th className="py-2.5 px-3 whitespace-nowrap">Masa Kerja</th>
-                              <th className="py-2.5 px-3 text-right">Profil</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-200">
@@ -4279,9 +4388,10 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                               return (
                                 <tr
                                   key={d.id}
+                                  onClick={() => setSelectedColleagueProfile(d)}
                                   className={`${
                                     idx % 2 === 1 ? 'bg-slate-50/80' : 'bg-white'
-                                  } hover:bg-blue-50/50 transition-colors`}
+                                  } hover:bg-blue-50/60 transition-colors cursor-pointer`}
                                 >
                                   <td className="py-2.5 px-3 text-center font-mono-tabular text-[#6B7280] font-semibold">
                                     {idx + 1}
@@ -4289,8 +4399,11 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                                   <td className="py-2.5 px-3">
                                     <button
                                       type="button"
-                                      onClick={() => setSelectedColleagueProfile(d)}
-                                      className="flex items-center gap-2.5 text-left group"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setSelectedColleagueProfile(d);
+                                      }}
+                                      className="flex items-center gap-2.5 text-left group w-full"
                                     >
                                       <span className="w-8 h-8 rounded-lg bg-slate-100 border border-slate-200 group-hover:border-[#093275] flex items-center justify-center shrink-0 overflow-hidden text-[#093275]">
                                         {safeColleaguePhoto ? (
@@ -4304,7 +4417,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                                         )}
                                       </span>
                                       <span className="min-w-0">
-                                        <span className="font-bold text-[#1F2937] group-hover:text-[#093275] block leading-tight">
+                                        <span className="font-bold text-[#1F2937] group-hover:text-[#093275] group-hover:underline block leading-tight">
                                           {d.namaLengkap}
                                         </span>
                                         <span className="text-[10px] text-[#6B7280] font-mono-tabular block mt-0.5">
@@ -4315,25 +4428,12 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                                     </button>
                                   </td>
                                   <td className="py-2.5 px-3 text-[#374151]">
-                                    <span className="font-semibold block leading-tight">
+                                    <span className="font-semibold block leading-tight text-[#1F2937]">
                                       {d.jabatan || '-'}
                                     </span>
-                                    <span className="text-[10px] text-[#6B7280] block mt-0.5">
-                                      {d.jenisPegawai}
+                                    <span className="text-[11px] font-medium text-[#093275] block mt-0.5">
+                                      Masa kerja: {dDuration.masaKerja}
                                     </span>
-                                  </td>
-                                  <td className="py-2.5 px-3 whitespace-nowrap font-semibold text-[#093275]">
-                                    {dDuration.masaKerja}
-                                  </td>
-                                  <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                                    <button
-                                      type="button"
-                                      onClick={() => setSelectedColleagueProfile(d)}
-                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[#093275] text-[11px] font-semibold transition-colors"
-                                    >
-                                      <Eye className="w-3 h-3" />
-                                      Lihat Profil
-                                    </button>
                                   </td>
                                 </tr>
                               );
