@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -268,6 +268,12 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   useEffect(() => {
     setSubtab(initialSubtab);
   }, [initialSubtab]);
+
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }, [subtab]);
 
   const activeStaff = useMemo(
     () => staffList.filter((s) => s.statusPegawai === 'Aktif'),

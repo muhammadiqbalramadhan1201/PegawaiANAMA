@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity as ActivityIcon,
   ArrowLeft,
@@ -141,31 +141,45 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
   const menuHistoryRef = useRef<AdminMenu[]>(menuHistory);
   menuHistoryRef.current = menuHistory;
 
-  const navigateMenu = useCallback((nextMenu: AdminMenu) => {
-    const prev = menuRef.current;
-    if (nextMenu === 'status_harian') {
-      setMenuHistory([]);
-    } else if (prev !== nextMenu) {
-      setMenuHistory((hist) => (hist[hist.length - 1] === prev ? hist : [...hist, prev].slice(-12)));
-    }
-    setMenu(nextMenu);
+  const scrollToTopInstant = useCallback(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
   }, []);
+
+  const navigateMenu = useCallback(
+    (nextMenu: AdminMenu) => {
+      const prev = menuRef.current;
+      if (nextMenu === 'status_harian') {
+        setMenuHistory([]);
+      } else if (prev !== nextMenu) {
+        setMenuHistory((hist) => (hist[hist.length - 1] === prev ? hist : [...hist, prev].slice(-12)));
+      }
+      setMenu(nextMenu);
+      scrollToTopInstant();
+    },
+    [scrollToTopInstant]
+  );
 
   const stepBackToPreviousMenu = useCallback(() => {
     const hist = menuHistoryRef.current;
     const prevMenu = hist.length > 0 ? hist[hist.length - 1] : 'status_harian';
     setMenuHistory(hist.slice(0, -1));
     setMenu(prevMenu);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+    scrollToTopInstant();
+  }, [scrollToTopInstant]);
 
   const isAtDashboard = menu === 'status_harian' && overlayCount === 0;
   const goToDashboard = useCallback(() => {
     closeAllOverlays();
     setMenuHistory([]);
     setMenu('status_harian');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [closeAllOverlays]);
+    scrollToTopInstant();
+  }, [closeAllOverlays, scrollToTopInstant]);
+
+  useLayoutEffect(() => {
+    scrollToTopInstant();
+  }, [menu, scrollToTopInstant]);
 
   useEffect(() => {
     setDashboardHandler(goToDashboard);

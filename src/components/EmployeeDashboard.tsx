@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity as ActivityIcon,
+  AlertCircle,
   ArrowLeft,
   Award,
   BookOpen,
@@ -65,7 +66,7 @@ import {
   uploadStaffDocument,
   type DashboardSummaryResponse,
 } from '../lib/apiService';
-import { downloadSlipGajiPdf, downloadSuratCutiPdf, downloadSuratIzinPdf } from '../lib/pdf';
+import { downloadSlipGajiPdf } from '../lib/pdf';
 import {
   calculatePeriodWorkHours,
   computeDurationLabel,
@@ -156,6 +157,9 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   const isFreelance = staff.jenisPegawai === 'Pegawai Freelance';
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [dismissedPhotoReminder, setDismissedPhotoReminder] = useState(false);
+  const statusFeedBodyRef = useRef<HTMLDivElement | null>(null);
+  const colleaguesBodyRef = useRef<HTMLDivElement | null>(null);
 
   // Data state
   const [myAttendance, setMyAttendance] = useState<AttendanceRecord[]>([]);
@@ -327,18 +331,28 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   const tabHistoryRef = useRef<EmpTab[]>(tabHistory);
   tabHistoryRef.current = tabHistory;
 
-  const navigateTab = useCallback((nextTab: EmpTab) => {
-    const prev = tabRef.current;
-    if (nextTab === 'awal') {
-      setTabHistory([]);
-    } else if (prev !== nextTab) {
-      setTabHistory((hist) => (hist[hist.length - 1] === prev ? hist : [...hist, prev].slice(-12)));
-    }
-    setTab(nextTab);
-    if (nextTab !== 'kinerja') {
-      setKinerjaSubtabActive(null);
-    }
+  const scrollToTopInstant = useCallback(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
   }, []);
+
+  const navigateTab = useCallback(
+    (nextTab: EmpTab) => {
+      const prev = tabRef.current;
+      if (nextTab === 'awal') {
+        setTabHistory([]);
+      } else if (prev !== nextTab) {
+        setTabHistory((hist) => (hist[hist.length - 1] === prev ? hist : [...hist, prev].slice(-12)));
+      }
+      setTab(nextTab);
+      if (nextTab !== 'kinerja') {
+        setKinerjaSubtabActive(null);
+      }
+      scrollToTopInstant();
+    },
+    [scrollToTopInstant]
+  );
 
   const stepBackToPreviousTab = useCallback(() => {
     const hist = tabHistoryRef.current;
@@ -348,8 +362,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     if (prevTab !== 'kinerja') {
       setKinerjaSubtabActive(null);
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+    scrollToTopInstant();
+  }, [scrollToTopInstant]);
 
   const isAtDashboard = tab === 'awal' && overlayCount === 0;
   const goToDashboard = useCallback(() => {
@@ -357,8 +371,21 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     setTabHistory([]);
     setTab('awal');
     setKinerjaSubtabActive(null);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [closeAllOverlays]);
+    scrollToTopInstant();
+  }, [closeAllOverlays, scrollToTopInstant]);
+
+  useLayoutEffect(() => {
+    scrollToTopInstant();
+  }, [tab, riwayatTab, scrollToTopInstant]);
+
+  useLayoutEffect(() => {
+    if (statusFeedBodyRef.current) {
+      statusFeedBodyRef.current.scrollTop = 0;
+    }
+    if (colleaguesBodyRef.current) {
+      colleaguesBodyRef.current.scrollTop = 0;
+    }
+  }, [showStatusFeedModal, showColleaguesModal, selectedColleagueProfile]);
 
   useEffect(() => {
     setDashboardHandler(goToDashboard);
@@ -663,9 +690,9 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         setKinerjaResetKey((k) => k + 1);
       }
       navigateTab('kinerja');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollToTopInstant();
     },
-    [isFreelance, seenPeriodKeys, openKinerjaPeriods, seenPeriodStorageKey, navigateTab]
+    [isFreelance, seenPeriodKeys, openKinerjaPeriods, seenPeriodStorageKey, navigateTab, scrollToTopInstant]
   );
 
   const openKegiatanTab = useCallback(() => {
@@ -678,8 +705,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     }
     markNotificationsByMenus(['kegiatan']);
     navigateTab('kegiatan');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [seenActivityKeys, myActivities, seenActStorageKey, markNotificationsByMenus, navigateTab]);
+    scrollToTopInstant();
+  }, [seenActivityKeys, myActivities, seenActStorageKey, markNotificationsByMenus, navigateTab, scrollToTopInstant]);
 
   const openRiwayatTab = useCallback(
     (preferredSubtab?: 'absensi' | 'perizinan') => {
@@ -703,9 +730,9 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
       }
       markNotificationsByMenus(['riwayat', 'absensi', 'perizinan']);
       navigateTab('riwayat');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollToTopInstant();
     },
-    [isFreelance, dashboardSummary?.notifications, markNotificationsByMenus, navigateTab]
+    [isFreelance, dashboardSummary?.notifications, markNotificationsByMenus, navigateTab, scrollToTopInstant]
   );
 
   const openKontrolKerjaTab = useCallback(() => {
@@ -715,14 +742,14 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     }
     markNotificationsByMenus(['kontrol_kerja']);
     navigateTab('kontrol_kerja');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [isFreelance, markNotificationsByMenus, navigateTab]);
+    scrollToTopInstant();
+  }, [isFreelance, markNotificationsByMenus, navigateTab, scrollToTopInstant]);
 
   const openTtdTab = useCallback(() => {
     markNotificationsByMenus(['ttd', 'payroll', 'berita_acara']);
     navigateTab('ttd');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [markNotificationsByMenus, navigateTab]);
+    scrollToTopInstant();
+  }, [markNotificationsByMenus, navigateTab, scrollToTopInstant]);
 
   const navigateFromPushMenu = useCallback(
     (rawMenu: string) => {
@@ -1507,7 +1534,11 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
             <button
               type="button"
               onClick={() => setShowProfileModal(true)}
-              title="Buka Profil Saya"
+              title={
+                safeOwnPhotoUrl
+                  ? 'Buka Profil Saya'
+                  : 'Foto profil masih default. Ketuk untuk mengganti foto profil.'
+              }
               className="group relative w-[104px] h-20 sm:w-28 sm:h-24 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/25 backdrop-blur-sm flex flex-col items-center justify-center overflow-hidden shadow-inner transition-colors"
             >
               {safeOwnPhotoUrl ? (
@@ -1527,6 +1558,12 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               ) : (
                 <User className="w-10 h-10 text-blue-100/95" />
               )}
+              {!safeOwnPhotoUrl && (
+                <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full bg-amber-400 text-[#062152] text-[9px] font-extrabold shadow flex items-center gap-0.5">
+                  <AlertCircle className="w-2.5 h-2.5" />
+                  Foto
+                </span>
+              )}
               <span className="absolute bottom-1 inset-x-1 rounded-md bg-[#062152]/80 text-[10px] font-bold text-blue-100 py-0.5 text-center">
                 Profil
               </span>
@@ -1536,6 +1573,43 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
       </header>
 
       <main className="max-w-4xl mx-auto px-4 py-4 space-y-4 print:max-w-none print:p-0 print:space-y-0">
+        {/* Default Profile Photo Notification Banner */}
+        {!safeOwnPhotoUrl && !dismissedPhotoReminder && (
+          <div className="print:hidden p-3.5 rounded-2xl border border-amber-300 bg-amber-50 text-amber-950 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <span className="w-8 h-8 rounded-xl bg-amber-200/80 text-amber-900 flex items-center justify-center shrink-0">
+                <Camera className="w-4 h-4" />
+              </span>
+              <div className="min-w-0 text-xs">
+                <p className="font-extrabold text-amber-950 leading-snug">
+                  Foto Profil Anda Masih Default
+                </p>
+                <p className="text-[11px] text-amber-900/90 mt-0.5 leading-relaxed">
+                  Anda belum mengubah foto profil. Silakan unggah foto profil pribadi agar mudah dikenali pada Daftar Pegawai dan Status Harian.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowProfileModal(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold shadow-sm transition-colors whitespace-nowrap"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                Ubah Foto Profil
+              </button>
+              <button
+                type="button"
+                onClick={() => setDismissedPhotoReminder(true)}
+                aria-label="Tutup pemberitahuan foto profil"
+                className="p-1.5 rounded-lg text-amber-800/75 hover:text-amber-950 hover:bg-amber-200/60 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Feedback Banner */}
         {feedback && (
           <div
@@ -2992,16 +3066,14 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                                     </div>
                                   </td>
                                   <td className="py-2.5 px-3 whitespace-nowrap">
-                                    <span
-                                      className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
-                                        c.statusAkhir
-                                      )}`}
-                                    >
-                                      {c.statusAkhir}
-                                    </span>
-                                  </td>
-                                  <td className="py-2.5 px-3 text-right">
-                                    <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                    <div className="flex flex-col items-start gap-1.5">
+                                      <span
+                                        className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
+                                          c.statusAkhir
+                                        )}`}
+                                      >
+                                        {c.statusAkhir}
+                                      </span>
                                       <button
                                         type="button"
                                         onClick={() =>
@@ -3018,39 +3090,26 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                                         <Eye className="w-3 h-3" />
                                         Lihat Form
                                       </button>
-                                      {sanitizeSafeUrl(c.lampiranUrl) && (
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            setBaDocPreview({
-                                              url: sanitizeSafeUrl(c.lampiranUrl)!,
-                                              title: `Lampiran Cuti · ${formatTanggalID(c.tanggalMulai)}`,
-                                            })
-                                          }
-                                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-[#093275] text-[11px] font-semibold hover:bg-blue-50 whitespace-nowrap"
-                                        >
-                                          <Paperclip className="w-3 h-3" />
-                                          Lihat Lampiran
-                                        </button>
-                                      )}
-                                      {c.statusAkhir === 'DISETUJUI' && (
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            void downloadSuratCutiPdf(school.namaSekolah, c, directory, staff, {
-                                              schoolLogoUrl:
-                                                sanitizeSafeUrl(school.logoHeaderUrl) ||
-                                                sanitizeSafeUrl(school.logoLoginUrl) ||
-                                                undefined,
-                                            })
-                                          }
-                                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#093275] hover:bg-[#062152] text-white text-[11px] font-semibold whitespace-nowrap"
-                                        >
-                                          <Download className="w-3 h-3" />
-                                          Unduh PDF Cuti
-                                        </button>
-                                      )}
                                     </div>
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right">
+                                    {sanitizeSafeUrl(c.lampiranUrl) ? (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setBaDocPreview({
+                                            url: sanitizeSafeUrl(c.lampiranUrl)!,
+                                            title: `Lampiran Cuti · ${formatTanggalID(c.tanggalMulai)}`,
+                                          })
+                                        }
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-[#093275] text-[11px] font-semibold hover:bg-blue-50 whitespace-nowrap"
+                                      >
+                                        <Paperclip className="w-3 h-3" />
+                                        Lihat Lampiran
+                                      </button>
+                                    ) : (
+                                      <span className="text-[11px] text-[#9CA3AF]">-</span>
+                                    )}
                                   </td>
                                 </tr>
                               ))}
@@ -3095,21 +3154,19 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                                     )}
                                   </td>
                                   <td className="py-2.5 px-3 whitespace-nowrap">
-                                    <span
-                                      className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
-                                        i.status
-                                      )}`}
-                                    >
-                                      {i.status}
-                                    </span>
-                                    {i.catatanAdmin && (
-                                      <div className="text-[10px] text-[#6B7280] mt-1 whitespace-normal">
-                                        {i.catatanAdmin}
-                                      </div>
-                                    )}
-                                  </td>
-                                  <td className="py-2.5 px-3 text-right">
-                                    <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                    <div className="flex flex-col items-start gap-1.5">
+                                      <span
+                                        className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
+                                          i.status
+                                        )}`}
+                                      >
+                                        {i.status}
+                                      </span>
+                                      {i.catatanAdmin && (
+                                        <div className="text-[10px] text-[#6B7280] whitespace-normal">
+                                          {i.catatanAdmin}
+                                        </div>
+                                      )}
                                       <button
                                         type="button"
                                         onClick={() =>
@@ -3123,39 +3180,26 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                                         <Eye className="w-3 h-3" />
                                         Lihat Form
                                       </button>
-                                      {sanitizeSafeUrl(i.lampiranUrl) && (
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            setBaDocPreview({
-                                              url: sanitizeSafeUrl(i.lampiranUrl)!,
-                                              title: `Lampiran Izin · ${formatTanggalID(i.tanggal)}`,
-                                            })
-                                          }
-                                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-[#093275] text-[11px] font-semibold hover:bg-blue-50 whitespace-nowrap"
-                                        >
-                                          <Paperclip className="w-3 h-3" />
-                                          Lihat Lampiran
-                                        </button>
-                                      )}
-                                      {i.status === 'DISETUJUI' && (
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            void downloadSuratIzinPdf(school.namaSekolah, i, directory, staff, {
-                                              schoolLogoUrl:
-                                                sanitizeSafeUrl(school.logoHeaderUrl) ||
-                                                sanitizeSafeUrl(school.logoLoginUrl) ||
-                                                undefined,
-                                            })
-                                          }
-                                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#093275] hover:bg-[#062152] text-white text-[11px] font-semibold whitespace-nowrap"
-                                        >
-                                          <Download className="w-3 h-3" />
-                                          Unduh PDF Izin
-                                        </button>
-                                      )}
                                     </div>
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right">
+                                    {sanitizeSafeUrl(i.lampiranUrl) ? (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setBaDocPreview({
+                                            url: sanitizeSafeUrl(i.lampiranUrl)!,
+                                            title: `Lampiran Izin · ${formatTanggalID(i.tanggal)}`,
+                                          })
+                                        }
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-[#093275] text-[11px] font-semibold hover:bg-blue-50 whitespace-nowrap"
+                                      >
+                                        <Paperclip className="w-3 h-3" />
+                                        Lihat Lampiran
+                                      </button>
+                                    ) : (
+                                      <span className="text-[11px] text-[#9CA3AF]">-</span>
+                                    )}
                                   </td>
                                 </tr>
                               ))}
@@ -3795,7 +3839,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 </div>
               </div>
 
-              <div className="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs">
+              <div ref={statusFeedBodyRef} className="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs">
                 {activeProfile && pDuration ? (() => {
                   const isTetap = activeProfile.jenisPegawai === 'Pegawai Tetap';
                   return (
@@ -4215,7 +4259,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 </div>
               </div>
 
-              <div className="p-4 sm:p-5 overflow-y-auto space-y-3 text-xs">
+              <div ref={colleaguesBodyRef} className="p-4 sm:p-5 overflow-y-auto space-y-3 text-xs">
                 {activeProfile && pDuration ? (() => {
                   const isTetap = activeProfile.jenisPegawai === 'Pegawai Tetap';
                   return (
@@ -4721,6 +4765,13 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 >
                   {staff.jenisPegawai} ({staff.statusPegawai})
                 </span>
+
+                {!displayPhotoUrl && (
+                  <div className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-100/90 border border-amber-300 text-amber-950 text-[11px] font-semibold">
+                    <AlertCircle className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                    <span>Foto profil masih default — silakan unggah foto pribadi Anda.</span>
+                  </div>
+                )}
 
                 <div className="flex flex-wrap items-center justify-center gap-2 mt-3">
                   <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#093275] hover:bg-[#062152] text-white font-semibold cursor-pointer text-[11px]">
