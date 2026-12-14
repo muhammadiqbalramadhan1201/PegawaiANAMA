@@ -941,15 +941,25 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                                 <div>{a.jamCheckIn || '-'}</div>
                                 <div className="text-[10px] text-[#6B7280]">{a.statusMasuk || '-'}</div>
                                 {a.alasanMasukLibur && (
-                                  <div className="text-[10px] text-blue-700 mt-0.5">
+                                  <div className="text-[10px] text-blue-700 mt-0.5 font-sans">
                                     Alasan: {a.alasanMasukLibur}
+                                  </div>
+                                )}
+                                {a.alasanTerlambat && (
+                                  <div className="text-[10px] text-amber-700 mt-0.5 font-sans">
+                                    Alasan terlambat: {a.alasanTerlambat}
                                   </div>
                                 )}
                               </td>
                               <td className="py-3 px-3.5 font-mono-tabular">
                                 <div>{a.jamCheckOut || '-'}</div>
                                 {a.statusPulang && (
-                                  <div className="text-[10px] text-[#6B7280]">{a.statusPulang}</div>
+                                  <div className="text-[10px] text-[#6B7280] font-sans">{a.statusPulang}</div>
+                                )}
+                                {a.alasanPulangCepat && (
+                                  <div className="text-[10px] text-rose-700 mt-0.5 font-sans">
+                                    Alasan pulang cepat: {a.alasanPulangCepat}
+                                  </div>
                                 )}
                               </td>
                               <td className="py-3 px-3.5">
@@ -1005,123 +1015,165 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                   )}
                 </>
               ) : (
-                <div className="space-y-4">
+                <div className="space-y-5">
                   <div>
                     <h4 className="font-bold text-[#1F2937] mb-2">Pengajuan Cuti (2 Tahap Persetujuan)</h4>
                     {staffCuti.length === 0 ? (
-                      <p className="text-[#6B7280] bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+                      <p className="text-center text-[#6B7280] bg-slate-50 py-6 rounded-2xl border border-slate-200">
                         Belum ada pengajuan cuti.
                       </p>
                     ) : (
-                      <div className="space-y-2.5">
-                        {staffCuti.map((c) => {
-                          const waitingAdmin = c.statusKepalaUnit === 'DISETUJUI' && c.statusAdmin === 'MENUNGGU';
-                          return (
-                            <div key={c.id} className="p-4 rounded-2xl border border-slate-200 space-y-2 bg-white">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="font-bold text-sm text-[#1F2937]">
-                                  {c.jenisCuti} ({c.jumlahHari} hari)
-                                </span>
-                                <span
-                                  className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
-                                    c.statusAkhir
-                                  )}`}
-                                >
-                                  {c.statusAkhir}
-                                </span>
-                              </div>
-                              <p className="text-[#6B7280]">
-                                {formatTanggalID(c.tanggalMulai)} s/d {formatTanggalID(c.tanggalBerakhir)} · Pengganti:{' '}
-                                <strong>{c.penggantiNama || '-'}</strong>
-                              </p>
-                              <p className="text-[#1F2937]">{c.alasan}</p>
-                              <p className="text-[11px] text-[#6B7280]">
-                                Tahap 1 ({c.kepalaUnitNama}): <strong>{c.statusKepalaUnit}</strong> · Tahap 2 (Admin):{' '}
-                                <strong>{c.statusAdmin}</strong>
-                              </p>
-                              <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
-                                {waitingAdmin && (
-                                  <>
-                                    <button
-                                      type="button"
-                                      disabled={reviewBusyId === c.id}
-                                      onClick={async () => {
-                                        setReviewBusyId(c.id);
-                                        try {
-                                          await reviewCutiStage1Admin(c.id, 'DISETUJUI', '');
-                                          onFeedback('ok', `Cuti ${c.nama} disetujui.`);
-                                          await onRefresh();
-                                        } catch (err) {
-                                          onFeedback('err', err instanceof Error ? err.message : 'Gagal menyetujui cuti.');
-                                        } finally {
-                                          setReviewBusyId(null);
-                                        }
-                                      }}
-                                      className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-50 whitespace-nowrap"
+                      <div className="overflow-x-auto border border-slate-200 rounded-2xl">
+                        <table className="w-full text-left border-collapse">
+                          <thead className="bg-[#093275] text-white">
+                            <tr>
+                              <th className="py-3 px-3.5">Tanggal</th>
+                              <th className="py-3 px-3.5">Jenis &amp; Alasan</th>
+                              <th className="py-3 px-3.5">Pengganti</th>
+                              <th className="py-3 px-3.5">Persetujuan</th>
+                              <th className="py-3 px-3.5">Status</th>
+                              <th className="py-3 px-3.5 text-right">Aksi</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {staffCuti.map((c) => {
+                              const waitingAdmin = c.statusKepalaUnit === 'DISETUJUI' && c.statusAdmin === 'MENUNGGU';
+                              return (
+                                <tr key={c.id} className="hover:bg-slate-50/80 transition-colors align-top">
+                                  <td className="py-3 px-3.5 font-mono-tabular whitespace-nowrap">
+                                    <div className="font-semibold text-[#1F2937]">
+                                      {formatTanggalID(c.tanggalMulai)} s/d {formatTanggalID(c.tanggalBerakhir)}
+                                    </div>
+                                    <div className="text-[10px] text-[#6B7280] font-sans">{c.jumlahHari} hari</div>
+                                  </td>
+                                  <td className="py-3 px-3.5">
+                                    <div className="font-bold text-[#1F2937]">{c.jenisCuti}</div>
+                                    <div className="text-[11px] text-[#6B7280] mt-0.5">{c.alasan}</div>
+                                  </td>
+                                  <td className="py-3 px-3.5">
+                                    <div className="font-semibold text-[#1F2937]">{c.penggantiNama || '-'}</div>
+                                    {c.tugasDilimpahkan && (
+                                      <div className="text-[10px] text-[#6B7280] mt-0.5">{c.tugasDilimpahkan}</div>
+                                    )}
+                                  </td>
+                                  <td className="py-3 px-3.5 text-[11px] text-[#6B7280]">
+                                    <div>
+                                      Tahap 1 ({c.kepalaUnitNama}): <strong className="text-[#1F2937]">{c.statusKepalaUnit}</strong>
+                                    </div>
+                                    <div>
+                                      Tahap 2 (Admin): <strong className="text-[#1F2937]">{c.statusAdmin}</strong>
+                                    </div>
+                                  </td>
+                                  <td className="py-3 px-3.5 whitespace-nowrap">
+                                    <span
+                                      className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
+                                        c.statusAkhir
+                                      )}`}
                                     >
-                                      <CheckCircle2 className="w-3 h-3" /> Setujui
-                                    </button>
-                                    <button
-                                      type="button"
-                                      disabled={reviewBusyId === c.id}
-                                      onClick={async () => {
-                                        setReviewBusyId(c.id);
-                                        try {
-                                          await reviewCutiStage1Admin(c.id, 'DITOLAK', '');
-                                          onFeedback('ok', `Cuti ${c.nama} ditolak.`);
-                                          await onRefresh();
-                                        } catch (err) {
-                                          onFeedback('err', err instanceof Error ? err.message : 'Gagal menolak cuti.');
-                                        } finally {
-                                          setReviewBusyId(null);
-                                        }
-                                      }}
-                                      className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-50 whitespace-nowrap"
-                                    >
-                                      <XCircle className="w-3 h-3" /> Tolak
-                                    </button>
-                                  </>
-                                )}
-                                {c.statusAkhir === 'DISETUJUI' && (
-                                  <button
-                                    type="button"
-                                    onClick={() => downloadSuratCutiPdf(schoolName, c, staffList, viewRiwayatStaff)}
-                                    className="px-2.5 py-1 rounded-lg bg-[#093275] hover:bg-[#062152] text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
-                                  >
-                                    <Download className="w-3 h-3" /> Unduh PDF
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingCuti(c);
-                                    setEditCutiForm({
-                                      tanggalMulai: c.tanggalMulai,
-                                      tanggalBerakhir: c.tanggalBerakhir,
-                                      jumlahHari: c.jumlahHari,
-                                      jenisCuti: c.jenisCuti,
-                                      alasan: c.alasan,
-                                      tugasDilimpahkan: c.tugasDilimpahkan,
-                                      statusKepalaUnit: c.statusKepalaUnit,
-                                      statusAdmin: c.statusAdmin,
-                                      catatanAdmin: c.catatanAdmin || '',
-                                    });
-                                  }}
-                                  className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#093275] hover:bg-blue-100 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
-                                >
-                                  <Edit3 className="w-3 h-3" /> Edit
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDeleteCuti(c)}
-                                  className="px-2.5 py-1 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
-                                >
-                                  <Trash2 className="w-3 h-3" /> Hapus
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })}
+                                      {c.statusAkhir}
+                                    </span>
+                                  </td>
+                                  <td className="py-3 px-3.5 text-right">
+                                    <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                      {waitingAdmin && (
+                                        <>
+                                          <button
+                                            type="button"
+                                            disabled={reviewBusyId === c.id}
+                                            onClick={async () => {
+                                              setReviewBusyId(c.id);
+                                              try {
+                                                await reviewCutiStage1Admin(c.id, 'DISETUJUI', '');
+                                                onFeedback('ok', `Cuti ${c.nama} disetujui.`);
+                                                await onRefresh();
+                                              } catch (err) {
+                                                onFeedback('err', err instanceof Error ? err.message : 'Gagal menyetujui cuti.');
+                                              } finally {
+                                                setReviewBusyId(null);
+                                              }
+                                            }}
+                                            className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-50 whitespace-nowrap"
+                                          >
+                                            <CheckCircle2 className="w-3 h-3" /> Setujui
+                                          </button>
+                                          <button
+                                            type="button"
+                                            disabled={reviewBusyId === c.id}
+                                            onClick={async () => {
+                                              setReviewBusyId(c.id);
+                                              try {
+                                                await reviewCutiStage1Admin(c.id, 'DITOLAK', '');
+                                                onFeedback('ok', `Cuti ${c.nama} ditolak.`);
+                                                await onRefresh();
+                                              } catch (err) {
+                                                onFeedback('err', err instanceof Error ? err.message : 'Gagal menolak cuti.');
+                                              } finally {
+                                                setReviewBusyId(null);
+                                              }
+                                            }}
+                                            className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-50 whitespace-nowrap"
+                                          >
+                                            <XCircle className="w-3 h-3" /> Tolak
+                                          </button>
+                                        </>
+                                      )}
+                                      {sanitizeSafeUrl(c.lampiranUrl) && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setDocPreview({
+                                              url: sanitizeSafeUrl(c.lampiranUrl)!,
+                                              title: `Lampiran Cuti · ${c.nama}`,
+                                            })
+                                          }
+                                          className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#093275] hover:bg-blue-100 border border-blue-200 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                                        >
+                                          <Paperclip className="w-3 h-3" /> Lampiran
+                                        </button>
+                                      )}
+                                      {c.statusAkhir === 'DISETUJUI' && (
+                                        <button
+                                          type="button"
+                                          onClick={() => downloadSuratCutiPdf(schoolName, c, staffList, viewRiwayatStaff)}
+                                          className="px-2.5 py-1 rounded-lg bg-[#093275] hover:bg-[#062152] text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                                        >
+                                          <Download className="w-3 h-3" /> Unduh PDF
+                                        </button>
+                                      )}
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setEditingCuti(c);
+                                          setEditCutiForm({
+                                            tanggalMulai: c.tanggalMulai,
+                                            tanggalBerakhir: c.tanggalBerakhir,
+                                            jumlahHari: c.jumlahHari,
+                                            jenisCuti: c.jenisCuti,
+                                            alasan: c.alasan,
+                                            tugasDilimpahkan: c.tugasDilimpahkan,
+                                            statusKepalaUnit: c.statusKepalaUnit,
+                                            statusAdmin: c.statusAdmin,
+                                            catatanAdmin: c.catatanAdmin || '',
+                                          });
+                                        }}
+                                        className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#093275] hover:bg-blue-100 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                                      >
+                                        <Edit3 className="w-3 h-3" /> Edit
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmDeleteCuti(c)}
+                                        className="px-2.5 py-1 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                                      >
+                                        <Trash2 className="w-3 h-3" /> Hapus
+                                      </button>
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
                       </div>
                     )}
                   </div>
@@ -1129,122 +1181,148 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                   <div>
                     <h4 className="font-bold text-[#1F2937] mb-2">Pengajuan Izin Tidak Masuk</h4>
                     {staffIzin.length === 0 ? (
-                      <p className="text-[#6B7280] bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+                      <p className="text-center text-[#6B7280] bg-slate-50 py-6 rounded-2xl border border-slate-200">
                         Belum ada pengajuan izin.
                       </p>
                     ) : (
-                      <div className="space-y-2.5">
-                        {staffIzin.map((i) => (
-                          <div key={i.id} className="p-4 rounded-2xl border border-slate-200 space-y-2 bg-white">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-bold text-sm text-[#1F2937]">
-                                {i.jenisIzin} · {formatTanggalID(i.tanggal)}
-                              </span>
-                              <span
-                                className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
-                                  i.status
-                                )}`}
-                              >
-                                {i.status}
-                              </span>
-                            </div>
-                            <p className="text-[#1F2937]">{i.alasan}</p>
-                            <p className="text-[11px] text-[#6B7280]">
-                              Pengganti: <strong>{i.penggantiNama || '-'}</strong> · Pelimpahan: {i.tugasDilimpahkan}
-                            </p>
-                            <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
-                              {i.status === 'MENUNGGU' && (
-                                <>
-                                  <button
-                                    type="button"
-                                    disabled={reviewBusyId === i.id}
-                                    onClick={async () => {
-                                      setReviewBusyId(i.id);
-                                      try {
-                                        await reviewIzinRequest(i.id, 'DISETUJUI', '');
-                                        onFeedback('ok', `Izin ${i.nama} disetujui.`);
-                                        await onRefresh();
-                                      } catch (err) {
-                                        onFeedback('err', err instanceof Error ? err.message : 'Gagal menyetujui izin.');
-                                      } finally {
-                                        setReviewBusyId(null);
-                                      }
-                                    }}
-                                    className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-50 whitespace-nowrap"
+                      <div className="overflow-x-auto border border-slate-200 rounded-2xl">
+                        <table className="w-full text-left border-collapse">
+                          <thead className="bg-[#093275] text-white">
+                            <tr>
+                              <th className="py-3 px-3.5">Tanggal</th>
+                              <th className="py-3 px-3.5">Jenis &amp; Alasan</th>
+                              <th className="py-3 px-3.5">Pengganti</th>
+                              <th className="py-3 px-3.5">Status</th>
+                              <th className="py-3 px-3.5 text-right">Aksi</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {staffIzin.map((i) => (
+                              <tr key={i.id} className="hover:bg-slate-50/80 transition-colors align-top">
+                                <td className="py-3 px-3.5 font-mono-tabular font-semibold whitespace-nowrap">
+                                  {formatTanggalID(i.tanggal)}
+                                </td>
+                                <td className="py-3 px-3.5">
+                                  <div className="font-bold text-[#1F2937]">{i.jenisIzin}</div>
+                                  <div className="text-[11px] text-[#6B7280] mt-0.5">{i.alasan}</div>
+                                </td>
+                                <td className="py-3 px-3.5">
+                                  <div className="font-semibold text-[#1F2937]">{i.penggantiNama || '-'}</div>
+                                  {i.tugasDilimpahkan && (
+                                    <div className="text-[10px] text-[#6B7280] mt-0.5">{i.tugasDilimpahkan}</div>
+                                  )}
+                                </td>
+                                <td className="py-3 px-3.5 whitespace-nowrap">
+                                  <span
+                                    className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
+                                      i.status
+                                    )}`}
                                   >
-                                    <CheckCircle2 className="w-3 h-3" /> Setujui
-                                  </button>
-                                  <button
-                                    type="button"
-                                    disabled={reviewBusyId === i.id}
-                                    onClick={async () => {
-                                      setReviewBusyId(i.id);
-                                      try {
-                                        await reviewIzinRequest(i.id, 'DITOLAK', '');
-                                        onFeedback('ok', `Izin ${i.nama} ditolak.`);
-                                        await onRefresh();
-                                      } catch (err) {
-                                        onFeedback('err', err instanceof Error ? err.message : 'Gagal menolak izin.');
-                                      } finally {
-                                        setReviewBusyId(null);
-                                      }
-                                    }}
-                                    className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-50 whitespace-nowrap"
-                                  >
-                                    <XCircle className="w-3 h-3" /> Tolak
-                                  </button>
-                                </>
-                              )}
-                              {sanitizeSafeUrl(i.lampiranUrl) && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setDocPreview({
-                                      url: sanitizeSafeUrl(i.lampiranUrl)!,
-                                      title: `Lampiran Izin · ${i.nama}`,
-                                    })
-                                  }
-                                  className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#093275] hover:bg-blue-100 border border-blue-200 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
-                                >
-                                  <Paperclip className="w-3 h-3" /> Lampiran Bukti
-                                </button>
-                              )}
-                              {i.status === 'DISETUJUI' && (
-                                <button
-                                  type="button"
-                                  onClick={() => downloadSuratIzinPdf(schoolName, i, staffList, viewRiwayatStaff)}
-                                  className="px-2.5 py-1 rounded-lg bg-[#093275] hover:bg-[#062152] text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
-                                >
-                                  <Download className="w-3 h-3" /> Unduh PDF
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingIzin(i);
-                                  setEditIzinForm({
-                                    tanggal: i.tanggal,
-                                    jenisIzin: i.jenisIzin,
-                                    alasan: i.alasan,
-                                    tugasDilimpahkan: i.tugasDilimpahkan,
-                                    status: i.status,
-                                    catatanAdmin: i.catatanAdmin || '',
-                                  });
-                                }}
-                                className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#093275] hover:bg-blue-100 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
-                              >
-                                <Edit3 className="w-3 h-3" /> Edit
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteIzin(i)}
-                                className="px-2.5 py-1 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
-                              >
-                                <Trash2 className="w-3 h-3" /> Hapus
-                              </button>
-                            </div>
-                          </div>
-                        ))}
+                                    {i.status}
+                                  </span>
+                                  {i.catatanAdmin && (
+                                    <div className="text-[10px] text-[#6B7280] mt-1 whitespace-normal">
+                                      {i.catatanAdmin}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="py-3 px-3.5 text-right">
+                                  <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                    {i.status === 'MENUNGGU' && (
+                                      <>
+                                        <button
+                                          type="button"
+                                          disabled={reviewBusyId === i.id}
+                                          onClick={async () => {
+                                            setReviewBusyId(i.id);
+                                            try {
+                                              await reviewIzinRequest(i.id, 'DISETUJUI', '');
+                                              onFeedback('ok', `Izin ${i.nama} disetujui.`);
+                                              await onRefresh();
+                                            } catch (err) {
+                                              onFeedback('err', err instanceof Error ? err.message : 'Gagal menyetujui izin.');
+                                            } finally {
+                                              setReviewBusyId(null);
+                                            }
+                                          }}
+                                          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-50 whitespace-nowrap"
+                                        >
+                                          <CheckCircle2 className="w-3 h-3" /> Setujui
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={reviewBusyId === i.id}
+                                          onClick={async () => {
+                                            setReviewBusyId(i.id);
+                                            try {
+                                              await reviewIzinRequest(i.id, 'DITOLAK', '');
+                                              onFeedback('ok', `Izin ${i.nama} ditolak.`);
+                                              await onRefresh();
+                                            } catch (err) {
+                                              onFeedback('err', err instanceof Error ? err.message : 'Gagal menolak izin.');
+                                            } finally {
+                                              setReviewBusyId(null);
+                                            }
+                                          }}
+                                          className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-50 whitespace-nowrap"
+                                        >
+                                          <XCircle className="w-3 h-3" /> Tolak
+                                        </button>
+                                      </>
+                                    )}
+                                    {sanitizeSafeUrl(i.lampiranUrl) && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setDocPreview({
+                                            url: sanitizeSafeUrl(i.lampiranUrl)!,
+                                            title: `Lampiran Izin · ${i.nama}`,
+                                          })
+                                        }
+                                        className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#093275] hover:bg-blue-100 border border-blue-200 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                                      >
+                                        <Paperclip className="w-3 h-3" /> Lampiran Bukti
+                                      </button>
+                                    )}
+                                    {i.status === 'DISETUJUI' && (
+                                      <button
+                                        type="button"
+                                        onClick={() => downloadSuratIzinPdf(schoolName, i, staffList, viewRiwayatStaff)}
+                                        className="px-2.5 py-1 rounded-lg bg-[#093275] hover:bg-[#062152] text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                                      >
+                                        <Download className="w-3 h-3" /> Unduh PDF
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditingIzin(i);
+                                        setEditIzinForm({
+                                          tanggal: i.tanggal,
+                                          jenisIzin: i.jenisIzin,
+                                          alasan: i.alasan,
+                                          tugasDilimpahkan: i.tugasDilimpahkan,
+                                          status: i.status,
+                                          catatanAdmin: i.catatanAdmin || '',
+                                        });
+                                      }}
+                                      className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#093275] hover:bg-blue-100 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                                    >
+                                      <Edit3 className="w-3 h-3" /> Edit
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteIzin(i)}
+                                      className="px-2.5 py-1 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                                    >
+                                      <Trash2 className="w-3 h-3" /> Hapus
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
                       </div>
                     )}
                   </div>

@@ -101,6 +101,8 @@ export const SCHEMA_STATEMENTS: string[] = [
     lngPulang REAL,
     materiPengajaran TEXT NOT NULL DEFAULT '',
     alasanMasukLibur TEXT NOT NULL DEFAULT '',
+    alasanTerlambat TEXT NOT NULL DEFAULT '',
+    alasanPulangCepat TEXT NOT NULL DEFAULT '',
     deviceInfo TEXT NOT NULL DEFAULT '',
     suspiciousFlag INTEGER NOT NULL DEFAULT 0,
     suspiciousReason TEXT NOT NULL DEFAULT '',
@@ -725,6 +727,12 @@ export async function ensureSchema(db: DbAdapter): Promise<void> {
     const attCols = await db.prepare('PRAGMA table_info(attendance)').all<{ name: string }>();
     if (!attCols.results.some((c) => c.name === 'alasanMasukLibur')) {
       await db.prepare("ALTER TABLE attendance ADD COLUMN alasanMasukLibur TEXT NOT NULL DEFAULT ''").run();
+    }
+    if (!attCols.results.some((c) => c.name === 'alasanTerlambat')) {
+      await db.prepare("ALTER TABLE attendance ADD COLUMN alasanTerlambat TEXT NOT NULL DEFAULT ''").run();
+    }
+    if (!attCols.results.some((c) => c.name === 'alasanPulangCepat')) {
+      await db.prepare("ALTER TABLE attendance ADD COLUMN alasanPulangCepat TEXT NOT NULL DEFAULT ''").run();
     }
     const baCols = await db.prepare('PRAGMA table_info(beritaAcara)').all<{ name: string }>();
     const baColSet = new Set(baCols.results.map((c) => c.name));

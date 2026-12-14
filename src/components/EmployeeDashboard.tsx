@@ -181,6 +181,9 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   const [statusFeedLoading, setStatusFeedLoading] = useState(false);
   const [expandedFeedDocId, setExpandedFeedDocId] = useState<string | null>(null);
   const [showForceCheckOutConfirm, setShowForceCheckOutConfirm] = useState(false);
+  const [earlyOutReason, setEarlyOutReason] = useState('');
+  const [showLateCheckInModal, setShowLateCheckInModal] = useState(false);
+  const [lateReason, setLateReason] = useState('');
   const [showHolidayCheckInModal, setShowHolidayCheckInModal] = useState(false);
   const [holidayReason, setHolidayReason] = useState('');
   const [riwayatTab, setRiwayatTab] = useState<'absensi' | 'perizinan'>('absensi');
@@ -305,6 +308,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     setReturnToTanggalPenting(false);
   });
   useRegisterBackOverlay(showForceCheckOutConfirm, () => setShowForceCheckOutConfirm(false));
+  useRegisterBackOverlay(showLateCheckInModal, () => setShowLateCheckInModal(false));
   useRegisterBackOverlay(showHolidayCheckInModal, () => setShowHolidayCheckInModal(false));
   useRegisterBackOverlay(showChangePwd && !Boolean(staff.mustChangePassword), () => setShowChangePwd(false));
 
@@ -1002,7 +1006,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
       );
     });
 
-  const executeCheckIn = async (alasanMasukLibur?: string) => {
+  const executeCheckIn = async (alasanMasukLibur?: string, alasanTerlambat?: string) => {
     setFeedback(null);
     setSubmitting(true);
     try {
@@ -1013,6 +1017,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         accuracy: gps.accuracy,
         deviceInfo: navigator.userAgent.slice(0, 260),
         alasanMasukLibur: alasanMasukLibur?.trim() || undefined,
+        alasanTerlambat: alasanTerlambat?.trim() || undefined,
       });
 
       setFeedback({ type: 'ok', text: res.message });
@@ -1024,7 +1029,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     }
   };
 
-  const executeCheckOut = async () => {
+  const executeCheckOut = async (alasanPulangCepat?: string) => {
     setFeedback(null);
     setSubmitting(true);
     try {
@@ -1034,6 +1039,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         lng: gps.lng,
         accuracy: gps.accuracy,
         deviceInfo: navigator.userAgent.slice(0, 260),
+        alasanPulangCepat: alasanPulangCepat?.trim() || undefined,
       });
       setFeedback({ type: 'ok', text: res.message });
       await loadAll();
@@ -1447,15 +1453,6 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
           {/* Right Profile Logo / Emblem Column (clickable to open own profile) */}
           <div className="shrink-0 flex flex-col items-end justify-end gap-1.5">
             <div className="flex flex-col items-stretch gap-1.5 w-[104px] sm:w-28">
-              <button
-                type="button"
-                onClick={() => void openStatusFeedModal()}
-                title="Status Harian Aktivitas Pegawai"
-                className="w-full justify-center px-2.5 py-1.5 rounded-xl border bg-emerald-400/20 hover:bg-emerald-400/30 border-emerald-300/40 text-emerald-100 text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-              >
-                <ActivityIcon className="w-3.5 h-3.5 shrink-0" />
-                <span>Status</span>
-              </button>
               <PushNotificationButton
                 staffId={staff.id}
                 variant="header"
@@ -1611,6 +1608,16 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                           Alasan masuk: {todayAttendance.alasanMasukLibur}
                         </p>
                       )}
+                      {todayAttendance?.alasanTerlambat && (
+                        <p className="text-[11px] opacity-90 mt-0.5 truncate">
+                          Alasan terlambat: {todayAttendance.alasanTerlambat}
+                        </p>
+                      )}
+                      {todayAttendance?.alasanPulangCepat && (
+                        <p className="text-[11px] opacity-90 mt-0.5 truncate">
+                          Alasan pulang cepat: {todayAttendance.alasanPulangCepat}
+                        </p>
+                      )}
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <span className="text-xs font-extrabold uppercase tracking-wide">{badgeRightText}</span>
@@ -1661,17 +1668,33 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                         <Calendar className="w-4 h-4 shrink-0 text-blue-700" />
                         <span>{submitting ? 'Memvalidasi...' : 'Check In (Hari Libur)'}</span>
                       </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => void executeCheckIn()}
-                        disabled={submitting}
-                        className="w-full rounded-2xl bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 text-emerald-900 px-2 py-2 flex flex-col items-center justify-center text-center gap-1 text-[11px] sm:text-xs font-extrabold leading-tight transition-colors disabled:opacity-50 shadow-sm"
-                      >
-                        <MapPin className="w-4 h-4 shrink-0 text-emerald-700" />
-                        <span>{submitting ? 'Memvalidasi...' : 'Check In Sekarang'}</span>
-                      </button>
-                    )
+                    ) : (() => {
+                      const toMins = (hhmm?: string): number | null => {
+                        const m = /^(\d{1,2}):(\d{2})/.exec(String(hhmm || '').trim());
+                        return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+                      };
+                      const schedInMin = toMins(todaySchedule?.jamMasuk);
+                      const nowMin = toMins(clock.hhmm);
+                      const isLateOver5Min = schedInMin !== null && nowMin !== null && nowMin - schedInMin > 5;
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isLateOver5Min) {
+                              setLateReason('');
+                              setShowLateCheckInModal(true);
+                            } else {
+                              void executeCheckIn();
+                            }
+                          }}
+                          disabled={submitting}
+                          className="w-full rounded-2xl bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 text-emerald-900 px-2 py-2 flex flex-col items-center justify-center text-center gap-1 text-[11px] sm:text-xs font-extrabold leading-tight transition-colors disabled:opacity-50 shadow-sm"
+                        >
+                          <MapPin className="w-4 h-4 shrink-0 text-emerald-700" />
+                          <span>{submitting ? 'Memvalidasi...' : 'Check In Sekarang'}</span>
+                        </button>
+                      );
+                    })()
                   ) : !todayAttendance.jamCheckOut ? (
                     (() => {
                       const isBeforeScheduleOut = !isLiburToday && clock.hhmm < (todaySchedule?.jamPulang || '15:00');
@@ -1680,6 +1703,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                           type="button"
                           onClick={() => {
                             if (isBeforeScheduleOut) {
+                              setEarlyOutReason('');
                               setShowForceCheckOutConfirm(true);
                             } else {
                               void executeCheckOut();
@@ -1708,7 +1732,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 </div>
               </div>
 
-              {/* Baris 2: Jadwal Masuk | Jadwal Pulang | Info Kehadiran Pegawai (tetap sejajar HP & Laptop) */}
+              {/* Baris 2: Jadwal Masuk | Jadwal Pulang | Status Harian Pegawai (tetap sejajar HP & Laptop) */}
               <div className="grid grid-cols-3 gap-2 sm:gap-3 items-stretch">
                 <div className="py-1.5 px-1 text-center flex flex-col justify-center">
                   <span className="text-[10px] sm:text-[11px] font-semibold text-[#6B7280] leading-tight block">
@@ -1729,26 +1753,15 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 <div className="flex">
                   <button
                     type="button"
-                    onClick={openColleaguesModal}
+                    onClick={() => void openStatusFeedModal()}
+                    title="Status Harian Aktivitas Pegawai"
                     className="relative w-full rounded-2xl bg-[#093275] hover:bg-[#062152] text-white px-2 py-2 sm:px-3 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 shadow-sm transition-colors text-center sm:text-left"
                   >
-                    {colleagueUpdateCount > 0 && (
-                      <span
-                        title={`${colleagueUpdateCount} pembaruan status kehadiran pegawai`}
-                        className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow ring-2 ring-white tabular-nums"
-                      >
-                        {colleagueUpdateCount}
-                      </span>
-                    )}
                     <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-[#062152] border border-white/15 flex items-center justify-center shrink-0">
-                      <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true">
-                        <rect x="4" y="10" width="4" height="10" rx="1" fill="#34D399" />
-                        <rect x="10" y="5" width="4" height="15" rx="1" fill="#F87171" />
-                        <rect x="16" y="8" width="4" height="12" rx="1" fill="#60A5FA" />
-                      </svg>
+                      <ActivityIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-300" />
                     </div>
                     <span className="text-[10px] sm:text-xs font-bold leading-tight">
-                      Info Kehadiran Pegawai
+                      Status
                     </span>
                   </button>
                 </div>
@@ -2777,12 +2790,27 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                                     <span className="text-[10px] text-[#6B7280]">{a.statusMasuk}</span>
                                   )}
                                   {a.alasanMasukLibur && (
-                                    <div className="text-[10px] text-blue-700 mt-0.5">
-                                      Alasan: {a.alasanMasukLibur}
+                                    <div className="text-[10px] text-blue-700 mt-0.5 font-sans">
+                                      Alasan masuk libur: {a.alasanMasukLibur}
+                                    </div>
+                                  )}
+                                  {a.alasanTerlambat && (
+                                    <div className="text-[10px] text-amber-700 mt-0.5 font-sans">
+                                      Alasan terlambat: {a.alasanTerlambat}
                                     </div>
                                   )}
                                 </td>
-                                <td className="py-2.5 px-3 font-mono-tabular">{a.jamCheckOut || '-'}</td>
+                                <td className="py-2.5 px-3 font-mono-tabular">
+                                  <div>{a.jamCheckOut || '-'}</div>
+                                  {a.statusPulang && (
+                                    <span className="text-[10px] text-[#6B7280] font-sans block">{a.statusPulang}</span>
+                                  )}
+                                  {a.alasanPulangCepat && (
+                                    <div className="text-[10px] text-rose-700 mt-0.5 font-sans">
+                                      Alasan pulang cepat: {a.alasanPulangCepat}
+                                    </div>
+                                  )}
+                                </td>
                                 <td className="py-2.5 px-3">{a.lokasiMasukNama || '-'}</td>
                                 <td className="py-2.5 px-3">
                                   <span
@@ -2801,64 +2829,98 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                     )}
                   </>
                 ) : (
-                  <div className="space-y-4">
+                  <div className="space-y-5">
                     <div>
                       <h4 className="font-bold text-[#1F2937] mb-2">Pengajuan Cuti (2 Tahap Persetujuan)</h4>
                       {myCuti.length === 0 ? (
-                        <p className="text-[#6B7280]">Belum ada pengajuan cuti.</p>
+                        <p className="text-center text-xs text-[#6B7280] py-6 border border-slate-200 rounded-2xl bg-[#F7F9FC]">
+                          Belum ada pengajuan cuti.
+                        </p>
                       ) : (
-                        <div className="space-y-2">
-                          {myCuti.map((c) => (
-                            <div key={c.id} className="p-3.5 rounded-2xl border border-slate-200 bg-[#F7F9FC] space-y-1.5">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="font-bold">
-                                  {c.jenisCuti} ({c.jumlahHari} hr)
-                                </span>
-                                <span
-                                  className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
-                                    c.statusAkhir
-                                  )}`}
-                                >
-                                  {c.statusAkhir}
-                                </span>
-                              </div>
-                              <p className="text-[#6B7280]">
-                                {formatTanggalID(c.tanggalMulai)} s/d {formatTanggalID(c.tanggalBerakhir)} · Pengganti:{' '}
-                                {c.penggantiNama}
-                              </p>
-                              <p className="text-[11px] text-[#6B7280]">
-                                Tahap 1 ({c.kepalaUnitNama}): <strong>{c.statusKepalaUnit}</strong> · Tahap 2 (Admin):{' '}
-                                <strong>{c.statusAdmin}</strong>
-                              </p>
-                              <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                                {sanitizeSafeUrl(c.lampiranUrl) && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setBaDocPreview({
-                                        url: sanitizeSafeUrl(c.lampiranUrl)!,
-                                        title: `Lampiran Cuti · ${formatTanggalID(c.tanggalMulai)}`,
-                                      })
-                                    }
-                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-blue-200 text-[#093275] font-semibold hover:bg-blue-50"
-                                  >
-                                    <Paperclip className="w-3.5 h-3.5" />
-                                    Lihat Lampiran
-                                  </button>
-                                )}
-                                {c.statusAkhir === 'DISETUJUI' && (
-                                  <button
-                                    type="button"
-                                    onClick={() => downloadSuratCutiPdf(school.namaSekolah, c, directory, staff)}
-                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#093275] hover:bg-[#062152] text-white font-semibold"
-                                  >
-                                    <Download className="w-3.5 h-3.5" />
-                                    Unduh PDF Cuti
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          ))}
+                        <div className="overflow-x-auto border border-slate-200 rounded-2xl">
+                          <table className="w-full text-xs text-left">
+                            <thead className="bg-[#093275] text-white">
+                              <tr>
+                                <th className="py-2.5 px-3">Tanggal</th>
+                                <th className="py-2.5 px-3">Jenis &amp; Alasan</th>
+                                <th className="py-2.5 px-3">Pengganti</th>
+                                <th className="py-2.5 px-3">Persetujuan</th>
+                                <th className="py-2.5 px-3">Status</th>
+                                <th className="py-2.5 px-3 text-right">Berkas / Aksi</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {myCuti.map((c) => (
+                                <tr key={c.id} className="hover:bg-slate-50/70 align-top">
+                                  <td className="py-2.5 px-3 font-mono-tabular whitespace-nowrap">
+                                    <div className="font-semibold text-[#111827]">
+                                      {formatTanggalID(c.tanggalMulai)} s/d {formatTanggalID(c.tanggalBerakhir)}
+                                    </div>
+                                    <span className="text-[10px] text-[#6B7280] font-sans">{c.jumlahHari} hari</span>
+                                  </td>
+                                  <td className="py-2.5 px-3">
+                                    <div className="font-bold text-[#1F2937]">{c.jenisCuti}</div>
+                                    <div className="text-[11px] text-[#6B7280] mt-0.5">{c.alasan}</div>
+                                  </td>
+                                  <td className="py-2.5 px-3">
+                                    <div className="font-semibold text-[#1F2937]">{c.penggantiNama || '-'}</div>
+                                    {c.tugasDilimpahkan && (
+                                      <div className="text-[10px] text-[#6B7280] mt-0.5">{c.tugasDilimpahkan}</div>
+                                    )}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-[11px] text-[#6B7280]">
+                                    <div>
+                                      Tahap 1 ({c.kepalaUnitNama}): <strong className="text-[#1F2937]">{c.statusKepalaUnit}</strong>
+                                    </div>
+                                    <div>
+                                      Tahap 2 (Admin): <strong className="text-[#1F2937]">{c.statusAdmin}</strong>
+                                    </div>
+                                  </td>
+                                  <td className="py-2.5 px-3 whitespace-nowrap">
+                                    <span
+                                      className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
+                                        c.statusAkhir
+                                      )}`}
+                                    >
+                                      {c.statusAkhir}
+                                    </span>
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right">
+                                    <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                      {sanitizeSafeUrl(c.lampiranUrl) && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setBaDocPreview({
+                                              url: sanitizeSafeUrl(c.lampiranUrl)!,
+                                              title: `Lampiran Cuti · ${formatTanggalID(c.tanggalMulai)}`,
+                                            })
+                                          }
+                                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-[#093275] text-[11px] font-semibold hover:bg-blue-50 whitespace-nowrap"
+                                        >
+                                          <Paperclip className="w-3 h-3" />
+                                          Lihat Lampiran
+                                        </button>
+                                      )}
+                                      {c.statusAkhir === 'DISETUJUI' && (
+                                        <button
+                                          type="button"
+                                          onClick={() => downloadSuratCutiPdf(school.namaSekolah, c, directory, staff)}
+                                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#093275] hover:bg-[#062152] text-white text-[11px] font-semibold whitespace-nowrap"
+                                        >
+                                          <Download className="w-3 h-3" />
+                                          Unduh PDF Cuti
+                                        </button>
+                                      )}
+                                      {!sanitizeSafeUrl(c.lampiranUrl) && c.statusAkhir !== 'DISETUJUI' && (
+                                        <span className="text-[10px] text-[#9CA3AF]">-</span>
+                                      )}
+                                    </div>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
                         </div>
                       )}
                     </div>
@@ -2866,53 +2928,87 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                     <div>
                       <h4 className="font-bold text-[#1F2937] mb-2">Pengajuan Izin Tidak Masuk</h4>
                       {myIzin.length === 0 ? (
-                        <p className="text-[#6B7280]">Belum ada pengajuan izin.</p>
+                        <p className="text-center text-xs text-[#6B7280] py-6 border border-slate-200 rounded-2xl bg-[#F7F9FC]">
+                          Belum ada pengajuan izin.
+                        </p>
                       ) : (
-                        <div className="space-y-2">
-                          {myIzin.map((i) => (
-                            <div key={i.id} className="p-3.5 rounded-2xl border border-slate-200 bg-[#F7F9FC] space-y-1.5">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="font-bold">
-                                  {i.jenisIzin} · {formatTanggalID(i.tanggal)}
-                                </span>
-                                <span
-                                  className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
-                                    i.status
-                                  )}`}
-                                >
-                                  {i.status}
-                                </span>
-                              </div>
-                              <p className="text-[#6B7280]">{i.alasan}</p>
-                              <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                                {sanitizeSafeUrl(i.lampiranUrl) && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setBaDocPreview({
-                                        url: sanitizeSafeUrl(i.lampiranUrl)!,
-                                        title: `Lampiran Izin · ${formatTanggalID(i.tanggal)}`,
-                                      })
-                                    }
-                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-blue-200 text-[#093275] font-semibold hover:bg-blue-50"
-                                  >
-                                    <Paperclip className="w-3.5 h-3.5" />
-                                    Lihat Lampiran
-                                  </button>
-                                )}
-                                {i.status === 'DISETUJUI' && (
-                                  <button
-                                    type="button"
-                                    onClick={() => downloadSuratIzinPdf(school.namaSekolah, i, directory, staff)}
-                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#093275] hover:bg-[#062152] text-white font-semibold"
-                                  >
-                                    <Download className="w-3.5 h-3.5" />
-                                    Unduh PDF Izin
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          ))}
+                        <div className="overflow-x-auto border border-slate-200 rounded-2xl">
+                          <table className="w-full text-xs text-left">
+                            <thead className="bg-[#093275] text-white">
+                              <tr>
+                                <th className="py-2.5 px-3">Tanggal</th>
+                                <th className="py-2.5 px-3">Jenis &amp; Alasan</th>
+                                <th className="py-2.5 px-3">Pengganti</th>
+                                <th className="py-2.5 px-3">Status</th>
+                                <th className="py-2.5 px-3 text-right">Berkas / Aksi</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {myIzin.map((i) => (
+                                <tr key={i.id} className="hover:bg-slate-50/70 align-top">
+                                  <td className="py-2.5 px-3 font-mono-tabular font-semibold whitespace-nowrap">
+                                    {formatTanggalID(i.tanggal)}
+                                  </td>
+                                  <td className="py-2.5 px-3">
+                                    <div className="font-bold text-[#1F2937]">{i.jenisIzin}</div>
+                                    <div className="text-[11px] text-[#6B7280] mt-0.5">{i.alasan}</div>
+                                  </td>
+                                  <td className="py-2.5 px-3">
+                                    <div className="font-semibold text-[#1F2937]">{i.penggantiNama || '-'}</div>
+                                    {i.tugasDilimpahkan && (
+                                      <div className="text-[10px] text-[#6B7280] mt-0.5">{i.tugasDilimpahkan}</div>
+                                    )}
+                                  </td>
+                                  <td className="py-2.5 px-3 whitespace-nowrap">
+                                    <span
+                                      className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
+                                        i.status
+                                      )}`}
+                                    >
+                                      {i.status}
+                                    </span>
+                                    {i.catatanAdmin && (
+                                      <div className="text-[10px] text-[#6B7280] mt-1 whitespace-normal">
+                                        {i.catatanAdmin}
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right">
+                                    <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                      {sanitizeSafeUrl(i.lampiranUrl) && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setBaDocPreview({
+                                              url: sanitizeSafeUrl(i.lampiranUrl)!,
+                                              title: `Lampiran Izin · ${formatTanggalID(i.tanggal)}`,
+                                            })
+                                          }
+                                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-[#093275] text-[11px] font-semibold hover:bg-blue-50 whitespace-nowrap"
+                                        >
+                                          <Paperclip className="w-3 h-3" />
+                                          Lihat Lampiran
+                                        </button>
+                                      )}
+                                      {i.status === 'DISETUJUI' && (
+                                        <button
+                                          type="button"
+                                          onClick={() => downloadSuratIzinPdf(school.namaSekolah, i, directory, staff)}
+                                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#093275] hover:bg-[#062152] text-white text-[11px] font-semibold whitespace-nowrap"
+                                        >
+                                          <Download className="w-3 h-3" />
+                                          Unduh PDF Izin
+                                        </button>
+                                      )}
+                                      {!sanitizeSafeUrl(i.lampiranUrl) && i.status !== 'DISETUJUI' && (
+                                        <span className="text-[10px] text-[#9CA3AF]">-</span>
+                                      )}
+                                    </div>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
                         </div>
                       )}
                     </div>
@@ -5098,21 +5194,55 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
 
       {/* Force Check Out Confirmation Modal */}
       {showForceCheckOutConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm overflow-hidden">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => !submitting && setShowForceCheckOutConfirm(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden"
+          >
             <div className="bg-rose-600 text-white px-5 py-3.5 flex items-center justify-between">
               <h3 className="font-bold text-sm">Konfirmasi Check Out Paksa</h3>
               <button type="button" disabled={submitting} onClick={() => setShowForceCheckOutConfirm(false)}>
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-5 space-y-3 text-xs text-[#1F2937]">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const trimmed = earlyOutReason.trim();
+                if (!trimmed) {
+                  setFeedback({
+                    type: 'err',
+                    text: 'Mohon isi alasan pulang cepat terlebih dahulu.',
+                  });
+                  return;
+                }
+                setShowForceCheckOutConfirm(false);
+                void executeCheckOut(trimmed);
+              }}
+              className="p-5 space-y-3 text-xs text-[#1F2937]"
+            >
               <p className="leading-relaxed">
                 Waktu saat ini (<strong>{clock.hhmm} WIB</strong>) masih lebih awal dari jadwal pulang Anda (
                 <strong>{todaySchedule?.jamPulang || '15:00'} WIB</strong>). Status pulang akan tercatat sebagai{' '}
                 <strong>Pulang Cepat</strong>.
               </p>
-              <div className="flex justify-end gap-2 pt-2">
+              <div>
+                <label className="block font-bold text-sm text-[#1F2937] mb-1.5">
+                  Alasan Pulang Cepat *
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={earlyOutReason}
+                  onChange={(e) => setEarlyOutReason(e.target.value)}
+                  placeholder="Contoh: Ada keperluan keluarga mendesak, kondisi kurang sehat, tugas luar..."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-rose-500/25 focus:border-rose-600"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-1">
                 <button
                   type="button"
                   disabled={submitting}
@@ -5122,18 +5252,88 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   Batal
                 </button>
                 <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => {
-                    setShowForceCheckOutConfirm(false);
-                    void executeCheckOut();
-                  }}
-                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold"
+                  type="submit"
+                  disabled={submitting || !earlyOutReason.trim()}
+                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold disabled:opacity-50"
                 >
                   Ya, Check Out Paksa
                 </button>
               </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Late Check In (>5 minutes) Reason Modal */}
+      {showLateCheckInModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => !submitting && setShowLateCheckInModal(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden"
+          >
+            <div className="bg-amber-600 text-white px-5 py-3.5 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Clock className="w-4 h-4 text-amber-100" />
+                <h3 className="font-bold text-sm">Konfirmasi Check In Terlambat</h3>
+              </div>
+              <button type="button" disabled={submitting} onClick={() => setShowLateCheckInModal(false)}>
+                <X className="w-4 h-4" />
+              </button>
             </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const trimmed = lateReason.trim();
+                if (!trimmed) {
+                  setFeedback({
+                    type: 'err',
+                    text: 'Mohon isi alasan terlambat terlebih dahulu.',
+                  });
+                  return;
+                }
+                setShowLateCheckInModal(false);
+                void executeCheckIn(undefined, trimmed);
+              }}
+              className="p-5 space-y-3 text-xs text-[#1F2937]"
+            >
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 leading-relaxed">
+                Jadwal masuk Anda pukul <strong>{todaySchedule?.jamMasuk || '-'} WIB</strong>, sedangkan waktu saat ini{' '}
+                <strong>{clock.hhmm} WIB</strong> (terlambat lebih dari 5 menit). Mohon isi alasan keterlambatan Anda.
+              </div>
+              <div>
+                <label className="block font-bold text-sm text-[#1F2937] mb-1.5">
+                  Alasan Terlambat *
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={lateReason}
+                  onChange={(e) => setLateReason(e.target.value)}
+                  placeholder="Contoh: Macet di perjalanan, kendala kendaraan, keperluan keluarga mendadak..."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-amber-500/25 focus:border-amber-600"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => setShowLateCheckInModal(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting || !lateReason.trim()}
+                  className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold disabled:opacity-50"
+                >
+                  Lanjutkan Check In
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

@@ -95,6 +95,12 @@ const DEFAULT_WA: WhatsAppSettings = {
   waNotifyApproval: true,
 };
 
+function hhmmToMinutes(hhmm: string): number | null {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(hhmm || '').trim());
+  if (!m) return null;
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
 function getJakartaNow(date = new Date()) {
   const now = date;
   const fmt = new Intl.DateTimeFormat('en-CA', {
@@ -300,6 +306,8 @@ function mapAttendanceRow(row: Record<string, unknown>): AttendanceRecord {
     lngPulang: row.lngPulang != null ? Number(row.lngPulang) : undefined,
     materiPengajaran: String(row.materiPengajaran || ''),
     alasanMasukLibur: String(row.alasanMasukLibur || ''),
+    alasanTerlambat: String(row.alasanTerlambat || ''),
+    alasanPulangCepat: String(row.alasanPulangCepat || ''),
     deviceInfo: String(row.deviceInfo || ''),
     suspiciousFlag: Boolean(row.suspiciousFlag),
     suspiciousReason: String(row.suspiciousReason || ''),
@@ -1761,6 +1769,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         const loc = String(att.lokasiMasukNama || 'Lokasi absensi');
         const dist = Number(att.jarakMasukMeter || 0);
         const alasanLibur = String(att.alasanMasukLibur || '');
+        const alasanTerlambat = String(att.alasanTerlambat || '');
         const materi = String(att.materiPengajaran || '');
         feed.push({
           id: `att_in_${att.id}`,
@@ -1770,7 +1779,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
           fotoProfilUrl: foto,
           category: 'absensi',
           actionTitle: 'cek in',
-          detailText: `${loc}${dist ? ` (${dist}m)` : ''}${alasanLibur ? ` · Alasan masuk libur: ${alasanLibur}` : ''}${materi ? ` · Materi: ${materi}` : ''}`,
+          detailText: `${loc}${dist ? ` (${dist}m)` : ''}${alasanLibur ? ` · Alasan masuk libur: ${alasanLibur}` : ''}${alasanTerlambat ? ` · Alasan terlambat: ${alasanTerlambat}` : ''}${materi ? ` · Materi: ${materi}` : ''}`,
           badgeLabel: String(att.statusMasuk || 'Check In'),
           isoDate: tanggal,
           timeLabel: jamIn,
@@ -1782,6 +1791,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         const ts = parseFeedTs(undefined, tanggal, jamOut);
         const loc = String(att.lokasiPulangNama || att.lokasiMasukNama || 'Lokasi absensi');
         const dist = Number(att.jarakPulangMeter || 0);
+        const alasanPulangCepat = String(att.alasanPulangCepat || '');
         feed.push({
           id: `att_out_${att.id}`,
           staffId: sid,
@@ -1790,7 +1800,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
           fotoProfilUrl: foto,
           category: 'absensi',
           actionTitle: 'cek out',
-          detailText: `${loc}${dist ? ` (${dist}m)` : ''}`,
+          detailText: `${loc}${dist ? ` (${dist}m)` : ''}${alasanPulangCepat ? ` · Alasan pulang cepat: ${alasanPulangCepat}` : ''}`,
           badgeLabel: String(att.statusPulang || 'Sudah Check Out'),
           isoDate: tanggal,
           timeLabel: jamOut,
@@ -1977,6 +1987,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       deviceInfo?: string;
       materiPengajaran?: string;
       alasanMasukLibur?: string;
+      alasanTerlambat?: string;
       studentAttendances?: Array<{ santriId: string; namaSantri: string; kelas: string; kehadiranSantri: string }>;
     }>(request);
 
@@ -2002,6 +2013,13 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     const alasanMasukLibur = String(body.alasanMasukLibur || '').trim().slice(0, 400);
     if (isHoliday && !alasanMasukLibur) {
       return errorResponse('Hari ini jadwal libur Anda. Mohon isi alasan: Kenapa anda hari ini masuk ?');
+    }
+    const schedInMin = !isHoliday ? hhmmToMinutes(daySchedule.jamMasuk) : null;
+    const nowMin = hhmmToMinutes(now.hhmm);
+    const lateMinutes = schedInMin !== null && nowMin !== null ? nowMin - schedInMin : 0;
+    const alasanTerlambat = String(body.alasanTerlambat || '').trim().slice(0, 400);
+    if (!isHoliday && lateMinutes > 5 && !alasanTerlambat) {
+      return errorResponse('Anda terlambat lebih dari 5 menit dari jadwal masuk. Mohon isi alasan terlambat terlebih dahulu.');
     }
 
     const geoRows = await db.prepare("SELECT * FROM geofences WHERE status = 'Aktif'").all<Record<string, unknown>>();
@@ -2060,9 +2078,9 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         `INSERT INTO attendance (
           id, staffId, staffUid, staffNama, tanggal, jadwalMasuk, jadwalPulang, jamCheckIn, jamCheckOut,
           statusMasuk, statusPulang, statusHari, lokasiMasukId, lokasiMasukNama, jarakMasukMeter,
-          akurasiMasukMeter, latMasuk, lngMasuk, materiPengajaran, alasanMasukLibur, deviceInfo, suspiciousFlag, suspiciousReason,
+          akurasiMasukMeter, latMasuk, lngMasuk, materiPengajaran, alasanMasukLibur, alasanTerlambat, deviceInfo, suspiciousFlag, suspiciousReason,
           createdAt, updatedAt
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?, '', 'Sudah Check In', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?, '', 'Sudah Check In', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .bind(
         attId,
@@ -2082,6 +2100,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         lng,
         materiPengajaran.slice(0, 400),
         isHoliday ? alasanMasukLibur : '',
+        !isHoliday && statusMasuk === 'Terlambat' ? alasanTerlambat : '',
         String(body.deviceInfo || '').slice(0, 300),
         suspiciousFlag,
         suspiciousReason,
@@ -2133,7 +2152,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
   }
 
   if (method === 'POST' && path === '/api/attendance/check-out') {
-    const body = await readJson<{ lat?: number; lng?: number; accuracy?: number }>(request);
+    const body = await readJson<{ lat?: number; lng?: number; accuracy?: number; alasanPulangCepat?: string }>(request);
     const lat = Number(body.lat);
     const lng = Number(body.lng);
     const accuracy = body.accuracy != null ? Number(body.accuracy) : null;
@@ -2154,6 +2173,19 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     const existing = mapAttendanceRow(existingRow);
     if (existing.jamCheckOut) {
       return errorResponse('Anda sudah melakukan Check Out hari ini.');
+    }
+
+    const daySchedule = currentStaff.jadwalKerja?.[now.dayKey];
+    const isHolidayCheckOut = !existing.jadwalPulang && (!daySchedule || !daySchedule.jamPulang);
+    const jadwalPulang = existing.jadwalPulang || daySchedule?.jamPulang || '15:00';
+    const statusPulang = isHolidayCheckOut
+      ? 'Pulang Hari Libur'
+      : now.hhmm >= jadwalPulang
+      ? 'Tepat Waktu'
+      : 'Pulang Cepat';
+    const alasanPulangCepat = String(body.alasanPulangCepat || '').trim().slice(0, 400);
+    if (statusPulang === 'Pulang Cepat' && !alasanPulangCepat) {
+      return errorResponse('Anda melakukan Check Out lebih awal dari jadwal pulang. Mohon isi alasan pulang cepat terlebih dahulu.');
     }
 
     const geoRows = await db.prepare("SELECT * FROM geofences WHERE status = 'Aktif'").all<Record<string, unknown>>();
@@ -2183,22 +2215,13 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       return errorResponse(`Lokasi Check Out berada di luar radius (${Math.round(nearestDistance)} meter dari ${nearestName}).`);
     }
 
-    const daySchedule = currentStaff.jadwalKerja?.[now.dayKey];
-    const isHolidayCheckOut = !existing.jadwalPulang && (!daySchedule || !daySchedule.jamPulang);
-    const jadwalPulang = existing.jadwalPulang || daySchedule?.jamPulang || '15:00';
-    const statusPulang = isHolidayCheckOut
-      ? 'Pulang Hari Libur'
-      : now.hhmm >= jadwalPulang
-      ? 'Tepat Waktu'
-      : 'Pulang Cepat';
-
     const nowIso = new Date().toISOString();
     await db
       .prepare(
         `UPDATE attendance SET
           jamCheckOut = ?, statusPulang = ?, statusHari = 'Sudah Check Out',
           lokasiPulangId = ?, lokasiPulangNama = ?, jarakPulangMeter = ?, akurasiPulangMeter = ?,
-          latPulang = ?, lngPulang = ?, updatedAt = ?
+          latPulang = ?, lngPulang = ?, alasanPulangCepat = ?, updatedAt = ?
          WHERE id = ?`
       )
       .bind(
@@ -2210,6 +2233,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         accuracy !== null ? Math.round(accuracy) : null,
         lat,
         lng,
+        statusPulang === 'Pulang Cepat' ? alasanPulangCepat : '',
         nowIso,
         existing.id
       )
