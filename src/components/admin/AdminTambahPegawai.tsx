@@ -2292,10 +2292,8 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                       <strong className="text-[#1F2937]">{viewProfile.pendidikanTerakhir || '-'}</strong>
                     </div>
                     <div>
-                      <span className="text-[#6B7280] block">Status Kontrak / Sisa</span>
-                      <strong className="text-[#1F2937]">
-                        {viewProfile.statusKontrak || '-'} ({pDuration.sisaKontrak})
-                      </strong>
+                      <span className="text-[#6B7280] block">Sisa Kontrak Kerja</span>
+                      <strong className="text-[#1F2937]">{pDuration.sisaKontrak}</strong>
                     </div>
                     <div>
                       <span className="text-[#6B7280] block">Rekening</span>

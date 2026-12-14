@@ -194,6 +194,7 @@ export interface CutiRequest {
   penggantiJabatan?: string;
   tugasDilimpahkan: string;
   pernyataanDisetujui: boolean;
+  lampiranUrl?: string;
   statusAdmin: 'MENUNGGU' | 'DISETUJUI' | 'DITOLAK';
   catatanAdmin?: string;
   adminReviewedBy?: string;
@@ -840,6 +841,9 @@ export interface EmployeeActivityFeedItem {
   timeLabel: string;
   sortKey: number;
   iconKind: 'checkin' | 'checkout' | 'izin' | 'cuti' | 'ttd_kegiatan' | 'ttd_mukafaah' | 'jurnal';
+  attachmentUrl?: string;
+  izinRecord?: IzinRequest;
+  cutiRecord?: CutiRequest;
 }
 
 

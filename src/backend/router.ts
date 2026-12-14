@@ -1809,6 +1809,12 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       const status = String(iz.status || 'MENUNGGU');
       const tanggal = String(iz.tanggal || '');
       const ts = parseFeedTs(iz.createdAt, tanggal, '07:00');
+      const safeAttachment = normalizeSafeDocUrl(String(iz.lampiranUrl || ''));
+      const izinRecord: IzinRequest = {
+        ...(iz as unknown as IzinRequest),
+        lampiranUrl: safeAttachment,
+        pernyataanDisetujui: Boolean(iz.pernyataanDisetujui),
+      };
       feed.push({
         id: `izin_${iz.id}`,
         staffId: sid,
@@ -1823,6 +1829,8 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         timeLabel: ts.timeLabel,
         sortKey: ts.sortKey,
         iconKind: 'izin',
+        attachmentUrl: safeAttachment || undefined,
+        izinRecord,
       });
     }
 
@@ -1836,6 +1844,13 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       const akhir = String(ct.tanggalBerakhir || '');
       const statusAkhir = String(ct.statusAkhir || 'MENUNGGU');
       const ts = parseFeedTs(ct.createdAt, mulai, '07:00');
+      const safeAttachment = normalizeSafeDocUrl(String(ct.lampiranUrl || ''));
+      const cutiRecord: CutiRequest = {
+        ...(ct as unknown as CutiRequest),
+        jumlahHari: Number(ct.jumlahHari || 0),
+        lampiranUrl: safeAttachment,
+        pernyataanDisetujui: Boolean(ct.pernyataanDisetujui),
+      };
       feed.push({
         id: `cuti_${ct.id}`,
         staffId: sid,
@@ -1850,6 +1865,8 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         timeLabel: ts.timeLabel,
         sortKey: ts.sortKey,
         iconKind: 'cuti',
+        attachmentUrl: safeAttachment || undefined,
+        cutiRecord,
       });
     }
 
@@ -2624,6 +2641,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     }
     const list: CutiRequest[] = res.results.map((r) => ({
       ...(r as unknown as CutiRequest),
+      lampiranUrl: normalizeSafeDocUrl(String(r.lampiranUrl || '')),
       jumlahHari: Number(r.jumlahHari),
       pernyataanDisetujui: Boolean(r.pernyataanDisetujui),
     }));
@@ -2647,13 +2665,14 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     }
     const id = generateId('cti');
     const nowIso = new Date().toISOString();
+    const lampiranUrl = normalizeSafeDocUrl(body.lampiranUrl);
     await db
       .prepare(
         `INSERT INTO cutiRequests (
           id, staffId, staffUid, nama, tanggalMulai, tanggalBerakhir, jumlahHari, jenisCuti, alasan,
           kepalaUnitId, kepalaUnitUid, kepalaUnitNama, penggantiId, penggantiNama, penggantiNiy, penggantiJabatan,
-          tugasDilimpahkan, pernyataanDisetujui, statusAdmin, statusKepalaUnit, statusAkhir, createdAt, updatedAt
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'MENUNGGU', 'MENUNGGU', 'MENUNGGU', ?, ?)`
+          tugasDilimpahkan, pernyataanDisetujui, lampiranUrl, statusAdmin, statusKepalaUnit, statusAkhir, createdAt, updatedAt
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 'MENUNGGU', 'MENUNGGU', 'MENUNGGU', ?, ?)`
       )
       .bind(
         id,
@@ -2673,6 +2692,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         String(body.penggantiNiy || '-').slice(0, 50),
         String(body.penggantiJabatan || '').slice(0, 80),
         String(body.tugasDilimpahkan).slice(0, 500),
+        lampiranUrl,
         nowIso,
         nowIso
       )

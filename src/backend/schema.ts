@@ -161,6 +161,7 @@ export const SCHEMA_STATEMENTS: string[] = [
     penggantiJabatan TEXT NOT NULL DEFAULT '',
     tugasDilimpahkan TEXT NOT NULL,
     pernyataanDisetujui INTEGER NOT NULL DEFAULT 1,
+    lampiranUrl TEXT NOT NULL DEFAULT '',
     statusAdmin TEXT NOT NULL DEFAULT 'MENUNGGU',
     catatanAdmin TEXT NOT NULL DEFAULT '',
     adminReviewedBy TEXT NOT NULL DEFAULT '',
@@ -765,6 +766,10 @@ export async function ensureSchema(db: DbAdapter): Promise<void> {
     const izinCols = await db.prepare('PRAGMA table_info(izinRequests)').all<{ name: string }>();
     if (!izinCols.results.some((c) => c.name === 'lampiranUrl')) {
       await db.prepare("ALTER TABLE izinRequests ADD COLUMN lampiranUrl TEXT NOT NULL DEFAULT ''").run();
+    }
+    const cutiCols = await db.prepare('PRAGMA table_info(cutiRequests)').all<{ name: string }>();
+    if (!cutiCols.results.some((c) => c.name === 'lampiranUrl')) {
+      await db.prepare("ALTER TABLE cutiRequests ADD COLUMN lampiranUrl TEXT NOT NULL DEFAULT ''").run();
     }
     await db
       .prepare(

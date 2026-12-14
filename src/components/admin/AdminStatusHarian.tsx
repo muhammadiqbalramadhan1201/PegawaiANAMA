@@ -304,6 +304,7 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
         timeLabel: ts.timeLabel,
         sortKey: ts.sortKey,
         iconKind: 'cuti',
+        attachmentUrl: sanitizeSafeUrl(ct.lampiranUrl),
         pendingCuti: waitingAdmin && !ct.kepalaUnitReviewedAt ? ct : undefined,
       });
 
@@ -671,7 +672,7 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
                                 onClick={() =>
                                   setDocPreview({
                                     url: ev.attachmentUrl!,
-                                    title: `Lampiran Izin · ${ev.staffNama}`,
+                                    title: `Lampiran ${ev.iconKind === 'cuti' ? 'Cuti' : 'Izin'} · ${ev.staffNama}`,
                                   })
                                 }
                                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[#093275] text-[11px] font-semibold transition-colors"

@@ -15,6 +15,7 @@ import {
   Download,
   Edit3,
   ExternalLink,
+  Eye,
   FileCheck2,
   FileText,
   Home,
@@ -178,6 +179,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   const [showCutiModal, setShowCutiModal] = useState(false);
   const [statusFeedItems, setStatusFeedItems] = useState<EmployeeActivityFeedItem[]>([]);
   const [statusFeedLoading, setStatusFeedLoading] = useState(false);
+  const [expandedFeedDocId, setExpandedFeedDocId] = useState<string | null>(null);
   const [showForceCheckOutConfirm, setShowForceCheckOutConfirm] = useState(false);
   const [showHolidayCheckInModal, setShowHolidayCheckInModal] = useState(false);
   const [holidayReason, setHolidayReason] = useState('');
@@ -241,6 +243,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   const [cutiKepalaId, setCutiKepalaId] = useState('');
   const [cutiPenggantiId, setCutiPenggantiId] = useState('');
   const [cutiTugas, setCutiTugas] = useState('');
+  const [cutiLampiranUrl, setCutiLampiranUrl] = useState('');
+  const [uploadingCutiLampiran, setUploadingCutiLampiran] = useState(false);
   const [cutiSetuju, setCutiSetuju] = useState(false);
 
   // Journal form
@@ -1056,6 +1060,22 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     }
   };
 
+  const handleUploadCutiLampiran = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingCutiLampiran(true);
+    try {
+      const url = await uploadStaffDocument(file, 'cuti_lampiran');
+      setCutiLampiranUrl(url);
+      setFeedback({ type: 'ok', text: 'Lampiran berkas cuti berhasil diunggah.' });
+    } catch (err) {
+      setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Gagal mengunggah lampiran cuti.' });
+    } finally {
+      setUploadingCutiLampiran(false);
+    }
+  };
+
   const handleSubmitIzin = async (e: React.FormEvent) => {
     e.preventDefault();
     const pengganti = activeColleagues.find((c) => c.id === izinPenggantiId);
@@ -1150,10 +1170,12 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         penggantiJabatan: pengganti.jabatan,
         tugasDilimpahkan: cutiTugas.trim(),
         pernyataanDisetujui: true,
+        lampiranUrl: cutiLampiranUrl || undefined,
       });
       setShowCutiModal(false);
       setCutiAlasan('');
       setCutiTugas('');
+      setCutiLampiranUrl('');
       setCutiSetuju(false);
       setFeedback({
         type: 'ok',
@@ -1378,13 +1400,6 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   }, [clock.isoDate]);
 
   const headerClockDotted = clock.hhmmss.replace(/:/g, '.');
-  const shortNickname = useMemo(() => {
-    const clean = (staff.namaLengkap || '').split(',')[0].trim();
-    const parts = clean.split(/\s+/);
-    const pick = parts.length > 1 ? parts[1] : parts[0];
-    return (pick || staff.jabatan || '').toLowerCase();
-  }, [staff.namaLengkap, staff.jabatan]);
-
   const safeOwnPhotoUrl = sanitizeSafeUrl(staff.fotoProfilUrl);
 
   return (
@@ -1397,8 +1412,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
             <h1 className="text-xl sm:text-2xl font-extrabold leading-tight tracking-tight break-words">
               {staff.namaLengkap}
             </h1>
-            <p className="text-xs font-medium text-blue-100/90 truncate">
-              {shortNickname} · {staff.jabatan}
+            <p className="text-xs font-medium text-blue-100/90 leading-snug break-words">
+              {staff.jabatan || '-'} - {staff.jenisPegawai || '-'} - Sisa Kontrak: {durationInfo.sisaKontrak}
             </p>
             <p className="text-xs font-medium text-blue-100/95 truncate">
               {school.namaSekolah} (V.{school.versiAplikasi || '4.2.0'})
@@ -2505,6 +2520,23 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                               <strong>Tahap 2 (Admin):</strong> {c.statusAdmin}
                               {c.catatanAdmin ? ` (${c.catatanAdmin})` : ''}
                             </p>
+                            {sanitizeSafeUrl(c.lampiranUrl) && (
+                              <div className="pt-1">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setBaDocPreview({
+                                      url: sanitizeSafeUrl(c.lampiranUrl)!,
+                                      title: `Lampiran Cuti · ${c.nama}`,
+                                    })
+                                  }
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-[#093275] text-[11px] font-semibold hover:bg-blue-50"
+                                >
+                                  <Paperclip className="w-3 h-3" />
+                                  Lihat Lampiran Cuti
+                                </button>
+                              </div>
+                            )}
                           </div>
 
                           {isReadyStage1 ? (
@@ -2798,16 +2830,33 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                                 Tahap 1 ({c.kepalaUnitNama}): <strong>{c.statusKepalaUnit}</strong> · Tahap 2 (Admin):{' '}
                                 <strong>{c.statusAdmin}</strong>
                               </p>
-                              {c.statusAkhir === 'DISETUJUI' && (
-                                <button
-                                  type="button"
-                                  onClick={() => downloadSuratCutiPdf(school.namaSekolah, c, directory, staff)}
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#093275] hover:bg-[#062152] text-white font-semibold"
-                                >
-                                  <Download className="w-3.5 h-3.5" />
-                                  Unduh PDF Cuti
-                                </button>
-                              )}
+                              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                                {sanitizeSafeUrl(c.lampiranUrl) && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setBaDocPreview({
+                                        url: sanitizeSafeUrl(c.lampiranUrl)!,
+                                        title: `Lampiran Cuti · ${formatTanggalID(c.tanggalMulai)}`,
+                                      })
+                                    }
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-blue-200 text-[#093275] font-semibold hover:bg-blue-50"
+                                  >
+                                    <Paperclip className="w-3.5 h-3.5" />
+                                    Lihat Lampiran
+                                  </button>
+                                )}
+                                {c.statusAkhir === 'DISETUJUI' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => downloadSuratCutiPdf(school.namaSekolah, c, directory, staff)}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#093275] hover:bg-[#062152] text-white font-semibold"
+                                  >
+                                    <Download className="w-3.5 h-3.5" />
+                                    Unduh PDF Cuti
+                                  </button>
+                                )}
+                              </div>
                             </div>
                           ))}
                         </div>
@@ -2875,7 +2924,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         })()}
       </main>
 
-      {/* Bottom Navigation Bar: 4 Main Tabs + 1 Kepala Unit Tab (when appointed) */}
+      {/* Bottom Floating Capsule Navigation Bar (Icons only, blue theme) */}
       {(() => {
         const navItems: Array<{ id: EmpTab; label: string; icon: React.ComponentType<{ className?: string }>; badge: number }> = [
           { id: 'awal', label: 'Awal', icon: Home, badge: 0 },
@@ -2887,48 +2936,56 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
           navItems.push({ id: 'kepala_unit', label: 'Kepala Unit', icon: FileCheck2, badge: kepalaUnitBadgeTotal });
         }
         return (
-          <nav className="print:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#093275] text-white border-t border-[#062152] shadow-[0_-4px_20px_rgba(0,0,0,0.22)]">
-            <div
-              className={`max-w-4xl mx-auto grid ${
-                hasKepalaUnitAccess ? 'grid-cols-5' : 'grid-cols-4'
-              } items-center h-16 px-1.5 py-1 gap-1`}
+          <div className="print:hidden fixed bottom-3 left-3 right-3 z-40 pointer-events-none">
+            <nav
+              aria-label="Menu Utama Pegawai"
+              className="pointer-events-auto max-w-md sm:max-w-lg mx-auto bg-gradient-to-r from-[#0B3B82] via-[#093275] to-[#062152] text-white border border-[#1E4B94]/80 rounded-full px-2 py-1.5 shadow-[0_10px_28px_rgba(6,33,82,0.42)] backdrop-blur-md"
             >
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                const active = tab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      if (item.id === 'ttd') {
-                        openTtdTab();
-                      } else if (item.id === 'kegiatan') {
-                        openKegiatanTab();
-                      } else if (item.id === 'kinerja') {
-                        openKinerjaFromAlert();
-                      } else {
-                        navigateTab(item.id);
-                      }
-                    }}
-                    className={`relative h-full min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-1 rounded-xl transition-colors whitespace-nowrap shrink-0 ${
-                      active ? 'bg-[#062152] text-white shadow-inner' : 'text-blue-100/90 hover:bg-white/10 hover:text-white'
-                    }`}
-                  >
-                    <div className="relative">
-                      <Icon className="w-5 h-5" />
-                      {item.badge > 0 && (
-                        <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center shadow tabular-nums">
-                          {item.badge}
-                        </span>
-                      )}
-                    </div>
-                    <span className="text-[11px] font-semibold truncate max-w-full">{item.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </nav>
+              <div
+                className={`grid ${
+                  hasKepalaUnitAccess ? 'grid-cols-5' : 'grid-cols-4'
+                } items-center gap-1`}
+              >
+                {navItems.map((item) => {
+                  const Icon = item.icon;
+                  const active = tab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      aria-label={item.label}
+                      title={item.label}
+                      onClick={() => {
+                        if (item.id === 'ttd') {
+                          openTtdTab();
+                        } else if (item.id === 'kegiatan') {
+                          openKegiatanTab();
+                        } else if (item.id === 'kinerja') {
+                          openKinerjaFromAlert();
+                        } else {
+                          navigateTab(item.id);
+                        }
+                      }}
+                      className={`relative h-11 min-h-[44px] flex items-center justify-center rounded-full transition-all duration-150 ${
+                        active
+                          ? 'bg-white text-[#093275] shadow-sm'
+                          : 'text-blue-100/90 hover:bg-white/15 hover:text-white'
+                      }`}
+                    >
+                      <div className="relative flex items-center justify-center">
+                        <Icon className="w-5 h-5" />
+                        {item.badge > 0 && (
+                          <span className="absolute -top-2 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center shadow ring-2 ring-[#093275] tabular-nums">
+                            {item.badge}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </nav>
+          </div>
         );
       })()}
 
@@ -3243,6 +3300,62 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   required
                 />
               </div>
+
+              <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/80 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="font-bold text-[#1F2937] flex items-center gap-1.5">
+                    <Paperclip className="w-3.5 h-3.5 text-[#093275]" />
+                    Lampiran Berkas Pendukung (Opsional)
+                  </label>
+                  {cutiLampiranUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setCutiLampiranUrl('')}
+                      className="text-[11px] font-semibold text-red-600 hover:underline"
+                    >
+                      Hapus Lampiran
+                    </button>
+                  )}
+                </div>
+                <p className="text-[11px] text-[#6B7280] leading-relaxed">
+                  Contoh: surat dokter, undangan, atau berkas pendukung cuti lainnya (JPG/PNG/WEBP atau PDF maks. 500 KB).
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-blue-50 border border-slate-300 text-[#093275] font-semibold cursor-pointer transition-colors">
+                    <Camera className="w-3.5 h-3.5" />
+                    <span>
+                      {uploadingCutiLampiran
+                        ? 'Mengunggah...'
+                        : cutiLampiranUrl
+                        ? 'Ganti Foto / Berkas'
+                        : 'Pilih Foto / Berkas'}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,application/pdf"
+                      disabled={uploadingCutiLampiran}
+                      onChange={handleUploadCutiLampiran}
+                      className="hidden"
+                    />
+                  </label>
+                  {sanitizeSafeUrl(cutiLampiranUrl) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBaDocPreview({
+                          url: sanitizeSafeUrl(cutiLampiranUrl)!,
+                          title: 'Pratinjau Lampiran Cuti',
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold hover:bg-emerald-100"
+                    >
+                      <ImageIcon className="w-3.5 h-3.5" />
+                      <span>Lihat Lampiran Terunggah</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
               <label className="flex items-start gap-2 p-3 rounded-xl bg-blue-50 border border-blue-200 cursor-pointer">
                 <input
                   type="checkbox"
@@ -3650,6 +3763,123 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                                       <p className="text-[11px] text-[#6B7280] leading-relaxed pl-9">
                                         {ev.detailText}
                                       </p>
+                                    )}
+                                    {(ev.attachmentUrl || ev.izinRecord || ev.cutiRecord) && (
+                                      <div className="pl-9 pt-1.5 space-y-2">
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                          {ev.attachmentUrl && sanitizeSafeUrl(ev.attachmentUrl) && (
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                setBaDocPreview({
+                                                  url: sanitizeSafeUrl(ev.attachmentUrl)!,
+                                                  title: `Berkas Lampiran ${ev.iconKind === 'cuti' ? 'Cuti' : 'Izin'} · ${ev.staffNama}`,
+                                                })
+                                              }
+                                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[#093275] text-[11px] font-semibold transition-colors"
+                                            >
+                                              <Paperclip className="w-3.5 h-3.5 shrink-0" />
+                                              Lihat Berkas Lampiran
+                                            </button>
+                                          )}
+                                          {ev.izinRecord?.status === 'DISETUJUI' && (
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                downloadSuratIzinPdf(
+                                                  school.namaSekolah,
+                                                  ev.izinRecord!,
+                                                  directory,
+                                                  staff
+                                                )
+                                              }
+                                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#093275] hover:bg-[#062152] text-white text-[11px] font-semibold transition-colors"
+                                            >
+                                              <Download className="w-3.5 h-3.5 shrink-0" />
+                                              Surat Izin (PDF)
+                                            </button>
+                                          )}
+                                          {ev.cutiRecord?.statusAkhir === 'DISETUJUI' &&
+                                            ev.cutiRecord.statusAdmin === 'DISETUJUI' &&
+                                            ev.cutiRecord.statusKepalaUnit === 'DISETUJUI' && (
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  downloadSuratCutiPdf(
+                                                    school.namaSekolah,
+                                                    ev.cutiRecord!,
+                                                    directory,
+                                                    staff
+                                                  )
+                                                }
+                                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#093275] hover:bg-[#062152] text-white text-[11px] font-semibold transition-colors"
+                                              >
+                                                <Download className="w-3.5 h-3.5 shrink-0" />
+                                                Surat Cuti (PDF)
+                                              </button>
+                                            )}
+                                          {(ev.izinRecord || ev.cutiRecord) && (
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                setExpandedFeedDocId((prev) => (prev === ev.id ? null : ev.id))
+                                              }
+                                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[#374151] text-[11px] font-semibold transition-colors"
+                                            >
+                                              <Eye className="w-3.5 h-3.5 shrink-0" />
+                                              {expandedFeedDocId === ev.id ? 'Tutup Berkas' : 'Lihat Detail Berkas'}
+                                            </button>
+                                          )}
+                                        </div>
+
+                                        {expandedFeedDocId === ev.id && ev.izinRecord && (
+                                          <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-[#374151] space-y-1">
+                                            <div>
+                                              <span className="font-bold text-[#093275]">Formulir Izin:</span>{' '}
+                                              {ev.izinRecord.jenisIzin} · {formatTanggalID(ev.izinRecord.tanggal)}
+                                            </div>
+                                            <div>
+                                              <strong>Alasan:</strong> {ev.izinRecord.alasan || '-'}
+                                            </div>
+                                            <div>
+                                              <strong>Pengganti:</strong> {ev.izinRecord.penggantiNama || '-'}
+                                            </div>
+                                            <div>
+                                              <strong>Pelimpahan Tugas:</strong> {ev.izinRecord.tugasDilimpahkan || '-'}
+                                            </div>
+                                            {ev.izinRecord.catatanAdmin && (
+                                              <div>
+                                                <strong>Catatan Admin:</strong> {ev.izinRecord.catatanAdmin}
+                                              </div>
+                                            )}
+                                          </div>
+                                        )}
+
+                                        {expandedFeedDocId === ev.id && ev.cutiRecord && (
+                                          <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-[#374151] space-y-1">
+                                            <div>
+                                              <span className="font-bold text-[#093275]">Formulir Cuti:</span>{' '}
+                                              {ev.cutiRecord.jenisCuti} ({ev.cutiRecord.jumlahHari} hari ·{' '}
+                                              {formatTanggalID(ev.cutiRecord.tanggalMulai)} s/d{' '}
+                                              {formatTanggalID(ev.cutiRecord.tanggalBerakhir)})
+                                            </div>
+                                            <div>
+                                              <strong>Alasan:</strong> {ev.cutiRecord.alasan || '-'}
+                                            </div>
+                                            <div>
+                                              <strong>Pengganti:</strong> {ev.cutiRecord.penggantiNama || '-'} (
+                                              {ev.cutiRecord.penggantiJabatan || '-'})
+                                            </div>
+                                            <div>
+                                              <strong>Pelimpahan Tugas:</strong> {ev.cutiRecord.tugasDilimpahkan || '-'}
+                                            </div>
+                                            <div>
+                                              <strong>Persetujuan:</strong> Kepala Unit ({ev.cutiRecord.kepalaUnitNama}):{' '}
+                                              {ev.cutiRecord.statusKepalaUnit} · Admin: {ev.cutiRecord.statusAdmin}
+                                            </div>
+                                          </div>
+                                        )}
+                                      </div>
                                     )}
                                   </div>
                                 </div>
@@ -4410,10 +4640,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                     <strong>{staff.pendidikanTerakhir || '-'}</strong>
                   </div>
                   <div>
-                    <span className="text-[#6B7280] block">Status Kontrak / Sisa</span>
-                    <strong>
-                      {staff.statusKontrak || '-'} ({durationInfo.sisaKontrak})
-                    </strong>
+                    <span className="text-[#6B7280] block">Sisa Kontrak Kerja</span>
+                    <strong>{durationInfo.sisaKontrak}</strong>
                   </div>
                   <div>
                     <span className="text-[#6B7280] block">Rekening</span>
