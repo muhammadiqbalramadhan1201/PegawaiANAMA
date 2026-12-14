@@ -2992,6 +2992,7 @@ export async function handleKinerjaApiRequest(
   if (method === 'GET' && path === '/api/kinerja/dashboard-summary') {
     await processDueScheduledNotifications(db, env).catch(() => {});
     const [
+      modules,
       periodsRes,
       tplRes,
       logRes,
@@ -3006,6 +3007,7 @@ export async function handleKinerjaApiRequest(
       verifTargets,
       notifControls,
     ] = await Promise.all([
+      ensureModuleConfigs(db),
       db.prepare('SELECT * FROM kinerjaPeriods ORDER BY tanggalMulai ASC').all<Record<string, unknown>>(),
       db.prepare("SELECT * FROM kontrolKerjaTemplates WHERE statusAktif = 'Aktif'").all<Record<string, unknown>>(),
       db.prepare('SELECT * FROM kontrolKerjaLogs ORDER BY updatedAt DESC').all<Record<string, unknown>>(),
@@ -3026,6 +3028,7 @@ export async function handleKinerjaApiRequest(
       getNotificationControls(db),
     ]);
 
+    const modMap = new Map(modules.map((m) => [m.modul, m]));
     const actMap = new Map<string, { lokasi: string; lokasiUrl: string; fotoUrl: string }>();
     for (const a of actRes.results) {
       actMap.set(String(a.id), {
@@ -3040,11 +3043,37 @@ export async function handleKinerjaApiRequest(
     const allTemplates = tplRes.results.map(mapTemplateRow);
     const allLogs = logRes.results.map(mapLogRow);
     const logKeysSet = new Set(allLogs.map((l) => `${l.templateId}_${l.staffId}_${l.periodKey}`));
-    const myTemplatesToday = allTemplates.filter(
-      (t) =>
-        t.assignedStaffIds.includes(currentStaff.id) &&
-        isKontrolScheduledForDate(t, nowInfo.isoDate, nowInfo.dayKey)
-    );
+
+    const access = accessRow ? mapAccessRow(accessRow) : defaultAccessForStaff(currentStaff.id);
+    const isFreelanceStaff = currentStaff.jenisPegawai === 'Pegawai Freelance';
+    const canKontrol =
+      !isFreelanceStaff &&
+      access.statusAktif &&
+      access.kontrolKerja &&
+      Boolean(modMap.get('kontrol_kerja')?.isActive ?? true);
+    const canKpi =
+      !isFreelanceStaff &&
+      access.statusAktif &&
+      access.kpi &&
+      Boolean(modMap.get('kpi')?.isActive ?? true);
+    const canProker =
+      !isFreelanceStaff &&
+      access.statusAktif &&
+      access.programKerja &&
+      Boolean(modMap.get('program_kerja')?.isActive ?? true);
+    const canLpj =
+      !isFreelanceStaff &&
+      access.statusAktif &&
+      access.lpj &&
+      Boolean(modMap.get('lpj')?.isActive ?? true);
+
+    const myTemplatesToday = canKontrol
+      ? allTemplates.filter(
+          (t) =>
+            t.assignedStaffIds.includes(currentStaff.id) &&
+            isKontrolScheduledForDate(t, nowInfo.isoDate, nowInfo.dayKey)
+        )
+      : [];
     const myPendingKontrol = myTemplatesToday.filter((t) => {
       const pKey = getKontrolPeriodKeyForTemplate(t.frekuensi, nowInfo.isoDate, t.hariPelaksanaan);
       return !logKeysSet.has(`${t.id}_${currentStaff.id}_${pKey}`);
@@ -3055,7 +3084,179 @@ export async function handleKinerjaApiRequest(
     const myProgs = progRes.results.map(mapProgramRow).filter((p) => p.staffId === currentStaff.id);
     const myLpjs = lpjRes.results.map(mapLpjRow).filter((l) => l.staffId === currentStaff.id);
 
-    const access = accessRow ? mapAccessRow(accessRow) : defaultAccessForStaff(currentStaff.id);
+    const periodById = new Map(myPeriods.map((p) => [p.id, p]));
+    const isPeriodOpen = (p: KinerjaPeriod) =>
+      p.computedStatus === 'Sedang Dibuka' || p.computedStatus === 'Hampir Ditutup';
+
+    const openKpiPeriods = canKpi ? myPeriods.filter((p) => p.modul.includes('kpi') && isPeriodOpen(p)) : [];
+    const openProkerPeriods = canProker
+      ? myPeriods.filter((p) => p.modul.includes('program_kerja') && isPeriodOpen(p))
+      : [];
+    const openLpjPeriods = canLpj ? myPeriods.filter((p) => p.modul.includes('lpj') && isPeriodOpen(p)) : [];
+
+    const pendingTasks: Array<{
+      id: string;
+      modul: 'kontrol_kerja' | 'kpi' | 'program_kerja' | 'lpj';
+      title: string;
+      subtitle: string;
+      deadlineLabel?: string;
+      periodId?: string;
+      recordId?: string;
+      targetMenu: string;
+    }> = [];
+
+    for (const t of myPendingKontrol) {
+      pendingTasks.push({
+        id: `kk_${t.id}`,
+        modul: 'kontrol_kerja',
+        title: t.nama,
+        subtitle: `Kontrol Kerja (${t.frekuensi}) · Belum diisi`,
+        deadlineLabel: t.jamAkhir ? `${t.jamMulai || '07:00'}–${t.jamAkhir} WIB` : undefined,
+        recordId: t.id,
+        targetMenu: 'kontrol_kerja',
+      });
+    }
+
+    let kpiPendingOpen = 0;
+    if (canKpi && openKpiPeriods.length > 0) {
+      for (const k of myKpis) {
+        const needsAction = !k.realisasi.trim() || k.statusPenilaian === 'Perlu revisi';
+        if (!needsAction) continue;
+        const linkedPeriod = k.periodId ? periodById.get(k.periodId) : undefined;
+        const kpiOpen = linkedPeriod ? isPeriodOpen(linkedPeriod) : true;
+        if (!kpiOpen) continue;
+        const deadlinePeriod = linkedPeriod || openKpiPeriods[0];
+        kpiPendingOpen++;
+        pendingTasks.push({
+          id: `kpi_${k.id}`,
+          modul: 'kpi',
+          title: k.namaKpi,
+          subtitle:
+            k.statusPenilaian === 'Perlu revisi'
+              ? 'Perlu revisi realisasi KPI'
+              : `Pengisian realisasi KPI (Target: ${k.targetNilai} ${k.satuanTarget})`,
+          deadlineLabel: deadlinePeriod
+            ? `Batas ${deadlinePeriod.tanggalAkhir} ${deadlinePeriod.batasWaktuJam}`
+            : undefined,
+          periodId: deadlinePeriod?.id,
+          recordId: k.id,
+          targetMenu: 'kpi',
+        });
+      }
+    }
+
+    let prokerPendingOpen = 0;
+    if (canProker && openProkerPeriods.length > 0) {
+      const seenProkerIds = new Set<string>();
+      for (const pr of openProkerPeriods) {
+        const inPeriod = myProgs.filter((p) => p.periodId === pr.id);
+        const pendingInPeriod = inPeriod.filter((p) => p.status === 'Draft' || p.status === 'Perlu Revisi');
+        for (const p of pendingInPeriod) {
+          seenProkerIds.add(p.id);
+          prokerPendingOpen++;
+          pendingTasks.push({
+            id: `proker_${p.id}`,
+            modul: 'program_kerja',
+            title: p.namaProgram || `Program Kerja · ${pr.namaPeriode}`,
+            subtitle:
+              p.status === 'Perlu Revisi'
+                ? 'Program Kerja perlu revisi'
+                : 'Draft Program Kerja belum diajukan',
+            deadlineLabel: `Batas ${pr.tanggalAkhir} ${pr.batasWaktuJam}`,
+            periodId: pr.id,
+            recordId: p.id,
+            targetMenu: 'program_kerja',
+          });
+        }
+        if (inPeriod.length === 0) {
+          prokerPendingOpen++;
+          pendingTasks.push({
+            id: `proker_open_${pr.id}`,
+            modul: 'program_kerja',
+            title: `Pengisian Program Kerja · ${pr.namaPeriode}`,
+            subtitle: 'Belum ada Program Kerja diajukan pada periode ini',
+            deadlineLabel: `Batas ${pr.tanggalAkhir} ${pr.batasWaktuJam}`,
+            periodId: pr.id,
+            targetMenu: 'program_kerja',
+          });
+        }
+      }
+      for (const p of myProgs) {
+        if (seenProkerIds.has(p.id)) continue;
+        if (!p.periodId && (p.status === 'Draft' || p.status === 'Perlu Revisi')) {
+          prokerPendingOpen++;
+          const pr = openProkerPeriods[0];
+          pendingTasks.push({
+            id: `proker_${p.id}`,
+            modul: 'program_kerja',
+            title: p.namaProgram || 'Program Kerja',
+            subtitle:
+              p.status === 'Perlu Revisi'
+                ? 'Program Kerja perlu revisi'
+                : 'Draft Program Kerja belum diajukan',
+            deadlineLabel: pr ? `Batas ${pr.tanggalAkhir} ${pr.batasWaktuJam}` : undefined,
+            periodId: pr?.id,
+            recordId: p.id,
+            targetMenu: 'program_kerja',
+          });
+        }
+      }
+    }
+
+    let lpjPendingOpen = 0;
+    if (canLpj && openLpjPeriods.length > 0) {
+      const seenLpjIds = new Set<string>();
+      for (const pr of openLpjPeriods) {
+        const inPeriod = myLpjs.filter((l) => l.periodId === pr.id);
+        const pendingInPeriod = inPeriod.filter((l) => l.status === 'Draft' || l.status === 'Perlu Revisi');
+        for (const l of pendingInPeriod) {
+          seenLpjIds.add(l.id);
+          lpjPendingOpen++;
+          pendingTasks.push({
+            id: `lpj_${l.id}`,
+            modul: 'lpj',
+            title: l.namaKegiatan || l.programKerjaNama || `LPJ · ${pr.namaPeriode}`,
+            subtitle:
+              l.status === 'Perlu Revisi' ? 'LPJ perlu revisi' : 'Draft LPJ belum diajukan',
+            deadlineLabel: `Batas ${pr.tanggalAkhir} ${pr.batasWaktuJam}`,
+            periodId: pr.id,
+            recordId: l.id,
+            targetMenu: 'lpj',
+          });
+        }
+        if (inPeriod.length === 0) {
+          lpjPendingOpen++;
+          pendingTasks.push({
+            id: `lpj_open_${pr.id}`,
+            modul: 'lpj',
+            title: `Pengisian LPJ · ${pr.namaPeriode}`,
+            subtitle: 'Belum ada laporan LPJ diajukan pada periode ini',
+            deadlineLabel: `Batas ${pr.tanggalAkhir} ${pr.batasWaktuJam}`,
+            periodId: pr.id,
+            targetMenu: 'lpj',
+          });
+        }
+      }
+      for (const l of myLpjs) {
+        if (seenLpjIds.has(l.id)) continue;
+        if (!l.periodId && (l.status === 'Draft' || l.status === 'Perlu Revisi')) {
+          lpjPendingOpen++;
+          const pr = openLpjPeriods[0];
+          pendingTasks.push({
+            id: `lpj_${l.id}`,
+            modul: 'lpj',
+            title: l.namaKegiatan || l.programKerjaNama || 'LPJ',
+            subtitle:
+              l.status === 'Perlu Revisi' ? 'LPJ perlu revisi' : 'Draft LPJ belum diajukan',
+            deadlineLabel: pr ? `Batas ${pr.tanggalAkhir} ${pr.batasWaktuJam}` : undefined,
+            periodId: pr?.id,
+            recordId: l.id,
+            targetMenu: 'lpj',
+          });
+        }
+      }
+    }
+
     const penilaiKpis = allKpis.filter(
       (k) =>
         k.staffId !== currentStaff.id &&
@@ -3162,9 +3363,13 @@ export async function handleKinerjaApiRequest(
         kontrolPendingToday: myPendingKontrol.length,
         kpiTotal: myKpis.length,
         kpiFilled: myKpis.filter((k) => Boolean(k.realisasi)).length,
+        kpiPendingOpen,
         programCount: myProgs.length,
+        prokerPendingOpen,
         lpjCount: myLpjs.length,
+        lpjPendingOpen,
       },
+      pendingTasks,
       supervisoryAccess: {
         isPenilai,
         pendingPenilaianKpiCount,

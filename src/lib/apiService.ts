@@ -650,6 +650,17 @@ export async function deleteResumeCorrection(corrId: string) {
 // MODUL KINERJA & DASHBOARD CLIENT API
 // ============================================================
 
+export interface PendingKinerjaTaskItem {
+  id: string;
+  modul: 'kontrol_kerja' | 'kpi' | 'program_kerja' | 'lpj';
+  title: string;
+  subtitle: string;
+  deadlineLabel?: string;
+  periodId?: string;
+  recordId?: string;
+  targetMenu: string;
+}
+
 export interface DashboardSummaryResponse {
   todayIso: string;
   tanggalPenting: TanggalPentingItem[];
@@ -662,9 +673,13 @@ export interface DashboardSummaryResponse {
     kontrolPendingToday: number;
     kpiTotal: number;
     kpiFilled: number;
+    kpiPendingOpen: number;
     programCount: number;
+    prokerPendingOpen: number;
     lpjCount: number;
+    lpjPendingOpen: number;
   };
+  pendingTasks: PendingKinerjaTaskItem[];
   supervisoryAccess?: {
     isPenilai: boolean;
     pendingPenilaianKpiCount: number;

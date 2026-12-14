@@ -22,6 +22,7 @@ import {
   Home,
   Image as ImageIcon,
   KeyRound,
+  ListTodo,
   Lock,
   LogIn,
   LogOut,
@@ -34,6 +35,7 @@ import {
   Trash2,
   User,
   Users,
+  Wallet,
   X,
 } from 'lucide-react';
 import {
@@ -179,6 +181,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   // Modals & Interactive states
   const [showChangePwd, setShowChangePwd] = useState(Boolean(staff.mustChangePassword) && !isAdminPreview);
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showTugasModal, setShowTugasModal] = useState(false);
   const [showStatusFeedModal, setShowStatusFeedModal] = useState(false);
   const [showColleaguesModal, setShowColleaguesModal] = useState(false);
   const [colleagueSearch, setColleagueSearch] = useState('');
@@ -202,7 +205,6 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   const [riwayatTab, setRiwayatTab] = useState<'absensi' | 'perizinan'>('absensi');
   const [seenAttMap, setSeenAttMap] = useState<Record<string, string>>({});
   const [seenTgpKeys, setSeenTgpKeys] = useState<string[]>([]);
-  const [seenPeriodKeys, setSeenPeriodKeys] = useState<string[]>([]);
   const [seenActivityKeys, setSeenActivityKeys] = useState<string[]>([]);
   const [showJournalModal, setShowJournalModal] = useState(false);
   const [editingJournal, setEditingJournal] = useState<TeachingJournal | null>(null);
@@ -294,6 +296,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   });
   useRegisterBackOverlay(showTanggalPentingModal, () => setShowTanggalPentingModal(false));
   useRegisterBackOverlay(showProfileModal, () => setShowProfileModal(false));
+  useRegisterBackOverlay(showTugasModal, () => setShowTugasModal(false));
   useRegisterBackOverlay(showJournalModal, () => {
     setShowJournalModal(false);
     setEditingJournal(null);
@@ -471,7 +474,6 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
 
   const seenAttStorageKey = `app_pegawai_seen_att_${staff.id}_${todayIso}`;
   const seenTgpStorageKey = `app_pegawai_seen_tgp_${staff.id}`;
-  const seenPeriodStorageKey = `app_pegawai_seen_prd_${staff.id}`;
   const seenActStorageKey = `app_pegawai_seen_act_${staff.id}`;
 
   useEffect(() => {
@@ -491,15 +493,6 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
       setSeenTgpKeys([]);
     }
   }, [seenTgpStorageKey]);
-
-  useEffect(() => {
-    try {
-      const rawPrd = localStorage.getItem(seenPeriodStorageKey);
-      setSeenPeriodKeys(rawPrd ? (JSON.parse(rawPrd) as string[]) : []);
-    } catch {
-      setSeenPeriodKeys([]);
-    }
-  }, [seenPeriodStorageKey]);
 
   useEffect(() => {
     try {
@@ -572,27 +565,6 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     const seenSet = new Set(seenTgpKeys);
     return importantDates.filter((item) => !seenSet.has(getTgpSignature(item))).length;
   }, [importantDates, seenTgpKeys]);
-
-  const openKinerjaPeriods = useMemo(
-    () =>
-      (dashboardSummary?.periods || []).filter(
-        (p) => p.computedStatus === 'Sedang Dibuka' || p.computedStatus === 'Hampir Ditutup'
-      ),
-    [dashboardSummary]
-  );
-
-  const getPeriodSignature = (p: { id: string; tanggalMulai: string; updatedAt?: string; computedStatus?: string }) =>
-    `${p.id}:${String(p.updatedAt || p.tanggalMulai)}:${String(p.computedStatus || '')}`;
-
-  const unseenOpenPeriods = useMemo(() => {
-    const seenSet = new Set(seenPeriodKeys);
-    return openKinerjaPeriods.filter((p) => !seenSet.has(getPeriodSignature(p)));
-  }, [openKinerjaPeriods, seenPeriodKeys]);
-
-  const unreadPeriodNotifs = useMemo(
-    () => (dashboardSummary?.notifications || []).filter((n) => !n.isRead && n.type === 'PERIOD_OPEN'),
-    [dashboardSummary]
-  );
 
   const getActivitySignature = (act: Activity) =>
     `${act.id}:${String(act.updatedAt || act.createdAt || act.tanggal)}`;
@@ -676,13 +648,6 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         setFeedback({ type: 'err', text: 'Menu Kinerja terkunci untuk Pegawai Freelance.' });
         return;
       }
-      const allPrdSigs = Array.from(new Set([...seenPeriodKeys, ...openKinerjaPeriods.map(getPeriodSignature)]));
-      setSeenPeriodKeys(allPrdSigs);
-      try {
-        localStorage.setItem(seenPeriodStorageKey, JSON.stringify(allPrdSigs));
-      } catch {
-        // ignore storage quota errors
-      }
       if (subtab) {
         setKinerjaInitialSubtab(subtab);
       } else {
@@ -692,7 +657,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
       navigateTab('kinerja');
       scrollToTopInstant();
     },
-    [isFreelance, seenPeriodKeys, openKinerjaPeriods, seenPeriodStorageKey, navigateTab, scrollToTopInstant]
+    [isFreelance, navigateTab, scrollToTopInstant]
   );
 
   const openKegiatanTab = useCallback(() => {
@@ -746,7 +711,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   }, [isFreelance, markNotificationsByMenus, navigateTab, scrollToTopInstant]);
 
   const openTtdTab = useCallback(() => {
-    markNotificationsByMenus(['ttd', 'payroll', 'berita_acara']);
+    markNotificationsByMenus(['ttd', 'payroll']);
     navigateTab('ttd');
     scrollToTopInstant();
   }, [markNotificationsByMenus, navigateTab, scrollToTopInstant]);
@@ -906,18 +871,6 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     () => unreadNotifs.filter((n) => String(n.targetMenu || '').toLowerCase() === 'kontrol_kerja'),
     [unreadNotifs]
   );
-  const ttdUnreadNotifs = useMemo(
-    () => unreadNotifs.filter((n) => ['ttd', 'payroll', 'berita_acara'].includes(String(n.targetMenu || '').toLowerCase())),
-    [unreadNotifs]
-  );
-  const kegiatanUnreadNotifs = useMemo(
-    () => unreadNotifs.filter((n) => String(n.targetMenu || '').toLowerCase() === 'kegiatan'),
-    [unreadNotifs]
-  );
-  const kepalaUnitUnreadNotifs = useMemo(
-    () => unreadNotifs.filter((n) => ['penilaian_kpi', 'kepala_unit'].includes(String(n.targetMenu || '').toLowerCase())),
-    [unreadNotifs]
-  );
   const kinerjaUnreadNotifs = useMemo(
     () =>
       unreadNotifs.filter((n) =>
@@ -930,17 +883,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
 
   const unsignedPayrollsCount = useMemo(() => myPayrolls.filter((p) => !p.isSigned).length, [myPayrolls]);
   const unsignedBeritaAcaraCount = useMemo(() => myBeritaAcara.filter((b) => !b.isSigned).length, [myBeritaAcara]);
-  const payrollUnreadCount = useMemo(
-    () => ttdUnreadNotifs.filter((n) => ['ttd', 'payroll'].includes(String(n.targetMenu || '').toLowerCase())).length,
-    [ttdUnreadNotifs]
-  );
-  const baUnreadCount = useMemo(
-    () => ttdUnreadNotifs.filter((n) => String(n.targetMenu || '').toLowerCase() === 'berita_acara').length,
-    [ttdUnreadNotifs]
-  );
-  const effectivePayrollBadgeCount = Math.max(unsignedPayrollsCount, payrollUnreadCount);
-  const effectiveBaBadgeCount = Math.max(unsignedBeritaAcaraCount, baUnreadCount);
-  const totalTtdBadgeCount = effectivePayrollBadgeCount + effectiveBaBadgeCount;
+  const gajiBadgeCount = unsignedPayrollsCount;
 
   const pendingActivitiesCount = useMemo(() => {
     const actedIds = new Set(myActivityActions.map((a) => a.activityId));
@@ -956,6 +899,14 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         !seenSet.has(getActivitySignature(act))
     ).length;
   }, [myActivities, myActivityActions, seenActivityKeys]);
+  const kegiatanUnreadNotifs = useMemo(
+    () => unreadNotifs.filter((n) => String(n.targetMenu || '').toLowerCase() === 'kegiatan'),
+    [unreadNotifs]
+  );
+  const kepalaUnitUnreadNotifs = useMemo(
+    () => unreadNotifs.filter((n) => ['penilaian_kpi', 'kepala_unit'].includes(String(n.targetMenu || '').toLowerCase())),
+    [unreadNotifs]
+  );
   const activityBadgeCount = Math.max(pendingActivitiesCount + updatedActivitiesCount, kegiatanUnreadNotifs.length);
 
   const effectiveTanggalPentingBadge = Math.max(newImportantDatesCount, tgpUnreadNotifs.length);
@@ -1014,12 +965,189 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
 
   const kontrolPendingCount = dashboardSummary?.mySummary?.kontrolPendingToday || 0;
   const kontrolBadgeCount = Math.max(kontrolPendingCount, kontrolUnreadNotifs.length);
+  const rapotUnreadCount = useMemo(
+    () => kinerjaUnreadNotifs.filter((n) => String(n.targetMenu || '').toLowerCase() === 'rapot_kinerja').length,
+    [kinerjaUnreadNotifs]
+  );
   const kinerjaBadgeCount = useMemo(() => {
     if (isFreelance || !dashboardSummary) return 0;
-    const unreadNotif = kinerjaUnreadNotifs.length;
-    const extraOpenPeriod = Math.max(0, unseenOpenPeriods.length - unreadPeriodNotifs.length);
-    return unreadNotif + extraOpenPeriod;
-  }, [isFreelance, dashboardSummary, kinerjaUnreadNotifs.length, unseenOpenPeriods.length, unreadPeriodNotifs.length]);
+    const s = dashboardSummary.mySummary;
+    return (
+      (s?.kpiPendingOpen || 0) +
+      (s?.prokerPendingOpen || 0) +
+      (s?.lpjPendingOpen || 0) +
+      unsignedBeritaAcaraCount +
+      rapotUnreadCount
+    );
+  }, [isFreelance, dashboardSummary, unsignedBeritaAcaraCount, rapotUnreadCount]);
+
+  type TugasItem =
+    | {
+        id: string;
+        kind: 'payroll';
+        badgeLabel: string;
+        badgeClass: string;
+        title: string;
+        subtitle: string;
+        payroll: PayrollRecord;
+      }
+    | {
+        id: string;
+        kind: 'berita_acara';
+        badgeLabel: string;
+        badgeClass: string;
+        title: string;
+        subtitle: string;
+        beritaAcara: BeritaAcaraRecord;
+      }
+    | {
+        id: string;
+        kind: 'kegiatan';
+        badgeLabel: string;
+        badgeClass: string;
+        title: string;
+        subtitle: string;
+        activity: Activity;
+      }
+    | {
+        id: string;
+        kind: 'kinerja';
+        badgeLabel: string;
+        badgeClass: string;
+        title: string;
+        subtitle: string;
+        deadlineLabel?: string;
+        modul: 'kontrol_kerja' | 'kpi' | 'program_kerja' | 'lpj';
+      }
+    | {
+        id: string;
+        kind: 'kepala_unit_cuti';
+        badgeLabel: string;
+        badgeClass: string;
+        title: string;
+        subtitle: string;
+      }
+    | {
+        id: string;
+        kind: 'penilaian_kpi';
+        badgeLabel: string;
+        badgeClass: string;
+        title: string;
+        subtitle: string;
+      };
+
+  const tugasItems = useMemo<TugasItem[]>(() => {
+    const items: TugasItem[] = [];
+    const actedIds = new Set(myActivityActions.map((a) => a.activityId));
+
+    for (const p of myPayrolls) {
+      if (p.isSigned) continue;
+      items.push({
+        id: `tugas_payroll_${p.id}`,
+        kind: 'payroll',
+        badgeLabel: 'TTD Slip Gaji',
+        badgeClass: 'bg-blue-50 text-[#093275] border-blue-200',
+        title: `Slip Gaji ${p.periodeLabel}`,
+        subtitle: `Mukafaah ${formatRupiah(p.totalMukafaah)} · Menunggu tanda tangan Anda`,
+        payroll: p,
+      });
+    }
+
+    for (const b of myBeritaAcara) {
+      if (b.isSigned) continue;
+      items.push({
+        id: `tugas_ba_${b.id}`,
+        kind: 'berita_acara',
+        badgeLabel: 'TTD Berita Acara',
+        badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+        title: b.kegiatan,
+        subtitle: `${formatTanggalHariID(b.tanggal)}${b.keterangan ? ` · ${b.keterangan}` : ''}`,
+        beritaAcara: b,
+      });
+    }
+
+    for (const act of myActivities) {
+      if (actedIds.has(act.id)) continue;
+      items.push({
+        id: `tugas_act_${act.id}`,
+        kind: 'kegiatan',
+        badgeLabel: 'TTD Kegiatan',
+        badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+        title: act.namaKegiatan,
+        subtitle: `${formatTanggalRentangID(act.tanggal, act.tanggalSelesai)}${
+          act.jamMulai ? ` · ${act.jamMulai}${act.jamSelesai ? `-${act.jamSelesai}` : ''} WIB` : ''
+        }`,
+        activity: act,
+      });
+    }
+
+    if (!isFreelance && dashboardSummary?.pendingTasks) {
+      const modulLabelMap: Record<'kontrol_kerja' | 'kpi' | 'program_kerja' | 'lpj', string> = {
+        kontrol_kerja: 'Kontrol Kerja',
+        kpi: 'Pengisian KPI',
+        program_kerja: 'Program Kerja',
+        lpj: 'Laporan LPJ',
+      };
+      const modulClassMap: Record<'kontrol_kerja' | 'kpi' | 'program_kerja' | 'lpj', string> = {
+        kontrol_kerja: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+        kpi: 'bg-purple-50 text-purple-800 border-purple-200',
+        program_kerja: 'bg-sky-50 text-sky-800 border-sky-200',
+        lpj: 'bg-rose-50 text-rose-800 border-rose-200',
+      };
+      for (const task of dashboardSummary.pendingTasks) {
+        items.push({
+          id: `tugas_${task.id}`,
+          kind: 'kinerja',
+          badgeLabel: modulLabelMap[task.modul],
+          badgeClass: modulClassMap[task.modul],
+          title: task.title,
+          subtitle: task.subtitle,
+          deadlineLabel: task.deadlineLabel,
+          modul: task.modul,
+        });
+      }
+    }
+
+    if (!isFreelance && staff.isKepalaUnit) {
+      for (const c of kepalaUnitQueue) {
+        if (c.statusKepalaUnit === 'MENUNGGU' && c.statusAkhir === 'MENUNGGU') {
+          items.push({
+            id: `tugas_ku_cuti_${c.id}`,
+            kind: 'kepala_unit_cuti',
+            badgeLabel: 'Persetujuan Cuti',
+            badgeClass: 'bg-teal-50 text-teal-800 border-teal-200',
+            title: `ACC Cuti: ${c.nama}`,
+            subtitle: `${c.jenisCuti} (${formatTanggalID(c.tanggalMulai)} s/d ${formatTanggalID(c.tanggalBerakhir)})`,
+          });
+        }
+      }
+    }
+
+    if (!isFreelance && isPenilaiKpi && pendingPenilaianKpiCount > 0) {
+      items.push({
+        id: 'tugas_penilai_kpi',
+        kind: 'penilaian_kpi',
+        badgeLabel: 'Verifikator KPI',
+        badgeClass: 'bg-violet-50 text-violet-800 border-violet-200',
+        title: `Penilaian KPI Pegawai (${pendingPenilaianKpiCount} KPI)`,
+        subtitle: 'Terdapat realisasi KPI pegawai yang menunggu penilaian atau verifikasi Anda',
+      });
+    }
+
+    return items;
+  }, [
+    myPayrolls,
+    myBeritaAcara,
+    myActivities,
+    myActivityActions,
+    isFreelance,
+    dashboardSummary?.pendingTasks,
+    staff.isKepalaUnit,
+    kepalaUnitQueue,
+    isPenilaiKpi,
+    pendingPenilaianKpiCount,
+  ]);
+  const totalTugasCount = tugasItems.length;
 
   // Active colleagues & Kepala Unit choices
   const activeColleagues = useMemo(
@@ -1332,7 +1460,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     try {
       await signBeritaAcara(signingBeritaAcara.id, dataUrl);
       setSigningBeritaAcara(null);
-      markNotificationsByMenus(['berita_acara', 'ttd']);
+      markNotificationsByMenus(['berita_acara']);
       setFeedback({ type: 'ok', text: 'Tanda tangan Berita Acara berhasil disimpan.' });
       await loadAll();
     } catch (err) {
@@ -1647,7 +1775,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               </button>
               <span className="text-[11px] font-semibold text-white bg-[#062152]/75 px-3 py-1 rounded-xl">
                 {tab === 'ttd'
-                  ? 'Tanda Tangan Digital'
+                  ? 'Menu Gaji'
                   : tab === 'kegiatan'
                   ? 'Daftar Kegiatan'
                   : tab === 'kontrol_kerja'
@@ -1701,9 +1829,9 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
           </div>
         ) : (
           <div className="space-y-4">
-            {/* Card 1: Status Hari Ini + Jam Masuk/Pulang + Jadwal + Info Kehadiran Pegawai + Check In */}
+            {/* Card 1: Status Hari Ini (+ Check In/Out) + Jam Masuk/Pulang + Tugas + Jadwal + Status & Daftar Pegawai */}
             <section className="bg-white rounded-[24px] shadow-[0_6px_24px_rgba(6,33,82,0.18)] p-4 sm:p-5 space-y-4">
-              {/* Top Status Banner */}
+              {/* Top Status Banner + Compact Check In / Check Out on the right side */}
               {(() => {
                 const todayApprovedCuti = myCuti.some(
                   (c) => c.statusAkhir === 'DISETUJUI' && c.tanggalMulai <= todayIso && c.tanggalBerakhir >= todayIso
@@ -1738,8 +1866,17 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   badgeRightText = 'LIBUR';
                 }
 
+                const toMins = (hhmm?: string): number | null => {
+                  const m = /^(\d{1,2}):(\d{2})/.exec(String(hhmm || '').trim());
+                  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+                };
+                const schedInMin = toMins(todaySchedule?.jamMasuk);
+                const nowMin = toMins(clock.hhmm);
+                const isLateOver5Min = schedInMin !== null && nowMin !== null && nowMin - schedInMin > 5;
+                const isBeforeScheduleOut = !isLiburToday && clock.hhmm < (todaySchedule?.jamPulang || '15:00');
+
                 return (
-                  <div className={`rounded-2xl border px-4 py-3 flex items-center justify-between gap-3 ${bannerClass}`}>
+                  <div className={`rounded-2xl border px-3.5 py-2.5 sm:px-4 sm:py-3 flex items-center justify-between gap-2.5 ${bannerClass}`}>
                     <div className="min-w-0">
                       <p className="text-[10px] sm:text-[11px] font-bold tracking-wider uppercase opacity-80">
                         STATUS HARI INI
@@ -1761,8 +1898,70 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                         </p>
                       )}
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-xs font-extrabold uppercase tracking-wide">{badgeRightText}</span>
+                    <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                      {todayApprovedCuti || todayApprovedIzin ? (
+                        <span className="text-xs font-extrabold uppercase tracking-wide">{badgeRightText}</span>
+                      ) : !todayAttendance ? (
+                        isLiburToday ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setHolidayReason('');
+                              setShowHolidayCheckInModal(true);
+                            }}
+                            disabled={submitting}
+                            className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-2.5 sm:px-3 py-1.5 inline-flex items-center justify-center gap-1.5 text-[11px] sm:text-xs font-extrabold whitespace-nowrap transition-colors disabled:opacity-50 shadow-sm"
+                          >
+                            <Calendar className="w-3.5 h-3.5 shrink-0" />
+                            <span>{submitting ? 'Memvalidasi...' : 'Check In Libur'}</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (isLateOver5Min) {
+                                setLateReason('');
+                                setShowLateCheckInModal(true);
+                              } else {
+                                void executeCheckIn();
+                              }
+                            }}
+                            disabled={submitting}
+                            className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 inline-flex items-center justify-center gap-1.5 text-[11px] sm:text-xs font-extrabold whitespace-nowrap transition-colors disabled:opacity-50 shadow-sm"
+                          >
+                            <MapPin className="w-3.5 h-3.5 shrink-0" />
+                            <span>{submitting ? 'Memvalidasi...' : 'Check In'}</span>
+                          </button>
+                        )
+                      ) : !todayAttendance.jamCheckOut ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isBeforeScheduleOut) {
+                              setEarlyOutReason('');
+                              setShowForceCheckOutConfirm(true);
+                            } else {
+                              void executeCheckOut();
+                            }
+                          }}
+                          disabled={submitting}
+                          className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white px-2.5 sm:px-3 py-1.5 inline-flex items-center justify-center gap-1.5 text-[11px] sm:text-xs font-extrabold whitespace-nowrap transition-colors disabled:opacity-50 shadow-sm"
+                        >
+                          <MapPin className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            {submitting
+                              ? 'Memvalidasi...'
+                              : isBeforeScheduleOut
+                              ? 'Check Out Paksa'
+                              : 'Check Out'}
+                          </span>
+                        </button>
+                      ) : (
+                        <span className="rounded-xl bg-white/80 border border-[#9CE8BD] text-[#065F46] px-2.5 py-1 inline-flex items-center gap-1 text-[11px] font-extrabold whitespace-nowrap">
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>Sudah Check Out</span>
+                        </span>
+                      )}
                       <button
                         type="button"
                         onClick={loadAll}
@@ -1777,7 +1976,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 );
               })()}
 
-              {/* Baris 1: Jam Masuk | Jam Pulang | Check In / Check Out (tetap sejajar HP & Laptop) */}
+              {/* Baris 1: Jam Masuk | Jam Pulang | Tugas (tetap sejajar HP & Laptop) */}
               <div className="grid grid-cols-[1fr_1fr_1.35fr] sm:grid-cols-3 gap-2 sm:gap-3 items-stretch">
                 <div className="bg-[#F7F9FC] rounded-2xl py-2 px-2 sm:px-3 text-center border border-slate-100 flex flex-col justify-center">
                   <span className="text-[10px] sm:text-[11px] font-semibold text-[#6B7280] leading-tight block">
@@ -1796,81 +1995,25 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   </span>
                 </div>
                 <div className="flex">
-                  {!todayAttendance ? (
-                    isLiburToday ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setHolidayReason('');
-                          setShowHolidayCheckInModal(true);
-                        }}
-                        disabled={submitting}
-                        className="w-full min-h-[54px] sm:min-h-[58px] rounded-2xl bg-blue-100 hover:bg-blue-200 border border-blue-300 text-blue-900 px-2 py-2 flex flex-col items-center justify-center text-center gap-1 text-[10.5px] sm:text-xs font-extrabold leading-tight transition-colors disabled:opacity-50 shadow-sm"
+                  <button
+                    type="button"
+                    onClick={() => setShowTugasModal(true)}
+                    className="relative w-full min-h-[54px] sm:min-h-[58px] rounded-2xl bg-[#093275] hover:bg-[#062152] text-white px-2.5 py-2 flex flex-col items-center justify-center text-center gap-0.5 transition-colors shadow-sm"
+                  >
+                    {totalTugasCount > 0 && (
+                      <span
+                        title={`${totalTugasCount} tugas perlu diselesaikan`}
+                        className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow ring-2 ring-white tabular-nums"
                       >
-                        <Calendar className="w-4 h-4 shrink-0 text-blue-700" />
-                        <span>{submitting ? 'Memvalidasi...' : 'Check In (Hari Libur)'}</span>
-                      </button>
-                    ) : (() => {
-                      const toMins = (hhmm?: string): number | null => {
-                        const m = /^(\d{1,2}):(\d{2})/.exec(String(hhmm || '').trim());
-                        return m ? Number(m[1]) * 60 + Number(m[2]) : null;
-                      };
-                      const schedInMin = toMins(todaySchedule?.jamMasuk);
-                      const nowMin = toMins(clock.hhmm);
-                      const isLateOver5Min = schedInMin !== null && nowMin !== null && nowMin - schedInMin > 5;
-                      return (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (isLateOver5Min) {
-                              setLateReason('');
-                              setShowLateCheckInModal(true);
-                            } else {
-                              void executeCheckIn();
-                            }
-                          }}
-                          disabled={submitting}
-                          className="w-full min-h-[54px] sm:min-h-[58px] rounded-2xl bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 text-emerald-900 px-2 py-2 flex flex-col items-center justify-center text-center gap-1 text-[10.5px] sm:text-xs font-extrabold leading-tight transition-colors disabled:opacity-50 shadow-sm"
-                        >
-                          <MapPin className="w-4 h-4 shrink-0 text-emerald-700" />
-                          <span>{submitting ? 'Memvalidasi...' : 'Check In Sekarang'}</span>
-                        </button>
-                      );
-                    })()
-                  ) : !todayAttendance.jamCheckOut ? (
-                    (() => {
-                      const isBeforeScheduleOut = !isLiburToday && clock.hhmm < (todaySchedule?.jamPulang || '15:00');
-                      return (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (isBeforeScheduleOut) {
-                              setEarlyOutReason('');
-                              setShowForceCheckOutConfirm(true);
-                            } else {
-                              void executeCheckOut();
-                            }
-                          }}
-                          disabled={submitting}
-                          className="w-full min-h-[54px] sm:min-h-[58px] rounded-2xl bg-rose-100 hover:bg-rose-200 border border-rose-300 text-rose-900 px-2 py-2 flex flex-col items-center justify-center text-center gap-1 text-[10.5px] sm:text-xs font-extrabold leading-tight transition-colors disabled:opacity-50 shadow-sm"
-                        >
-                          <MapPin className="w-4 h-4 shrink-0 text-rose-700" />
-                          <span>
-                            {submitting
-                              ? 'Memvalidasi...'
-                              : isBeforeScheduleOut
-                              ? 'Check Out Paksa'
-                              : 'Check Out Sekarang'}
-                          </span>
-                        </button>
-                      );
-                    })()
-                  ) : (
-                    <div className="w-full min-h-[54px] sm:min-h-[58px] rounded-2xl bg-[#D7FBE6] border border-[#9CE8BD] text-[#065F46] px-2 py-2 flex flex-col items-center justify-center text-center gap-1 text-[10.5px] sm:text-xs font-bold leading-tight">
-                      <CheckCircle2 className="w-4 h-4 shrink-0" />
-                      <span>Sudah Check Out</span>
-                    </div>
-                  )}
+                        {totalTugasCount}
+                      </span>
+                    )}
+                    <ListTodo className="w-4 h-4 shrink-0 text-blue-200" />
+                    <span className="text-[11px] sm:text-xs font-extrabold leading-tight">Tugas</span>
+                    <span className="text-[9.5px] font-medium text-blue-100/85 leading-none">
+                      {totalTugasCount > 0 ? `${totalTugasCount} perlu aksi` : 'Semua selesai'}
+                    </span>
+                  </button>
                 </div>
               </div>
 
@@ -2188,14 +2331,13 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
           </div>
         ))}
 
-        {/* TAB: TTD (2 Kotak: Slip Gaji & Berita Acara) */}
+        {/* TAB: GAJI (Slip Gaji) */}
         {tab === 'ttd' && (
           <div className="space-y-4">
-            {/* Kotak 1: Tanda Tangan Slip Gaji */}
             <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-base font-bold text-[#1F2937]">Tanda Tangan Slip Gaji</h2>
+                  <h2 className="text-base font-bold text-[#1F2937]">Slip Gaji</h2>
                   <p className="text-xs text-[#6B7280]">Daftar slip mukafaah yang telah dipublikasikan Administrator</p>
                 </div>
                 <select
@@ -2267,7 +2409,10 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                                   type="button"
                                   onClick={() =>
                                     void downloadSlipGajiPdf(school.namaSekolah, p, sig, {
-                                      schoolLogoUrl: sanitizeSafeUrl(school.logoHeaderUrl) || sanitizeSafeUrl(school.logoLoginUrl) || undefined,
+                                      schoolLogoUrl:
+                                        sanitizeSafeUrl(school.logoHeaderUrl) ||
+                                        sanitizeSafeUrl(school.logoLoginUrl) ||
+                                        undefined,
                                       employeeEmail: staff.email,
                                       employeePendidikan: staff.pendidikanTerakhir,
                                     })
@@ -2294,89 +2439,6 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                       })}
                     </tbody>
                   </table>
-                </div>
-              )}
-            </section>
-
-            {/* Kotak 2: Tanda Tangan Berita Acara */}
-            <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-base font-bold text-[#1F2937]">Tanda Tangan Berita Acara</h2>
-                  <p className="text-xs text-[#6B7280]">
-                    Daftar berita acara resmi (SP, perpanjangan kontrak kerja, pemanggilan, dll.)
-                  </p>
-                </div>
-                {unsignedBeritaAcaraCount > 0 && (
-                  <span className="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold self-start sm:self-auto">
-                    {unsignedBeritaAcaraCount} belum TTD
-                  </span>
-                )}
-              </div>
-
-              {myBeritaAcara.length === 0 ? (
-                <div className="p-8 text-center text-xs text-[#6B7280]">
-                  Belum ada catatan Berita Acara untuk Anda.
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {myBeritaAcara.map((b) => {
-                    const safeUrl = normalizeSafeDocUrl(b.berkasUrl);
-                    return (
-                      <div
-                        key={b.id}
-                        className="rounded-xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                      >
-                        <div className="space-y-1 min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-bold text-sm text-[#1F2937]">{b.kegiatan}</span>
-                            <span
-                              className={`px-2 py-0.5 rounded-lg text-[11px] font-bold ${getStatusBadgeClass(
-                                b.isSigned ? 'Sudah TTD' : 'Belum TTD'
-                              )}`}
-                            >
-                              {b.isSigned ? 'Sudah TTD' : 'Belum TTD'}
-                            </span>
-                          </div>
-                          <p className="text-xs font-semibold text-[#093275] font-mono-tabular">
-                            Tanggal: {formatTanggalHariID(b.tanggal)}
-                          </p>
-                          {b.keterangan && <p className="text-xs text-[#4B5563]">{b.keterangan}</p>}
-                          {b.isSigned && b.signedAt && (
-                            <p className="text-[11px] text-[#6B7280]">Ditandatangani pada {b.signedAt}</p>
-                          )}
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 shrink-0">
-                          {safeUrl && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setBaDocPreview({
-                                  title: `Berkas Berita Acara — ${b.kegiatan} (${formatTanggalID(b.tanggal)})`,
-                                  url: safeUrl,
-                                })
-                              }
-                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-[#1F2937] hover:bg-slate-50"
-                            >
-                              <ExternalLink className="w-3.5 h-3.5" />
-                              Lihat Berkas
-                            </button>
-                          )}
-                          {!b.isSigned && (
-                            <button
-                              type="button"
-                              onClick={() => setSigningBeritaAcara(b)}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#093275] text-white text-xs font-semibold hover:bg-[#062152]"
-                            >
-                              <PenTool className="w-3.5 h-3.5" />
-                              Tanda Tangan
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
                 </div>
               )}
             </section>
@@ -3035,7 +3097,6 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                                 <th className="py-2.5 px-3">Pengganti</th>
                                 <th className="py-2.5 px-3">Persetujuan</th>
                                 <th className="py-2.5 px-3">Status</th>
-                                <th className="py-2.5 px-3 text-right">Berkas / Aksi</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
@@ -3090,26 +3151,22 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                                         <Eye className="w-3 h-3" />
                                         Lihat Form
                                       </button>
+                                      {sanitizeSafeUrl(c.lampiranUrl) && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setBaDocPreview({
+                                              url: sanitizeSafeUrl(c.lampiranUrl)!,
+                                              title: `Lampiran Cuti · ${formatTanggalID(c.tanggalMulai)}`,
+                                            })
+                                          }
+                                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-[#093275] text-[11px] font-semibold hover:bg-blue-50 whitespace-nowrap"
+                                        >
+                                          <Paperclip className="w-3 h-3" />
+                                          Lihat Lampiran
+                                        </button>
+                                      )}
                                     </div>
-                                  </td>
-                                  <td className="py-2.5 px-3 text-right">
-                                    {sanitizeSafeUrl(c.lampiranUrl) ? (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setBaDocPreview({
-                                            url: sanitizeSafeUrl(c.lampiranUrl)!,
-                                            title: `Lampiran Cuti · ${formatTanggalID(c.tanggalMulai)}`,
-                                          })
-                                        }
-                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-[#093275] text-[11px] font-semibold hover:bg-blue-50 whitespace-nowrap"
-                                      >
-                                        <Paperclip className="w-3 h-3" />
-                                        Lihat Lampiran
-                                      </button>
-                                    ) : (
-                                      <span className="text-[11px] text-[#9CA3AF]">-</span>
-                                    )}
                                   </td>
                                 </tr>
                               ))}
@@ -3134,7 +3191,6 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                                 <th className="py-2.5 px-3">Jenis &amp; Alasan</th>
                                 <th className="py-2.5 px-3">Pengganti</th>
                                 <th className="py-2.5 px-3">Status</th>
-                                <th className="py-2.5 px-3 text-right">Berkas / Aksi</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
@@ -3180,26 +3236,22 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                                         <Eye className="w-3 h-3" />
                                         Lihat Form
                                       </button>
+                                      {sanitizeSafeUrl(i.lampiranUrl) && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setBaDocPreview({
+                                              url: sanitizeSafeUrl(i.lampiranUrl)!,
+                                              title: `Lampiran Izin · ${formatTanggalID(i.tanggal)}`,
+                                            })
+                                          }
+                                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-[#093275] text-[11px] font-semibold hover:bg-blue-50 whitespace-nowrap"
+                                        >
+                                          <Paperclip className="w-3 h-3" />
+                                          Lihat Lampiran
+                                        </button>
+                                      )}
                                     </div>
-                                  </td>
-                                  <td className="py-2.5 px-3 text-right">
-                                    {sanitizeSafeUrl(i.lampiranUrl) ? (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setBaDocPreview({
-                                            url: sanitizeSafeUrl(i.lampiranUrl)!,
-                                            title: `Lampiran Izin · ${formatTanggalID(i.tanggal)}`,
-                                          })
-                                        }
-                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-[#093275] text-[11px] font-semibold hover:bg-blue-50 whitespace-nowrap"
-                                      >
-                                        <Paperclip className="w-3 h-3" />
-                                        Lihat Lampiran
-                                      </button>
-                                    ) : (
-                                      <span className="text-[11px] text-[#9CA3AF]">-</span>
-                                    )}
                                   </td>
                                 </tr>
                               ))}
@@ -3226,7 +3278,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
           locked?: boolean;
         }> = [
           { id: 'awal', label: 'Awal', icon: Home, badge: 0 },
-          { id: 'ttd', label: 'TTD', icon: PenTool, badge: totalTtdBadgeCount },
+          { id: 'ttd', label: 'Gaji', icon: Wallet, badge: gajiBadgeCount },
           { id: 'kegiatan', label: 'Kegiatan', icon: ClipboardList, badge: activityBadgeCount },
           {
             id: 'kinerja',
@@ -5191,6 +5243,211 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         </div>
       )}
 
+      {/* Tugas Pegawai Hub Modal */}
+      {showTugasModal && (
+        <div
+          className="fixed inset-0 z-[45] flex items-center justify-center bg-black/50 p-3 sm:p-4"
+          onClick={() => setShowTugasModal(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[86vh] flex flex-col overflow-hidden"
+          >
+            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <ListTodo className="w-5 h-5 text-blue-200 shrink-0" />
+                <div className="min-w-0">
+                  <h3 className="font-bold text-base truncate">Daftar Tugas Pegawai</h3>
+                  <p className="text-[11px] text-blue-100 truncate">
+                    {totalTugasCount > 0
+                      ? `${totalTugasCount} tugas menunggu penyelesaian atau masih dalam periode pengisian`
+                      : 'Semua tugas Anda telah selesai'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowTugasModal(false)}
+                className="p-1 rounded-lg hover:bg-white/10 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-4 sm:p-5 overflow-y-auto space-y-3 bg-[#F7F9FC]">
+              {tugasItems.length === 0 ? (
+                <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-2">
+                  <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
+                  <p className="text-sm font-bold text-[#1F2937]">Tidak Ada Tugas Tertunda</p>
+                  <p className="text-xs text-[#6B7280]">
+                    Seluruh tanda tangan, kontrol kerja, pengisian KPI, program kerja, dan LPJ Anda sudah lengkap atau periodenya telah berakhir.
+                  </p>
+                </div>
+              ) : (
+                tugasItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className="bg-white rounded-2xl border border-slate-200 p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded-lg border text-[10.5px] font-bold ${item.badgeClass}`}
+                        >
+                          {item.badgeLabel}
+                        </span>
+                        {item.kind === 'kinerja' && item.deadlineLabel && (
+                          <span className="inline-block px-2 py-0.5 rounded-lg bg-slate-100 text-[#4B5563] text-[10.5px] font-semibold">
+                            {item.deadlineLabel}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-sm font-bold text-[#1F2937] leading-snug">{item.title}</p>
+                      <p className="text-xs text-[#6B7280] leading-relaxed">{item.subtitle}</p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      {item.kind === 'payroll' && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedPayrollSlip(item.payroll)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-[#1F2937] hover:bg-slate-50"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            Lihat Slip
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSigningPayroll(item.payroll)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold"
+                          >
+                            <PenTool className="w-3.5 h-3.5" />
+                            TTD
+                          </button>
+                        </>
+                      )}
+
+                      {item.kind === 'berita_acara' && (
+                        <>
+                          {normalizeSafeDocUrl(item.beritaAcara.berkasUrl) && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setBaDocPreview({
+                                  title: `Berkas Berita Acara — ${item.beritaAcara.kegiatan} (${formatTanggalID(
+                                    item.beritaAcara.tanggal
+                                  )})`,
+                                  url: normalizeSafeDocUrl(item.beritaAcara.berkasUrl)!,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-[#1F2937] hover:bg-slate-50"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                              Lihat Berkas
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setSigningBeritaAcara(item.beritaAcara)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold"
+                          >
+                            <PenTool className="w-3.5 h-3.5" />
+                            Tanda Tangan
+                          </button>
+                        </>
+                      )}
+
+                      {item.kind === 'kegiatan' && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActivitySaran('');
+                              setSigningActivity(item.activity);
+                            }}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold"
+                          >
+                            <PenTool className="w-3.5 h-3.5" />
+                            TTD Hadir
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActivityIzinReason('');
+                              setActivitySaran('');
+                              setIzinActivityTarget(item.activity);
+                            }}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-bold"
+                          >
+                            Izin
+                          </button>
+                        </>
+                      )}
+
+                      {item.kind === 'kinerja' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowTugasModal(false);
+                            if (item.modul === 'kontrol_kerja') {
+                              openKontrolKerjaTab();
+                            } else {
+                              openKinerjaFromAlert(item.modul);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold"
+                        >
+                          <span>
+                            {item.modul === 'kontrol_kerja'
+                              ? 'Isi Kontrol Kerja'
+                              : item.modul === 'kpi'
+                              ? 'Isi KPI'
+                              : item.modul === 'program_kerja'
+                              ? 'Isi Program Kerja'
+                              : 'Isi LPJ'}
+                          </span>
+                        </button>
+                      )}
+
+                      {item.kind === 'kepala_unit_cuti' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowTugasModal(false);
+                            setKepalaUnitSection('cuti');
+                            navigateTab('kepala_unit');
+                            scrollToTopInstant();
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold"
+                        >
+                          Proses Persetujuan
+                        </button>
+                      )}
+
+                      {item.kind === 'penilaian_kpi' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowTugasModal(false);
+                            setKepalaUnitSection('penilaian_kpi');
+                            navigateTab('kepala_unit');
+                            scrollToTopInstant();
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold"
+                        >
+                          Nilai KPI
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Slip Gaji Preview Modal */}
       <SlipGajiModal
         payroll={selectedPayrollSlip}
@@ -5203,7 +5460,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
 
       {/* Activity Izin Modal */}
       {izinActivityTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-[55] flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
             <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between gap-2">
               <h3 className="font-bold text-base truncate">Izin Kegiatan: {izinActivityTarget.namaKegiatan}</h3>

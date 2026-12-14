@@ -513,6 +513,69 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
     document.body.scrollTop = 0;
   }, [subtab, standaloneModule]);
 
+  const openPeriodCounts = useMemo(() => {
+    const isPeriodOpen = (p: KinerjaPeriod) =>
+      p.computedStatus === 'Sedang Dibuka' || p.computedStatus === 'Hampir Ditutup';
+    const periodMap = new Map(periods.map((p) => [p.id, p]));
+
+    const openKpi = periods.filter((p) => p.modul.includes('kpi') && isPeriodOpen(p));
+    let kpiPending = 0;
+    if (openKpi.length > 0) {
+      for (const k of myKpis) {
+        const needsAction = !k.realisasi.trim() || k.statusPenilaian === 'Perlu revisi';
+        if (!needsAction) continue;
+        const linked = k.periodId ? periodMap.get(k.periodId) : undefined;
+        if (linked ? isPeriodOpen(linked) : true) {
+          kpiPending++;
+        }
+      }
+    }
+
+    const openProker = periods.filter((p) => p.modul.includes('program_kerja') && isPeriodOpen(p));
+    let prokerPending = 0;
+    if (openProker.length > 0) {
+      const seenP = new Set<string>();
+      for (const pr of openProker) {
+        const inP = myPrograms.filter((p) => p.periodId === pr.id);
+        for (const p of inP) {
+          if (p.status === 'Draft' || p.status === 'Perlu Revisi') {
+            seenP.add(p.id);
+            prokerPending++;
+          }
+        }
+        if (inP.length === 0) prokerPending++;
+      }
+      for (const p of myPrograms) {
+        if (!seenP.has(p.id) && !p.periodId && (p.status === 'Draft' || p.status === 'Perlu Revisi')) {
+          prokerPending++;
+        }
+      }
+    }
+
+    const openLpj = periods.filter((p) => p.modul.includes('lpj') && isPeriodOpen(p));
+    let lpjPending = 0;
+    if (openLpj.length > 0) {
+      const seenL = new Set<string>();
+      for (const pr of openLpj) {
+        const inP = myLpjs.filter((l) => l.periodId === pr.id);
+        for (const l of inP) {
+          if (l.status === 'Draft' || l.status === 'Perlu Revisi') {
+            seenL.add(l.id);
+            lpjPending++;
+          }
+        }
+        if (inP.length === 0) lpjPending++;
+      }
+      for (const l of myLpjs) {
+        if (!seenL.has(l.id) && !l.periodId && (l.status === 'Draft' || l.status === 'Perlu Revisi')) {
+          lpjPending++;
+        }
+      }
+    }
+
+    return { kpiPending, prokerPending, lpjPending };
+  }, [periods, myKpis, myPrograms, myLpjs]);
+
   const visibleTabs = useMemo(() => {
     if (!access)
       return [] as {
@@ -531,8 +594,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       badge?: number;
     }[] = [];
     if (access.kpi) {
-      const revCount = myKpis.filter((k) => k.statusPenilaian === 'Perlu revisi').length;
-      const badgeCount = Math.max(notifIdsBySubtab.kpi?.length || 0, revCount);
+      const badgeCount = openPeriodCounts.kpiPending;
       moduleTabs.push({
         key: 'kpi',
         label: 'KPI',
@@ -542,8 +604,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       });
     }
     if (access.programKerja) {
-      const revCount = myPrograms.filter((p) => p.status === 'Perlu Revisi').length;
-      const badgeCount = Math.max(notifIdsBySubtab.program_kerja?.length || 0, revCount);
+      const badgeCount = openPeriodCounts.prokerPending;
       moduleTabs.push({
         key: 'program_kerja',
         label: 'Program Kerja',
@@ -553,8 +614,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       });
     }
     if (access.lpj) {
-      const revCount = myLpjs.filter((l) => l.status === 'Perlu Revisi').length;
-      const badgeCount = Math.max(notifIdsBySubtab.lpj?.length || 0, revCount);
+      const badgeCount = openPeriodCounts.lpjPending;
       moduleTabs.push({
         key: 'lpj',
         label: 'LPJ',
@@ -573,30 +633,25 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
         badge: notifCount > 0 ? notifCount : undefined,
       });
     }
-    const seenBaSet = new Set(seenBaKeys);
-    const unseenBaCount = beritaAcaraList.filter(
-      (b) => !seenBaSet.has(`${b.id}:${b.updatedAt || b.createdAt || b.tanggal}`)
-    ).length;
     const unsignedBaCount = beritaAcaraList.filter((b) => !b.isSigned).length;
-    const baNotifCount = Math.max(unseenBaCount, notifIdsBySubtab.berita_acara?.length || 0, unsignedBaCount);
 
     moduleTabs.push({
       key: 'berita_acara',
       label: 'Berita Acara',
       subtitle: beritaAcaraList.length > 0 ? `${beritaAcaraList.length} catatan` : 'Catatan resmi',
       icon: FileText,
-      badge: baNotifCount > 0 ? baNotifCount : undefined,
+      badge: unsignedBaCount > 0 ? unsignedBaCount : undefined,
     });
 
     return moduleTabs;
   }, [
     access,
-    myKpis,
-    myPrograms,
-    myLpjs,
+    openPeriodCounts,
+    myKpis.length,
+    myPrograms.length,
+    myLpjs.length,
     beritaAcaraList,
-    seenBaKeys,
-    notifIdsBySubtab,
+    notifIdsBySubtab.rapot_kinerja,
   ]);
 
   const lastAppliedInitialRef = useRef<KinerjaEmployeeSubtab | undefined>(undefined);
@@ -974,8 +1029,13 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                     <button
                       type="button"
                       onClick={() => (onOpenKontrolKerja ? onOpenKontrolKerja() : setSubtab('kontrol_kerja'))}
-                      className="p-3 rounded-2xl bg-[#F7F9FC] border border-slate-100 hover:border-[#093275] text-left transition-colors"
+                      className="relative p-3 rounded-2xl bg-[#F7F9FC] border border-slate-100 hover:border-[#093275] text-left transition-colors"
                     >
+                      {dashboardSummary.mySummary.kontrolPendingToday > 0 && (
+                        <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow ring-2 ring-white tabular-nums">
+                          {dashboardSummary.mySummary.kontrolPendingToday}
+                        </span>
+                      )}
                       <span className="text-[10px] font-semibold text-[#6B7280] block">Kontrol Kerja Hari Ini</span>
                       <strong className="text-sm font-extrabold text-[#093275]">
                         {dashboardSummary.mySummary.kontrolPendingToday > 0
@@ -992,9 +1052,9 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                       onClick={() => openModuleSubtab('kpi')}
                       className="relative p-3 rounded-2xl bg-[#F7F9FC] border border-slate-100 hover:border-[#093275] text-left transition-colors"
                     >
-                      {(notifIdsBySubtab.kpi?.length || 0) > 0 && (
+                      {openPeriodCounts.kpiPending > 0 && (
                         <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow ring-2 ring-white tabular-nums">
-                          {notifIdsBySubtab.kpi.length}
+                          {openPeriodCounts.kpiPending}
                         </span>
                       )}
                       <span className="text-[10px] font-semibold text-[#6B7280] block">KPI Terisi</span>
@@ -1009,9 +1069,9 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                       onClick={() => openModuleSubtab(access?.programKerja ? 'program_kerja' : 'lpj')}
                       className="relative p-3 rounded-2xl bg-[#F7F9FC] border border-slate-100 hover:border-[#093275] text-left transition-colors"
                     >
-                      {((notifIdsBySubtab.program_kerja?.length || 0) + (notifIdsBySubtab.lpj?.length || 0)) > 0 && (
+                      {openPeriodCounts.prokerPending + openPeriodCounts.lpjPending > 0 && (
                         <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow ring-2 ring-white tabular-nums">
-                          {(notifIdsBySubtab.program_kerja?.length || 0) + (notifIdsBySubtab.lpj?.length || 0)}
+                          {openPeriodCounts.prokerPending + openPeriodCounts.lpjPending}
                         </span>
                       )}
                       <span className="text-[10px] font-semibold text-[#6B7280] block">Proker &amp; LPJ</span>
