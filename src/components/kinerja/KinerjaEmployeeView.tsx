@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  Download,
   Edit3,
   ExternalLink,
   Eye,
@@ -55,7 +56,9 @@ import {
   type DashboardSummaryResponse,
 } from '../../lib/apiService';
 import {
+  compareKpiByNomor,
   formatJournalTimeRange,
+  formatKpiLabel,
   formatTanggalID,
   getAcademicYearOptions,
   getGoogleDriveEmbedInfo,
@@ -64,6 +67,11 @@ import {
   NAMA_BULAN,
   normalizeSafeDocUrl,
 } from '../../lib/utils';
+import {
+  downloadKontrolKerjaDetailPdf,
+  downloadKontrolKerjaRekapPdf,
+  downloadKpiPegawaiPdf,
+} from '../../lib/pdf';
 import type {
   BeritaAcaraRecord,
   KinerjaAccessEntry,
@@ -370,9 +378,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       setPeriods(prdRes);
       setKontrolTemplates(tplRes);
       setKontrolLogs(logRes);
-      setMyKpis(
-        [...kpiRes].sort((a, b) => (Number(b.bobot) || 0) - (Number(a.bobot) || 0) || a.namaKpi.localeCompare(b.namaKpi))
-      );
+      setMyKpis([...kpiRes].sort(compareKpiByNomor));
       setMyPrograms(pkRes);
       setMyLpjs(lpjRes);
       setBeritaAcaraList(baRes);
@@ -395,8 +401,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
           : Promise.resolve([] as ProgramKerjaRecord[]),
         accRes.access.pelihatLpj ? listPelihatLpjRecords().catch(() => [] as LpjRecord[]) : Promise.resolve([] as LpjRecord[]),
       ]);
-      const sortKpiByWeight = (list: KpiRecord[]) =>
-        [...list].sort((a, b) => (Number(b.bobot) || 0) - (Number(a.bobot) || 0) || a.namaKpi.localeCompare(b.namaKpi));
+      const sortKpiByWeight = (list: KpiRecord[]) => [...list].sort(compareKpiByNomor);
       setPenilaiKpis(sortKpiByWeight(pKpis));
       setPenilaiKontrolTemplates(pKkTpls);
       setPenilaiKontrolLogs(pKkLogs);
@@ -1369,7 +1374,10 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                       : 'Sudah Diisi';
                     const pct = log ? log.persentase : 0;
                     const linkedKpi = tpl.kpiId ? myKpis.find((k) => k.id === tpl.kpiId) : null;
-                    const linkedKpiName = linkedKpi?.namaKpi || tpl.kpiNama || '';
+                    const linkedKpiNameRaw = linkedKpi?.namaKpi || tpl.kpiNama || '';
+                    const linkedKpiName = linkedKpiNameRaw
+                      ? formatKpiLabel(linkedKpiNameRaw, linkedKpi?.nomorKpi ?? tpl.kpiNomor)
+                      : '';
                     const linkedProker = tpl.programKerjaId ? myPrograms.find((p) => p.id === tpl.programKerjaId) : null;
                     const scheduleLabel = formatKontrolScheduleSummary(tpl);
                     return (
@@ -1507,7 +1515,33 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
 
           {/* History of Kontrol Kerja */}
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
-            <h4 className="font-bold text-sm text-[#1F2937]">Riwayat Pelaksanaan Kontrol Kerja Saya</h4>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="font-bold text-sm text-[#1F2937]">Riwayat Pelaksanaan Kontrol Kerja Saya</h4>
+              {(kontrolTemplates.length > 0 || kontrolLogs.length > 0) && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void downloadKontrolKerjaRekapPdf({
+                      schoolName: school.namaSekolah,
+                      staff: {
+                        namaLengkap: staff.namaLengkap,
+                        jabatan: staff.jabatan,
+                        jenisPegawai: staff.jenisPegawai,
+                        niy: staff.niy,
+                      },
+                      periodLabel: 'Semua Riwayat',
+                      templates: kontrolTemplates,
+                      logs: kontrolLogs,
+                      kpis: myKpis,
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-[#093275] text-xs font-bold"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Download PDF Rekap
+                </button>
+              )}
+            </div>
             {kontrolLogs.length === 0 ? (
               <p className="text-xs text-[#6B7280]">Belum ada riwayat kontrol kerja.</p>
             ) : (
@@ -1520,6 +1554,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                       <th className="py-2 px-3">Progres</th>
                       <th className="py-2 px-3">Status</th>
                       <th className="py-2 px-3">Catatan &amp; Bukti</th>
+                      <th className="py-2 px-3 text-right">PDF</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y">
@@ -1560,6 +1595,49 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                               </button>
                             )}
                           </td>
+                          <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const effectiveTpl: KontrolKerjaTemplate = tpl || {
+                                  id: l.templateId,
+                                  nama: l.templateId,
+                                  deskripsi: '',
+                                  checklist: l.checkedItems.map((_, idx) => `Kegiatan ${idx + 1}`),
+                                  assignedStaffIds: [staff.id],
+                                  frekuensi: 'Harian',
+                                  hariPelaksanaan: [],
+                                  tanggalKhususMulai: '',
+                                  tanggalKhususAkhir: '',
+                                  jamMulai: '-',
+                                  jamAkhir: '-',
+                                  wajibCatatan: false,
+                                  wajibDokumentasi: false,
+                                  kpiId: '',
+                                  kpiNama: '',
+                                  programKerjaId: '',
+                                  statusAktif: 'Aktif',
+                                  createdAt: l.createdAt,
+                                  updatedAt: l.updatedAt,
+                                };
+                                const linkedKpi = effectiveTpl.kpiId
+                                  ? myKpis.find((k) => k.id === effectiveTpl.kpiId) || null
+                                  : null;
+                                void downloadKontrolKerjaDetailPdf({
+                                  schoolName: school.namaSekolah,
+                                  template: effectiveTpl,
+                                  staffList: directory,
+                                  linkedKpi,
+                                  log: l,
+                                });
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-[#093275] font-semibold text-[11px]"
+                              title="Download PDF Laporan Kontrol Kerja Ini"
+                            >
+                              <Download className="w-3 h-3" />
+                              PDF
+                            </button>
+                          </td>
                         </tr>
                       );
                     })}
@@ -1575,11 +1653,39 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       {effectiveSubtab === 'kpi' && (
         <section className="space-y-4">
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
-            <div>
-              <h3 className="text-base font-bold text-[#1F2937]">KPI Saya (Key Performance Indicator)</h3>
-              <p className="text-xs text-[#6B7280]">
-                Target, indikator, dan bobot ditetapkan oleh Admin. Anda mengisi realisasi pencapaian dan bukti pendukung.
-              </p>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-bold text-[#1F2937]">KPI Saya (Key Performance Indicator)</h3>
+                <p className="text-xs text-[#6B7280]">
+                  Target, indikator, dan bobot ditetapkan oleh Admin. Anda mengisi realisasi pencapaian dan bukti pendukung.
+                </p>
+              </div>
+              {myKpis.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void downloadKpiPegawaiPdf({
+                      schoolName: school.namaSekolah,
+                      staff: {
+                        namaLengkap: staff.namaLengkap,
+                        jabatan: staff.jabatan,
+                        jenisPegawai: staff.jenisPegawai,
+                        niy: staff.niy,
+                        fotoProfilUrl: staff.fotoProfilUrl,
+                      },
+                      periodeLabel:
+                        Array.from(new Set(myKpis.map((x) => x.periodePenilaian).filter(Boolean))).join(', ') ||
+                        'Semua Periode',
+                      kpis: myKpis,
+                      kontrolTemplates,
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-[#093275] text-xs font-bold self-start sm:self-auto"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Download PDF KPI
+                </button>
+              )}
             </div>
 
             <PeriodBanner
@@ -1605,13 +1711,13 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {myKpis.map((k) => {
+                    {myKpis.map((k, idx) => {
                       const canEditRealisasi = isPeriodWritable(kpiPeriod) || k.statusPenilaian === 'Perlu revisi';
                       const safeDoc = normalizeSafeDocUrl(k.dokumentasiUrl);
                       return (
                         <tr key={k.id} className="hover:bg-slate-50/60 align-top">
                           <td className="py-3 px-3">
-                            <p className="font-bold text-[#1F2937]">{k.namaKpi}</p>
+                            <p className="font-bold text-[#1F2937]">{formatKpiLabel(k.namaKpi, k.nomorKpi || idx + 1)}</p>
                             <p className="text-[11px] text-[#6B7280]">Periode: {k.periodePenilaian}</p>
                             <p className="text-[10px] text-[#093275]">Penilai: {k.penilaiNama || 'Administrator'}</p>
                           </td>
@@ -1694,10 +1800,10 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
-                {myKpis.map((k) => (
+                {myKpis.map((k, idx) => (
                   <div key={k.id} className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex justify-between items-center gap-2">
                     <div className="min-w-0">
-                      <p className="font-bold text-[#1F2937] truncate">{k.namaKpi}</p>
+                      <p className="font-bold text-[#1F2937] truncate">{formatKpiLabel(k.namaKpi, k.nomorKpi || idx + 1)}</p>
                       <p className="text-[11px] text-[#6B7280] font-mono-tabular">
                         Skor ({k.skor ?? 0}) × {k.bobot}% / 100
                       </p>
@@ -1846,15 +1952,41 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                             Nilai Akhir: {row.totalNilaiTertimbang}
                           </p>
                         </td>
-                        <td className="py-3 px-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => setPenilaiDetailStaffId(row.staffId)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#093275] hover:bg-[#062152] text-white font-semibold"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                            Lihat KPI
-                          </button>
+                        <td className="py-3 px-3 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const st = directory.find((d) => d.id === row.staffId);
+                                void downloadKpiPegawaiPdf({
+                                  schoolName: school.namaSekolah,
+                                  staff: {
+                                    namaLengkap: row.staffNama,
+                                    jabatan: st?.jabatan,
+                                    jenisPegawai: st?.jenisPegawai,
+                                    niy: st?.niy,
+                                    fotoProfilUrl: st?.fotoProfilUrl,
+                                  },
+                                  periodeLabel: row.periodes.join(', ') || 'Semua Periode',
+                                  kpis: row.items,
+                                  kontrolTemplates: penilaiKontrolTemplates,
+                                });
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-[#093275] font-semibold"
+                              title="Download PDF Daftar KPI Pegawai Ini"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              PDF
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPenilaiDetailStaffId(row.staffId)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#093275] hover:bg-[#062152] text-white font-semibold"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              Lihat KPI
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -1938,7 +2070,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                           </div>
                           <p className="text-[11px] text-[#6B7280] mt-0.5">
                             Periode: {p.periodeLabel || '-'} · Waktu: {p.waktuPelaksanaan}
-                            {p.kpiNama ? ` · Terkait KPI: ${p.kpiNama}` : ''}
+                            {p.kpiNama ? ` · Terkait KPI: ${formatKpiLabel(p.kpiNama, p.kpiNomor)}` : ''}
                           </p>
                         </div>
                         <div className="flex items-center gap-1.5">
@@ -2543,7 +2675,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                               <p className="text-[11px] text-[#093275]">{k.periodePenilaian}</p>
                             </td>
                             <td className="py-2 px-3 max-w-xs">
-                              <p className="font-bold text-[#1F2937]">{k.namaKpi}</p>
+                              <p className="font-bold text-[#1F2937]">{formatKpiLabel(k.namaKpi, k.nomorKpi)}</p>
                               <p className="text-[11px] text-[#4B5563]">{k.sasaran}</p>
                               <p className="text-[11px] text-[#6B7280]">{k.indikator}</p>
                             </td>
@@ -2606,7 +2738,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                       </div>
                       <p className="text-[11px] text-[#6B7280]">
                         Periode: {p.periodeLabel || '-'} · Waktu: {p.waktuPelaksanaan}
-                        {p.kpiNama ? ` · KPI: ${p.kpiNama}` : ''}
+                        {p.kpiNama ? ` · KPI: ${formatKpiLabel(p.kpiNama, p.kpiNomor)}` : ''}
                       </p>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50 p-2.5 rounded-lg">
                         <p><strong>Tujuan:</strong> {p.tujuanProgram}</p>
@@ -2717,7 +2849,8 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                 const modalKpi = kkModal.template.kpiId
                   ? myKpis.find((k) => k.id === kkModal.template.kpiId)
                   : undefined;
-                const kpiNama = modalKpi?.namaKpi || kkModal.template.kpiNama;
+                const kpiNamaRaw = modalKpi?.namaKpi || kkModal.template.kpiNama;
+                const kpiNama = kpiNamaRaw ? formatKpiLabel(kpiNamaRaw, modalKpi?.nomorKpi ?? kkModal.template.kpiNomor) : '';
                 const kpiTarget = modalKpi ? modalKpi.targetNilai : kkModal.template.kpiTarget;
                 const kpiSatuan = modalKpi?.satuanTarget || kkModal.template.kpiSatuanTarget || '';
                 const kpiPeriode = modalKpi?.periodePenilaian || kkModal.template.kpiPeriode;
@@ -3185,25 +3318,49 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                 )}
               </div>
 
-              <div className="flex justify-end gap-2 pt-2">
-                {kkModal.locked ? (
-                  <button type="button" onClick={() => setKkModal(null)} className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold hover:bg-[#062152]">
-                    Tutup
-                  </button>
-                ) : (
-                  <>
-                    <button type="button" onClick={() => setKkModal(null)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold">
-                      Batal
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const existingLog =
+                      kontrolLogs.find((l) => l.templateId === kkModal.template.id && l.periodKey === kkModal.periodKey) ||
+                      null;
+                    const linkedKpi = kkModal.template.kpiId
+                      ? myKpis.find((k) => k.id === kkModal.template.kpiId) || null
+                      : null;
+                    void downloadKontrolKerjaDetailPdf({
+                      schoolName: school.namaSekolah,
+                      template: kkModal.template,
+                      staffList: directory,
+                      linkedKpi,
+                      log: existingLog,
+                    });
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-[#093275] font-bold"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Download PDF
+                </button>
+                <div className="flex items-center gap-2">
+                  {kkModal.locked ? (
+                    <button type="button" onClick={() => setKkModal(null)} className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold hover:bg-[#062152]">
+                      Tutup
                     </button>
-                    <button
-                      type="submit"
-                      disabled={saving || uploadingDoc}
-                      className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold hover:bg-[#062152]"
-                    >
-                      {saving ? 'Menyimpan...' : 'Simpan Checklist'}
-                    </button>
-                  </>
-                )}
+                  ) : (
+                    <>
+                      <button type="button" onClick={() => setKkModal(null)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold">
+                        Batal
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={saving || uploadingDoc}
+                        className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold hover:bg-[#062152]"
+                      >
+                        {saving ? 'Menyimpan...' : 'Simpan Checklist'}
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
             </form>
           </div>
@@ -3232,7 +3389,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
             </div>
             <form onSubmit={handleSaveKpiRealisasi} className="p-5 overflow-y-auto space-y-3 text-xs">
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                <p className="font-bold text-sm text-[#093275]">{kpiInputModal.kpi.namaKpi}</p>
+                <p className="font-bold text-sm text-[#093275]">{formatKpiLabel(kpiInputModal.kpi.namaKpi, kpiInputModal.kpi.nomorKpi)}</p>
                 <p><strong>Sasaran:</strong> {kpiInputModal.kpi.sasaran}</p>
                 <p><strong>Indikator:</strong> {kpiInputModal.kpi.indikator}</p>
                 <p>
@@ -3319,7 +3476,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       {penilaiDetailStaffId && (() => {
         const staffItems = penilaiKpis
           .filter((k) => k.staffId === penilaiDetailStaffId)
-          .sort((a, b) => (Number(b.bobot) || 0) - (Number(a.bobot) || 0) || a.namaKpi.localeCompare(b.namaKpi));
+          .sort(compareKpiByNomor);
         const staffName = staffItems[0]?.staffNama || 'Pegawai';
         const totalBobot = staffItems.reduce((sum, k) => sum + (Number(k.bobot) || 0), 0);
         const totalNilaiTertimbang = Number(
@@ -3393,7 +3550,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {staffItems.map((k) => {
+                        {staffItems.map((k, idx) => {
                           const safeDoc = normalizeSafeDocUrl(k.dokumentasiUrl);
                           const isSelf = k.staffId === staff.id;
                           const linkedTpls = penilaiKontrolTemplates.filter((t) => t.kpiId === k.id);
@@ -3419,7 +3576,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                               </td>
                               <td className="py-3 px-3 space-y-1.5">
                                 <div>
-                                  <p className="font-bold text-[#1F2937]">{k.namaKpi}</p>
+                                  <p className="font-bold text-[#1F2937]">{formatKpiLabel(k.namaKpi, k.nomorKpi || idx + 1)}</p>
                                   <p className="text-[11px] text-[#6B7280]">
                                     Target: {k.targetNilai} {k.satuanTarget} · Bobot {k.bobot}%
                                   </p>
@@ -3496,7 +3653,34 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                 )}
               </div>
 
-              <div className="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end shrink-0">
+              <div className="px-5 py-3 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-end gap-2 shrink-0">
+                {staffItems.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const st = directory.find((d) => d.id === penilaiDetailStaffId);
+                      void downloadKpiPegawaiPdf({
+                        schoolName: school.namaSekolah,
+                        staff: {
+                          namaLengkap: staffName,
+                          jabatan: st?.jabatan,
+                          jenisPegawai: st?.jenisPegawai,
+                          niy: st?.niy,
+                          fotoProfilUrl: st?.fotoProfilUrl,
+                        },
+                        periodeLabel:
+                          Array.from(new Set(staffItems.map((x) => x.periodePenilaian).filter(Boolean))).join(', ') ||
+                          'Semua Periode',
+                        kpis: staffItems,
+                        kontrolTemplates: penilaiKontrolTemplates,
+                      });
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white font-bold"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Download PDF KPI
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setPenilaiDetailStaffId(null)}
@@ -3548,7 +3732,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
             </div>
             <form onSubmit={handleSaveKpiEvaluation} className="p-5 overflow-y-auto space-y-3 text-xs">
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                <p className="font-bold text-[#093275]">{kpiEvalModal.kpi.staffNama} — {kpiEvalModal.kpi.namaKpi}</p>
+                <p className="font-bold text-[#093275]">{kpiEvalModal.kpi.staffNama} — {formatKpiLabel(kpiEvalModal.kpi.namaKpi, kpiEvalModal.kpi.nomorKpi)}</p>
                 <p><strong>Target:</strong> {kpiEvalModal.kpi.targetNilai} {kpiEvalModal.kpi.satuanTarget} (Bobot {kpiEvalModal.kpi.bobot}%)</p>
                 <p><strong>Realisasi:</strong> {kpiEvalModal.kpi.realisasi || 'Belum diisi'}</p>
                 {kpiEvalModal.kpi.catatanPegawai && <p><strong>Catatan Pegawai:</strong> {kpiEvalModal.kpi.catatanPegawai}</p>}
@@ -3791,7 +3975,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                   </button>
                   <div>
                     <h3 className="font-bold text-sm">Kontrol Kerja Terhubung KPI — {kpiKontrolDetail.staffNama}</h3>
-                    <p className="text-[11px] text-blue-100">{kpiKontrolDetail.namaKpi} ({kpiKontrolDetail.periodePenilaian})</p>
+                    <p className="text-[11px] text-blue-100">{formatKpiLabel(kpiKontrolDetail.namaKpi, kpiKontrolDetail.nomorKpi)} ({kpiKontrolDetail.periodePenilaian})</p>
                   </div>
                 </div>
                 <button type="button" onClick={() => setKpiKontrolDetail(null)} title="Tutup">
@@ -4396,7 +4580,35 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                 )}
               </div>
 
-              <div className="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end shrink-0">
+              <div className="px-5 py-3 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-end gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const st = directory.find((d) => d.id === targetKpi.staffId);
+                    void downloadKontrolKerjaRekapPdf({
+                      schoolName: school.namaSekolah,
+                      staff: {
+                        namaLengkap: targetKpi.staffNama,
+                        jabatan: st?.jabatan,
+                        jenisPegawai: st?.jenisPegawai,
+                        niy: st?.niy,
+                      },
+                      periodLabel: monthLabel,
+                      templates:
+                        penilaiKkRekapModal.selectedTemplateId === 'ALL'
+                          ? linkedTpls
+                          : activeTpl
+                            ? [activeTpl]
+                            : linkedTpls,
+                      logs: filteredStaffLogs,
+                      kpis: penilaiKpis,
+                    });
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white font-bold"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Download PDF Rekap
+                </button>
                 <button
                   type="button"
                   onClick={() => setPenilaiKkRekapModal(null)}
@@ -4449,8 +4661,8 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                     className="w-full px-3 py-2 rounded-xl border border-slate-300"
                   >
                     <option value="">-- Tidak Terkait KPI --</option>
-                    {myKpis.map((k) => (
-                      <option key={k.id} value={k.id}>{k.namaKpi}</option>
+                    {myKpis.map((k, idx) => (
+                      <option key={k.id} value={k.id}>{formatKpiLabel(k.namaKpi, k.nomorKpi || idx + 1)}</option>
                     ))}
                   </select>
                 </div>

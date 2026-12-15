@@ -703,4 +703,23 @@ export function toJournalTimeInputValue(val: string | number | undefined, fallba
   return fallback;
 }
 
+export function formatKpiLabel(namaKpi?: string | null, nomorKpi?: number | null): string {
+  const cleanName = String(namaKpi || '').trim();
+  const num = Number(nomorKpi || 0);
+  if (!cleanName) return '';
+  if (num > 0) {
+    const alreadyPrefixed = new RegExp(`^${num}\\s*[.)\\-]\\s+`).test(cleanName);
+    return alreadyPrefixed ? cleanName : `${num}. ${cleanName}`;
+  }
+  return cleanName;
+}
 
+export function compareKpiByNomor(
+  a: { nomorKpi?: number; bobot?: number; namaKpi: string },
+  b: { nomorKpi?: number; bobot?: number; namaKpi: string }
+): number {
+  const numA = Number(a.nomorKpi || 0) > 0 ? Number(a.nomorKpi) : 999999;
+  const numB = Number(b.nomorKpi || 0) > 0 ? Number(b.nomorKpi) : 999999;
+  if (numA !== numB) return numA - numB;
+  return (Number(b.bobot) || 0) - (Number(a.bobot) || 0) || a.namaKpi.localeCompare(b.namaKpi);
+}

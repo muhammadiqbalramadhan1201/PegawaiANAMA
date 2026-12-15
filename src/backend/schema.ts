@@ -454,6 +454,7 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS idx_kk_logs_tpl ON kontrolKerjaLogs(templateId, periodKey)`,
   `CREATE TABLE IF NOT EXISTS kpis (
     id TEXT PRIMARY KEY,
+    nomorKpi INTEGER NOT NULL DEFAULT 0,
     namaKpi TEXT NOT NULL,
     sasaran TEXT NOT NULL,
     indikator TEXT NOT NULL,
@@ -808,6 +809,30 @@ export async function ensureSchema(db: DbAdapter): Promise<void> {
     const jrnCols = await db.prepare('PRAGMA table_info(teachingJournals)').all<{ name: string }>();
     if (!jrnCols.results.some((c) => c.name === 'santriKelas')) {
       await db.prepare("ALTER TABLE teachingJournals ADD COLUMN santriKelas TEXT NOT NULL DEFAULT ''").run();
+    }
+    const kpiCols = await db.prepare('PRAGMA table_info(kpis)').all<{ name: string }>();
+    if (!kpiCols.results.some((c) => c.name === 'nomorKpi')) {
+      await db.prepare('ALTER TABLE kpis ADD COLUMN nomorKpi INTEGER NOT NULL DEFAULT 0').run();
+    }
+    const unnumberedKpis = await db
+      .prepare('SELECT id, staffId, periodePenilaian, nomorKpi FROM kpis ORDER BY staffId ASC, periodePenilaian ASC, bobot DESC, namaKpi ASC, createdAt ASC')
+      .all<{ id: string; staffId: string; periodePenilaian: string; nomorKpi: number }>();
+    if ((unnumberedKpis.results || []).some((k) => Number(k.nomorKpi || 0) <= 0)) {
+      const nextByScope = new Map<string, number>();
+      for (const kr of unnumberedKpis.results || []) {
+        const scopeKey = `${kr.staffId}||${String(kr.periodePenilaian || '').trim().toLowerCase()}`;
+        const curNum = Number(kr.nomorKpi || 0);
+        if (curNum > 0) {
+          nextByScope.set(scopeKey, Math.max(nextByScope.get(scopeKey) || 0, curNum));
+        }
+      }
+      for (const kr of unnumberedKpis.results || []) {
+        if (Number(kr.nomorKpi || 0) > 0) continue;
+        const scopeKey = `${kr.staffId}||${String(kr.periodePenilaian || '').trim().toLowerCase()}`;
+        const nextNum = (nextByScope.get(scopeKey) || 0) + 1;
+        nextByScope.set(scopeKey, nextNum);
+        await db.prepare('UPDATE kpis SET nomorKpi = ? WHERE id = ?').bind(nextNum, kr.id).run();
+      }
     }
     await db
       .prepare(

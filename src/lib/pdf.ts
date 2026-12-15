@@ -5,6 +5,9 @@ import type {
   ActivityAction,
   CutiRequest,
   IzinRequest,
+  KontrolKerjaLog,
+  KontrolKerjaTemplate,
+  KpiRecord,
   PayrollRecord,
   PayrollSignature,
   RapotBundle,
@@ -12,6 +15,8 @@ import type {
   StaffProfile,
 } from '../types/app';
 import {
+  compareKpiByNomor,
+  formatKpiLabel,
   formatRibuan,
   formatRupiah,
   formatTanggalID,
@@ -22,6 +27,8 @@ import {
   NAMA_BULAN,
   parseLocationWithLink,
 } from './utils';
+import { parseKontrolChecklistItem } from './kontrolChecklist';
+import { formatKontrolScheduleSummary } from './kontrolSchedule';
 
 function addHeader(doc: jsPDF, schoolName: string, title: string, subtitle?: string) {
   doc.setFillColor(10, 58, 130);
@@ -1868,10 +1875,9 @@ export async function downloadRapotKinerjaPdf(
     autoTable(doc, {
       startY: y + 2.5,
       margin: { left: marginX, right: marginX },
-      head: [['No', 'Indikator Kinerja (KPI) & Sasaran', 'Target', 'Realisasi', 'Bobot', 'Skor', 'Nilai', 'Status & Catatan']],
-      body: bundle.kpis.map((k, idx) => [
-        String(idx + 1),
-        `${k.namaKpi}\n${k.sasaran}`,
+      head: [['Indikator Kinerja (KPI) & Sasaran', 'Target', 'Realisasi', 'Bobot', 'Skor', 'Nilai', 'Status & Catatan']],
+      body: [...bundle.kpis].sort(compareKpiByNomor).map((k, idx) => [
+        `${formatKpiLabel(k.namaKpi, k.nomorKpi || idx + 1)}\n${k.sasaran}`,
         `${k.targetNilai} ${k.satuanTarget}`,
         k.realisasi || '-',
         `${k.bobot}%`,
@@ -1880,7 +1886,7 @@ export async function downloadRapotKinerjaPdf(
         `${k.statusPenilaian}${k.catatanPenilai ? `\n${k.catatanPenilai}` : ''}`,
       ]),
       foot: [[
-        { content: 'TOTAL CAPAIAN KPI', colSpan: 4, styles: { halign: 'right' } },
+        { content: 'TOTAL CAPAIAN KPI', colSpan: 3, styles: { halign: 'right' } },
         `${bundle.kpiTotalBobot}%`,
         '-',
         { content: String(bundle.kpiNilaiAkhir), styles: { textColor: [9, 50, 117] } },
@@ -1907,14 +1913,13 @@ export async function downloadRapotKinerjaPdf(
         fontStyle: 'bold',
       },
       columnStyles: {
-        0: { cellWidth: 8, halign: 'center' },
-        1: { cellWidth: 46 },
-        2: { cellWidth: 18 },
-        3: { cellWidth: 26 },
-        4: { cellWidth: 13, halign: 'right' },
-        5: { cellWidth: 12, halign: 'right', fontStyle: 'bold' },
-        6: { cellWidth: 14, halign: 'right', fontStyle: 'bold', textColor: [9, 50, 117] },
-        7: { cellWidth: 45 },
+        0: { cellWidth: 54 },
+        1: { cellWidth: 18 },
+        2: { cellWidth: 26 },
+        3: { cellWidth: 13, halign: 'right' },
+        4: { cellWidth: 12, halign: 'right', fontStyle: 'bold' },
+        5: { cellWidth: 14, halign: 'right', fontStyle: 'bold', textColor: [9, 50, 117] },
+        6: { cellWidth: 45 },
       },
     });
     y = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || y + 30;
@@ -2088,5 +2093,799 @@ export async function downloadRapotKinerjaPdf(
   doc.text(schoolName, rightColX, sigNameY + 4.8, { align: 'center' });
 
   doc.save(`Rapot_Kinerja_${bundle.staff.namaLengkap.replace(/\s+/g, '_')}_${ev.periodeKey}.pdf`);
+}
+
+function addPdfPageFooters(doc: jsPDF, leftLabel: string) {
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const marginX = 14;
+  const totalPages = doc.getNumberOfPages();
+  for (let p = 1; p <= totalPages; p++) {
+    doc.setPage(p);
+    doc.setDrawColor(226, 232, 240);
+    doc.setLineWidth(0.25);
+    doc.line(marginX, pageH - 12, pageW - marginX, pageH - 12);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(107, 114, 128);
+    doc.text(leftLabel.slice(0, 82), marginX, pageH - 7.5);
+    doc.text(`Halaman ${p} dari ${totalPages}`, pageW - marginX, pageH - 7.5, { align: 'right' });
+  }
+}
+
+export async function downloadKpiPegawaiPdf(params: {
+  schoolName: string;
+  staff: {
+    namaLengkap: string;
+    jabatan?: string;
+    jenisPegawai?: string;
+    niy?: string;
+    fotoProfilUrl?: string;
+  };
+  periodeLabel?: string;
+  kpis: KpiRecord[];
+  kontrolTemplates?: KontrolKerjaTemplate[];
+}) {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const marginX = 14;
+  const contentW = pageW - marginX * 2;
+  const now = getJakartaDateParts();
+  const sortedKpis = [...params.kpis].sort(compareKpiByNomor);
+
+  // Header Banner
+  doc.setFillColor(9, 50, 117);
+  doc.rect(0, 0, pageW, 25, 'F');
+  doc.setFillColor(37, 99, 235);
+  doc.rect(0, 25, pageW, 1.4, 'F');
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12.5);
+  doc.text((params.schoolName || 'APP PEGAWAI').toUpperCase(), marginX, 10.2);
+  doc.setFontSize(9.5);
+  doc.setFont('helvetica', 'normal');
+  doc.text('DAFTAR KEY PERFORMANCE INDICATOR (KPI) PEGAWAI', marginX, 17.5);
+
+  doc.setFontSize(8);
+  doc.setTextColor(219, 234, 254);
+  doc.text(params.periodeLabel || 'Semua Periode', pageW - marginX, 10.2, { align: 'right' });
+  doc.text(`Dicetak: ${formatTanggalID(now.isoDate)} ${now.hhmm} WIB`, pageW - marginX, 17.5, { align: 'right' });
+
+  // Staff Identity Table
+  let y = 31;
+  autoTable(doc, {
+    startY: y,
+    margin: { left: marginX, right: marginX },
+    body: [
+      ['Nama Pegawai', params.staff.namaLengkap || '-', 'NIY', params.staff.niy || '-'],
+      ['Jabatan', params.staff.jabatan || '-', 'Unit / Jenis', params.staff.jenisPegawai || '-'],
+    ],
+    theme: 'grid',
+    styles: {
+      fontSize: 8,
+      cellPadding: 2.2,
+      textColor: [17, 24, 39],
+      lineColor: [203, 213, 225],
+      lineWidth: 0.25,
+    },
+    columnStyles: {
+      0: { fillColor: [248, 250, 252], fontStyle: 'bold', textColor: [75, 85, 99], cellWidth: 28 },
+      1: { fontStyle: 'bold', cellWidth: 66 },
+      2: { fillColor: [248, 250, 252], fontStyle: 'bold', textColor: [75, 85, 99], cellWidth: 26 },
+      3: { cellWidth: contentW - 120 },
+    },
+  });
+
+  y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || y + 16) + 4;
+  const totalBobot = sortedKpis.reduce((sum, k) => sum + (Number(k.bobot) || 0), 0);
+  const totalNilai = Number(sortedKpis.reduce((sum, k) => sum + (Number(k.nilaiTertimbang) || 0), 0).toFixed(2));
+  const dinilaiCount = sortedKpis.filter((k) => k.statusPenilaian !== 'Belum dinilai' && k.statusPenilaian !== 'Perlu revisi').length;
+
+  // 3 Summary Cards
+  const gap = 3;
+  const cardW = (contentW - gap * 2) / 3;
+  const cardH = 14;
+  const summaryCards: Array<{
+    label: string;
+    value: string;
+    bg: [number, number, number];
+    border: [number, number, number];
+    text: [number, number, number];
+  }> = [
+    { label: 'JUMLAH KPI', value: `${sortedKpis.length} KPI (${dinilaiCount} Dinilai)`, bg: [248, 250, 252], border: [203, 213, 225], text: [31, 41, 55] },
+    { label: 'TOTAL BOBOT KPI', value: `${totalBobot}%`, bg: totalBobot === 100 ? [236, 253, 245] : [255, 251, 235], border: totalBobot === 100 ? [167, 243, 208] : [253, 230, 138], text: totalBobot === 100 ? [4, 120, 87] : [146, 64, 14] },
+    { label: 'TOTAL NILAI AKHIR KPI', value: String(totalNilai), bg: [239, 246, 255], border: [191, 219, 254], text: [9, 50, 117] },
+  ];
+
+  summaryCards.forEach((card, i) => {
+    const cx = marginX + i * (cardW + gap);
+    doc.setFillColor(...card.bg);
+    doc.setDrawColor(...card.border);
+    doc.roundedRect(cx, y, cardW, cardH, 2, 2, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.6);
+    doc.setTextColor(100, 116, 139);
+    doc.text(card.label, cx + cardW / 2, y + 4.8, { align: 'center' });
+    doc.setFontSize(10.5);
+    doc.setTextColor(...card.text);
+    doc.text(card.value, cx + cardW / 2, y + 10.8, { align: 'center' });
+  });
+
+  y += cardH + 5.5;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(9, 50, 117);
+  doc.text('RINCIAN DAFTAR KPI PEGAWAI', marginX, y);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(107, 114, 128);
+  doc.text('Rumus: Nilai Tertimbang = Skor × Bobot / 100', pageW - marginX, y, { align: 'right' });
+
+  if (sortedKpis.length === 0) {
+    y += 4;
+    doc.setFontSize(8.5);
+    doc.text('Belum ada KPI yang ditetapkan untuk pegawai ini.', pageW / 2, y + 8, { align: 'center' });
+  } else {
+    const tplsByKpiId = new Map<string, string[]>();
+    for (const tpl of params.kontrolTemplates || []) {
+      if (!tpl.kpiId) continue;
+      const arr = tplsByKpiId.get(tpl.kpiId) || [];
+      arr.push(tpl.nama);
+      tplsByKpiId.set(tpl.kpiId, arr);
+    }
+
+    autoTable(doc, {
+      startY: y + 2.5,
+      margin: { left: marginX, right: marginX, bottom: 18 },
+      head: [['KPI (No & Nama), Sasaran & Indikator', 'Periode', 'Target', 'Bobot', 'Realisasi & Catatan', 'Penilai, Status & Skor']],
+      body: sortedKpis.map((k, idx) => {
+        const kpiTitle = formatKpiLabel(k.namaKpi, k.nomorKpi || idx + 1);
+        const linkedTpls = tplsByKpiId.get(k.id) || [];
+        const kpiDetails = [
+          kpiTitle,
+          `Sasaran: ${k.sasaran}`,
+          `Indikator: ${k.indikator}`,
+          k.petunjukPengisian ? `Catatan: ${k.petunjukPengisian}` : '',
+          linkedTpls.length > 0 ? `Kontrol Kerja Terhubung: ${linkedTpls.join(', ')}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n');
+
+        const realisasiParts = [
+          k.realisasi || '-',
+          k.catatanPegawai ? `Catatan: ${k.catatanPegawai}` : '',
+          k.submittedAt ? `Submit: ${k.submittedAt}` : '',
+          k.dokumentasiUrl ? `Bukti: ${k.dokumentasiUrl}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n');
+
+        const evalParts = [
+          `Penilai: ${k.penilaiNama || 'Administrator'}`,
+          `Status: ${k.statusPenilaian}`,
+          k.skor !== null ? `Skor: ${k.skor} | Tertimbang: ${k.nilaiTertimbang}` : `Tertimbang: ${k.nilaiTertimbang}`,
+          k.catatanPenilai ? `Catatan Penilai: ${k.catatanPenilai}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n');
+
+        return [
+          kpiDetails,
+          k.periodePenilaian || '-',
+          `${k.targetNilai} ${k.satuanTarget}`,
+          `${k.bobot}%`,
+          realisasiParts,
+          evalParts,
+        ];
+      }),
+      foot: [[
+        { content: 'TOTAL BOBOT & NILAI AKHIR KPI', colSpan: 3, styles: { halign: 'right' } },
+        `${totalBobot}%`,
+        '',
+        { content: `Total Nilai Tertimbang: ${totalNilai}`, styles: { textColor: [9, 50, 117] } },
+      ]],
+      showFoot: 'lastPage',
+      theme: 'grid',
+      styles: {
+        fontSize: 7.4,
+        cellPadding: 2.2,
+        textColor: [17, 24, 39],
+        lineColor: [203, 213, 225],
+        lineWidth: 0.22,
+        valign: 'top',
+      },
+      headStyles: {
+        fillColor: [9, 50, 117],
+        textColor: 255,
+        fontStyle: 'bold',
+        fontSize: 7.6,
+      },
+      footStyles: {
+        fillColor: [248, 250, 252],
+        textColor: [17, 24, 39],
+        fontStyle: 'bold',
+      },
+      alternateRowStyles: {
+        fillColor: [248, 250, 252],
+      },
+      columnStyles: {
+        0: { cellWidth: 56 },
+        1: { cellWidth: 20 },
+        2: { cellWidth: 18 },
+        3: { cellWidth: 13, halign: 'right', fontStyle: 'bold' },
+        4: { cellWidth: 36 },
+        5: { cellWidth: 39 },
+      },
+    });
+  }
+
+  let finalY = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || 180) + 8;
+  if (finalY > pageH - 42) {
+    doc.addPage();
+    finalY = 20;
+  }
+  const signX = pageW - marginX - 32;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(75, 85, 99);
+  doc.text(`Dicetak tanggal ${formatTanggalPanjangID(now.isoDate)}`, signX, finalY, { align: 'center' });
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(31, 41, 55);
+  doc.text('Penanggung Jawab / Administrator,', signX, finalY + 4.5, { align: 'center' });
+  doc.setDrawColor(148, 163, 184);
+  doc.line(signX - 28, finalY + 21, signX + 28, finalY + 21);
+  doc.setTextColor(9, 50, 117);
+  doc.text(params.schoolName || 'APP PEGAWAI', signX, finalY + 25.5, { align: 'center' });
+
+  addPdfPageFooters(doc, `${params.schoolName || 'APP PEGAWAI'} · Daftar KPI — ${params.staff.namaLengkap}`);
+  const safeName = (params.staff.namaLengkap || 'Pegawai').replace(/[^a-zA-Z0-9_-]+/g, '_');
+  doc.save(`Daftar_KPI_${safeName}.pdf`);
+}
+
+function formatChecklistModeText(raw: string): {
+  title: string;
+  subLines: string[];
+  ruleText: string;
+} {
+  const parsed = parseKontrolChecklistItem(raw);
+  const subLines = parsed.subItems.map((s) => s.label);
+  const ruleText =
+    parsed.mode === 'quantity'
+      ? `Kuantitas: 0 s/d ${parsed.maxQuantity}${parsed.satuan ? ` ${parsed.satuan}` : ''}`
+      : `${parsed.positifLabel} | ${parsed.negatifLabel}`;
+  return { title: parsed.kegiatan, subLines, ruleText };
+}
+
+function formatChecklistResultForLog(raw: string, log: KontrolKerjaLog, idx: number): {
+  titleAndSubs: string;
+  resultText: string;
+  noteText: string;
+} {
+  const parsed = parseKontrolChecklistItem(raw);
+  const subParts = parsed.subItems.map((sub, sIdx) => {
+    const subOk = Boolean(log.subItemChecks?.[idx]?.[sIdx]);
+    return `  ${subOk ? '[v]' : '[ ]'} ${sub.label}`;
+  });
+  const titleAndSubs = [parsed.kegiatan, ...subParts].join('\n');
+
+  let resultText = '';
+  if (parsed.mode === 'quantity') {
+    const qRaw = log.itemValues?.[idx];
+    const qVal =
+      qRaw !== null && qRaw !== undefined
+        ? Number(qRaw)
+        : log.checkedItems[idx]
+        ? parsed.maxQuantity
+        : 0;
+    resultText = `${qVal} / ${parsed.maxQuantity}${parsed.satuan ? ` ${parsed.satuan}` : ''}`;
+  } else {
+    const checked = Boolean(log.checkedItems[idx]);
+    resultText = checked ? parsed.positifLabel : parsed.negatifLabel;
+  }
+  const noteText = String(log.itemNotes?.[idx] || '').trim() || '-';
+  return { titleAndSubs, resultText, noteText };
+}
+
+export async function downloadKontrolKerjaDetailPdf(params: {
+  schoolName: string;
+  template: KontrolKerjaTemplate;
+  staffList?: Array<{ id: string; namaLengkap: string; jabatan?: string; niy?: string }>;
+  linkedKpi?: KpiRecord | null;
+  log?: KontrolKerjaLog | null;
+  logsInMonth?: KontrolKerjaLog[];
+  monthLabel?: string;
+}) {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageW = doc.internal.pageSize.getWidth();
+  const marginX = 14;
+  const contentW = pageW - marginX * 2;
+  const now = getJakartaDateParts();
+  const tpl = params.template;
+  const log = params.log || null;
+
+  const kpiName = params.linkedKpi?.namaKpi || tpl.kpiNama || '';
+  const kpiNomor = params.linkedKpi?.nomorKpi ?? tpl.kpiNomor;
+  const kpiLabel = kpiName ? formatKpiLabel(kpiName, kpiNomor) : 'Belum terhubung dengan KPI';
+  const kpiMetaParts = [
+    params.linkedKpi?.periodePenilaian || tpl.kpiPeriode ? `Periode ${params.linkedKpi?.periodePenilaian || tpl.kpiPeriode}` : '',
+    params.linkedKpi?.targetNilai || tpl.kpiTarget !== undefined
+      ? `Target ${params.linkedKpi ? params.linkedKpi.targetNilai : tpl.kpiTarget} ${params.linkedKpi?.satuanTarget || tpl.kpiSatuanTarget || ''}`.trim()
+      : '',
+    params.linkedKpi?.staffNama || tpl.kpiStaffNama ? `KPI Pegawai: ${params.linkedKpi?.staffNama || tpl.kpiStaffNama}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  // Top Header Banner
+  doc.setFillColor(9, 50, 117);
+  doc.rect(0, 0, pageW, 25, 'F');
+  doc.setFillColor(37, 99, 235);
+  doc.rect(0, 25, pageW, 1.4, 'F');
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12.5);
+  doc.text((params.schoolName || 'APP PEGAWAI').toUpperCase(), marginX, 10.2);
+  doc.setFontSize(9.5);
+  doc.setFont('helvetica', 'normal');
+  doc.text(log ? 'LAPORAN PELAKSANAAN KONTROL KERJA' : 'DETAIL PENGATURAN KONTROL KERJA RUTIN', marginX, 17.5);
+
+  doc.setFontSize(8);
+  doc.setTextColor(219, 234, 254);
+  doc.text(log ? `Periode ${log.periodKey}` : tpl.statusAktif, pageW - marginX, 10.2, { align: 'right' });
+  doc.text(`Dicetak: ${formatTanggalID(now.isoDate)} ${now.hhmm} WIB`, pageW - marginX, 17.5, { align: 'right' });
+
+  // Metadata Table
+  let y = 31;
+  const metaBody: string[][] = [
+    ['Nama Kontrol Kerja', tpl.nama],
+    ['Jadwal & Jam', `${formatKontrolScheduleSummary(tpl)} · Pukul ${tpl.jamMulai}–${tpl.jamAkhir} WIB`],
+    ['Terhubung dengan KPI', kpiMetaParts ? `${kpiLabel}\n(${kpiMetaParts})` : kpiLabel],
+    [
+      'Ketentuan Form',
+      `Status: ${tpl.statusAktif} · ${tpl.wajibCatatan ? 'Wajib Catatan' : 'Catatan Opsional'} · ${tpl.wajibDokumentasi ? 'Wajib Dokumentasi' : 'Dokumentasi Opsional'}`,
+    ],
+  ];
+  if (tpl.deskripsi) {
+    metaBody.push(['Deskripsi / Petunjuk', tpl.deskripsi]);
+  }
+  if (log) {
+    metaBody.push(
+      ['Pegawai Pelaksana', log.staffNama || '-'],
+      ['Tanggal & Submit', `${formatTanggalID(log.tanggal)} · Submit: ${log.submittedAt || '-'}${log.isTerlambat ? ' (Terlambat)' : ' (Tepat Waktu)'}`],
+      ['Capaian & Status', `${log.completedItems}/${log.totalItems} item (${log.persentase}%) · Status: ${log.status}`],
+      ['Catatan Umum', log.catatan || '-'],
+    );
+    if (log.dokumentasiUrl) {
+      metaBody.push(['Tautan Dokumentasi', log.dokumentasiUrl]);
+    }
+  }
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left: marginX, right: marginX },
+    body: metaBody,
+    theme: 'grid',
+    styles: {
+      fontSize: 7.9,
+      cellPadding: 2.2,
+      textColor: [17, 24, 39],
+      lineColor: [203, 213, 225],
+      lineWidth: 0.22,
+      valign: 'top',
+    },
+    columnStyles: {
+      0: { fillColor: [248, 250, 252], fontStyle: 'bold', textColor: [75, 85, 99], cellWidth: 42 },
+      1: { cellWidth: contentW - 42 },
+    },
+  });
+
+  y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || y + 35) + 6;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(9, 50, 117);
+  doc.text(
+    log
+      ? `DAFTAR KEGIATAN, HASIL CHECKLIST & CATATAN (${tpl.checklist.length} ITEM)`
+      : `DAFTAR LENGKAP KEGIATAN, SUB-RINCIAN & CHECKLIST (${tpl.checklist.length} ITEM)`,
+    marginX,
+    y
+  );
+
+  if (log) {
+    autoTable(doc, {
+      startY: y + 2.5,
+      margin: { left: marginX, right: marginX, bottom: 18 },
+      head: [['No', 'Kegiatan & Sub-Rincian', 'Hasil Checklist', 'Catatan']],
+      body: tpl.checklist.map((raw, idx) => {
+        const row = formatChecklistResultForLog(raw, log, idx);
+        return [String(idx + 1), row.titleAndSubs, row.resultText, row.noteText];
+      }),
+      theme: 'grid',
+      styles: {
+        fontSize: 7.6,
+        cellPadding: 2.2,
+        textColor: [17, 24, 39],
+        lineColor: [203, 213, 225],
+        lineWidth: 0.22,
+        valign: 'top',
+      },
+      headStyles: { fillColor: [9, 50, 117], textColor: 255, fontStyle: 'bold' },
+      alternateRowStyles: { fillColor: [248, 250, 252] },
+      columnStyles: {
+        0: { cellWidth: 10, halign: 'center' },
+        1: { cellWidth: 88 },
+        2: { cellWidth: 36, halign: 'center', fontStyle: 'bold' },
+        3: { cellWidth: contentW - 134 },
+      },
+    });
+  } else {
+    autoTable(doc, {
+      startY: y + 2.5,
+      margin: { left: marginX, right: marginX, bottom: 18 },
+      head: [['No', 'Kegiatan & Sub-Rincian', 'Ketentuan Checklist']],
+      body: tpl.checklist.map((raw, idx) => {
+        const info = formatChecklistModeText(raw);
+        const text = [info.title, ...info.subLines.map((s) => `  • ${s}`)].join('\n');
+        return [String(idx + 1), text, info.ruleText];
+      }),
+      theme: 'grid',
+      styles: {
+        fontSize: 7.7,
+        cellPadding: 2.2,
+        textColor: [17, 24, 39],
+        lineColor: [203, 213, 225],
+        lineWidth: 0.22,
+        valign: 'top',
+      },
+      headStyles: { fillColor: [9, 50, 117], textColor: 255, fontStyle: 'bold' },
+      alternateRowStyles: { fillColor: [248, 250, 252] },
+      columnStyles: {
+        0: { cellWidth: 10, halign: 'center' },
+        1: { cellWidth: 118 },
+        2: { cellWidth: contentW - 128 },
+      },
+    });
+
+    // Assigned Staff List
+    const staffById = new Map((params.staffList || []).map((s) => [s.id, s]));
+    y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || y + 20) + 6;
+    if (y > doc.internal.pageSize.getHeight() - 35) {
+      doc.addPage();
+      y = 18;
+    }
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(9, 50, 117);
+    doc.text(`PEGAWAI PENANGGUNG JAWAB (${tpl.assignedStaffIds.length} ORANG)`, marginX, y);
+
+    autoTable(doc, {
+      startY: y + 2.5,
+      margin: { left: marginX, right: marginX, bottom: 18 },
+      head: [['No', 'Nama Pegawai', 'Jabatan', 'NIY']],
+      body:
+        tpl.assignedStaffIds.length === 0
+          ? [['-', 'Belum ada pegawai ditugaskan', '-', '-']]
+          : tpl.assignedStaffIds.map((sid, idx) => {
+              const st = staffById.get(sid);
+              return [String(idx + 1), st?.namaLengkap || sid, st?.jabatan || '-', st?.niy || '-'];
+            }),
+      theme: 'grid',
+      styles: {
+        fontSize: 7.7,
+        cellPadding: 2,
+        textColor: [17, 24, 39],
+        lineColor: [203, 213, 225],
+        lineWidth: 0.22,
+      },
+      headStyles: { fillColor: [9, 50, 117], textColor: 255, fontStyle: 'bold' },
+      alternateRowStyles: { fillColor: [248, 250, 252] },
+      columnStyles: {
+        0: { cellWidth: 10, halign: 'center' },
+        1: { cellWidth: 74, fontStyle: 'bold' },
+        2: { cellWidth: 64 },
+        3: { cellWidth: contentW - 148 },
+      },
+    });
+
+    // Recent monthly logs for this template if provided
+    if (params.logsInMonth && params.logsInMonth.length > 0) {
+      y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || y + 20) + 6;
+      if (y > doc.internal.pageSize.getHeight() - 35) {
+        doc.addPage();
+        y = 18;
+      }
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.setTextColor(9, 50, 117);
+      doc.text(
+        `RIWAYAT PENGISIAN ${params.monthLabel ? `(${params.monthLabel.toUpperCase()})` : ''} — ${params.logsInMonth.length} PENGISIAN`,
+        marginX,
+        y
+      );
+
+      autoTable(doc, {
+        startY: y + 2.5,
+        margin: { left: marginX, right: marginX, bottom: 18 },
+        head: [['No', 'Tanggal', 'Nama Pegawai', 'Submit & Status', 'Capaian', 'Catatan Umum']],
+        body: params.logsInMonth.map((ml, idx) => [
+          String(idx + 1),
+          formatTanggalID(ml.tanggal),
+          ml.staffNama || '-',
+          `${ml.submittedAt || '-'}\n${ml.status}${ml.isTerlambat ? ' (Terlambat)' : ''}`,
+          `${ml.completedItems}/${ml.totalItems} (${ml.persentase}%)`,
+          ml.catatan || '-',
+        ]),
+        theme: 'grid',
+        styles: {
+          fontSize: 7.4,
+          cellPadding: 2,
+          textColor: [17, 24, 39],
+          lineColor: [203, 213, 225],
+          lineWidth: 0.22,
+          valign: 'top',
+        },
+        headStyles: { fillColor: [9, 50, 117], textColor: 255, fontStyle: 'bold' },
+        alternateRowStyles: { fillColor: [248, 250, 252] },
+        columnStyles: {
+          0: { cellWidth: 9, halign: 'center' },
+          1: { cellWidth: 22 },
+          2: { cellWidth: 42, fontStyle: 'bold' },
+          3: { cellWidth: 34 },
+          4: { cellWidth: 24, halign: 'center', fontStyle: 'bold' },
+          5: { cellWidth: contentW - 131 },
+        },
+      });
+    }
+  }
+
+  addPdfPageFooters(doc, `${params.schoolName || 'APP PEGAWAI'} · Kontrol Kerja: ${tpl.nama}`);
+  const safeSlug = (tpl.nama || 'Kontrol_Kerja').replace(/[^a-zA-Z0-9_-]+/g, '_');
+  const suffix = log ? `_${(log.staffNama || 'Pegawai').replace(/[^a-zA-Z0-9_-]+/g, '_')}_${log.tanggal}` : '';
+  doc.save(`Kontrol_Kerja_${safeSlug}${suffix}.pdf`);
+}
+
+export async function downloadKontrolKerjaRekapPdf(params: {
+  schoolName: string;
+  staff: { namaLengkap: string; jabatan?: string; jenisPegawai?: string; niy?: string };
+  periodLabel: string;
+  templates: KontrolKerjaTemplate[];
+  logs: KontrolKerjaLog[];
+  kpis?: KpiRecord[];
+}) {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const marginX = 14;
+  const contentW = pageW - marginX * 2;
+  const now = getJakartaDateParts();
+
+  const kpiById = new Map((params.kpis || []).map((k) => [k.id, k]));
+  const tplById = new Map(params.templates.map((t) => [t.id, t]));
+  const getTplKpiLabel = (tpl?: KontrolKerjaTemplate) => {
+    if (!tpl?.kpiId) return 'Belum terhubung KPI';
+    const linked = kpiById.get(tpl.kpiId);
+    const name = linked?.namaKpi || tpl.kpiNama || '';
+    const num = linked?.nomorKpi ?? tpl.kpiNomor;
+    return name ? formatKpiLabel(name, num) : 'Belum terhubung KPI';
+  };
+
+  // Top Header Banner
+  doc.setFillColor(9, 50, 117);
+  doc.rect(0, 0, pageW, 25, 'F');
+  doc.setFillColor(37, 99, 235);
+  doc.rect(0, 25, pageW, 1.4, 'F');
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12.5);
+  doc.text((params.schoolName || 'APP PEGAWAI').toUpperCase(), marginX, 10.2);
+  doc.setFontSize(9.5);
+  doc.setFont('helvetica', 'normal');
+  doc.text('REKAP LENGKAP PELAKSANAAN KONTROL KERJA PEGAWAI', marginX, 17.5);
+
+  doc.setFontSize(8);
+  doc.setTextColor(219, 234, 254);
+  doc.text(params.periodLabel, pageW - marginX, 10.2, { align: 'right' });
+  doc.text(`Dicetak: ${formatTanggalID(now.isoDate)} ${now.hhmm} WIB`, pageW - marginX, 17.5, { align: 'right' });
+
+  let y = 31;
+  autoTable(doc, {
+    startY: y,
+    margin: { left: marginX, right: marginX },
+    body: [
+      ['Nama Pegawai', params.staff.namaLengkap || '-', 'NIY', params.staff.niy || '-'],
+      ['Jabatan', params.staff.jabatan || '-', 'Unit / Jenis', params.staff.jenisPegawai || '-'],
+    ],
+    theme: 'grid',
+    styles: {
+      fontSize: 8,
+      cellPadding: 2.2,
+      textColor: [17, 24, 39],
+      lineColor: [203, 213, 225],
+      lineWidth: 0.25,
+    },
+    columnStyles: {
+      0: { fillColor: [248, 250, 252], fontStyle: 'bold', textColor: [75, 85, 99], cellWidth: 28 },
+      1: { fontStyle: 'bold', cellWidth: 66 },
+      2: { fillColor: [248, 250, 252], fontStyle: 'bold', textColor: [75, 85, 99], cellWidth: 26 },
+      3: { cellWidth: contentW - 120 },
+    },
+  });
+
+  y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || y + 16) + 4;
+  const completedCount = params.logs.filter((l) => l.status === 'Selesai' || l.status === 'Sudah Diisi').length;
+  const avgPct =
+    params.logs.length > 0
+      ? Math.round(params.logs.reduce((acc, l) => acc + (Number(l.persentase) || 0), 0) / params.logs.length)
+      : 0;
+
+  const gap = 3;
+  const cardW = (contentW - gap * 2) / 3;
+  const cardH = 14;
+  const stats: Array<{
+    label: string;
+    value: string;
+    bg: [number, number, number];
+    border: [number, number, number];
+    text: [number, number, number];
+  }> = [
+    { label: 'JUMLAH TUGAS KONTROL', value: `${params.templates.length} Form`, bg: [248, 250, 252], border: [203, 213, 225], text: [31, 41, 55] },
+    { label: 'TOTAL PENGISIAN', value: `${params.logs.length} Kali (${completedCount} Selesai)`, bg: [236, 253, 245], border: [167, 243, 208], text: [4, 120, 87] },
+    { label: 'RATA-RATA KETERCAPAIAN', value: `${avgPct}%`, bg: [239, 246, 255], border: [191, 219, 254], text: [9, 50, 117] },
+  ];
+
+  stats.forEach((st, idx) => {
+    const sx = marginX + idx * (cardW + gap);
+    doc.setFillColor(...st.bg);
+    doc.setDrawColor(...st.border);
+    doc.roundedRect(sx, y, cardW, cardH, 2, 2, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.6);
+    doc.setTextColor(100, 116, 139);
+    doc.text(st.label, sx + cardW / 2, y + 4.8, { align: 'center' });
+    doc.setFontSize(10.5);
+    doc.setTextColor(...st.text);
+    doc.text(st.value, sx + cardW / 2, y + 10.8, { align: 'center' });
+  });
+
+  y += cardH + 5.5;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(9, 50, 117);
+  doc.text('A. DAFTAR TUGAS KONTROL KERJA YANG DITUGASKAN', marginX, y);
+
+  autoTable(doc, {
+    startY: y + 2.5,
+    margin: { left: marginX, right: marginX, bottom: 18 },
+    head: [['No', 'Nama Kontrol Kerja', 'Jadwal & Jam', 'Terhubung KPI', 'Pengisian']],
+    body:
+      params.templates.length === 0
+        ? [['-', 'Tidak ada template kontrol kerja', '-', '-', '-']]
+        : params.templates.map((t, idx) => {
+            const count = params.logs.filter((l) => l.templateId === t.id).length;
+            return [
+              String(idx + 1),
+              t.nama,
+              `${formatKontrolScheduleSummary(t)}\n${t.jamMulai}–${t.jamAkhir} WIB`,
+              getTplKpiLabel(t),
+              `${count} kali`,
+            ];
+          }),
+    theme: 'grid',
+    styles: {
+      fontSize: 7.5,
+      cellPadding: 2,
+      textColor: [17, 24, 39],
+      lineColor: [203, 213, 225],
+      lineWidth: 0.22,
+      valign: 'top',
+    },
+    headStyles: { fillColor: [9, 50, 117], textColor: 255, fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [248, 250, 252] },
+    columnStyles: {
+      0: { cellWidth: 9, halign: 'center' },
+      1: { cellWidth: 50, fontStyle: 'bold' },
+      2: { cellWidth: 38 },
+      3: { cellWidth: 63 },
+      4: { cellWidth: contentW - 160, halign: 'center', fontStyle: 'bold' },
+    },
+  });
+
+  y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || y + 25) + 6;
+  if (y > pageH - 35) {
+    doc.addPage();
+    y = 18;
+  }
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(9, 50, 117);
+  doc.text(`B. RINCIAN LENGKAP PELAKSANAAN KONTROL KERJA (${params.logs.length} PENGISIAN)`, marginX, y);
+
+  if (params.logs.length === 0) {
+    y += 5;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(107, 114, 128);
+    doc.text('Belum ada pengisian kontrol kerja pada periode ini.', marginX, y);
+  } else {
+    y += 3.5;
+    for (let li = 0; li < params.logs.length; li++) {
+      const l = params.logs[li];
+      const tpl = tplById.get(l.templateId);
+      if (y > pageH - 48) {
+        doc.addPage();
+        y = 18;
+      }
+
+      const logHeaderTitle = `${li + 1}. ${tpl?.nama || l.templateId} — ${formatTanggalID(l.tanggal)} (${l.periodKey})`;
+      const logMeta = [
+        `Status: ${l.status}${l.isTerlambat ? ' (Terlambat)' : ' (Tepat Waktu)'}`,
+        `Submit: ${l.submittedAt || '-'}`,
+        `Capaian: ${l.completedItems}/${l.totalItems} (${l.persentase}%)`,
+        `KPI: ${getTplKpiLabel(tpl)}`,
+      ].join(' · ');
+
+      doc.setFillColor(239, 246, 255);
+      doc.setDrawColor(191, 219, 254);
+      doc.roundedRect(marginX, y, contentW, 12.5, 1.5, 1.5, 'FD');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.2);
+      doc.setTextColor(9, 50, 117);
+      doc.text(logHeaderTitle, marginX + 3, y + 4.8);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.1);
+      doc.setTextColor(55, 65, 81);
+      doc.text(doc.splitTextToSize(logMeta, contentW - 6)[0] || logMeta, marginX + 3, y + 9.5);
+
+      const checklistSource = tpl?.checklist || l.checkedItems.map((_, idx) => `Kegiatan ${idx + 1}`);
+      autoTable(doc, {
+        startY: y + 13.5,
+        margin: { left: marginX, right: marginX, bottom: 18 },
+        head: [['No', 'Kegiatan & Sub-Rincian', 'Hasil Checklist', 'Catatan Item']],
+        body: checklistSource.map((raw, idx) => {
+          const row = formatChecklistResultForLog(raw, l, idx);
+          return [String(idx + 1), row.titleAndSubs, row.resultText, row.noteText];
+        }),
+        foot: [
+          [
+            {
+              content: `Catatan Umum: ${l.catatan || '-'}${l.dokumentasiUrl ? `\nDokumentasi: ${l.dokumentasiUrl}` : ''}`,
+              colSpan: 4,
+              styles: { fontStyle: 'normal', textColor: [31, 41, 55] },
+            },
+          ],
+        ],
+        showFoot: 'lastPage',
+        theme: 'grid',
+        styles: {
+          fontSize: 7.2,
+          cellPadding: 1.8,
+          textColor: [17, 24, 39],
+          lineColor: [203, 213, 225],
+          lineWidth: 0.2,
+          valign: 'top',
+        },
+        headStyles: { fillColor: [30, 75, 148], textColor: 255, fontStyle: 'bold' },
+        footStyles: { fillColor: [248, 250, 252] },
+        alternateRowStyles: { fillColor: [248, 250, 252] },
+        columnStyles: {
+          0: { cellWidth: 9, halign: 'center' },
+          1: { cellWidth: 88 },
+          2: { cellWidth: 34, halign: 'center', fontStyle: 'bold' },
+          3: { cellWidth: contentW - 131 },
+        },
+      });
+
+      y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || y + 30) + 5;
+    }
+  }
+
+  addPdfPageFooters(doc, `${params.schoolName || 'APP PEGAWAI'} · Rekap Kontrol Kerja — ${params.staff.namaLengkap}`);
+  const safeName = (params.staff.namaLengkap || 'Pegawai').replace(/[^a-zA-Z0-9_-]+/g, '_');
+  const safePeriod = params.periodLabel.replace(/[^a-zA-Z0-9_-]+/g, '_');
+  doc.save(`Rekap_Kontrol_Kerja_${safeName}_${safePeriod}.pdf`);
 }
 

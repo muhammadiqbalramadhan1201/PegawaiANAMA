@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Award, CheckCircle2, Download, Lock, Printer, RefreshCw, Save, Unlock, User } from 'lucide-react';
 import { finalizeRapotEvaluation, getRapotBundle, saveRapotEvaluation } from '../../lib/apiService';
 import { downloadRapotKinerjaPdf } from '../../lib/pdf';
-import { formatTanggalID, getJakartaDateParts, getStatusBadgeClass, NAMA_BULAN, sanitizeSafeUrl } from '../../lib/utils';
+import { compareKpiByNomor, formatKpiLabel, formatTanggalID, getJakartaDateParts, getStatusBadgeClass, NAMA_BULAN, sanitizeSafeUrl } from '../../lib/utils';
 import type { RapotBundle, RapotEvaluation, RapotJenisPeriode, StaffDirectoryEntry } from '../../types/app';
 import { buildRapotPeriodPresets } from './KinerjaPeriodUtils';
 
@@ -380,7 +380,6 @@ export const KinerjaRapotView: React.FC<KinerjaRapotViewProps> = ({
                 <table className="w-full text-xs text-left border-collapse">
                   <thead className="bg-[#093275] text-white">
                     <tr>
-                      <th className="py-2 px-2.5 text-center w-9">No</th>
                       <th className="py-2 px-2.5">Indikator Kinerja (KPI) &amp; Sasaran</th>
                       <th className="py-2 px-2.5">Target</th>
                       <th className="py-2 px-2.5">Realisasi</th>
@@ -391,11 +390,10 @@ export const KinerjaRapotView: React.FC<KinerjaRapotViewProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200">
-                    {bundle.kpis.map((k, idx) => (
+                    {[...bundle.kpis].sort(compareKpiByNomor).map((k, idx) => (
                       <tr key={k.id} className="align-top">
-                        <td className="py-2 px-2.5 text-center font-mono-tabular text-[#4B5563]">{idx + 1}</td>
                         <td className="py-2 px-2.5">
-                          <div className="font-bold text-[#111827]">{k.namaKpi}</div>
+                          <div className="font-bold text-[#111827]">{formatKpiLabel(k.namaKpi, k.nomorKpi || idx + 1)}</div>
                           <div className="text-[11px] text-[#4B5563]">{k.sasaran}</div>
                         </td>
                         <td className="py-2 px-2.5 tabular-nums whitespace-nowrap">
@@ -416,7 +414,7 @@ export const KinerjaRapotView: React.FC<KinerjaRapotViewProps> = ({
                   </tbody>
                   <tfoot className="bg-slate-50 border-t-2 border-slate-300 font-bold text-[#111827]">
                     <tr>
-                      <td colSpan={4} className="py-2 px-2.5 text-right">
+                      <td colSpan={3} className="py-2 px-2.5 text-right">
                         TOTAL CAPAIAN KPI
                       </td>
                       <td className="py-2 px-2.5 text-right tabular-nums">{bundle.kpiTotalBobot}%</td>

@@ -504,6 +504,7 @@ export interface KontrolKerjaTemplate {
   wajibCatatan: boolean;
   wajibDokumentasi: boolean;
   kpiId: string;
+  kpiNomor?: number;
   kpiNama?: string;
   kpiTarget?: number;
   kpiSatuanTarget?: string;
@@ -548,6 +549,7 @@ export type KpiStatusPenilaian =
 
 export interface KpiRecord {
   id: string;
+  nomorKpi?: number;
   namaKpi: string;
   sasaran: string;
   indikator: string;
@@ -589,6 +591,7 @@ export interface ProgramKerjaRecord {
   periodeLabel: string;
   namaProgram: string;
   kpiId: string;
+  kpiNomor?: number;
   kpiNama: string;
   tujuanProgram: string;
   waktuPelaksanaan: string;
