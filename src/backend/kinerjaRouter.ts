@@ -999,8 +999,37 @@ export async function handleKinerjaApiRequest(
   // ==========================================================
   if (method === 'GET' && path === '/api/kinerja/kontrol-kerja/templates') {
     const scope = url.searchParams.get('scope');
-    const res = await db.prepare('SELECT * FROM kontrolKerjaTemplates ORDER BY createdAt DESC').all<Record<string, unknown>>();
-    const all = res.results.map(mapTemplateRow);
+    const [res, kpiMetaRes] = await Promise.all([
+      db.prepare('SELECT * FROM kontrolKerjaTemplates ORDER BY createdAt DESC').all<Record<string, unknown>>(),
+      db.prepare('SELECT id, namaKpi, targetNilai, satuanTarget, periodePenilaian, staffNama FROM kpis').all<Record<string, unknown>>(),
+    ]);
+    const kpiMetaById = new Map<
+      string,
+      { namaKpi: string; targetNilai?: number; satuanTarget?: string; periodePenilaian?: string; staffNama?: string }
+    >();
+    for (const kr of kpiMetaRes.results) {
+      const kid = String(kr.id || '');
+      if (!kid) continue;
+      kpiMetaById.set(kid, {
+        namaKpi: String(kr.namaKpi || ''),
+        targetNilai: Number(kr.targetNilai || 0),
+        satuanTarget: String(kr.satuanTarget || ''),
+        periodePenilaian: String(kr.periodePenilaian || ''),
+        staffNama: String(kr.staffNama || ''),
+      });
+    }
+    const all = res.results.map((row) => {
+      const tpl = mapTemplateRow(row);
+      const km = tpl.kpiId ? kpiMetaById.get(tpl.kpiId) : undefined;
+      if (km) {
+        tpl.kpiNama = km.namaKpi;
+        tpl.kpiTarget = km.targetNilai;
+        tpl.kpiSatuanTarget = km.satuanTarget;
+        tpl.kpiPeriode = km.periodePenilaian;
+        tpl.kpiStaffNama = km.staffNama;
+      }
+      return tpl;
+    });
     if (isAdmin && scope === 'all') {
       return jsonRes(all);
     }

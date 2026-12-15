@@ -1397,7 +1397,6 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                           <th className="py-2.5 px-3">Nama Pegawai</th>
                           <th className="py-2.5 px-3">Tugas Kontrol Kerja</th>
                           <th className="py-2.5 px-3">Ringkasan ({monthLabel})</th>
-                          <th className="py-2.5 px-3 text-right">Aksi</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
@@ -1473,20 +1472,6 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                                     </span>
                                   </div>
                                 )}
-                              </td>
-                              <td className="py-2.5 px-3 text-right" onClick={(e) => e.stopPropagation()}>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setKkDetailStaffId(row.staffId);
-                                    setKkDetailSelectedTplId('ALL');
-                                    setKkExpandedLogId(null);
-                                  }}
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#093275] hover:bg-[#062152] text-white font-semibold"
-                                >
-                                  <Eye className="w-3.5 h-3.5" />
-                                  Lihat Rekap
-                                </button>
                               </td>
                             </tr>
                           );
@@ -4357,6 +4342,48 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                 </span>
               </div>
 
+              {(() => {
+                const linkedKpi = kkTemplateDetail.kpiId
+                  ? kpis.find((k) => k.id === kkTemplateDetail.kpiId)
+                  : undefined;
+                const kpiNama = linkedKpi?.namaKpi || kkTemplateDetail.kpiNama;
+                const kpiTarget = linkedKpi ? linkedKpi.targetNilai : kkTemplateDetail.kpiTarget;
+                const kpiSatuan = linkedKpi?.satuanTarget || kkTemplateDetail.kpiSatuanTarget || '';
+                const kpiPeriode = linkedKpi?.periodePenilaian || kkTemplateDetail.kpiPeriode;
+                const kpiStaffNama = linkedKpi?.staffNama || kkTemplateDetail.kpiStaffNama;
+                if (kkTemplateDetail.kpiId && kpiNama) {
+                  return (
+                    <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-[#093275] flex items-start gap-2.5">
+                      <Target className="w-4 h-4 shrink-0 mt-0.5 text-[#093275]" />
+                      <div className="space-y-0.5">
+                        <p className="font-semibold text-xs">
+                          Terhubung dengan KPI: <strong className="font-bold">{kpiNama}</strong>
+                        </p>
+                        <p className="text-[11px] text-[#1E4B94]">
+                          {[
+                            kpiPeriode ? `Periode ${kpiPeriode}` : '',
+                            kpiTarget !== undefined && kpiTarget !== null
+                              ? `Target ${kpiTarget}${kpiSatuan ? ` ${kpiSatuan}` : ''}`
+                              : '',
+                            kpiStaffNama ? `KPI Pegawai: ${kpiStaffNama}` : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                }
+                return (
+                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[#6B7280] flex items-center gap-2">
+                    <Target className="w-4 h-4 shrink-0 text-slate-400" />
+                    <span className="text-[11px] font-medium">
+                      Terhubung dengan KPI: <strong className="text-[#374151]">Belum terhubung dengan KPI</strong>
+                    </span>
+                  </div>
+                );
+              })()}
+
               {kkTemplateDetail.deskripsi && (
                 <div className="p-3 rounded-xl bg-blue-50 border border-blue-100 text-[#1F2937]">
                   {kkTemplateDetail.deskripsi}
@@ -4820,6 +4847,11 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                           <span className={`text-[10px] block ${active ? 'text-blue-100' : 'text-[#6B7280]'}`}>
                             {formatKontrolScheduleSummary(t)} · {t.jamMulai}–{t.jamAkhir} WIB
                           </span>
+                          {t.kpiId && (kpis.find((k) => k.id === t.kpiId)?.namaKpi || t.kpiNama) && (
+                            <span className={`text-[10px] block mt-0.5 font-semibold ${active ? 'text-blue-100' : 'text-[#093275]'}`}>
+                              Terhubung KPI: {kpis.find((k) => k.id === t.kpiId)?.namaKpi || t.kpiNama}
+                            </span>
+                          )}
                         </button>
                       );
                     })}

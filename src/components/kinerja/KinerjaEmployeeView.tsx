@@ -1369,6 +1369,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                       : 'Sudah Diisi';
                     const pct = log ? log.persentase : 0;
                     const linkedKpi = tpl.kpiId ? myKpis.find((k) => k.id === tpl.kpiId) : null;
+                    const linkedKpiName = linkedKpi?.namaKpi || tpl.kpiNama || '';
                     const linkedProker = tpl.programKerjaId ? myPrograms.find((p) => p.id === tpl.programKerjaId) : null;
                     const scheduleLabel = formatKontrolScheduleSummary(tpl);
                     return (
@@ -1412,10 +1413,10 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                           )}
                         </div>
 
-                        {(linkedKpi || linkedProker) && (
+                        {(linkedKpiName || linkedProker) && (
                           <div className="text-[11px] text-[#093275] bg-blue-50/70 rounded-lg px-2.5 py-1.5">
-                            {linkedKpi && <span>Terhubung KPI: <strong>{linkedKpi.namaKpi}</strong></span>}
-                            {linkedKpi && linkedProker && ' · '}
+                            {linkedKpiName && <span>Terhubung dengan KPI: <strong>{linkedKpiName}</strong></span>}
+                            {linkedKpiName && linkedProker && ' · '}
                             {linkedProker && <span>Proker: <strong>{linkedProker.namaProgram}</strong></span>}
                           </div>
                         )}
@@ -2711,6 +2712,48 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                   </div>
                 </div>
               )}
+
+              {(() => {
+                const modalKpi = kkModal.template.kpiId
+                  ? myKpis.find((k) => k.id === kkModal.template.kpiId)
+                  : undefined;
+                const kpiNama = modalKpi?.namaKpi || kkModal.template.kpiNama;
+                const kpiTarget = modalKpi ? modalKpi.targetNilai : kkModal.template.kpiTarget;
+                const kpiSatuan = modalKpi?.satuanTarget || kkModal.template.kpiSatuanTarget || '';
+                const kpiPeriode = modalKpi?.periodePenilaian || kkModal.template.kpiPeriode;
+                if (kkModal.template.kpiId && kpiNama) {
+                  return (
+                    <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-[#093275] flex items-start gap-2.5">
+                      <Target className="w-4 h-4 shrink-0 mt-0.5 text-[#093275]" />
+                      <div className="space-y-0.5">
+                        <p className="font-semibold text-xs">
+                          Terhubung dengan KPI: <strong className="font-bold">{kpiNama}</strong>
+                        </p>
+                        {(kpiPeriode || (kpiTarget !== undefined && kpiTarget !== null)) && (
+                          <p className="text-[11px] text-[#1E4B94]">
+                            {[
+                              kpiPeriode ? `Periode ${kpiPeriode}` : '',
+                              kpiTarget !== undefined && kpiTarget !== null
+                                ? `Target ${kpiTarget}${kpiSatuan ? ` ${kpiSatuan}` : ''}`
+                                : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                }
+                return (
+                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[#6B7280] flex items-center gap-2">
+                    <Target className="w-4 h-4 shrink-0 text-slate-400" />
+                    <span className="text-[11px] font-medium">
+                      Terhubung dengan KPI: <strong className="text-[#374151]">Belum terhubung dengan KPI</strong>
+                    </span>
+                  </div>
+                );
+              })()}
 
               {kkModal.template.deskripsi && (
                 <p className="p-3 rounded-xl bg-blue-50 border border-blue-100 text-[#1F2937]">{kkModal.template.deskripsi}</p>

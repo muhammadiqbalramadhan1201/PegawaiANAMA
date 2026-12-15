@@ -504,6 +504,11 @@ export interface KontrolKerjaTemplate {
   wajibCatatan: boolean;
   wajibDokumentasi: boolean;
   kpiId: string;
+  kpiNama?: string;
+  kpiTarget?: number;
+  kpiSatuanTarget?: string;
+  kpiPeriode?: string;
+  kpiStaffNama?: string;
   programKerjaId: string;
   statusAktif: 'Aktif' | 'Tidak Aktif';
   createdAt?: string;
