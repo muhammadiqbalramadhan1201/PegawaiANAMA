@@ -10,6 +10,8 @@ import {
   CalendarClock,
   Camera,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   ClipboardCheck,
   ClipboardList,
   Clock,
@@ -195,6 +197,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   const [selectedColleagueProfile, setSelectedColleagueProfile] = useState<StaffDirectoryEntry | null>(null);
   const [showIzinModal, setShowIzinModal] = useState(false);
   const [showIzinKeluarModal, setShowIzinKeluarModal] = useState(false);
+  const [showIzinKeluarHistory, setShowIzinKeluarHistory] = useState(false);
   const [showCutiModal, setShowCutiModal] = useState(false);
   const [statusFeedItems, setStatusFeedItems] = useState<EmployeeActivityFeedItem[]>([]);
   const [statusFeedLoading, setStatusFeedLoading] = useState(false);
@@ -1337,6 +1340,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
 
   const openIzinKeluarModal = async () => {
     setIzkTanggal(getJakartaDateParts().isoDate);
+    setShowIzinKeluarHistory(false);
     setShowIzinKeluarModal(true);
     try {
       const list = await listIzinKeluar(false);
@@ -3753,35 +3757,73 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 </div>
               </form>
 
-              <div className="pt-3 border-t border-slate-200 space-y-2">
-                <h4 className="font-bold text-[#1F2937]">Riwayat Laporan Izin Keluar Saya ({myIzinKeluar.length})</h4>
-                {myIzinKeluar.length === 0 ? (
-                  <p className="text-[11px] text-[#6B7280]">Belum ada laporan izin keluar yang dikirim.</p>
-                ) : (
-                  <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
-                    {myIzinKeluar.map((item) => {
-                      const h = Math.floor(item.durasiMenit / 60);
-                      const m = item.durasiMenit % 60;
-                      const durText =
-                        h > 0 && m > 0 ? `${h} jam ${m} menit` : h > 0 ? `${h} jam` : `${m} menit`;
-                      return (
-                        <div key={item.id} className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-bold text-[#093275]">{formatTanggalID(item.tanggal)}</span>
-                            <span className="px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-[#093275] font-mono-tabular font-bold text-[10px]">
-                              {item.jamMulai} – {item.jamSelesai} WIB ({durText})
-                            </span>
-                          </div>
-                          <p className="text-[#1F2937]">
-                            <span className="font-semibold">Keperluan:</span> {item.keperluan}
-                          </p>
-                          <p className="text-[#4B5563]">
-                            <span className="font-semibold">Pelimpahan:</span> {item.pelimpahanTugas}
-                          </p>
-                        </div>
-                      );
-                    })}
+              <div className="pt-3 border-t border-slate-200 space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() => setShowIzinKeluarHistory((prev) => !prev)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-blue-50/50 hover:border-blue-200 flex items-center justify-between gap-2 text-left transition-colors"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="p-1 rounded-md bg-white border border-slate-200 text-[#093275]">
+                      {showIzinKeluarHistory ? (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      )}
+                    </span>
+                    <span className="font-bold text-[#1F2937]">
+                      Riwayat Laporan Izin Keluar Saya ({myIzinKeluar.length})
+                    </span>
                   </div>
+                  <span className="text-[11px] font-semibold text-[#093275]">
+                    {showIzinKeluarHistory ? 'Sembunyikan' : 'Klik untuk lihat'}
+                  </span>
+                </button>
+
+                {showIzinKeluarHistory && (
+                  myIzinKeluar.length === 0 ? (
+                    <p className="text-[11px] text-[#6B7280] py-3 text-center">
+                      Belum ada laporan izin keluar yang dikirim.
+                    </p>
+                  ) : (
+                    <div className="overflow-x-auto max-h-60 border border-slate-200 rounded-xl">
+                      <table className="w-full text-[11px] text-left border-collapse">
+                        <thead className="bg-[#093275] text-white sticky top-0">
+                          <tr>
+                            <th className="py-2 px-2.5 w-8 text-center">No</th>
+                            <th className="py-2 px-2.5 whitespace-nowrap">Tanggal</th>
+                            <th className="py-2 px-2.5 whitespace-nowrap">Jam &amp; Durasi</th>
+                            <th className="py-2 px-2.5">Keperluan</th>
+                            <th className="py-2 px-2.5">Pelimpahan Tugas</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 bg-white">
+                          {myIzinKeluar.map((item, idx) => {
+                            const h = Math.floor(item.durasiMenit / 60);
+                            const m = item.durasiMenit % 60;
+                            const durText =
+                              h > 0 && m > 0 ? `${h} jam ${m} menit` : h > 0 ? `${h} jam` : `${m} menit`;
+                            return (
+                              <tr key={item.id} className="hover:bg-slate-50 align-top">
+                                <td className="py-2 px-2.5 text-center font-mono-tabular text-[#6B7280]">{idx + 1}</td>
+                                <td className="py-2 px-2.5 whitespace-nowrap font-semibold text-[#1F2937]">
+                                  {formatTanggalID(item.tanggal)}
+                                </td>
+                                <td className="py-2 px-2.5 whitespace-nowrap">
+                                  <div className="font-bold text-[#093275] font-mono-tabular">
+                                    {item.jamMulai} – {item.jamSelesai} WIB
+                                  </div>
+                                  <div className="text-[10px] text-[#6B7280]">({durText})</div>
+                                </td>
+                                <td className="py-2 px-2.5 text-[#1F2937] whitespace-pre-wrap">{item.keperluan}</td>
+                                <td className="py-2 px-2.5 text-[#4B5563] whitespace-pre-wrap">{item.pelimpahanTugas}</td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )
                 )}
               </div>
             </div>
