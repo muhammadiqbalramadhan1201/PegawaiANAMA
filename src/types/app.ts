@@ -441,6 +441,7 @@ export interface KinerjaAccessEntry {
   pelihatProker?: boolean;
   pelihatLpj?: boolean;
   pelihatTargetStaffIds?: string[];
+  izinKeluar?: boolean;
   statusAktif: boolean;
   catatanAdmin: string;
   updatedAt?: string;
@@ -765,6 +766,7 @@ export type NotificationCategoryKey =
   | 'tanggal_penting'
   | 'pengumuman'
   | 'izin_cuti'
+  | 'izin_keluar'
   | 'periode_kinerja'
   | 'tugas_kinerja'
   | 'pengingat_absensi';
@@ -781,6 +783,7 @@ export interface NotificationCategoryRule {
   daysBefore: number[]; // e.g., [1, 0] for H-1 and Hari-H; empty = immediate/always
   activeStartTime: string; // HH:mm WIB
   activeEndTime: string; // HH:mm WIB
+  recipientStaffIds?: string[]; // Optional specific staff recipients (used by izin_keluar)
 }
 
 export interface NotificationControlSettings {
@@ -849,6 +852,21 @@ export interface EmployeeActivityFeedItem {
   attachmentUrl?: string;
   izinRecord?: IzinRequest;
   cutiRecord?: CutiRequest;
+}
+
+export interface IzinKeluarRecord {
+  id: string;
+  staffId: string;
+  staffNama: string;
+  staffJabatan: string;
+  tanggal: string;
+  keperluan: string;
+  jamMulai: string;
+  jamSelesai: string;
+  durasiMenit: number;
+  pelimpahanTugas: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 

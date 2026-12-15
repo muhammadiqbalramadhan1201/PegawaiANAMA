@@ -10,6 +10,7 @@ import type {
   EmployeeActivityFeedItem,
   FreelanceStudentAttendance,
   GeofenceLocation,
+  IzinKeluarRecord,
   IzinRequest,
   PayrollRecord,
   PayrollSignature,
@@ -678,6 +679,7 @@ export interface DashboardSummaryResponse {
     prokerPendingOpen: number;
     lpjCount: number;
     lpjPendingOpen: number;
+    izinKeluarAllowed?: boolean;
   };
   pendingTasks: PendingKinerjaTaskItem[];
   supervisoryAccess?: {
@@ -1059,4 +1061,26 @@ export async function processScheduledNotificationsNow(): Promise<{
 
 export async function deleteScheduledNotification(id: string): Promise<void> {
   await apiDelete(`/api/notifications/scheduled/${encodeURIComponent(id)}`);
+}
+
+// ============================================================
+// IZIN KELUAR MA'HAD
+// ============================================================
+
+export async function listIzinKeluar(all = false): Promise<IzinKeluarRecord[]> {
+  return apiGet(`/api/kinerja/izin-keluar${all ? '?scope=all' : ''}`, { noStore: true });
+}
+
+export async function submitIzinKeluar(params: {
+  tanggal: string;
+  keperluan: string;
+  jamMulai: string;
+  jamSelesai: string;
+  pelimpahanTugas: string;
+}): Promise<{ id: string; durasiMenit: number }> {
+  return apiPost('/api/kinerja/izin-keluar', params);
+}
+
+export async function deleteIzinKeluar(id: string): Promise<void> {
+  await apiDelete(`/api/kinerja/izin-keluar/${encodeURIComponent(id)}`);
 }

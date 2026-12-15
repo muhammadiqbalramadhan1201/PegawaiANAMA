@@ -375,6 +375,7 @@ export const SCHEMA_STATEMENTS: string[] = [
     pelihatLpj INTEGER NOT NULL DEFAULT 0,
     pelihatRab INTEGER NOT NULL DEFAULT 0,
     pelihatTargetStaffIdsJson TEXT NOT NULL DEFAULT '[]',
+    izinKeluar INTEGER NOT NULL DEFAULT 0,
     statusAktif INTEGER NOT NULL DEFAULT 1,
     catatanAdmin TEXT NOT NULL DEFAULT '',
     updatedAt TEXT NOT NULL,
@@ -645,6 +646,21 @@ export const SCHEMA_STATEMENTS: string[] = [
     createdAt TEXT NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS idx_kn_staff ON kinerjaNotifications(staffId, isRead)`,
+  `CREATE TABLE IF NOT EXISTS izinKeluarLogs (
+    id TEXT PRIMARY KEY,
+    staffId TEXT NOT NULL,
+    staffNama TEXT NOT NULL,
+    staffJabatan TEXT NOT NULL DEFAULT '',
+    tanggal TEXT NOT NULL,
+    keperluan TEXT NOT NULL,
+    jamMulai TEXT NOT NULL,
+    jamSelesai TEXT NOT NULL,
+    durasiMenit INTEGER NOT NULL DEFAULT 0,
+    pelimpahanTugas TEXT NOT NULL DEFAULT '',
+    createdAt TEXT NOT NULL,
+    updatedAt TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_izin_keluar_staff_tgl ON izinKeluarLogs(staffId, tanggal DESC)`,
   `CREATE TABLE IF NOT EXISTS pushSubscriptions (
     id TEXT PRIMARY KEY,
     staffId TEXT NOT NULL,
@@ -715,7 +731,7 @@ export async function ensureSchema(db: DbAdapter): Promise<void> {
     }
     const accessCols = await db.prepare('PRAGMA table_info(kinerjaAccess)').all<{ name: string }>();
     const accessColSet = new Set(accessCols.results.map((c) => c.name));
-    for (const colName of ['pelihatJurnal', 'pelihatKontrol', 'pelihatKpi', 'pelihatProker', 'pelihatLpj', 'pelihatRab']) {
+    for (const colName of ['pelihatJurnal', 'pelihatKontrol', 'pelihatKpi', 'pelihatProker', 'pelihatLpj', 'pelihatRab', 'izinKeluar']) {
       if (!accessColSet.has(colName)) {
         await db.prepare(`ALTER TABLE kinerjaAccess ADD COLUMN ${colName} INTEGER NOT NULL DEFAULT 0`).run();
       }

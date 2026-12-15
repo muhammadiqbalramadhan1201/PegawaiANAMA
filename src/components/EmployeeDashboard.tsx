@@ -46,6 +46,7 @@ import {
   getEmployeeActivityFeed,
   listAttendancePublicByDate,
   listBeritaAcara,
+  listIzinKeluar,
   listKepalaUnitCuti,
   listMyActivities,
   listMyActivityActions,
@@ -63,6 +64,7 @@ import {
   signPayrollRecord,
   submitActivityAction,
   submitCutiRequest,
+  submitIzinKeluar,
   submitIzinRequest,
   updateOwnProfile,
   uploadStaffDocument,
@@ -100,6 +102,7 @@ import type {
   BeritaAcaraRecord,
   CutiRequest,
   EmployeeActivityFeedItem,
+  IzinKeluarRecord,
   IzinRequest,
   PayrollRecord,
   PayrollSignature,
@@ -177,6 +180,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   const [directory, setDirectory] = useState<StaffDirectoryEntry[]>([]);
   const [colleaguePublicAtt, setColleaguePublicAtt] = useState<AttendancePublicSummary[]>([]);
   const [myBeritaAcara, setMyBeritaAcara] = useState<BeritaAcaraRecord[]>([]);
+  const [myIzinKeluar, setMyIzinKeluar] = useState<IzinKeluarRecord[]>([]);
   const [dashboardSummary, setDashboardSummary] = useState<DashboardSummaryResponse | null>(null);
 
   // Modals & Interactive states
@@ -190,6 +194,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   const [returnToTanggalPenting, setReturnToTanggalPenting] = useState(false);
   const [selectedColleagueProfile, setSelectedColleagueProfile] = useState<StaffDirectoryEntry | null>(null);
   const [showIzinModal, setShowIzinModal] = useState(false);
+  const [showIzinKeluarModal, setShowIzinKeluarModal] = useState(false);
   const [showCutiModal, setShowCutiModal] = useState(false);
   const [statusFeedItems, setStatusFeedItems] = useState<EmployeeActivityFeedItem[]>([]);
   const [statusFeedLoading, setStatusFeedLoading] = useState(false);
@@ -276,6 +281,13 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   const [jrnJamSelesai, setJrnJamSelesai] = useState('09:00');
   const [jrnTahunAjaran, setJrnTahunAjaran] = useState(getCurrentAcademicYear());
 
+  // Izin Keluar Ma'had form
+  const [izkTanggal, setIzkTanggal] = useState(getJakartaDateParts().isoDate);
+  const [izkKeperluan, setIzkKeperluan] = useState('');
+  const [izkJamMulai, setIzkJamMulai] = useState('08:00');
+  const [izkJamSelesai, setIzkJamSelesai] = useState('09:00');
+  const [izkPelimpahan, setIzkPelimpahan] = useState('');
+
   // Kepala Unit note
   const [kuNoteMap, setKuNoteMap] = useState<Record<string, string>>({});
 
@@ -287,6 +299,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
 
   // Register all modal/form/detail overlays for single-step Back to Dashboard
   useRegisterBackOverlay(showIzinModal, () => setShowIzinModal(false));
+  useRegisterBackOverlay(showIzinKeluarModal, () => setShowIzinKeluarModal(false));
   useRegisterBackOverlay(showCutiModal, () => setShowCutiModal(false));
   useRegisterBackOverlay(showStatusFeedModal, () => {
     setSelectedColleagueProfile(null);
@@ -449,6 +462,13 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
       setColleaguePublicAtt(pubAtt);
       setMyBeritaAcara(baList);
       setDashboardSummary(dashSum);
+
+      if (dashSum?.mySummary?.izinKeluarAllowed) {
+        const izkList = await listIzinKeluar(false).catch(() => [] as IzinKeluarRecord[]);
+        setMyIzinKeluar(izkList);
+      } else {
+        setMyIzinKeluar([]);
+      }
 
       if (staff.isKepalaUnit) {
         const kuList = await listKepalaUnitCuti(staff.uid);
@@ -1310,6 +1330,66 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
       await loadAll();
     } catch (err) {
       setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Gagal mengirim izin.' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const openIzinKeluarModal = async () => {
+    setIzkTanggal(getJakartaDateParts().isoDate);
+    setShowIzinKeluarModal(true);
+    try {
+      const list = await listIzinKeluar(false);
+      setMyIzinKeluar(list);
+    } catch {
+      // ignore initial history load error
+    }
+  };
+
+  const computedIzkDurationLabel = useMemo(() => {
+    if (!/^\d{2}:\d{2}$/.test(izkJamMulai) || !/^\d{2}:\d{2}$/.test(izkJamSelesai)) return '';
+    const [sh, sm] = izkJamMulai.split(':').map(Number);
+    const [eh, em] = izkJamSelesai.split(':').map(Number);
+    const diff = eh * 60 + em - (sh * 60 + sm);
+    if (diff <= 0) return '';
+    const jam = Math.floor(diff / 60);
+    const menit = diff % 60;
+    if (jam > 0 && menit > 0) return `${jam} jam ${menit} menit`;
+    if (jam > 0) return `${jam} jam`;
+    return `${menit} menit`;
+  }, [izkJamMulai, izkJamSelesai]);
+
+  const handleSubmitIzinKeluar = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!izkKeperluan.trim()) {
+      setFeedback({ type: 'err', text: "Keperluan keluar Ma'had wajib diisi dengan jujur." });
+      return;
+    }
+    if (!computedIzkDurationLabel) {
+      setFeedback({ type: 'err', text: 'Jam selesai keluar harus lebih besar dari jam mulai.' });
+      return;
+    }
+    if (!izkPelimpahan.trim()) {
+      setFeedback({ type: 'err', text: 'Pelimpahan tugas wajib diisi.' });
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await submitIzinKeluar({
+        tanggal: izkTanggal,
+        keperluan: izkKeperluan.trim(),
+        jamMulai: izkJamMulai,
+        jamSelesai: izkJamSelesai,
+        pelimpahanTugas: izkPelimpahan.trim(),
+      });
+      setIzkKeperluan('');
+      setIzkPelimpahan('');
+      setFeedback({ type: 'ok', text: "Laporan Izin Keluar Ma'had berhasil dikirim." });
+      const updatedList = await listIzinKeluar(false).catch(() => []);
+      setMyIzinKeluar(updatedList);
+      await loadAll();
+    } catch (err) {
+      setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Gagal mengirim laporan izin keluar.' });
     } finally {
       setSubmitting(false);
     }
@@ -2325,6 +2405,20 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                     {myJournals.length > 0 ? `${myJournals.length} catatan mengajar` : 'Catatan KBM harian'}
                   </span>
                 </button>
+
+                {dashboardSummary?.mySummary?.izinKeluarAllowed && (
+                  <button
+                    type="button"
+                    onClick={() => void openIzinKeluarModal()}
+                    className="p-3 rounded-2xl bg-[#093275] hover:bg-[#062152] text-white text-left transition-colors min-h-[48px] shadow-sm"
+                  >
+                    <LogOut className="w-4 h-4 text-blue-200 mb-1" />
+                    <span className="block text-xs font-bold">Izin Keluar</span>
+                    <span className="block text-[10px] text-blue-100/80">
+                      {myIzinKeluar.length > 0 ? `${myIzinKeluar.length} laporan keluar` : "Laporan keluar Ma'had"}
+                    </span>
+                  </button>
+                )}
               </div>
             </section>
           </div>
@@ -3536,6 +3630,161 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Izin Keluar Ma'had Modal */}
+      {showIzinKeluarModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setShowIzinKeluarModal(false)}
+                  title="Kembali"
+                  className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+                <div>
+                  <h3 className="font-bold text-base">Laporan Izin Keluar Ma&apos;had</h3>
+                  <p className="text-[11px] text-blue-100">Isi laporan sebelum meninggalkan Ma&apos;had</p>
+                </div>
+              </div>
+              <button type="button" onClick={() => setShowIzinKeluarModal(false)}>
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4 overflow-y-auto text-xs">
+              <form onSubmit={handleSubmitIzinKeluar} className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-100">
+                  <div>
+                    <span className="text-[#6B7280] block">Nama Pegawai</span>
+                    <strong className="text-[#1F2937]">{staff.namaLengkap}</strong>
+                  </div>
+                  <div>
+                    <span className="text-[#6B7280] block">Jabatan</span>
+                    <strong className="text-[#1F2937]">{staff.jabatan || '-'}</strong>
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Tanggal *</label>
+                  <input
+                    type="date"
+                    value={izkTanggal}
+                    onChange={(e) => setIzkTanggal(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Keperluan Keluar Ma&apos;had (isi dengan jujur) *</label>
+                  <textarea
+                    rows={2}
+                    value={izkKeperluan}
+                    onChange={(e) => setIzkKeperluan(e.target.value)}
+                    placeholder="Tuliskan keperluan keluar Ma'had secara jujur dan jelas..."
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Durasi Keluar Ma&apos;had *</label>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <span className="block text-[11px] text-[#6B7280] mb-1">Dari Jam</span>
+                      <input
+                        type="time"
+                        value={izkJamMulai}
+                        onChange={(e) => setIzkJamMulai(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono-tabular"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <span className="block text-[11px] text-[#6B7280] mb-1">Sampai Jam</span>
+                      <input
+                        type="time"
+                        value={izkJamSelesai}
+                        onChange={(e) => setIzkJamSelesai(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono-tabular"
+                        required
+                      />
+                    </div>
+                  </div>
+                  {computedIzkDurationLabel ? (
+                    <p className="mt-1.5 text-[11px] font-semibold text-[#093275]">
+                      Durasi keluar: {izkJamMulai} – {izkJamSelesai} WIB ({computedIzkDurationLabel})
+                    </p>
+                  ) : (
+                    <p className="mt-1.5 text-[11px] text-rose-600 font-semibold">
+                      Jam selesai harus lebih besar dari jam mulai.
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Pelimpahan Tugas *</label>
+                  <textarea
+                    rows={2}
+                    value={izkPelimpahan}
+                    onChange={(e) => setIzkPelimpahan(e.target.value)}
+                    placeholder="Misal: santri sakit, santri sedang absen, piket kelas digantikan ustadz ..., dsb."
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                    required
+                  />
+                </div>
+                <div className="flex justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowIzinKeluarModal(false)}
+                    className="px-4 py-2 rounded-xl border border-slate-200 font-semibold"
+                  >
+                    Tutup
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="px-4 py-2.5 rounded-xl bg-[#093275] text-white font-bold hover:bg-[#062152] disabled:opacity-50"
+                  >
+                    {submitting ? 'Mengirim...' : 'Kirim Laporan Izin Keluar'}
+                  </button>
+                </div>
+              </form>
+
+              <div className="pt-3 border-t border-slate-200 space-y-2">
+                <h4 className="font-bold text-[#1F2937]">Riwayat Laporan Izin Keluar Saya ({myIzinKeluar.length})</h4>
+                {myIzinKeluar.length === 0 ? (
+                  <p className="text-[11px] text-[#6B7280]">Belum ada laporan izin keluar yang dikirim.</p>
+                ) : (
+                  <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
+                    {myIzinKeluar.map((item) => {
+                      const h = Math.floor(item.durasiMenit / 60);
+                      const m = item.durasiMenit % 60;
+                      const durText =
+                        h > 0 && m > 0 ? `${h} jam ${m} menit` : h > 0 ? `${h} jam` : `${m} menit`;
+                      return (
+                        <div key={item.id} className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-[#093275]">{formatTanggalID(item.tanggal)}</span>
+                            <span className="px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-[#093275] font-mono-tabular font-bold text-[10px]">
+                              {item.jamMulai} – {item.jamSelesai} WIB ({durText})
+                            </span>
+                          </div>
+                          <p className="text-[#1F2937]">
+                            <span className="font-semibold">Keperluan:</span> {item.keperluan}
+                          </p>
+                          <p className="text-[#4B5563]">
+                            <span className="font-semibold">Pelimpahan:</span> {item.pelimpahanTugas}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       )}

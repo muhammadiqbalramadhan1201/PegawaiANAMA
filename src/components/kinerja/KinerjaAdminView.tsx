@@ -18,6 +18,7 @@ import {
   FileText,
   FolderKanban,
   Lock,
+  LogOut,
   PenTool,
   Plus,
   Search,
@@ -31,6 +32,7 @@ import {
 } from 'lucide-react';
 import {
   deleteBeritaAcara,
+  deleteIzinKeluar,
   deleteKinerjaPeriod,
   deleteKontrolLog,
   deleteKontrolTemplate,
@@ -38,6 +40,7 @@ import {
   evaluateKpiRecord,
   getAllKinerjaAccess,
   listBeritaAcara,
+  listIzinKeluar,
   listKinerjaPeriods,
   listKontrolLogs,
   listKontrolTemplates,
@@ -74,6 +77,7 @@ import {
 import type {
   BeritaAcaraRecord,
   DayKey,
+  IzinKeluarRecord,
   KinerjaAccessEntry,
   KinerjaModuleConfig,
   KinerjaPeriod,
@@ -98,6 +102,7 @@ export type KinerjaAdminSubtab =
   | 'akses_periode'
   | 'jurnal'
   | 'kontrol_kerja'
+  | 'izin_keluar'
   | 'kpi'
   | 'program_kerja'
   | 'lpj'
@@ -153,6 +158,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   const [programs, setPrograms] = useState<ProgramKerjaRecord[]>([]);
   const [lpjs, setLpjs] = useState<LpjRecord[]>([]);
   const [beritaAcaraList, setBeritaAcaraList] = useState<BeritaAcaraRecord[]>([]);
+  const [izinKeluarLogs, setIzinKeluarLogs] = useState<IzinKeluarRecord[]>([]);
 
   // Filters
   const [searchText, setSearchText] = useState('');
@@ -163,6 +169,8 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   const [filterPeriode, setFilterPeriode] = useState('ALL');
   const [filterKkMonth, setFilterKkMonth] = useState(now.month);
   const [filterKkYear, setFilterKkYear] = useState(now.year);
+  const [filterIzkMonth, setFilterIzkMonth] = useState<number>(0); // 0 = Semua Bulan
+  const [filterIzkYear, setFilterIzkYear] = useState<number>(0); // 0 = Semua Tahun
   const [showKontrolTemplatesList, setShowKontrolTemplatesList] = useState(false);
 
   // Confirm delete modal
@@ -312,7 +320,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [accRes, prdRes, tplRes, logRes, kpiRes, prgRes, lpjRes, baRes] =
+      const [accRes, prdRes, tplRes, logRes, kpiRes, prgRes, lpjRes, baRes, izkRes] =
         await Promise.all([
           getAllKinerjaAccess(),
           listKinerjaPeriods(true),
@@ -322,6 +330,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
           listProgramKerja(true),
           listLpjRecords(true),
           listBeritaAcara(true).catch(() => [] as BeritaAcaraRecord[]),
+          listIzinKeluar(true).catch(() => [] as IzinKeluarRecord[]),
         ]);
 
       setModuleConfigs(accRes.modules);
@@ -344,6 +353,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
             pelihatProker: false,
             pelihatLpj: false,
             pelihatTargetStaffIds: [],
+            izinKeluar: false,
             statusAktif: true,
             catatanAdmin: '',
           };
@@ -357,6 +367,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
       setPrograms(prgRes);
       setLpjs(lpjRes);
       setBeritaAcaraList(baRes);
+      setIzinKeluarLogs(izkRes);
     } catch (err) {
       onFeedback('err', err instanceof Error ? err.message : 'Gagal memuat data Kinerja.');
     } finally {
@@ -419,7 +430,13 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
     e.preventDefault();
     if (!tplModal) return;
     const checklist = tplModal.checklistRows
-      .map((row) => serializeKontrolChecklistItem(row))
+      .map((row) =>
+        serializeKontrolChecklistItem({
+          ...row,
+          linkUrl: '',
+          subItems: (row.subItems || []).map((s) => ({ ...s, linkUrl: '' })),
+        })
+      )
       .filter(Boolean);
     if (checklist.length === 0) {
       onFeedback('err', 'Minimal isi satu baris kegiatan pada daftar checklist.');
@@ -538,6 +555,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
     { key: 'akses_periode', label: 'Akses & Periode', icon: Settings2 },
     { key: 'jurnal', label: 'Jurnal Mengajar', icon: BookOpen },
     { key: 'kontrol_kerja', label: 'Kontrol Kerja', icon: ClipboardCheck },
+    { key: 'izin_keluar', label: 'Izin Keluar', icon: LogOut, badge: izinKeluarLogs.filter((i) => i.tanggal === now.isoDate).length || undefined },
     { key: 'kpi', label: 'KPI', icon: Target },
     { key: 'program_kerja', label: 'Program Kerja', icon: FolderKanban, badge: programs.filter((p) => p.status === 'Diajukan').length },
     { key: 'lpj', label: 'LPJ', icon: FileSpreadsheet, badge: lpjs.filter((l) => l.status === 'Diajukan').length },
@@ -943,6 +961,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                     <th className="py-2.5 px-2 text-center">Proker</th>
                     <th className="py-2.5 px-2 text-center">LPJ</th>
                     <th className="py-2.5 px-2 text-center">Rapot</th>
+                    <th className="py-2.5 px-2 text-center whitespace-nowrap">Izin Keluar</th>
                     <th className="py-2.5 px-3">Verifikator / Penilai (Khusus KPI)</th>
                     <th className="py-2.5 px-3">Pelihat (Lihat Data · Read-Only)</th>
                   </tr>
@@ -977,6 +996,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                             'programKerja',
                             'lpj',
                             'rapotKinerja',
+                            'izinKeluar',
                           ] as const
                         ).map((field) => (
                           <td key={field} className="py-2.5 px-2 text-center">
@@ -1413,14 +1433,10 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                                         type="button"
                                         onClick={(e) => {
                                           e.stopPropagation();
-                                          setKkDetailStaffId(row.staffId);
-                                          setKkDetailSelectedTplId(t.id);
-                                          setKkExpandedLogId(
-                                            row.logs.find((l) => l.templateId === t.id)?.id || null
-                                          );
+                                          setKkTemplateDetail(t);
                                         }}
                                         className="w-full text-left px-2.5 py-1.5 rounded-lg border border-blue-200/90 bg-blue-50/50 hover:bg-blue-100 hover:border-[#093275]/50 text-[11px] font-semibold text-[#093275] transition-colors flex items-center justify-between gap-2"
-                                        title={`Klik untuk membuka rekap ${t.nama}`}
+                                        title={`Klik untuk melihat detail ${t.nama}`}
                                       >
                                         <span>• {t.nama} ({formatKontrolScheduleSummary(t)})</span>
                                         <Eye className="w-3 h-3 shrink-0 opacity-75" />
@@ -1999,6 +2015,168 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
         );
       })()}
 
+      {/* SUBTAB IZIN KELUAR MA'HAD */}
+      {subtab === 'izin_keluar' && (() => {
+        const izkYears = Array.from(
+          new Set([
+            now.year,
+            ...izinKeluarLogs.map((l) => Number(l.tanggal.slice(0, 4))).filter((y) => Number.isFinite(y) && y > 2000),
+          ])
+        ).sort((a, b) => b - a);
+
+        const filteredIzk = izinKeluarLogs.filter((l) => {
+          if (filterStaffId !== 'ALL' && l.staffId !== filterStaffId) return false;
+          if (filterIzkYear > 0 && Number(l.tanggal.slice(0, 4)) !== filterIzkYear) return false;
+          if (filterIzkMonth > 0 && Number(l.tanggal.slice(5, 7)) !== filterIzkMonth) return false;
+          if (searchText.trim()) {
+            const q = searchText.trim().toLowerCase();
+            const hay = `${l.staffNama} ${l.staffJabatan} ${l.keperluan} ${l.pelimpahanTugas}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+
+        const formatDurasiMenit = (menit: number) => {
+          const h = Math.floor(menit / 60);
+          const m = menit % 60;
+          if (h > 0 && m > 0) return `${h} jam ${m} menit`;
+          if (h > 0) return `${h} jam`;
+          return `${m} menit`;
+        };
+
+        return (
+          <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-[#1F2937]">Rekap Laporan Izin Keluar Ma&apos;had Pegawai</h3>
+                <p className="text-xs text-[#6B7280]">
+                  Catatan izin keluar sementara selama jam kerja beserta durasi dan pelimpahan tugas ({filteredIzk.length} laporan).
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={searchText}
+                    onChange={(e) => setSearchText(e.target.value)}
+                    placeholder="Cari pegawai, keperluan, pelimpahan..."
+                    className="pl-8 pr-3 py-1.5 rounded-xl border border-slate-300"
+                  />
+                </div>
+                <select
+                  value={filterStaffId}
+                  onChange={(e) => setFilterStaffId(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-xl border border-slate-300"
+                >
+                  <option value="ALL">Semua Pegawai</option>
+                  {activeStaff.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.namaLengkap}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={filterIzkMonth}
+                  onChange={(e) => setFilterIzkMonth(Number(e.target.value))}
+                  className="px-2.5 py-1.5 rounded-xl border border-slate-300"
+                >
+                  <option value={0}>Semua Bulan</option>
+                  {NAMA_BULAN.map((nb, idx) => (
+                    <option key={nb} value={idx + 1}>
+                      {nb}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={filterIzkYear}
+                  onChange={(e) => setFilterIzkYear(Number(e.target.value))}
+                  className="px-2.5 py-1.5 rounded-xl border border-slate-300"
+                >
+                  <option value={0}>Semua Tahun</option>
+                  {izkYears.map((y) => (
+                    <option key={y} value={y}>
+                      {y}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {filteredIzk.length === 0 ? (
+              <p className="text-xs text-[#6B7280] py-8 text-center">
+                Belum ada laporan Izin Keluar Ma&apos;had yang sesuai filter.
+              </p>
+            ) : (
+              <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                <table className="w-full text-xs text-left border-collapse">
+                  <thead className="bg-[#093275] text-white">
+                    <tr>
+                      <th className="py-2.5 px-3 w-10 text-center">No</th>
+                      <th className="py-2.5 px-3 whitespace-nowrap">Tanggal</th>
+                      <th className="py-2.5 px-3">Pegawai</th>
+                      <th className="py-2.5 px-3">Keperluan Keluar Ma&apos;had</th>
+                      <th className="py-2.5 px-3 whitespace-nowrap">Durasi Keluar</th>
+                      <th className="py-2.5 px-3">Pelimpahan Tugas</th>
+                      <th className="py-2.5 px-3 whitespace-nowrap">Waktu Lapor</th>
+                      <th className="py-2.5 px-3 text-right">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredIzk.map((item, idx) => (
+                      <tr key={item.id} className="hover:bg-slate-50 align-top">
+                        <td className="py-2.5 px-3 text-center font-mono-tabular text-[#6B7280]">{idx + 1}</td>
+                        <td className="py-2.5 px-3 whitespace-nowrap font-semibold text-[#1F2937]">
+                          {formatTanggalID(item.tanggal)}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <div className="font-bold text-[#1F2937]">{item.staffNama}</div>
+                          {item.staffJabatan && (
+                            <div className="text-[11px] text-[#6B7280]">{item.staffJabatan}</div>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3 text-[#1F2937] whitespace-pre-wrap max-w-xs">{item.keperluan}</td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <div className="font-bold text-[#093275] font-mono-tabular">
+                            {item.jamMulai} – {item.jamSelesai} WIB
+                          </div>
+                          <div className="text-[11px] text-[#4B5563]">
+                            ({formatDurasiMenit(item.durasiMenit)})
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 text-[#374151] whitespace-pre-wrap max-w-xs">{item.pelimpahanTugas}</td>
+                        <td className="py-2.5 px-3 whitespace-nowrap text-[11px] text-[#6B7280] font-mono-tabular">
+                          {item.createdAt ? item.createdAt.slice(0, 16).replace('T', ' ') : '-'}
+                        </td>
+                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmDelete({
+                                label: `Hapus laporan Izin Keluar "${item.staffNama}" (${formatTanggalID(item.tanggal)})?`,
+                                onConfirm: async () => {
+                                  await deleteIzinKeluar(item.id);
+                                  onFeedback('ok', 'Laporan izin keluar dihapus.');
+                                  await loadData();
+                                },
+                              })
+                            }
+                            className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50"
+                            title="Hapus laporan"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        );
+      })()}
+
       {/* ==================== MODALS ==================== */}
 
       {/* Period Modal */}
@@ -2298,7 +2476,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                 <div className="border border-slate-300 rounded-xl overflow-hidden">
                   <div className="hidden sm:grid grid-cols-[42px_1.25fr_1.25fr_118px] bg-[#093275] text-white text-[11px] font-bold border-b border-slate-300 divide-x divide-[#1E4B94]">
                     <span className="text-center py-2 px-2">No</span>
-                    <span className="py-2 px-2.5">Kegiatan, Sub-Rincian &amp; Link Drive</span>
+                    <span className="py-2 px-2.5">Kegiatan &amp; Sub-Rincian</span>
                     <span className="py-2 px-2.5">Pengaturan Isian (Checklist / Kuantitas)</span>
                     <span className="text-center py-2 px-2">Aksi</span>
                   </div>
@@ -2348,109 +2526,48 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                             className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-medium"
                           />
 
-                          {/* Link Google Drive / Referensi pada Kegiatan utama */}
-                          <div className="flex items-center gap-1.5">
-                            <input
-                              type="text"
-                              value={row.linkUrl}
-                              onChange={(e) => {
-                                const next = [...tplModal.checklistRows];
-                                next[idx] = { ...next[idx], linkUrl: e.target.value };
-                                setTplModal({ ...tplModal, checklistRows: next });
-                              }}
-                              placeholder="Link Google Drive / Referensi kegiatan (opsional)"
-                              className="w-full px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px]"
-                            />
-                            {normalizeSafeDocUrl(row.linkUrl) && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setDocPreview({
-                                    url: normalizeSafeDocUrl(row.linkUrl),
-                                    title: row.kegiatan || `Kegiatan ${idx + 1}`,
-                                  })
-                                }
-                                className="px-2 py-1 rounded-lg bg-blue-50 border border-blue-200 text-[#093275] text-[10px] font-bold shrink-0 hover:bg-blue-100"
-                              >
-                                Preview
-                              </button>
-                            )}
-                          </div>
-
                           {/* Sub-rincian kotak-kotak */}
                           <div className="space-y-1.5">
-                            {row.subItems.map((sub, sIdx) => {
-                              const safeSubUrl = normalizeSafeDocUrl(sub.linkUrl);
-                              return (
-                                <div
-                                  key={sIdx}
-                                  className="rounded-lg border border-slate-300 bg-white p-2 space-y-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
-                                >
-                                  <div className="flex items-center gap-1.5">
-                                    <span className="text-[10px] font-bold text-[#093275] shrink-0">
-                                      Rincian {sIdx + 1}:
-                                    </span>
-                                    <input
-                                      type="text"
-                                      value={sub.label}
-                                      onChange={(e) => {
-                                        const next = [...tplModal.checklistRows];
-                                        const nextSubs = [...next[idx].subItems];
-                                        nextSubs[sIdx] = { ...nextSubs[sIdx], label: e.target.value };
-                                        next[idx] = { ...next[idx], subItems: nextSubs };
-                                        setTplModal({ ...tplModal, checklistRows: next });
-                                      }}
-                                      placeholder="Misal: Lantai 1, Dapur, Teras..."
-                                      className="w-full px-2 py-1 rounded-md border border-slate-200 text-[11px]"
-                                    />
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        const next = [...tplModal.checklistRows];
-                                        next[idx] = {
-                                          ...next[idx],
-                                          subItems: next[idx].subItems.filter((_, k) => k !== sIdx),
-                                        };
-                                        setTplModal({ ...tplModal, checklistRows: next });
-                                      }}
-                                      className="p-1 rounded text-red-500 hover:bg-red-50 shrink-0"
-                                      title="Hapus sub-rincian"
-                                    >
-                                      <Trash2 className="w-3 h-3" />
-                                    </button>
-                                  </div>
-                                  <div className="flex items-center gap-1.5">
-                                    <input
-                                      type="text"
-                                      value={sub.linkUrl || ''}
-                                      onChange={(e) => {
-                                        const next = [...tplModal.checklistRows];
-                                        const nextSubs = [...next[idx].subItems];
-                                        nextSubs[sIdx] = { ...nextSubs[sIdx], linkUrl: e.target.value };
-                                        next[idx] = { ...next[idx], subItems: nextSubs };
-                                        setTplModal({ ...tplModal, checklistRows: next });
-                                      }}
-                                      placeholder="Link Google Drive sub-rincian (opsional)"
-                                      className="w-full px-2 py-1 rounded-md border border-slate-200 text-[10px] bg-slate-50/70"
-                                    />
-                                    {safeSubUrl && (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setDocPreview({
-                                            url: safeSubUrl,
-                                            title: `${row.kegiatan || 'Kegiatan'} — ${sub.label || `Rincian ${sIdx + 1}`}`,
-                                          })
-                                        }
-                                        className="px-2 py-1 rounded bg-blue-50 border border-blue-200 text-[#093275] text-[10px] font-bold shrink-0 hover:bg-blue-100"
-                                      >
-                                        Preview
-                                      </button>
-                                    )}
-                                  </div>
+                            {row.subItems.map((sub, sIdx) => (
+                              <div
+                                key={sIdx}
+                                className="rounded-lg border border-slate-300 bg-white p-2 shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
+                              >
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-[10px] font-bold text-[#093275] shrink-0">
+                                    Rincian {sIdx + 1}:
+                                  </span>
+                                  <input
+                                    type="text"
+                                    value={sub.label}
+                                    onChange={(e) => {
+                                      const next = [...tplModal.checklistRows];
+                                      const nextSubs = [...next[idx].subItems];
+                                      nextSubs[sIdx] = { ...nextSubs[sIdx], label: e.target.value };
+                                      next[idx] = { ...next[idx], subItems: nextSubs };
+                                      setTplModal({ ...tplModal, checklistRows: next });
+                                    }}
+                                    placeholder="Misal: Lantai 1, Dapur, Teras..."
+                                    className="w-full px-2 py-1 rounded-md border border-slate-200 text-[11px]"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const next = [...tplModal.checklistRows];
+                                      next[idx] = {
+                                        ...next[idx],
+                                        subItems: next[idx].subItems.filter((_, k) => k !== sIdx),
+                                      };
+                                      setTplModal({ ...tplModal, checklistRows: next });
+                                    }}
+                                    className="p-1 rounded text-red-500 hover:bg-red-50 shrink-0"
+                                    title="Hapus sub-rincian"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                  </button>
                                 </div>
-                              );
-                            })}
+                              </div>
+                            ))}
                             <button
                               type="button"
                               onClick={() => {

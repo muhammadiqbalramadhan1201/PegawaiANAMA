@@ -82,6 +82,12 @@ export const DEFAULT_NOTIFICATION_CONTROLS: NotificationControlSettings = {
       'Izin, Cuti & Pelimpahan Tugas',
       'Notifikasi persetujuan/penolakan izin & cuti serta pelimpahan tugas ke pengganti.'
     ),
+    izin_keluar: makeDefaultCategory(
+      'izin_keluar',
+      "Izin Keluar Ma'had",
+      "Notifikasi laporan izin keluar Ma'had pegawai yang dikirim khusus ke daftar pegawai penerima terpilih.",
+      { recipientStaffIds: [] }
+    ),
     periode_kinerja: makeDefaultCategory(
       'periode_kinerja',
       'Periode Kinerja & Rapot',
@@ -139,6 +145,13 @@ export function mergeNotificationControls(raw: Partial<NotificationControlSettin
         : def.daysBefore,
       activeStartTime: normalizeHhmm(inc.activeStartTime, def.activeStartTime),
       activeEndTime: normalizeHhmm(inc.activeEndTime, def.activeEndTime),
+      ...(key === 'izin_keluar' || Array.isArray(inc.recipientStaffIds)
+        ? {
+            recipientStaffIds: Array.isArray(inc.recipientStaffIds)
+              ? Array.from(new Set(inc.recipientStaffIds.map((id) => sanitizeId(String(id))).filter(Boolean)))
+              : def.recipientStaffIds || [],
+          }
+        : {}),
     };
   }
 

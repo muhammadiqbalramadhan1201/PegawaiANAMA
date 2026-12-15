@@ -50,6 +50,7 @@ const CATEGORY_ORDER: NotificationCategoryKey[] = [
   'tanggal_penting',
   'pengumuman',
   'izin_cuti',
+  'izin_keluar',
   'periode_kinerja',
   'tugas_kinerja',
   'pengingat_absensi',
@@ -459,6 +460,70 @@ export const AdminKontrolNotif: React.FC<AdminKontrolNotifProps> = ({ staffList,
                         className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono-tabular"
                       />
                     </div>
+
+                    {key === 'izin_keluar' && (
+                      <div className="sm:col-span-2 lg:col-span-4 pt-2 border-t border-slate-100 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <span className="block text-[11px] font-bold text-[#093275]">
+                              Pegawai Penerima Notifikasi Izin Keluar Ma&apos;had ({(rule.recipientStaffIds || []).length} dipilih)
+                            </span>
+                            <span className="block text-[10px] text-[#6B7280]">
+                              Saat ada pegawai mengirim laporan Izin Keluar Ma&apos;had, notifikasi aplikasi &amp; Push PWA dikirim khusus ke pegawai yang dicentang di bawah ini.
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateCategoryRule('izin_keluar', {
+                                  recipientStaffIds: activeStaff.map((s) => s.id),
+                                })
+                              }
+                              className="px-2 py-1 rounded-lg bg-blue-50 text-[#093275] border border-blue-200 text-[10px] font-bold hover:bg-blue-100"
+                            >
+                              Pilih Semua
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => updateCategoryRule('izin_keluar', { recipientStaffIds: [] })}
+                              className="px-2 py-1 rounded-lg bg-slate-100 text-[#4B5563] border border-slate-200 text-[10px] font-bold hover:bg-slate-200"
+                            >
+                              Kosongkan
+                            </button>
+                          </div>
+                        </div>
+                        <div className="max-h-40 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 p-2 rounded-xl border border-slate-200 bg-slate-50/70">
+                          {activeStaff.map((s) => {
+                            const selectedRecipients = rule.recipientStaffIds || [];
+                            const checked = selectedRecipients.includes(s.id);
+                            return (
+                              <label
+                                key={s.id}
+                                className={`flex items-center gap-2 px-2 py-1.5 rounded-lg border cursor-pointer text-[11px] ${
+                                  checked
+                                    ? 'bg-blue-50 border-blue-300 text-[#093275] font-semibold'
+                                    : 'bg-white border-slate-200 text-[#1F2937] hover:bg-slate-50'
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => {
+                                    const next = checked
+                                      ? selectedRecipients.filter((id) => id !== s.id)
+                                      : [...selectedRecipients, s.id];
+                                    updateCategoryRule('izin_keluar', { recipientStaffIds: next });
+                                  }}
+                                />
+                                <span className="truncate">{s.namaLengkap}</span>
+                                <span className="text-[10px] text-[#6B7280] shrink-0">({s.jabatan || s.jenisPegawai})</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
 
                     {supportsDaysBefore && (
                       <div className="sm:col-span-2 lg:col-span-4 pt-1">

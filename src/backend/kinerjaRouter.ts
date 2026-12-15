@@ -2,6 +2,7 @@ import type { DbAdapter } from './db';
 import type {
   BeritaAcaraRecord,
   DayKey,
+  IzinKeluarRecord,
   KinerjaAccessEntry,
   KinerjaHistoryItem,
   KinerjaModuleConfig,
@@ -387,10 +388,28 @@ function mapAccessRow(row: Record<string, unknown>): KinerjaAccessEntry {
     pelihatTargetStaffIds: safeParse<string[]>(row.pelihatTargetStaffIdsJson, [])
       .map((id) => String(id).trim())
       .filter(Boolean),
+    izinKeluar: Boolean(row.izinKeluar),
     statusAktif: Boolean(row.statusAktif),
     catatanAdmin: String(row.catatanAdmin || ''),
     updatedAt: String(row.updatedAt || ''),
     updatedBy: String(row.updatedBy || ''),
+  };
+}
+
+function mapIzinKeluarRow(row: Record<string, unknown>): IzinKeluarRecord {
+  return {
+    id: String(row.id),
+    staffId: String(row.staffId || ''),
+    staffNama: String(row.staffNama || ''),
+    staffJabatan: String(row.staffJabatan || ''),
+    tanggal: String(row.tanggal || ''),
+    keperluan: String(row.keperluan || ''),
+    jamMulai: String(row.jamMulai || ''),
+    jamSelesai: String(row.jamSelesai || ''),
+    durasiMenit: Number(row.durasiMenit || 0),
+    pelimpahanTugas: String(row.pelimpahanTugas || ''),
+    createdAt: String(row.createdAt || ''),
+    updatedAt: String(row.updatedAt || ''),
   };
 }
 
@@ -410,6 +429,7 @@ function defaultAccessForStaff(staffId: string): KinerjaAccessEntry {
     pelihatProker: false,
     pelihatLpj: false,
     pelihatTargetStaffIds: [],
+    izinKeluar: false,
     statusAktif: true,
     catatanAdmin: '',
   };
@@ -629,6 +649,7 @@ export async function handleKinerjaApiRequest(
       pelihatProker: access.statusAktif && Boolean(access.pelihatProker),
       pelihatLpj: access.statusAktif && Boolean(access.pelihatLpj),
       pelihatTargetStaffIds: access.statusAktif ? (access.pelihatTargetStaffIds || []) : [],
+      izinKeluar: access.statusAktif && Boolean(access.izinKeluar),
     };
     return jsonRes({
       access: effective,
@@ -672,8 +693,8 @@ export async function handleKinerjaApiRequest(
             `INSERT OR REPLACE INTO kinerjaAccess (
               staffId, jurnalMengajar, kontrolKerja, kpi, programKerja, lpj, rab, rapotKinerja,
               verifikatorId, pelihatJurnal, pelihatKontrol, pelihatKpi, pelihatProker, pelihatLpj, pelihatRab,
-              pelihatTargetStaffIdsJson, statusAktif, catatanAdmin, updatedAt, updatedBy
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+              pelihatTargetStaffIdsJson, izinKeluar, statusAktif, catatanAdmin, updatedAt, updatedBy
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           )
           .bind(
             sanitizeId(e.staffId),
@@ -692,6 +713,7 @@ export async function handleKinerjaApiRequest(
             e.pelihatLpj ? 1 : 0,
             0,
             JSON.stringify(pelihatTargetIds),
+            e.izinKeluar ? 1 : 0,
             e.statusAktif !== false ? 1 : 0,
             String(e.catatanAdmin || '').slice(0, 300),
             nowIso,
@@ -3398,6 +3420,7 @@ export async function handleKinerjaApiRequest(
         prokerPendingOpen,
         lpjCount: myLpjs.length,
         lpjPendingOpen,
+        izinKeluarAllowed: !isFreelanceStaff && access.statusAktif && Boolean(access.izinKeluar),
       },
       pendingTasks,
       supervisoryAccess: {
@@ -3407,6 +3430,143 @@ export async function handleKinerjaApiRequest(
       },
       adminStats,
     });
+  }
+
+  // ==========================================================
+  // 10. IZIN KELUAR MA'HAD
+  // ==========================================================
+  if (method === 'GET' && path === '/api/kinerja/izin-keluar') {
+    const scope = url.searchParams.get('scope') || 'mine';
+    if (scope === 'all') {
+      if (!isAdmin) return errRes('Akses khusus Administrator.', 403);
+      const rows = await db
+        .prepare('SELECT * FROM izinKeluarLogs ORDER BY tanggal DESC, createdAt DESC')
+        .all<Record<string, unknown>>();
+      return jsonRes(rows.results.map(mapIzinKeluarRow));
+    }
+    const rows = await db
+      .prepare('SELECT * FROM izinKeluarLogs WHERE staffId = ? ORDER BY tanggal DESC, createdAt DESC')
+      .bind(currentStaff.id)
+      .all<Record<string, unknown>>();
+    return jsonRes(rows.results.map(mapIzinKeluarRow));
+  }
+
+  if (method === 'POST' && path === '/api/kinerja/izin-keluar') {
+    if (currentStaff.jenisPegawai === 'Pegawai Freelance') {
+      return errRes("Fitur Izin Keluar Ma'had tidak tersedia untuk Pegawai Freelance.", 403);
+    }
+    const accRow = await db
+      .prepare('SELECT statusAktif, izinKeluar FROM kinerjaAccess WHERE staffId = ? LIMIT 1')
+      .bind(currentStaff.id)
+      .first<{ statusAktif: number; izinKeluar?: number }>();
+    if (!accRow || !accRow.statusAktif || !accRow.izinKeluar) {
+      return errRes("Fitur Izin Keluar Ma'had belum diaktifkan untuk akun Anda.", 403);
+    }
+
+    const body = await readJsonBody<{
+      tanggal?: string;
+      keperluan?: string;
+      jamMulai?: string;
+      jamSelesai?: string;
+      pelimpahanTugas?: string;
+    }>(request);
+
+    const tanggal = String(body.tanggal || '').trim();
+    const keperluan = String(body.keperluan || '').trim().slice(0, 800);
+    const jamMulai = String(body.jamMulai || '').trim();
+    const jamSelesai = String(body.jamSelesai || '').trim();
+    const pelimpahanTugas = String(body.pelimpahanTugas || '').trim().slice(0, 800);
+
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal)) {
+      return errRes('Tanggal izin keluar wajib diisi dengan format yang benar.');
+    }
+    if (!keperluan) {
+      return errRes("Keperluan keluar Ma'had wajib diisi.");
+    }
+    if (!/^\d{2}:\d{2}$/.test(jamMulai) || !/^\d{2}:\d{2}$/.test(jamSelesai)) {
+      return errRes('Jam mulai dan jam selesai keluar wajib diisi (HH:MM).');
+    }
+    const [sh, sm] = jamMulai.split(':').map(Number);
+    const [eh, em] = jamSelesai.split(':').map(Number);
+    if (sh > 23 || sm > 59 || eh > 23 || em > 59) {
+      return errRes('Format jam mulai atau jam selesai tidak valid.');
+    }
+    const startMin = sh * 60 + sm;
+    const endMin = eh * 60 + em;
+    if (endMin <= startMin) {
+      return errRes('Jam selesai keluar harus lebih besar dari jam mulai.');
+    }
+    const durasiMenit = endMin - startMin;
+    if (!pelimpahanTugas) {
+      return errRes('Pelimpahan tugas wajib diisi (atau tulis keterangan kondisi tugas).');
+    }
+
+    const id = generateId('izk');
+    const nowIso = nowInfo.isoNow;
+    await db
+      .prepare(
+        `INSERT INTO izinKeluarLogs (
+          id, staffId, staffNama, staffJabatan, tanggal, keperluan,
+          jamMulai, jamSelesai, durasiMenit, pelimpahanTugas, createdAt, updatedAt
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        id,
+        currentStaff.id,
+        currentStaff.namaLengkap,
+        currentStaff.jabatan || '',
+        tanggal,
+        keperluan,
+        jamMulai,
+        jamSelesai,
+        durasiMenit,
+        pelimpahanTugas,
+        nowIso,
+        nowIso
+      )
+      .run();
+
+    const controls = await getNotificationControls(db);
+    const recipientIds = (controls.categories.izin_keluar?.recipientStaffIds || [])
+      .map((sid) => sanitizeId(String(sid)))
+      .filter((sid) => Boolean(sid));
+    if (recipientIds.length > 0) {
+      const jamDur = Math.floor(durasiMenit / 60);
+      const sisaMin = durasiMenit % 60;
+      const durasiLabel =
+        jamDur > 0 && sisaMin > 0
+          ? `${jamDur} jam ${sisaMin} menit`
+          : jamDur > 0
+            ? `${jamDur} jam`
+            : `${sisaMin} menit`;
+      await dispatchNotificationEvent(db, env, {
+        category: 'izin_keluar',
+        staffIds: recipientIds,
+        title: `Laporan Izin Keluar: ${currentStaff.namaLengkap}`,
+        message: `${formatTanggalID(tanggal)} (${jamMulai}–${jamSelesai} WIB · ${durasiLabel}) · Keperluan: ${keperluan} · Pelimpahan: ${pelimpahanTugas}`,
+        type: 'IZIN_KELUAR',
+        targetMenu: 'dashboard',
+        tag: `izin-keluar-${id}`,
+        createdBy: currentStaff.id,
+      });
+    }
+
+    return jsonRes({ ok: true, id, durasiMenit });
+  }
+
+  if (method === 'DELETE' && path.startsWith('/api/kinerja/izin-keluar/')) {
+    const id = sanitizeId(path.split('/').pop() || '');
+    if (!id) return errRes('ID laporan tidak valid.');
+    const existing = await db
+      .prepare('SELECT id, staffId FROM izinKeluarLogs WHERE id = ? LIMIT 1')
+      .bind(id)
+      .first<{ id: string; staffId: string }>();
+    if (!existing) return errRes('Laporan izin keluar tidak ditemukan.', 404);
+    if (!isAdmin && existing.staffId !== currentStaff.id) {
+      return errRes('Anda tidak memiliki izin menghapus laporan ini.', 403);
+    }
+    await db.prepare('DELETE FROM izinKeluarLogs WHERE id = ?').bind(id).run();
+    return jsonRes({ ok: true });
   }
 
   return null;
