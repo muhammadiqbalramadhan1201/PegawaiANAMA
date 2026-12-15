@@ -797,6 +797,7 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
             staffList={staffList}
             journals={journals}
             initialSubtab={kinerjaInitialSubtab}
+            onRefresh={loadAllData}
             onFeedback={handleFeedback}
           />
         )}

@@ -10,7 +10,7 @@ import {
   Loader2,
   X,
 } from 'lucide-react';
-import { normalizeSafeDocUrl } from '../lib/utils';
+import { getGoogleDriveEmbedInfo, normalizeSafeDocUrl } from '../lib/utils';
 
 export interface DokumentasiPreviewItem {
   url: string;
@@ -24,16 +24,7 @@ interface DokumentasiModalProps {
 }
 
 function getGoogleDrivePreviewUrl(rawUrl: string): string | null {
-  try {
-    const parsed = new URL(rawUrl);
-    if (!parsed.hostname.toLowerCase().includes('drive.google.com')) return null;
-    const matchPath = parsed.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
-    const id = matchPath?.[1] || parsed.searchParams.get('id');
-    if (!id) return null;
-    return `https://drive.google.com/file/d/${encodeURIComponent(id)}/preview`;
-  } catch {
-    return null;
-  }
+  return getGoogleDriveEmbedInfo(rawUrl).embedUrl;
 }
 
 function isLikelyImageUrl(rawUrl: string): boolean {

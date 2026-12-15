@@ -55,8 +55,10 @@ import {
   type DashboardSummaryResponse,
 } from '../../lib/apiService';
 import {
+  formatJournalTimeRange,
   formatTanggalID,
   getAcademicYearOptions,
+  getGoogleDriveEmbedInfo,
   getJakartaDateParts,
   getStatusBadgeClass,
   NAMA_BULAN,
@@ -86,7 +88,7 @@ import {
   isKontrolScheduledForDate,
   isPeriodWritable,
 } from './KinerjaPeriodUtils';
-import { parseKontrolChecklistItem } from '../../lib/kontrolChecklist';
+import { extractInlineHttpUrl, parseKontrolChecklistItem } from '../../lib/kontrolChecklist';
 import { KinerjaRapotView } from './KinerjaRapotView';
 import { DokumentasiModal, type DokumentasiPreviewItem } from '../DokumentasiModal';
 import { SignaturePadModal } from '../SignaturePadModal';
@@ -251,6 +253,8 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
     checkedItems: boolean[];
     itemSelections: Array<'yes' | 'no' | null>;
     itemValues: Array<number | null>;
+    itemNotes: string[];
+    subItemChecks: boolean[][];
     catatan: string;
     dokumentasiUrl: string;
     locked: boolean;
@@ -803,6 +807,8 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
         periodKey: kkModal.periodKey,
         checkedItems: kkModal.checkedItems,
         itemValues: kkModal.itemValues,
+        itemNotes: kkModal.itemNotes,
+        subItemChecks: kkModal.subItemChecks,
         catatan: kkModal.catatan,
         dokumentasiUrl: kkModal.dokumentasiUrl,
       });
@@ -1248,6 +1254,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                   <tr>
                     <th className="py-2 px-2.5 whitespace-nowrap">Tanggal</th>
                     <th className="py-2 px-2.5 whitespace-nowrap">Jam</th>
+                    <th className="py-2 px-2.5 whitespace-nowrap">Santri Kelas</th>
                     <th className="py-2 px-2.5 whitespace-nowrap">Mata Pelajaran</th>
                     <th className="py-2 px-2.5">Materi Pelajaran</th>
                     <th className="py-2 px-2.5 whitespace-nowrap">Absen Santri</th>
@@ -1261,7 +1268,10 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                         {formatTanggalID(j.tanggalMengajar)}
                       </td>
                       <td className="py-2 px-2.5 font-mono-tabular whitespace-nowrap text-[#093275] font-semibold">
-                        {j.jamMulai}-{j.jamSelesai}
+                        {formatJournalTimeRange(j.jamMulai, j.jamSelesai)}
+                      </td>
+                      <td className="py-2 px-2.5 font-medium text-[#374151] whitespace-nowrap">
+                        {j.santriKelas || '-'}
                       </td>
                       <td className="py-2 px-2.5 font-bold text-[#1F2937] whitespace-nowrap">{j.mataPelajaran}</td>
                       <td className="py-2 px-2.5 text-[#374151] min-w-[180px]">{j.materiPelajaran}</td>
@@ -1457,6 +1467,11 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                                         : 0;
                                   })
                                 : tpl.checklist.map(() => null),
+                              itemNotes: tpl.checklist.map((_, i) => log?.itemNotes?.[i] || ''),
+                              subItemChecks: tpl.checklist.map((raw, i) => {
+                                const parsed = parseKontrolChecklistItem(raw);
+                                return parsed.subItems.map((_, si) => Boolean(log?.subItemChecks?.[i]?.[si]));
+                              }),
                               catatan: log?.catatan || '',
                               dokumentasiUrl: log?.dokumentasiUrl || '',
                               locked: Boolean(log),
@@ -2410,6 +2425,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                         <th className="py-2 px-3">Tanggal</th>
                         <th className="py-2 px-3">Pengajar</th>
                         <th className="py-2 px-3">Jam</th>
+                        <th className="py-2 px-3">Santri Kelas</th>
                         <th className="py-2 px-3">Mata Pelajaran</th>
                         <th className="py-2 px-3">Materi</th>
                         <th className="py-2 px-3">Absen Santri</th>
@@ -2421,8 +2437,9 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                           <td className="py-2 px-3 font-mono-tabular whitespace-nowrap">{formatTanggalID(j.tanggalMengajar)}</td>
                           <td className="py-2 px-3 font-semibold text-[#1F2937]">{j.namaPengajar}</td>
                           <td className="py-2 px-3 font-mono-tabular text-[#093275] font-semibold whitespace-nowrap">
-                            {j.jamMulai}-{j.jamSelesai}
+                            {formatJournalTimeRange(j.jamMulai, j.jamSelesai)}
                           </td>
+                          <td className="py-2 px-3 font-medium text-[#374151] whitespace-nowrap">{j.santriKelas || '-'}</td>
                           <td className="py-2 px-3 font-bold text-[#1F2937]">{j.mataPelajaran}</td>
                           <td className="py-2 px-3 text-[#374151] min-w-[180px]">{j.materiPelajaran}</td>
                           <td className="py-2 px-3 text-[#6B7280]">{j.santriAbsen || 'Nihil'}</td>
@@ -2659,8 +2676,8 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
 
       {/* Kontrol Kerja Execution Modal */}
       {kkModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 sm:p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
             <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <button
@@ -2682,7 +2699,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <form onSubmit={handleSaveKontrolKerja} className="p-5 overflow-y-auto space-y-4 text-xs">
+            <form onSubmit={handleSaveKontrolKerja} className="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs">
               {kkModal.locked && (
                 <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 flex items-start gap-2">
                   <Lock className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
@@ -2700,20 +2717,167 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
               )}
 
               <div className="space-y-2">
-                <p className="font-bold text-[#1F2937]">Daftar Kegiatan &amp; Checklist:</p>
-                <div className="border border-slate-300 rounded-xl overflow-hidden">
-                  <table className="w-full border-collapse text-xs text-left">
+                <p className="font-bold text-[#1F2937]">Daftar Kegiatan, Checklist &amp; Catatan:</p>
+                <div className="border border-slate-300 rounded-xl overflow-x-auto">
+                  <table className="w-full min-w-[660px] border-collapse text-xs text-left">
                     <thead className="bg-[#093275] text-white">
                       <tr>
-                        <th className="py-2 px-3 w-10 text-center border border-[#1E4B94]">No</th>
+                        <th className="py-2 px-2.5 w-10 text-center border border-[#1E4B94]">No</th>
                         <th className="py-2 px-3 border border-[#1E4B94]">Kegiatan</th>
-                        <th className="py-2 px-3 text-center border border-[#1E4B94]">Checklist</th>
+                        <th className="py-2 px-3 w-48 text-center border border-[#1E4B94]">Checklist</th>
+                        <th className="py-2 px-3 w-52 border border-[#1E4B94]">Catatan</th>
                       </tr>
                     </thead>
                     <tbody>
                       {kkModal.template.checklist.map((raw, idx) => {
-                        const rowBgClass = idx % 2 === 0 ? 'bg-white' : 'bg-slate-100';
+                        const rowBgClass = idx % 2 === 0 ? 'bg-white' : 'bg-slate-50';
                         const parsed = parseKontrolChecklistItem(raw);
+                        const itemInlineUrl = parsed.linkUrl || extractInlineHttpUrl(parsed.kegiatan);
+                        const itemDrive = itemInlineUrl ? getGoogleDriveEmbedInfo(itemInlineUrl) : { isGoogleDrive: false, embedUrl: null, label: '' };
+                        const itemNoteVal = kkModal.itemNotes[idx] || '';
+
+                        const renderKegiatanCell = () => (
+                          <div className="space-y-2">
+                            <div>
+                              <p className="font-semibold text-[#1F2937]">{parsed.kegiatan}</p>
+                              {parsed.mode === 'quantity' && (
+                                <p className="text-[10px] text-[#6B7280] mt-0.5">
+                                  Target maksimal: {parsed.maxQuantity}
+                                  {parsed.satuan ? ` ${parsed.satuan}` : ''}
+                                </p>
+                              )}
+                            </div>
+
+                            {itemInlineUrl && (
+                              <div className="rounded-lg border border-blue-200 bg-blue-50/50 p-2 space-y-1.5">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="text-[10px] font-bold text-[#093275]">
+                                    {itemDrive.isGoogleDrive ? `${itemDrive.label} (Tampil Langsung)` : 'Tautan Referensi'}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setDocPreview({
+                                        url: itemInlineUrl,
+                                        title: parsed.kegiatan,
+                                      })
+                                    }
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#093275] text-white text-[10px] font-bold hover:bg-[#062152]"
+                                  >
+                                    <ExternalLink className="w-3 h-3" />
+                                    Perbesar
+                                  </button>
+                                </div>
+                                {itemDrive.embedUrl && (
+                                  <iframe
+                                    src={itemDrive.embedUrl}
+                                    title={`Preview ${parsed.kegiatan}`}
+                                    loading="lazy"
+                                    allow="autoplay"
+                                    className="w-full h-44 rounded-lg border border-slate-200 bg-white"
+                                  />
+                                )}
+                              </div>
+                            )}
+
+                            {parsed.subItems.length > 0 && (
+                              <div className="grid grid-cols-1 gap-1.5 pt-0.5">
+                                {parsed.subItems.map((sub, sIdx) => {
+                                  const subChecked = Boolean(kkModal.subItemChecks[idx]?.[sIdx]);
+                                  const subUrl = sub.linkUrl || extractInlineHttpUrl(sub.label);
+                                  const subDrive = subUrl ? getGoogleDriveEmbedInfo(subUrl) : { isGoogleDrive: false, embedUrl: null, label: '' };
+                                  return (
+                                    <div
+                                      key={sIdx}
+                                      className={`rounded-lg border p-2 space-y-1.5 transition-colors ${
+                                        subChecked
+                                          ? 'border-emerald-300 bg-emerald-50/40'
+                                          : 'border-slate-300 bg-white'
+                                      }`}
+                                    >
+                                      <label className={`flex items-start gap-2 ${kkModal.locked ? 'cursor-default' : 'cursor-pointer'}`}>
+                                        <input
+                                          type="checkbox"
+                                          checked={subChecked}
+                                          disabled={kkModal.locked}
+                                          onChange={(e) => {
+                                            if (kkModal.locked) return;
+                                            const nextSubs = kkModal.subItemChecks.map((arr) => [...arr]);
+                                            while (nextSubs.length <= idx) nextSubs.push([]);
+                                            const rowArr = [...(nextSubs[idx] || [])];
+                                            while (rowArr.length < parsed.subItems.length) rowArr.push(false);
+                                            rowArr[sIdx] = e.target.checked;
+                                            nextSubs[idx] = rowArr;
+                                            setKkModal({ ...kkModal, subItemChecks: nextSubs });
+                                          }}
+                                          className="mt-0.5 w-3.5 h-3.5 accent-[#093275] shrink-0"
+                                        />
+                                        <span className="text-[11px] font-semibold text-[#1F2937] leading-snug">
+                                          {sub.label}
+                                        </span>
+                                      </label>
+                                      {subUrl && (
+                                        <div className="pl-5 space-y-1.5">
+                                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                            <span className="text-[10px] font-bold text-[#093275]">
+                                              {subDrive.isGoogleDrive ? `${subDrive.label} (Preview Langsung)` : 'Tautan Sub-Rincian'}
+                                            </span>
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                setDocPreview({
+                                                  url: subUrl,
+                                                  title: `${parsed.kegiatan} — ${sub.label}`,
+                                                })
+                                              }
+                                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-[#093275] text-[10px] font-bold hover:bg-blue-100"
+                                            >
+                                              <Eye className="w-3 h-3" />
+                                              Buka Penuh
+                                            </button>
+                                          </div>
+                                          {subDrive.embedUrl && (
+                                            <iframe
+                                              src={subDrive.embedUrl}
+                                              title={`Preview ${sub.label}`}
+                                              loading="lazy"
+                                              allow="autoplay"
+                                              className="w-full h-40 rounded-lg border border-slate-200 bg-white"
+                                            />
+                                          )}
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        );
+
+                        const renderNoteCell = () => (
+                          <td className="py-2.5 px-2.5 border border-slate-300 align-top">
+                            {kkModal.locked ? (
+                              <p className="text-[11px] text-[#374151] whitespace-pre-wrap">
+                                {itemNoteVal || '-'}
+                              </p>
+                            ) : (
+                              <textarea
+                                rows={2}
+                                value={itemNoteVal}
+                                onChange={(e) => {
+                                  const nextNotes = [...kkModal.itemNotes];
+                                  while (nextNotes.length <= idx) nextNotes.push('');
+                                  nextNotes[idx] = e.target.value;
+                                  setKkModal({ ...kkModal, itemNotes: nextNotes });
+                                }}
+                                placeholder="Catatan (mis. santri terlambat, kendala...)"
+                                className="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] focus:border-[#093275] outline-none"
+                              />
+                            )}
+                          </td>
+                        );
+
                         if (parsed.mode === 'quantity') {
                           const rawQty = kkModal.itemValues[idx];
                           const numQty =
@@ -2730,15 +2894,9 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                               : null;
 
                           return (
-                            <tr key={`${idx}_${raw}`} className={`${rowBgClass} hover:bg-blue-50/40`}>
-                              <td className="py-2.5 px-3 text-center font-mono-tabular text-[#4B5563] border border-slate-300">{idx + 1}</td>
-                              <td className="py-2.5 px-3 border border-slate-300">
-                                <p className="font-medium text-[#1F2937]">{parsed.kegiatan}</p>
-                                <p className="text-[10px] text-[#6B7280]">
-                                  Target maksimal: {parsed.maxQuantity}
-                                  {parsed.satuan ? ` ${parsed.satuan}` : ''}
-                                </p>
-                              </td>
+                            <tr key={`${idx}_${raw}`} className={`${rowBgClass} align-top`}>
+                              <td className="py-2.5 px-2.5 text-center font-mono-tabular text-[#4B5563] border border-slate-300">{idx + 1}</td>
+                              <td className="py-2.5 px-3 border border-slate-300">{renderKegiatanCell()}</td>
                               <td className="py-2.5 px-3 border border-slate-300">
                                 <div className="flex flex-wrap items-center justify-center gap-2">
                                   {qtySelectOptions ? (
@@ -2827,14 +2985,15 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                                   )}
                                 </div>
                               </td>
+                              {renderNoteCell()}
                             </tr>
                           );
                         }
                         const sel = kkModal.itemSelections[idx] ?? (kkModal.locked ? (kkModal.checkedItems[idx] ? 'yes' : 'no') : null);
                         return (
-                          <tr key={`${idx}_${raw}`} className={`${rowBgClass} hover:bg-blue-50/40`}>
-                            <td className="py-2.5 px-3 text-center font-mono-tabular text-[#4B5563] border border-slate-300">{idx + 1}</td>
-                            <td className="py-2.5 px-3 font-medium text-[#1F2937] border border-slate-300">{parsed.kegiatan}</td>
+                          <tr key={`${idx}_${raw}`} className={`${rowBgClass} align-top`}>
+                            <td className="py-2.5 px-2.5 text-center font-mono-tabular text-[#4B5563] border border-slate-300">{idx + 1}</td>
+                            <td className="py-2.5 px-3 border border-slate-300">{renderKegiatanCell()}</td>
                             <td className="py-2.5 px-3 border border-slate-300">
                               <div className="flex flex-wrap items-center justify-center gap-1.5">
                                 <button
@@ -2878,6 +3037,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                                 </button>
                               </div>
                             </td>
+                            {renderNoteCell()}
                           </tr>
                         );
                       })}
@@ -2888,14 +3048,14 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
 
               <div>
                 <label className="block font-bold mb-1">
-                  Catatan Pelaksanaan {kkModal.template.wajibCatatan ? '*' : '(Opsional)'}
+                  Catatan Pelaksanaan secara umum. {kkModal.template.wajibCatatan ? '*' : '(Opsional)'}
                 </label>
                 <textarea
                   rows={2}
                   disabled={kkModal.locked}
                   value={kkModal.catatan}
                   onChange={(e) => setKkModal({ ...kkModal, catatan: e.target.value })}
-                  placeholder="Tuliskan catatan kondisi atau kendala..."
+                  placeholder="Tuliskan catatan pelaksanaan secara umum..."
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 disabled:bg-slate-50 disabled:text-[#4B5563]"
                 />
               </div>
@@ -2907,20 +3067,32 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                 {kkModal.locked ? (
                   (() => {
                     const safeDoc = normalizeSafeDocUrl(kkModal.dokumentasiUrl);
+                    const driveInfo = safeDoc ? getGoogleDriveEmbedInfo(safeDoc) : { isGoogleDrive: false, embedUrl: null, label: '' };
                     return safeDoc ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDocPreview({
-                            url: safeDoc,
-                            title: `Dokumentasi Kontrol Kerja — ${kkModal.template.nama}`,
-                          })
-                        }
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-blue-200 bg-blue-50 text-[#093275] font-semibold hover:underline"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        Buka Lampiran Dokumentasi
-                      </button>
+                      <div className="space-y-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDocPreview({
+                              url: safeDoc,
+                              title: `Dokumentasi Kontrol Kerja — ${kkModal.template.nama}`,
+                            })
+                          }
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-blue-200 bg-blue-50 text-[#093275] font-semibold hover:underline"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          Buka Lampiran Dokumentasi
+                        </button>
+                        {driveInfo.embedUrl && (
+                          <iframe
+                            src={driveInfo.embedUrl}
+                            title={`Preview ${kkModal.template.nama}`}
+                            loading="lazy"
+                            allow="autoplay"
+                            className="w-full h-56 rounded-xl border border-slate-200 bg-white"
+                          />
+                        )}
+                      </div>
                     ) : (
                       <p className="text-[#6B7280]">Tidak ada lampiran dokumentasi.</p>
                     );
@@ -2931,9 +3103,26 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                       type="text"
                       value={kkModal.dokumentasiUrl}
                       onChange={(e) => setKkModal({ ...kkModal, dokumentasiUrl: e.target.value })}
-                      placeholder="https://... atau unggah file di bawah"
+                      placeholder="https://drive.google.com/... atau unggah file di bawah"
                       className="w-full px-3 py-2 rounded-xl border border-slate-300"
                     />
+                    {(() => {
+                      const draftSafe = normalizeSafeDocUrl(kkModal.dokumentasiUrl);
+                      const draftDrive = draftSafe ? getGoogleDriveEmbedInfo(draftSafe) : { isGoogleDrive: false, embedUrl: null, label: '' };
+                      if (!draftDrive.embedUrl) return null;
+                      return (
+                        <div className="rounded-xl border border-blue-200 bg-blue-50/40 p-2 space-y-1.5">
+                          <p className="text-[10px] font-bold text-[#093275]">Preview Langsung {draftDrive.label}:</p>
+                          <iframe
+                            src={draftDrive.embedUrl}
+                            title="Preview Google Drive"
+                            loading="lazy"
+                            allow="autoplay"
+                            className="w-full h-52 rounded-lg border border-slate-200 bg-white"
+                          />
+                        </div>
+                      );
+                    })()}
                     <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 bg-slate-50 font-semibold cursor-pointer hover:bg-slate-100">
                       <Upload className="w-3.5 h-3.5" />
                       <span>{uploadingDoc ? 'Mengunggah...' : 'Unggah Foto / PDF (Otomatis diperkecil · PDF maks 500KB)'}</span>
@@ -3823,13 +4012,14 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
         const renderLogChecklistDetail = (log: KontrolKerjaLog, tpl?: KontrolKerjaTemplate) => {
           const items = tpl?.checklist || log.checkedItems.map((_, idx) => `Kegiatan ${idx + 1}`);
           return (
-            <div className="border border-slate-300 rounded-xl overflow-hidden bg-white">
-              <table className="w-full border-collapse text-[11px] text-left">
+            <div className="border border-slate-300 rounded-xl overflow-x-auto bg-white">
+              <table className="w-full min-w-[540px] border-collapse text-[11px] text-left">
                 <thead className="bg-slate-200 text-[#1F2937]">
                   <tr>
                     <th className="py-1.5 px-2.5 w-10 text-center border border-slate-300">No</th>
-                    <th className="py-1.5 px-2.5 border border-slate-300">Kegiatan</th>
+                    <th className="py-1.5 px-2.5 border border-slate-300">Kegiatan &amp; Rincian</th>
                     <th className="py-1.5 px-2.5 w-36 text-center border border-slate-300">Isian Pegawai</th>
+                    <th className="py-1.5 px-2.5 w-44 border border-slate-300">Catatan</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -3838,7 +4028,51 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                     const isHighlighted =
                       penilaiKkRekapModal.selectedTemplateId === log.templateId &&
                       penilaiKkRekapModal.highlightKegiatanIndex === idx;
-                    const rowClass = isHighlighted ? 'bg-blue-50' : idx % 2 === 0 ? 'bg-white' : 'bg-slate-100';
+                    const rowClass = isHighlighted ? 'bg-blue-50' : idx % 2 === 0 ? 'bg-white' : 'bg-slate-50';
+                    const itemNote = log.itemNotes?.[idx] || '';
+                    const itemUrl = parsed.linkUrl || extractInlineHttpUrl(parsed.kegiatan);
+                    const renderSubBoxes = () => (
+                      <div className="space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span>{parsed.kegiatan}</span>
+                          {itemUrl && (
+                            <button
+                              type="button"
+                              onClick={() => setDocPreview({ url: itemUrl, title: parsed.kegiatan })}
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-50 border border-blue-200 text-[#093275] text-[10px] font-bold hover:bg-blue-100"
+                            >
+                              <Eye className="w-3 h-3" /> Preview Link
+                            </button>
+                          )}
+                        </div>
+                        {parsed.subItems.length > 0 && (
+                          <div className="grid grid-cols-1 gap-1">
+                            {parsed.subItems.map((sub, sIdx) => {
+                              const subOk = Boolean(log.subItemChecks?.[idx]?.[sIdx]);
+                              const sUrl = sub.linkUrl || extractInlineHttpUrl(sub.label);
+                              return (
+                                <div key={sIdx} className="flex items-center justify-between gap-2 rounded border border-slate-200 bg-white px-2 py-1 text-[10px]">
+                                  <span className={subOk ? 'text-emerald-800 font-semibold' : 'text-[#4B5563]'}>
+                                    {subOk ? '✓ ' : '• '}
+                                    {sub.label}
+                                  </span>
+                                  {sUrl && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setDocPreview({ url: sUrl, title: `${parsed.kegiatan} — ${sub.label}` })}
+                                      className="inline-flex items-center gap-0.5 text-[#093275] font-bold hover:underline shrink-0"
+                                    >
+                                      <Eye className="w-3 h-3" /> Preview
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+
                     if (parsed.mode === 'quantity') {
                       const qVal = Number(log.itemValues?.[idx] ?? (log.checkedItems[idx] ? parsed.maxQuantity : 0));
                       const qPct = parsed.maxQuantity > 0 ? Math.round((qVal / parsed.maxQuantity) * 100) : 0;
@@ -3849,25 +4083,26 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                             ? 'bg-amber-50 text-amber-800 border-amber-200'
                             : 'bg-rose-50 text-rose-700 border-rose-200';
                       return (
-                        <tr key={idx} className={rowClass}>
+                        <tr key={idx} className={`${rowClass} align-top`}>
                           <td className="py-1.5 px-2.5 text-center font-mono-tabular text-[#4B5563] border border-slate-300">{idx + 1}</td>
                           <td className={`py-1.5 px-2.5 font-medium border border-slate-300 ${isHighlighted ? 'text-[#093275] font-bold' : 'text-[#1F2937]'}`}>
-                            {parsed.kegiatan}
+                            {renderSubBoxes()}
                           </td>
                           <td className="py-1.5 px-2.5 text-center border border-slate-300">
                             <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-bold tabular-nums ${badgeCls}`}>
                               {qVal}/{parsed.maxQuantity}{parsed.satuan ? ` ${parsed.satuan}` : ''} ({qPct}%)
                             </span>
                           </td>
+                          <td className="py-1.5 px-2.5 text-[#374151] border border-slate-300 whitespace-pre-wrap">{itemNote || '-'}</td>
                         </tr>
                       );
                     }
                     const checked = Boolean(log.checkedItems[idx]);
                     return (
-                      <tr key={idx} className={rowClass}>
+                      <tr key={idx} className={`${rowClass} align-top`}>
                         <td className="py-1.5 px-2.5 text-center font-mono-tabular text-[#4B5563] border border-slate-300">{idx + 1}</td>
                         <td className={`py-1.5 px-2.5 font-medium border border-slate-300 ${isHighlighted ? 'text-[#093275] font-bold' : 'text-[#1F2937]'}`}>
-                          {parsed.kegiatan}
+                          {renderSubBoxes()}
                         </td>
                         <td className="py-1.5 px-2.5 text-center border border-slate-300">
                           {checked ? (
@@ -3882,6 +4117,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                             </span>
                           )}
                         </td>
+                        <td className="py-1.5 px-2.5 text-[#374151] border border-slate-300 whitespace-pre-wrap">{itemNote || '-'}</td>
                       </tr>
                     );
                   })}

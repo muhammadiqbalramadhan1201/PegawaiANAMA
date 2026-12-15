@@ -615,3 +615,92 @@ export function calculatePeriodWorkHours(params: {
   };
 }
 
+export function getGoogleDriveEmbedInfo(rawUrl?: string): {
+  isGoogleDrive: boolean;
+  embedUrl: string | null;
+  label: string;
+} {
+  const safe = normalizeSafeDocUrl(rawUrl);
+  if (!safe) return { isGoogleDrive: false, embedUrl: null, label: '' };
+  try {
+    const parsed = new URL(safe);
+    const host = parsed.hostname.toLowerCase();
+    if (host.includes('drive.google.com')) {
+      const fileMatch = parsed.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+      const fileId = fileMatch?.[1] || parsed.searchParams.get('id');
+      if (fileId) {
+        return {
+          isGoogleDrive: true,
+          embedUrl: `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/preview`,
+          label: 'Google Drive File',
+        };
+      }
+      const folderMatch = parsed.pathname.match(/\/folders\/([a-zA-Z0-9_-]+)/);
+      if (folderMatch?.[1]) {
+        return {
+          isGoogleDrive: true,
+          embedUrl: `https://drive.google.com/embeddedfolderview?id=${encodeURIComponent(folderMatch[1])}#list`,
+          label: 'Folder Google Drive',
+        };
+      }
+      return { isGoogleDrive: true, embedUrl: null, label: 'Google Drive' };
+    }
+    if (host.includes('docs.google.com')) {
+      const docMatch = parsed.pathname.match(/\/(document|spreadsheets|presentation)\/d\/([a-zA-Z0-9_-]+)/);
+      if (docMatch) {
+        return {
+          isGoogleDrive: true,
+          embedUrl: `https://docs.google.com/${docMatch[1]}/d/${encodeURIComponent(docMatch[2])}/preview`,
+          label: `Google ${docMatch[1] === 'spreadsheets' ? 'Sheets' : docMatch[1] === 'presentation' ? 'Slides' : 'Docs'}`,
+        };
+      }
+      const formMatch = parsed.pathname.match(/\/forms\/d\/(e\/)?([a-zA-Z0-9_-]+)/);
+      if (formMatch) {
+        return {
+          isGoogleDrive: true,
+          embedUrl: `https://docs.google.com/forms/d/${formMatch[1] || ''}${encodeURIComponent(formMatch[2])}/viewform?embedded=true`,
+          label: 'Google Forms',
+        };
+      }
+      return { isGoogleDrive: true, embedUrl: null, label: 'Google Docs' };
+    }
+    return { isGoogleDrive: false, embedUrl: null, label: '' };
+  } catch {
+    return { isGoogleDrive: false, embedUrl: null, label: '' };
+  }
+}
+
+export function formatJournalTimeValue(val: string | number | undefined): string {
+  const s = String(val ?? '').trim();
+  if (!s) return '-';
+  const hm = s.match(/^(\d{1,2}):(\d{2})$/);
+  if (hm) {
+    return `${hm[1].padStart(2, '0')}:${hm[2]}`;
+  }
+  return s;
+}
+
+export function formatJournalTimeRange(
+  start: string | number | undefined,
+  end: string | number | undefined
+): string {
+  const sStr = formatJournalTimeValue(start);
+  const eStr = formatJournalTimeValue(end);
+  if (/^\d{2}:\d{2}$/.test(sStr) && /^\d{2}:\d{2}$/.test(eStr)) {
+    return `${sStr} – ${eStr} WIB`;
+  }
+  return `Jam ${sStr}-${eStr}`;
+}
+
+export function toJournalTimeInputValue(val: string | number | undefined, fallback: string): string {
+  const s = String(val ?? '').trim();
+  const hm = s.match(/^(\d{1,2}):(\d{2})$/);
+  if (hm) {
+    const h = Math.min(23, Math.max(0, Number(hm[1])));
+    const m = Math.min(59, Math.max(0, Number(hm[2])));
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  }
+  return fallback;
+}
+
+

@@ -90,6 +90,7 @@ import {
   normalizeSafeDocUrl,
   parseLocationWithLink,
   sanitizeSafeUrl,
+  toJournalTimeInputValue,
 } from '../lib/utils';
 import type {
   Activity,
@@ -268,10 +269,11 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   // Journal form
   const [jrnTanggal, setJrnTanggal] = useState(getJakartaDateParts().isoDate);
   const [jrnMapel, setJrnMapel] = useState('');
+  const [jrnSantriKelas, setJrnSantriKelas] = useState('');
   const [jrnMateri, setJrnMateri] = useState('');
   const [jrnAbsen, setJrnAbsen] = useState('');
-  const [jrnJamMulai, setJrnJamMulai] = useState(1);
-  const [jrnJamSelesai, setJrnJamSelesai] = useState(2);
+  const [jrnJamMulai, setJrnJamMulai] = useState('07:30');
+  const [jrnJamSelesai, setJrnJamSelesai] = useState('09:00');
   const [jrnTahunAjaran, setJrnTahunAjaran] = useState(getCurrentAcademicYear());
 
   // Kepala Unit note
@@ -1386,8 +1388,12 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
 
   const handleSaveJournal = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!jrnJamMulai || !jrnJamSelesai) {
+      setFeedback({ type: 'err', text: 'Jam mulai dan jam selesai mengajar wajib diisi.' });
+      return;
+    }
     if (jrnJamSelesai < jrnJamMulai) {
-      setFeedback({ type: 'err', text: 'Jam selesai mengajar tidak boleh lebih kecil dari jam mulai.' });
+      setFeedback({ type: 'err', text: 'Jam selesai mengajar tidak boleh lebih awal dari jam mulai.' });
       return;
     }
     setSubmitting(true);
@@ -1401,9 +1407,10 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
           tanggalMengajar: jrnTanggal,
           mataPelajaran: jrnMapel.trim(),
           materiPelajaran: jrnMateri.trim(),
+          santriKelas: jrnSantriKelas.trim(),
           santriAbsen: jrnAbsen.trim(),
-          jamMulai: Number(jrnJamMulai),
-          jamSelesai: Number(jrnJamSelesai),
+          jamMulai: jrnJamMulai,
+          jamSelesai: jrnJamSelesai,
           tahunAjaran: jrnTahunAjaran,
         },
         !editingJournal
@@ -1411,6 +1418,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
       setShowJournalModal(false);
       setEditingJournal(null);
       setJrnMapel('');
+      setJrnSantriKelas('');
       setJrnMateri('');
       setJrnAbsen('');
       setFeedback({ type: 'ok', text: 'Jurnal mengajar berhasil disimpan.' });
@@ -2636,10 +2644,11 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               setEditingJournal(null);
               setJrnTanggal(todayIso);
               setJrnMapel('');
+              setJrnSantriKelas('');
               setJrnMateri('');
               setJrnAbsen('');
-              setJrnJamMulai(1);
-              setJrnJamSelesai(2);
+              setJrnJamMulai('07:30');
+              setJrnJamSelesai('09:00');
               setJrnTahunAjaran(journalYearFilter);
               setShowJournalModal(true);
             }}
@@ -2647,10 +2656,11 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               setEditingJournal(j);
               setJrnTanggal(j.tanggalMengajar);
               setJrnMapel(j.mataPelajaran);
+              setJrnSantriKelas(j.santriKelas || '');
               setJrnMateri(j.materiPelajaran);
               setJrnAbsen(j.santriAbsen || '');
-              setJrnJamMulai(j.jamMulai);
-              setJrnJamSelesai(j.jamSelesai);
+              setJrnJamMulai(toJournalTimeInputValue(j.jamMulai, '07:30'));
+              setJrnJamSelesai(toJournalTimeInputValue(j.jamSelesai, '09:00'));
               setJrnTahunAjaran(j.tahunAjaran);
               setShowJournalModal(true);
             }}
@@ -5157,15 +5167,28 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   </select>
                 </div>
               </div>
-              <div>
-                <label className="block font-bold mb-1">Mata Pelajaran *</label>
-                <input
-                  type="text"
-                  value={jrnMapel}
-                  onChange={(e) => setJrnMapel(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
-                  required
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold mb-1">Santri Kelas *</label>
+                  <input
+                    type="text"
+                    value={jrnSantriKelas}
+                    onChange={(e) => setJrnSantriKelas(e.target.value)}
+                    placeholder="Contoh: Kelas 7A / IX Putra"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Mata Pelajaran *</label>
+                  <input
+                    type="text"
+                    value={jrnMapel}
+                    onChange={(e) => setJrnMapel(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                    required
+                  />
+                </div>
               </div>
               <div>
                 <label className="block font-bold mb-1">Materi Pelajaran *</label>
@@ -5189,26 +5212,22 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold mb-1">Jam ke (mulai) *</label>
+                  <label className="block font-bold mb-1">Jam Mulai (Jam : Menit) *</label>
                   <input
-                    type="number"
-                    min={1}
-                    max={20}
+                    type="time"
                     value={jrnJamMulai}
-                    onChange={(e) => setJrnJamMulai(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                    onChange={(e) => setJrnJamMulai(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono-tabular"
                     required
                   />
                 </div>
                 <div>
-                  <label className="block font-bold mb-1">Sampai jam ke *</label>
+                  <label className="block font-bold mb-1">Jam Selesai (Jam : Menit) *</label>
                   <input
-                    type="number"
-                    min={1}
-                    max={20}
+                    type="time"
                     value={jrnJamSelesai}
-                    onChange={(e) => setJrnJamSelesai(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                    onChange={(e) => setJrnJamSelesai(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono-tabular"
                     required
                   />
                 </div>

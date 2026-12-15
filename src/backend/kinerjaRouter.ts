@@ -217,6 +217,8 @@ function mapLogRow(row: Record<string, unknown>): KontrolKerjaLog {
     periodKey: String(row.periodKey || ''),
     checkedItems: safeParse<boolean[]>(row.checkedItemsJson, []),
     itemValues: safeParse<Array<number | null>>(row.itemValuesJson, []),
+    itemNotes: safeParse<string[]>(row.itemNotesJson, []),
+    subItemChecks: safeParse<boolean[][]>(row.subItemChecksJson, []),
     totalItems: Number(row.totalItems || 0),
     completedItems: Number(row.completedItems || 0),
     persentase: Number(row.persentase || 0),
@@ -1159,6 +1161,8 @@ export async function handleKinerjaApiRequest(
       periodKey?: string;
       checkedItems?: boolean[];
       itemValues?: Array<number | null>;
+      itemNotes?: string[];
+      subItemChecks?: boolean[][];
       catatan?: string;
       dokumentasiUrl?: string;
     }>(request);
@@ -1186,6 +1190,13 @@ export async function handleKinerjaApiRequest(
     const rawValues = Array.isArray(body.itemValues) ? body.itemValues : [];
     const completion = computeKontrolCompletion(tpl.checklist, rawChecked, rawValues);
     const { checkedItems, itemValues, totalItems, completedItems, persentase, allDone } = completion;
+    const itemNotes = Array.from({ length: totalItems }, (_, i) =>
+      String(Array.isArray(body.itemNotes) ? body.itemNotes[i] || '' : '').trim().slice(0, 400)
+    );
+    const subItemChecks = Array.from({ length: totalItems }, (_, i) => {
+      const row = Array.isArray(body.subItemChecks) && Array.isArray(body.subItemChecks[i]) ? body.subItemChecks[i] : [];
+      return row.slice(0, 50).map(Boolean);
+    });
     const catatan = String(body.catatan || '').trim().slice(0, 600);
     const safeDocUrl = body.dokumentasiUrl ? normalizeSafeDocUrl(body.dokumentasiUrl) : '';
     if (body.dokumentasiUrl && !safeDocUrl) {
@@ -1208,9 +1219,10 @@ export async function handleKinerjaApiRequest(
       .prepare(
         `INSERT INTO kontrolKerjaLogs (
           id, templateId, staffId, staffNama, tanggal, periodKey, checkedItemsJson, itemValuesJson,
+          itemNotesJson, subItemChecksJson,
           totalItems, completedItems, persentase, catatan, dokumentasiUrl, status,
           isTerlambat, submittedAt, createdAt, updatedAt
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .bind(
         logId,
@@ -1221,6 +1233,8 @@ export async function handleKinerjaApiRequest(
         periodKey,
         JSON.stringify(checkedItems),
         JSON.stringify(itemValues),
+        JSON.stringify(itemNotes),
+        JSON.stringify(subItemChecks),
         totalItems,
         completedItems,
         persentase,
@@ -1261,6 +1275,8 @@ export async function handleKinerjaApiRequest(
       tanggal?: string;
       checkedItems?: boolean[];
       itemValues?: Array<number | null>;
+      itemNotes?: string[];
+      subItemChecks?: boolean[][];
       catatan?: string;
       dokumentasiUrl?: string;
       isTerlambat?: boolean;
@@ -1280,6 +1296,17 @@ export async function handleKinerjaApiRequest(
         );
     const completion = computeKontrolCompletion(fallbackChecklist, rawChecked, rawValues);
     const { checkedItems, itemValues, totalItems, completedItems, persentase, allDone } = completion;
+    const rawNotes = Array.isArray(body.itemNotes) ? body.itemNotes : (existingLog.itemNotes || []);
+    const itemNotes = Array.from({ length: totalItems }, (_, i) =>
+      String(rawNotes[i] || '').trim().slice(0, 400)
+    );
+    const rawSubChecks = Array.isArray(body.subItemChecks)
+      ? body.subItemChecks
+      : (existingLog.subItemChecks || []);
+    const subItemChecks = Array.from({ length: totalItems }, (_, i) => {
+      const row = Array.isArray(rawSubChecks[i]) ? rawSubChecks[i] : [];
+      return row.slice(0, 50).map(Boolean);
+    });
     const status =
       body.status === 'Selesai' || body.status === 'Sudah Diisi' || body.status === 'Belum Selesai'
         ? body.status
@@ -1298,7 +1325,8 @@ export async function handleKinerjaApiRequest(
     await db
       .prepare(
         `UPDATE kontrolKerjaLogs SET
-          tanggal = ?, checkedItemsJson = ?, itemValuesJson = ?, totalItems = ?, completedItems = ?, persentase = ?,
+          tanggal = ?, checkedItemsJson = ?, itemValuesJson = ?, itemNotesJson = ?, subItemChecksJson = ?,
+          totalItems = ?, completedItems = ?, persentase = ?,
           catatan = ?, dokumentasiUrl = ?, status = ?, isTerlambat = ?, updatedAt = ?
          WHERE id = ?`
       )
@@ -1306,6 +1334,8 @@ export async function handleKinerjaApiRequest(
         tanggal,
         JSON.stringify(checkedItems),
         JSON.stringify(itemValues),
+        JSON.stringify(itemNotes),
+        JSON.stringify(subItemChecks),
         totalItems,
         completedItems,
         persentase,

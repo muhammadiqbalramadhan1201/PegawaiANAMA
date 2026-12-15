@@ -314,9 +314,10 @@ export interface TeachingJournal {
   tanggalMengajar: string;
   mataPelajaran: string;
   materiPelajaran: string;
+  santriKelas?: string;
   santriAbsen?: string;
-  jamMulai: number;
-  jamSelesai: number;
+  jamMulai: string | number;
+  jamSelesai: string | number;
   tahunAjaran: string;
   createdAt?: unknown;
   updatedAt?: unknown;
@@ -518,6 +519,8 @@ export interface KontrolKerjaLog {
   periodKey: string;
   checkedItems: boolean[];
   itemValues?: Array<number | null>;
+  itemNotes?: string[];
+  subItemChecks?: boolean[][];
   totalItems: number;
   completedItems: number;
   persentase: number;

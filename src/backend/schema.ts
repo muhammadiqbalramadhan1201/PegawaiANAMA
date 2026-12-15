@@ -276,9 +276,10 @@ export const SCHEMA_STATEMENTS: string[] = [
     tanggalMengajar TEXT NOT NULL,
     mataPelajaran TEXT NOT NULL,
     materiPelajaran TEXT NOT NULL,
+    santriKelas TEXT NOT NULL DEFAULT '',
     santriAbsen TEXT NOT NULL DEFAULT '',
-    jamMulai INTEGER NOT NULL,
-    jamSelesai INTEGER NOT NULL,
+    jamMulai TEXT NOT NULL,
+    jamSelesai TEXT NOT NULL,
     tahunAjaran TEXT NOT NULL,
     createdAt TEXT NOT NULL,
     updatedAt TEXT NOT NULL
@@ -435,6 +436,8 @@ export const SCHEMA_STATEMENTS: string[] = [
     periodKey TEXT NOT NULL,
     checkedItemsJson TEXT NOT NULL DEFAULT '[]',
     itemValuesJson TEXT NOT NULL DEFAULT '[]',
+    itemNotesJson TEXT NOT NULL DEFAULT '[]',
+    subItemChecksJson TEXT NOT NULL DEFAULT '[]',
     totalItems INTEGER NOT NULL DEFAULT 0,
     completedItems INTEGER NOT NULL DEFAULT 0,
     persentase REAL NOT NULL DEFAULT 0,
@@ -746,8 +749,15 @@ export async function ensureSchema(db: DbAdapter): Promise<void> {
       await db.prepare("ALTER TABLE beritaAcara ADD COLUMN signatureDataUrl TEXT NOT NULL DEFAULT ''").run();
     }
     const kkLogCols = await db.prepare('PRAGMA table_info(kontrolKerjaLogs)').all<{ name: string }>();
-    if (!kkLogCols.results.some((c) => c.name === 'itemValuesJson')) {
+    const kkLogColSet = new Set(kkLogCols.results.map((c) => c.name));
+    if (!kkLogColSet.has('itemValuesJson')) {
       await db.prepare("ALTER TABLE kontrolKerjaLogs ADD COLUMN itemValuesJson TEXT NOT NULL DEFAULT '[]'").run();
+    }
+    if (!kkLogColSet.has('itemNotesJson')) {
+      await db.prepare("ALTER TABLE kontrolKerjaLogs ADD COLUMN itemNotesJson TEXT NOT NULL DEFAULT '[]'").run();
+    }
+    if (!kkLogColSet.has('subItemChecksJson')) {
+      await db.prepare("ALTER TABLE kontrolKerjaLogs ADD COLUMN subItemChecksJson TEXT NOT NULL DEFAULT '[]'").run();
     }
     const actCols = await db.prepare('PRAGMA table_info(activities)').all<{ name: string }>();
     const actColSet = new Set(actCols.results.map((c) => c.name));
@@ -778,6 +788,10 @@ export async function ensureSchema(db: DbAdapter): Promise<void> {
     const cutiCols = await db.prepare('PRAGMA table_info(cutiRequests)').all<{ name: string }>();
     if (!cutiCols.results.some((c) => c.name === 'lampiranUrl')) {
       await db.prepare("ALTER TABLE cutiRequests ADD COLUMN lampiranUrl TEXT NOT NULL DEFAULT ''").run();
+    }
+    const jrnCols = await db.prepare('PRAGMA table_info(teachingJournals)').all<{ name: string }>();
+    if (!jrnCols.results.some((c) => c.name === 'santriKelas')) {
+      await db.prepare("ALTER TABLE teachingJournals ADD COLUMN santriKelas TEXT NOT NULL DEFAULT ''").run();
     }
     await db
       .prepare(

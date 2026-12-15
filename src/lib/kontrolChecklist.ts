@@ -1,4 +1,11 @@
+import { normalizeSafeDocUrl } from './utils';
+
 export type KontrolChecklistMode = 'boolean' | 'quantity';
+
+export interface KontrolSubItem {
+  label: string;
+  linkUrl?: string;
+}
 
 export interface ParsedKontrolChecklistItem {
   mode: KontrolChecklistMode;
@@ -7,6 +14,8 @@ export interface ParsedKontrolChecklistItem {
   negatifLabel: string;
   maxQuantity: number;
   satuan: string;
+  linkUrl: string;
+  subItems: KontrolSubItem[];
 }
 
 export const DEFAULT_CHECKLIST_POSITIF = 'Terlaksana';
@@ -14,6 +23,32 @@ export const DEFAULT_CHECKLIST_NEGATIF = 'Tidak Terlaksana';
 
 const OPTION_SPLIT_SEP = ' :: ';
 const QTY_PREFIX = 'QTY:';
+
+function normalizeSubItems(rawList: unknown): KontrolSubItem[] {
+  if (!Array.isArray(rawList)) return [];
+  const out: KontrolSubItem[] = [];
+  for (const entry of rawList) {
+    if (typeof entry === 'string') {
+      const label = entry.trim();
+      if (label) out.push({ label, linkUrl: '' });
+    } else if (entry && typeof entry === 'object') {
+      const obj = entry as Record<string, unknown>;
+      const label = String(obj.label || obj.nama || '').trim();
+      const rawLink = String(obj.linkUrl || '').trim();
+      const linkUrl = rawLink ? normalizeSafeDocUrl(rawLink) : '';
+      if (label) {
+        out.push({ label, linkUrl });
+      }
+    }
+  }
+  return out;
+}
+
+export function extractInlineHttpUrl(text: string): string {
+  const m = String(text || '').match(/https?:\/\/[^\s)]+/i);
+  if (!m) return '';
+  return normalizeSafeDocUrl(m[0]);
+}
 
 export function parseKontrolChecklistItem(raw: string): ParsedKontrolChecklistItem {
   const str = String(raw || '').trim();
@@ -25,8 +60,38 @@ export function parseKontrolChecklistItem(raw: string): ParsedKontrolChecklistIt
       negatifLabel: DEFAULT_CHECKLIST_NEGATIF,
       maxQuantity: 0,
       satuan: '',
+      linkUrl: '',
+      subItems: [],
     };
   }
+
+  if (str.startsWith('{')) {
+    try {
+      const obj = JSON.parse(str) as Record<string, unknown>;
+      if (obj && typeof obj === 'object' && obj.__kk === 1) {
+        const mode: KontrolChecklistMode = obj.mode === 'quantity' ? 'quantity' : 'boolean';
+        const kegiatan = String(obj.kegiatan || '').trim();
+        const maxQuantity =
+          mode === 'quantity'
+            ? Math.max(1, Math.min(100000, Math.round(Number(obj.maxQuantity) || 1)))
+            : 0;
+        const rawLink = String(obj.linkUrl || '').trim();
+        return {
+          mode,
+          kegiatan,
+          positifLabel: String(obj.positifLabel || DEFAULT_CHECKLIST_POSITIF).trim() || DEFAULT_CHECKLIST_POSITIF,
+          negatifLabel: String(obj.negatifLabel || DEFAULT_CHECKLIST_NEGATIF).trim() || DEFAULT_CHECKLIST_NEGATIF,
+          maxQuantity,
+          satuan: mode === 'quantity' ? String(obj.satuan || '').trim() : '',
+          linkUrl: rawLink ? normalizeSafeDocUrl(rawLink) : '',
+          subItems: normalizeSubItems(obj.subItems),
+        };
+      }
+    } catch {
+      // fall through to legacy string parser
+    }
+  }
+
   const sepIdx = str.indexOf(OPTION_SPLIT_SEP);
   if (sepIdx !== -1) {
     const kegiatan = str.slice(0, sepIdx).trim();
@@ -43,6 +108,8 @@ export function parseKontrolChecklistItem(raw: string): ParsedKontrolChecklistIt
         negatifLabel: DEFAULT_CHECKLIST_NEGATIF,
         maxQuantity,
         satuan,
+        linkUrl: '',
+        subItems: [],
       };
     }
     const parts = optsPart
@@ -56,6 +123,8 @@ export function parseKontrolChecklistItem(raw: string): ParsedKontrolChecklistIt
       negatifLabel: parts[1] || DEFAULT_CHECKLIST_NEGATIF,
       maxQuantity: 0,
       satuan: '',
+      linkUrl: '',
+      subItems: [],
     };
   }
   return {
@@ -65,6 +134,8 @@ export function parseKontrolChecklistItem(raw: string): ParsedKontrolChecklistIt
     negatifLabel: DEFAULT_CHECKLIST_NEGATIF,
     maxQuantity: 0,
     satuan: '',
+    linkUrl: '',
+    subItems: [],
   };
 }
 
@@ -75,16 +146,46 @@ export function serializeKontrolChecklistItem(item: {
   negatifLabel?: string;
   maxQuantity?: number;
   satuan?: string;
+  linkUrl?: string;
+  subItems?: KontrolSubItem[];
 }): string {
-  const kegiatan = String(item.kegiatan || '').replace(/\s*::\s*/g, ' ').trim();
+  const kegiatan = String(item.kegiatan || '').trim();
   if (!kegiatan) return '';
+  const cleanSubItems = normalizeSubItems(item.subItems);
+  const cleanLinkUrl = item.linkUrl ? normalizeSafeDocUrl(item.linkUrl) : '';
+
+  if (cleanSubItems.length > 0 || cleanLinkUrl) {
+    const mode: KontrolChecklistMode = item.mode === 'quantity' ? 'quantity' : 'boolean';
+    return JSON.stringify({
+      __kk: 1,
+      mode,
+      kegiatan,
+      positifLabel:
+        String(item.positifLabel || DEFAULT_CHECKLIST_POSITIF)
+          .replace(/\|/g, '/')
+          .trim() || DEFAULT_CHECKLIST_POSITIF,
+      negatifLabel:
+        String(item.negatifLabel || DEFAULT_CHECKLIST_NEGATIF)
+          .replace(/\|/g, '/')
+          .trim() || DEFAULT_CHECKLIST_NEGATIF,
+      maxQuantity:
+        mode === 'quantity'
+          ? Math.max(1, Math.min(100000, Math.round(Number(item.maxQuantity) || 1)))
+          : 0,
+      satuan: mode === 'quantity' ? String(item.satuan || '').trim() : '',
+      linkUrl: cleanLinkUrl,
+      subItems: cleanSubItems,
+    });
+  }
+
+  const kegiatanLegacy = kegiatan.replace(/\s*::\s*/g, ' ').trim();
   if (item.mode === 'quantity') {
     const maxQty = Math.max(1, Math.min(100000, Math.round(Number(item.maxQuantity) || 1)));
     const satuan = String(item.satuan || '')
       .replace(/\|/g, '/')
       .replace(/\s*::\s*/g, ' ')
       .trim();
-    return `${kegiatan}${OPTION_SPLIT_SEP}${QTY_PREFIX}${maxQty}${satuan ? `|${satuan}` : ''}`;
+    return `${kegiatanLegacy}${OPTION_SPLIT_SEP}${QTY_PREFIX}${maxQty}${satuan ? `|${satuan}` : ''}`;
   }
   const pos =
     String(item.positifLabel || DEFAULT_CHECKLIST_POSITIF)
@@ -95,9 +196,9 @@ export function serializeKontrolChecklistItem(item: {
       .replace(/\|/g, '/')
       .trim() || DEFAULT_CHECKLIST_NEGATIF;
   if (pos === DEFAULT_CHECKLIST_POSITIF && neg === DEFAULT_CHECKLIST_NEGATIF) {
-    return kegiatan;
+    return kegiatanLegacy;
   }
-  return `${kegiatan}${OPTION_SPLIT_SEP}${pos} | ${neg}`;
+  return `${kegiatanLegacy}${OPTION_SPLIT_SEP}${pos} | ${neg}`;
 }
 
 export function computeKontrolCompletion(

@@ -3672,14 +3672,27 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     const j = body.journal || {};
     const id = sanitizeId(String(j.id || generateId('jrn')));
     const nowIso = new Date().toISOString();
+    const normalizeJrnTime = (val: unknown, fallback: string) => {
+      const s = String(val ?? '').trim();
+      const hm = s.match(/^(\d{1,2}):(\d{2})$/);
+      if (hm) {
+        const h = Math.min(23, Math.max(0, Number(hm[1])));
+        const m = Math.min(59, Math.max(0, Number(hm[2])));
+        return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+      }
+      return s ? s.slice(0, 20) : fallback;
+    };
+    const santriKelasClean = String(j.santriKelas || '').trim().slice(0, 120);
+    const jamMulaiClean = normalizeJrnTime(j.jamMulai, '07:00');
+    const jamSelesaiClean = normalizeJrnTime(j.jamSelesai, '08:00');
 
     if (body.isNew) {
       await db
         .prepare(
           `INSERT INTO teachingJournals (
-            id, staffId, staffUid, namaPengajar, tanggalMengajar, mataPelajaran, materiPelajaran, santriAbsen,
+            id, staffId, staffUid, namaPengajar, tanggalMengajar, mataPelajaran, materiPelajaran, santriKelas, santriAbsen,
             jamMulai, jamSelesai, tahunAjaran, createdAt, updatedAt
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .bind(
           id,
@@ -3689,9 +3702,10 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
           String(j.tanggalMengajar || ''),
           String(j.mataPelajaran || '').slice(0, 120),
           String(j.materiPelajaran || '').slice(0, 500),
+          santriKelasClean,
           String(j.santriAbsen || '').slice(0, 300),
-          Number(j.jamMulai || 1),
-          Number(j.jamSelesai || 2),
+          jamMulaiClean,
+          jamSelesaiClean,
           String(j.tahunAjaran || ''),
           nowIso,
           nowIso
@@ -3706,7 +3720,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       await db
         .prepare(
           `UPDATE teachingJournals SET
-            tanggalMengajar = ?, mataPelajaran = ?, materiPelajaran = ?, santriAbsen = ?,
+            tanggalMengajar = ?, mataPelajaran = ?, materiPelajaran = ?, santriKelas = ?, santriAbsen = ?,
             jamMulai = ?, jamSelesai = ?, tahunAjaran = ?, updatedAt = ?
            WHERE id = ?`
         )
@@ -3714,9 +3728,10 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
           String(j.tanggalMengajar || ''),
           String(j.mataPelajaran || '').slice(0, 120),
           String(j.materiPelajaran || '').slice(0, 500),
+          santriKelasClean,
           String(j.santriAbsen || '').slice(0, 300),
-          Number(j.jamMulai || 1),
-          Number(j.jamSelesai || 2),
+          jamMulaiClean,
+          jamSelesaiClean,
           String(j.tahunAjaran || ''),
           nowIso,
           id
