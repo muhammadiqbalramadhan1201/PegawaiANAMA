@@ -187,9 +187,9 @@ export const SignaturePadModal: React.FC<SignaturePadModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-4 overflow-y-auto">
-      <div className="bg-white rounded-[24px] shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
-        <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-4 short-landscape:p-2 overflow-y-auto">
+      <div className="bg-white rounded-[24px] shadow-xl border border-slate-200 w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden">
+        <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 short-landscape:py-2.5 flex items-center justify-between shrink-0">
           <div>
             <h3 className="font-bold text-base">{title}</h3>
             {subtitle && <p className="text-xs text-blue-100 mt-0.5">{subtitle}</p>}
@@ -204,7 +204,7 @@ export const SignaturePadModal: React.FC<SignaturePadModalProps> = ({
           </button>
         </div>
 
-        <div className="p-5 space-y-4">
+        <div className="p-5 short-landscape:p-4 space-y-4 short-landscape:space-y-3 overflow-y-auto">
           {statement && (
             <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs text-slate-700 leading-relaxed">
               {statement}
@@ -257,7 +257,7 @@ export const SignaturePadModal: React.FC<SignaturePadModalProps> = ({
               onPointerUp={handlePointerUp}
               onPointerCancel={handlePointerUp}
               style={{ touchAction: 'none' }}
-              className="w-full h-44 border-2 border-dashed border-slate-300 rounded-xl bg-white select-none cursor-crosshair"
+              className="w-full h-44 short-landscape:h-28 border-2 border-dashed border-slate-300 rounded-xl bg-white select-none cursor-crosshair"
             />
           </div>
 

@@ -300,15 +300,15 @@ export const AdminResumeAbsensi: React.FC<AdminResumeAbsensiProps> = ({
       </div>
 
       {editingRow && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
-            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 short-landscape:p-2 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden">
+            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 short-landscape:py-2.5 flex items-center justify-between shrink-0">
               <h3 className="font-bold text-base">Koreksi Resume — {editingRow.staff.namaLengkap}</h3>
               <button type="button" onClick={() => setEditingRow(null)}>
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <form onSubmit={handleSaveCorrection} className="p-5 space-y-3 text-xs">
+            <form onSubmit={handleSaveCorrection} className="p-5 short-landscape:p-4 space-y-3 text-xs overflow-y-auto">
               <p className="text-[#6B7280]">Masukkan selisih penyesuaian (+/-) yang akan dicatat dalam audit log.</p>
               <div className="grid grid-cols-5 gap-2">
                 {[

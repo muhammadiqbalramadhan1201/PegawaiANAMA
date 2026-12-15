@@ -473,15 +473,15 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
   );
 
   return (
-    <div className="min-h-screen bg-app-pattern flex flex-col md:pl-64 pb-8 print:bg-white print:pl-0 print:pb-0">
-      {/* Desktop Full-Height Frozen Edge-to-Edge Sidebar */}
-      <aside className="print:hidden hidden md:flex flex-col fixed inset-y-0 left-0 w-64 z-40 bg-gradient-to-b from-[#0B3B82] via-[#093275] to-[#062152] text-white border-r border-white/10 shadow-[4px_0_24px_rgba(6,33,82,0.22)]">
+    <div className="min-h-dvh bg-app-pattern flex flex-col md:pl-60 lg:pl-64 short-landscape:pl-0 pb-8 print:bg-white print:pl-0 print:pb-0">
+      {/* Desktop & Tablet Full-Height Frozen Edge-to-Edge Sidebar (auto-collapses on short phone landscape) */}
+      <aside className="print:hidden hidden md:flex short-landscape:hidden flex-col fixed inset-y-0 left-0 w-60 lg:w-64 z-40 bg-gradient-to-b from-[#0B3B82] via-[#093275] to-[#062152] text-white border-r border-white/10 shadow-[4px_0_24px_rgba(6,33,82,0.22)]">
         {renderSidebarContent(false)}
       </aside>
 
-      {/* Mobile Minimizable Slide-Out Navigation Drawer */}
+      {/* Mobile & Short-Landscape Slide-Out Navigation Drawer */}
       <div
-        className={`print:hidden md:hidden fixed inset-0 z-50 transition-opacity duration-200 ${
+        className={`print:hidden md:hidden short-landscape:block fixed inset-0 z-50 transition-opacity duration-200 ${
           mobileMenuOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
         }`}
         aria-hidden={!mobileMenuOpen}
@@ -501,9 +501,9 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
 
       {/* Top Corporate Brand Header */}
       <header className="print:hidden bg-gradient-to-br from-[#0B3B82] via-[#093275] to-[#062152] text-white shadow-[0_8px_24px_rgba(6,33,82,0.25)] sticky top-0 z-30">
-        <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-2.5">
+        <div className="max-w-7xl mx-auto px-4 py-3 short-landscape:py-2 flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="md:hidden w-9 h-9 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center overflow-hidden shrink-0">
+            <div className="md:hidden short-landscape:flex w-9 h-9 short-landscape:w-8 short-landscape:h-8 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center overflow-hidden shrink-0">
               {school.logoHeaderUrl ? (
                 <img
                   src={school.logoHeaderUrl}
@@ -521,8 +521,10 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
             </div>
             <div className="min-w-0">
               <div className="text-sm font-bold tracking-tight truncate">
-                <span className="md:hidden">PegawaiMAN · Admin</span>
-                <span className="hidden md:inline">
+                <span className="md:hidden short-landscape:inline">
+                  PegawaiMAN · {navItems.find((n) => n.key === menu)?.label || 'Admin'}
+                </span>
+                <span className="hidden md:inline short-landscape:hidden">
                   {navItems.find((n) => n.key === menu)?.label || 'Panel Administrator'}
                 </span>
               </div>
@@ -550,7 +552,7 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               title="Buka atau minimize menu"
               aria-label="Buka atau minimize menu"
-              className="md:hidden relative p-2 rounded-xl bg-white/20 hover:bg-white/30 border border-white/25 text-white min-w-[40px] min-h-[40px] flex items-center justify-center transition-colors shrink-0"
+              className="md:hidden short-landscape:flex relative p-2 rounded-xl bg-white/20 hover:bg-white/30 border border-white/25 text-white min-w-[40px] min-h-[40px] flex items-center justify-center transition-colors shrink-0"
             >
               <Menu className="w-5 h-5" />
               {totalPendingBadge > 0 && (

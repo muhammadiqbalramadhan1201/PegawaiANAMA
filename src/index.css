@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+@custom-variant landscape-wide (@media (orientation: landscape) and (min-width: 560px));
+@custom-variant short-landscape (@media (orientation: landscape) and (max-height: 540px));
+
 @layer base {
   :root {
     --brand-primary: #093275;
@@ -10,11 +13,18 @@
     --text-secondary: #6B7280;
   }
 
+  html,
+  body {
+    overflow-x: clip;
+  }
+
   body {
     font-family: 'Plus Jakarta Sans', 'Segoe UI', Roboto, Arial, sans-serif;
     background-color: var(--page-bg);
     color: var(--text-primary);
     -webkit-tap-highlight-color: transparent;
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
   }
 
   .font-mono-tabular {
@@ -25,6 +35,10 @@
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+}
+
+.safe-pb-nav {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
 
 /* Repeating subtle monochrome logo watermark background matching the reference mobile theme */

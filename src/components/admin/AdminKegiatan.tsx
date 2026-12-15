@@ -1005,15 +1005,15 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
 
       {/* Tanggal Penting Create / Edit Modal */}
       {tgpModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden text-xs">
-            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-3.5 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 short-landscape:p-2 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden text-xs">
+            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-3.5 short-landscape:py-2.5 flex items-center justify-between shrink-0">
               <h3 className="font-bold text-sm">{tgpModal.isNew ? 'Tambah Tanggal Penting' : 'Edit Tanggal Penting'}</h3>
               <button type="button" onClick={() => setTgpModal(null)}>
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <form onSubmit={handleSaveTanggalPenting} className="p-5 space-y-3">
+            <form onSubmit={handleSaveTanggalPenting} className="p-5 short-landscape:p-4 space-y-3 overflow-y-auto">
               <div>
                 <label className="block font-bold mb-1">Nama Kegiatan / Agenda *</label>
                 <input
@@ -1106,15 +1106,15 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
 
       {/* Confirm Delete Tanggal Penting Modal */}
       {confirmDeleteTgp && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm overflow-hidden text-xs">
-            <div className="bg-red-600 text-white px-5 py-3.5 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 short-landscape:p-2 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm max-h-[92dvh] flex flex-col overflow-hidden text-xs">
+            <div className="bg-red-600 text-white px-5 py-3.5 short-landscape:py-2.5 flex items-center justify-between shrink-0">
               <h3 className="font-bold text-sm">Konfirmasi Hapus</h3>
               <button type="button" onClick={() => setConfirmDeleteTgp(null)}>
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-5 space-y-4">
+            <div className="p-5 short-landscape:p-4 space-y-4 overflow-y-auto">
               <p className="text-[#1F2937] leading-relaxed">
                 Hapus Tanggal Penting <strong>{confirmDeleteTgp.namaKegiatan}</strong>?
               </p>

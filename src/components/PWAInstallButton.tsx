@@ -55,9 +55,9 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
       )}
 
       {showIOSGuide && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 text-left">
-          <div className="w-full max-w-sm rounded-2xl bg-white shadow-xl border border-slate-200 overflow-hidden">
-            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-3.5 flex items-center justify-between gap-3">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 short-landscape:p-2 overflow-y-auto text-left">
+          <div className="w-full max-w-sm rounded-2xl bg-white shadow-xl border border-slate-200 max-h-[92dvh] flex flex-col overflow-hidden">
+            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-3.5 short-landscape:py-2.5 flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-2.5">
                 <img
                   src="/pwa-192x192.png"
@@ -75,7 +75,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-5 space-y-3 text-xs text-[#374151]">
+            <div className="p-5 short-landscape:p-4 space-y-3 text-xs text-[#374151] overflow-y-auto">
               <div className="flex items-start gap-2.5">
                 <span className="w-5 h-5 rounded-full bg-blue-50 text-[#093275] font-bold flex items-center justify-center shrink-0">
                   1

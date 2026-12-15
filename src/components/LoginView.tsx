@@ -234,11 +234,11 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const displayError = error || externalError || '';
 
   return (
-    <div className="min-h-screen bg-app-pattern flex flex-col items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white rounded-[24px] shadow-[0_10px_32px_rgba(6,33,82,0.28)] overflow-hidden">
-        {/* Top Brand Banner */}
-        <div className="bg-gradient-to-br from-[#0B3B82] via-[#093275] to-[#062152] px-6 py-7 text-center text-white rounded-b-[24px]">
-          <div className="w-16 h-16 rounded-2xl bg-white/15 border border-white/25 mx-auto flex items-center justify-center overflow-hidden mb-3">
+    <div className="min-h-dvh bg-app-pattern flex flex-col items-center justify-center p-4 short-landscape:p-2.5">
+      <div className="w-full max-w-md landscape-wide:max-w-3xl bg-white rounded-[24px] shadow-[0_10px_32px_rgba(6,33,82,0.28)] overflow-hidden landscape-wide:grid landscape-wide:grid-cols-12 landscape-wide:max-h-[92dvh]">
+        {/* Brand Banner */}
+        <div className="bg-gradient-to-br from-[#0B3B82] via-[#093275] to-[#062152] px-6 py-7 short-landscape:py-4 text-center text-white rounded-b-[24px] landscape-wide:rounded-b-none landscape-wide:rounded-r-[24px] landscape-wide:col-span-5 landscape-wide:flex landscape-wide:flex-col landscape-wide:justify-center">
+          <div className="w-16 h-16 short-landscape:w-12 short-landscape:h-12 rounded-2xl bg-white/15 border border-white/25 mx-auto flex items-center justify-center overflow-hidden mb-3 short-landscape:mb-2">
             {safeSchool.logoLoginUrl ? (
               <img
                 src={safeSchool.logoLoginUrl}
@@ -254,17 +254,17 @@ export const LoginView: React.FC<LoginViewProps> = ({
               />
             )}
           </div>
-          <h1 className="text-xl font-extrabold tracking-tight">
+          <h1 className="text-xl short-landscape:text-lg font-extrabold tracking-tight">
             {needsBootstrap
               ? 'Setup Administrator Awal'
               : viewMode !== 'login'
               ? 'Pemulihan Password Mandiri'
               : 'APP PegawaiMAN'}
           </h1>
-          <p className="text-sm text-blue-100 mt-1 font-medium">{safeSchool.namaSekolah || "Ma'had An-Nama'"}</p>
+          <p className="text-sm short-landscape:text-xs text-blue-100 mt-1 font-medium">{safeSchool.namaSekolah || "Ma'had An-Nama'"}</p>
         </div>
 
-        <div className="p-6 space-y-5">
+        <div className="p-6 short-landscape:p-4 space-y-5 short-landscape:space-y-3.5 landscape-wide:col-span-7 landscape-wide:overflow-y-auto">
           {displayError && (
             <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 flex items-start gap-2.5 text-xs text-red-700 leading-relaxed">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />

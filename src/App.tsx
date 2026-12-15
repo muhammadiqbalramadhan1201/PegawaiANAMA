@@ -121,7 +121,7 @@ function AppContent() {
 
   if (authLoading) {
     return (
-      <div className="min-h-screen bg-app-pattern flex flex-col items-center justify-center p-6">
+      <div className="min-h-dvh bg-app-pattern flex flex-col items-center justify-center p-6">
         <div className="w-10 h-10 rounded-full border-4 border-white/30 border-t-white animate-spin mb-3" />
         <p className="text-xs font-semibold text-white">Memuat PegawaiMAN...</p>
       </div>
@@ -157,7 +157,7 @@ function AppContent() {
   return (
     <div>
       {isAdmin && (
-        <div className="bg-[#062152] text-white px-4 py-1.5 text-xs flex items-center justify-between gap-2">
+        <div className="bg-[#062152] text-white px-4 py-1.5 short-landscape:py-1 text-xs flex items-center justify-between gap-2">
           <span className="truncate">
             {impersonatedStaff
               ? `Meninjau Tampilan Pegawai: ${impersonatedStaff.namaLengkap} (${impersonatedStaff.jabatan})`

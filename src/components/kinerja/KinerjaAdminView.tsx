@@ -2380,13 +2380,13 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
 
       {/* Reopen Period For Staff Modal */}
       {reopenPeriodTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden text-xs">
-            <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 short-landscape:p-2 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden text-xs">
+            <div className="bg-[#093275] text-white px-5 py-3.5 short-landscape:py-2.5 flex items-center justify-between shrink-0">
               <h3 className="font-bold text-sm">Buka Kembali Akses Pegawai</h3>
               <button type="button" onClick={() => setReopenPeriodTarget(null)}><X className="w-5 h-5" /></button>
             </div>
-            <div className="p-5 space-y-3">
+            <div className="p-5 short-landscape:p-4 space-y-3 overflow-y-auto">
               <p className="text-[#4B5563]">
                 Periode: <strong>{reopenPeriodTarget.namaPeriode}</strong>. Pilih pegawai untuk membuka atau menutup akses khusus pengisian:
               </p>
@@ -3500,13 +3500,13 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
 
       {/* Review Decision Modal (Program Kerja / LPJ) */}
       {reviewModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden text-xs">
-            <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 short-landscape:p-2 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden text-xs">
+            <div className="bg-[#093275] text-white px-5 py-3.5 short-landscape:py-2.5 flex items-center justify-between shrink-0">
               <h3 className="font-bold text-sm">Konfirmasi Review: {reviewModal.decision}</h3>
               <button type="button" onClick={() => setReviewModal(null)}><X className="w-5 h-5" /></button>
             </div>
-            <form onSubmit={handleConfirmReview} className="p-5 space-y-3">
+            <form onSubmit={handleConfirmReview} className="p-5 short-landscape:p-4 space-y-3 overflow-y-auto">
               <p className="text-[#1F2937]">Item: <strong>{reviewModal.title}</strong></p>
               <div>
                 <label className="block font-bold mb-1">
@@ -5427,15 +5427,15 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
 
       {/* Berita Acara Signature Inspect Modal */}
       {baSigInspect && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden text-xs">
-            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 short-landscape:p-2 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden text-xs">
+            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 short-landscape:py-2.5 flex items-center justify-between shrink-0">
               <h3 className="font-bold text-sm">Bukti TTD Berita Acara</h3>
               <button type="button" onClick={() => setBaSigInspect(null)}>
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="p-5 space-y-3">
+            <div className="p-5 short-landscape:p-4 space-y-3 overflow-y-auto">
               <p><strong>Pegawai:</strong> {baSigInspect.staffNama}</p>
               <p><strong>Perihal / Kegiatan:</strong> {baSigInspect.kegiatan}</p>
               <p><strong>Tanggal Berita Acara:</strong> {formatTanggalID(baSigInspect.tanggal)}</p>

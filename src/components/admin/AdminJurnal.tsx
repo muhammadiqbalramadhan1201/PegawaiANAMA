@@ -151,20 +151,20 @@ export const AdminJurnal: React.FC<AdminJurnalProps> = ({
 
       {confirmTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 short-landscape:p-2 overflow-y-auto"
           onClick={() => !deleting && setConfirmTarget(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm overflow-hidden text-xs"
+            className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm max-h-[92dvh] flex flex-col overflow-hidden text-xs"
           >
-            <div className="bg-[#093275] text-white px-4 py-3 flex items-center justify-between">
+            <div className="bg-[#093275] text-white px-4 py-3 flex items-center justify-between shrink-0">
               <h3 className="font-bold text-sm">Konfirmasi Hapus Jurnal</h3>
               <button type="button" disabled={deleting} onClick={() => setConfirmTarget(null)}>
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-4 space-y-3">
+            <div className="p-4 space-y-3 overflow-y-auto">
               <p className="text-[#374151]">
                 Hapus jurnal mengajar <strong>{confirmTarget.mataPelajaran}</strong> oleh{' '}
                 <strong>{confirmTarget.namaPengajar}</strong> tanggal{' '}

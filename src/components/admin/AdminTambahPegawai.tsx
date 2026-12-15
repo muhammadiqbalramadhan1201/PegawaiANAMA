@@ -2454,9 +2454,9 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
 
       {/* Delete Staff Confirmation Modal */}
       {confirmDeleteStaff && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-200">
-            <div className="bg-red-600 text-white px-5 py-4 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 short-landscape:p-2 overflow-y-auto">
+          <div className="w-full max-w-md bg-white rounded-2xl shadow-xl max-h-[92dvh] flex flex-col overflow-hidden border border-slate-200">
+            <div className="bg-red-600 text-white px-5 py-4 short-landscape:py-2.5 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2">
                 <Trash2 className="w-4 h-4" />
                 <h3 className="text-sm font-bold">Hapus Profil Pegawai</h3>
@@ -2470,7 +2470,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-5 space-y-3 text-xs text-[#1F2937]">
+            <div className="p-5 short-landscape:p-4 space-y-3 text-xs text-[#1F2937] overflow-y-auto">
               <p className="leading-relaxed">
                 Anda yakin ingin menghapus profil pegawai <strong>{confirmDeleteStaff.namaLengkap}</strong>{' '}
                 (<span className="font-mono-tabular">@{confirmDeleteStaff.username || '-'}</span>)?
@@ -2700,9 +2700,9 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
 
       {/* Confirm Delete Attendance Modal */}
       {confirmDeleteAtt && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-200">
-            <div className="bg-red-600 text-white px-5 py-3.5 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 short-landscape:p-2 overflow-y-auto">
+          <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl max-h-[92dvh] flex flex-col overflow-hidden border border-slate-200">
+            <div className="bg-red-600 text-white px-5 py-3.5 short-landscape:py-2.5 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2">
                 <Trash2 className="w-4 h-4" />
                 <h3 className="text-sm font-bold">Hapus Catatan Absensi</h3>
@@ -2711,7 +2711,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-4 space-y-3 text-xs text-[#1F2937]">
+            <div className="p-4 space-y-3 text-xs text-[#1F2937] overflow-y-auto">
               <p>
                 Hapus catatan absensi <strong>{confirmDeleteAtt.staffNama}</strong> pada tanggal{' '}
                 <strong className="font-mono-tabular">{formatTanggalID(confirmDeleteAtt.tanggal)}</strong> (Masuk{' '}
@@ -2754,7 +2754,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
 
       {/* Edit Izin Modal */}
       {editingIzin && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 short-landscape:p-2 overflow-y-auto">
           <form
             onSubmit={async (e) => {
               e.preventDefault();
@@ -2770,15 +2770,15 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                 setSavingIzin(false);
               }
             }}
-            className="w-full max-w-md bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-200"
+            className="w-full max-w-md bg-white rounded-2xl shadow-xl max-h-[92dvh] flex flex-col overflow-hidden border border-slate-200"
           >
-            <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between">
+            <div className="bg-[#093275] text-white px-5 py-3.5 short-landscape:py-2.5 flex items-center justify-between shrink-0">
               <h3 className="text-sm font-bold">Edit Izin — {editingIzin.nama}</h3>
               <button type="button" onClick={() => setEditingIzin(null)}>
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-4 space-y-3 text-xs">
+            <div className="p-4 space-y-3 text-xs overflow-y-auto">
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold mb-1">Tanggal *</label>
@@ -2867,9 +2867,9 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
 
       {/* Confirm Delete Izin Modal */}
       {confirmDeleteIzin && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-200">
-            <div className="bg-red-600 text-white px-5 py-3.5 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 short-landscape:p-2 overflow-y-auto">
+          <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl max-h-[92dvh] flex flex-col overflow-hidden border border-slate-200">
+            <div className="bg-red-600 text-white px-5 py-3.5 short-landscape:py-2.5 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2">
                 <Trash2 className="w-4 h-4" />
                 <h3 className="text-sm font-bold">Hapus Pengajuan Izin</h3>
@@ -2878,7 +2878,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-4 space-y-3 text-xs text-[#1F2937]">
+            <div className="p-4 space-y-3 text-xs text-[#1F2937] overflow-y-auto">
               <p>
                 Hapus pengajuan izin <strong>{confirmDeleteIzin.nama}</strong> ({confirmDeleteIzin.jenisIzin}) pada tanggal{' '}
                 <strong className="font-mono-tabular">{formatTanggalID(confirmDeleteIzin.tanggal)}</strong>?
@@ -2920,7 +2920,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
 
       {/* Edit Cuti Modal */}
       {editingCuti && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 short-landscape:p-2 overflow-y-auto">
           <form
             onSubmit={async (e) => {
               e.preventDefault();
@@ -2936,15 +2936,15 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                 setSavingCuti(false);
               }
             }}
-            className="w-full max-w-md bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-200"
+            className="w-full max-w-md bg-white rounded-2xl shadow-xl max-h-[92dvh] flex flex-col overflow-hidden border border-slate-200"
           >
-            <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between">
+            <div className="bg-[#093275] text-white px-5 py-3.5 short-landscape:py-2.5 flex items-center justify-between shrink-0">
               <h3 className="text-sm font-bold">Edit Cuti — {editingCuti.nama}</h3>
               <button type="button" onClick={() => setEditingCuti(null)}>
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-4 space-y-3 text-xs">
+            <div className="p-4 space-y-3 text-xs overflow-y-auto">
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold mb-1">Tanggal Mulai *</label>
@@ -3078,9 +3078,9 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
 
       {/* Confirm Delete Cuti Modal */}
       {confirmDeleteCuti && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-200">
-            <div className="bg-red-600 text-white px-5 py-3.5 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 short-landscape:p-2 overflow-y-auto">
+          <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl max-h-[92dvh] flex flex-col overflow-hidden border border-slate-200">
+            <div className="bg-red-600 text-white px-5 py-3.5 short-landscape:py-2.5 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2">
                 <Trash2 className="w-4 h-4" />
                 <h3 className="text-sm font-bold">Hapus Pengajuan Cuti</h3>
@@ -3089,7 +3089,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-4 space-y-3 text-xs text-[#1F2937]">
+            <div className="p-4 space-y-3 text-xs text-[#1F2937] overflow-y-auto">
               <p>
                 Hapus pengajuan cuti <strong>{confirmDeleteCuti.nama}</strong> ({confirmDeleteCuti.jenisCuti},{' '}
                 {formatTanggalID(confirmDeleteCuti.tanggalMulai)} s/d {formatTanggalID(confirmDeleteCuti.tanggalBerakhir)})?
@@ -3131,12 +3131,12 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
 
       {/* Modal Reset & Lihat Password Pegawai Individual */}
       {passwordModalStaff && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 short-landscape:p-2 overflow-y-auto">
           <form
             onSubmit={handleSubmitQuickResetPassword}
-            className="w-full max-w-md bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-200"
+            className="w-full max-w-md bg-white rounded-2xl shadow-xl max-h-[92dvh] flex flex-col overflow-hidden border border-slate-200"
           >
-            <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between gap-2">
+            <div className="bg-[#093275] text-white px-5 py-3.5 short-landscape:py-2.5 flex items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-2 min-w-0">
                 <KeyRound className="w-4 h-4 shrink-0" />
                 <div className="min-w-0">
@@ -3151,7 +3151,7 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
               </button>
             </div>
 
-            <div className="p-4 space-y-4 text-xs text-[#1F2937]">
+            <div className="p-4 space-y-4 text-xs text-[#1F2937] overflow-y-auto">
               {/* Password Saat Ini */}
               <div className="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
                 <div className="flex items-center justify-between gap-2">
