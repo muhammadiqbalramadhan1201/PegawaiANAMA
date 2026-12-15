@@ -2377,6 +2377,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                                 setDocPreview({
                                   title: `Berkas Berita Acara — ${b.kegiatan} (${formatTanggalID(b.tanggal)})`,
                                   url: safeUrl,
+                                  lockPrintLayout: true,
                                 })
                               }
                               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-50 text-[#093275] hover:bg-blue-100 font-semibold text-[11px]"

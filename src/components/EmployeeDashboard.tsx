@@ -5640,6 +5640,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                                     item.beritaAcara.tanggal
                                   )})`,
                                   url: normalizeSafeDocUrl(item.beritaAcara.berkasUrl)!,
+                                  lockPrintLayout: true,
                                 })
                               }
                               className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-[#1F2937] hover:bg-slate-50"
