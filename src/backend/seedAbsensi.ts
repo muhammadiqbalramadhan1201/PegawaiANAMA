@@ -2,7 +2,7 @@ import type { DbAdapter, DbStatement } from './db';
 import { sanitizeId } from '../lib/utils';
 import { SEED_ATTENDANCE_ENTRIES } from './absensiSeedData';
 
-const SEED_SETTING_ID = '_absensi_csv_seed_v1';
+const SEED_SETTING_ID = '_absensi_csv_seed_v2';
 let seedDoneInMemory = false;
 
 function normalizeNameForMatch(name: string): string {
@@ -21,6 +21,12 @@ async function runInBatches(db: DbAdapter, statements: DbStatement[], chunkSize:
       await db.batch(chunk);
     }
   }
+}
+
+function sameCoord(a: number | null, b: number | null): boolean {
+  if (a === null && b === null) return true;
+  if (a === null || b === null) return false;
+  return Math.abs(Number(a) - Number(b)) < 1e-7;
 }
 
 export async function ensureInitialAbsensiSeed(db: DbAdapter): Promise<void> {
@@ -125,12 +131,37 @@ export async function ensureInitialAbsensiSeed(db: DbAdapter): Promise<void> {
 
   await runInBatches(db, missingStaffStmts, 25);
 
+  interface ExistingAttendanceRow {
+    id: string;
+    staffId: string;
+    tanggal: string;
+    jamCheckIn: string;
+    jamCheckOut: string;
+    statusMasuk: string;
+    statusPulang: string;
+    statusHari: string;
+    lokasiMasukNama: string;
+    latMasuk: number | null;
+    lngMasuk: number | null;
+    lokasiPulangNama: string;
+    latPulang: number | null;
+    lngPulang: number | null;
+    deviceInfo: string;
+  }
+
   const existingAttRes = await db
-    .prepare('SELECT staffId, tanggal FROM attendance')
-    .all<{ staffId: string; tanggal: string }>();
-  const existingAttKeys = new Set(
-    (existingAttRes.results || []).map((r) => `${String(r.staffId)}|${String(r.tanggal)}`)
-  );
+    .prepare(
+      'SELECT id, staffId, tanggal, jamCheckIn, jamCheckOut, statusMasuk, statusPulang, statusHari, lokasiMasukNama, latMasuk, lngMasuk, lokasiPulangNama, latPulang, lngPulang, deviceInfo FROM attendance'
+    )
+    .all<ExistingAttendanceRow>();
+
+  const existingAttMap = new Map<string, ExistingAttendanceRow>();
+  for (const r of existingAttRes.results || []) {
+    const k = `${String(r.staffId)}|${String(r.tanggal)}`;
+    if (!existingAttMap.has(k)) {
+      existingAttMap.set(k, r);
+    }
+  }
 
   const insertAttendanceSql = `INSERT OR IGNORE INTO attendance (
     id, staffId, staffUid, staffNama, tanggal, jadwalMasuk, jadwalPulang,
@@ -141,15 +172,88 @@ export async function ensureInitialAbsensiSeed(db: DbAdapter): Promise<void> {
     createdAt, updatedAt
   ) VALUES (?, ?, ?, ?, ?, '', '', ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, NULL, NULL, ?, ?, '', '', ?, 0, '', ?, ?)`;
 
+  const updateAttendanceSql = `UPDATE attendance SET
+    staffUid = ?,
+    staffNama = ?,
+    jamCheckIn = ?,
+    jamCheckOut = ?,
+    statusMasuk = ?,
+    statusPulang = ?,
+    statusHari = ?,
+    lokasiMasukId = ?,
+    lokasiMasukNama = ?,
+    jarakMasukMeter = ?,
+    latMasuk = ?,
+    lngMasuk = ?,
+    lokasiPulangId = ?,
+    lokasiPulangNama = ?,
+    latPulang = ?,
+    lngPulang = ?,
+    deviceInfo = ?,
+    updatedAt = ?
+  WHERE id = ?`;
+
   const attendanceStmts: DbStatement[] = [];
+  const seenKeys = new Set<string>();
+  let insertedCount = 0;
+  let updatedCount = 0;
+
   for (const a of SEED_ATTENDANCE_ENTRIES) {
     const staff = staffByKey.get(a.staffKey);
     if (!staff) continue;
     const dedupKey = `${staff.id}|${a.tanggal}`;
-    if (existingAttKeys.has(dedupKey)) continue;
-    existingAttKeys.add(dedupKey);
-    const attId = sanitizeId(a.id);
+    if (seenKeys.has(dedupKey)) continue;
+    seenKeys.add(dedupKey);
 
+    const existing = existingAttMap.get(dedupKey);
+    if (existing) {
+      const needsUpdate =
+        String(existing.jamCheckIn || '') !== a.jamCheckIn ||
+        String(existing.jamCheckOut || '') !== a.jamCheckOut ||
+        String(existing.statusMasuk || '') !== a.statusMasuk ||
+        String(existing.statusPulang || '') !== a.statusPulang ||
+        String(existing.statusHari || '') !== a.statusHari ||
+        String(existing.lokasiMasukNama || '') !== a.lokasiMasukNama ||
+        !sameCoord(existing.latMasuk ?? null, a.latMasuk) ||
+        !sameCoord(existing.lngMasuk ?? null, a.lngMasuk) ||
+        String(existing.lokasiPulangNama || '') !== a.lokasiPulangNama ||
+        !sameCoord(existing.latPulang ?? null, a.latPulang) ||
+        !sameCoord(existing.lngPulang ?? null, a.lngPulang) ||
+        String(existing.deviceInfo || '') !== a.deviceInfo;
+
+      if (needsUpdate) {
+        updatedCount++;
+        attendanceStmts.push(
+          db
+            .prepare(updateAttendanceSql)
+            .bind(
+              staff.uid,
+              staff.nama || a.staffNama,
+              a.jamCheckIn,
+              a.jamCheckOut,
+              a.statusMasuk,
+              a.statusPulang,
+              a.statusHari,
+              a.lokasiMasukId,
+              a.lokasiMasukNama,
+              a.jarakMasukMeter,
+              a.latMasuk,
+              a.lngMasuk,
+              a.lokasiPulangId,
+              a.lokasiPulangNama,
+              a.latPulang,
+              a.lngPulang,
+              a.deviceInfo,
+              nowIso,
+              existing.id
+            )
+        );
+      }
+      continue;
+    }
+
+    insertedCount++;
+    const attId = sanitizeId(a.id);
     attendanceStmts.push(
       db
         .prepare(insertAttendanceSql)
@@ -184,13 +288,15 @@ export async function ensureInitialAbsensiSeed(db: DbAdapter): Promise<void> {
 
   await db
     .prepare(
-      'INSERT OR IGNORE INTO settings (id, dataJson, updatedAt, updatedBy) VALUES (?, ?, ?, ?)'
+      'INSERT OR REPLACE INTO settings (id, dataJson, updatedAt, updatedBy) VALUES (?, ?, ?, ?)'
     )
     .bind(
       SEED_SETTING_ID,
       JSON.stringify({
         seededAt: nowIso,
-        attendance: attendanceStmts.length,
+        inserted: insertedCount,
+        updated: updatedCount,
+        total: SEED_ATTENDANCE_ENTRIES.length,
       }),
       nowIso,
       'system_seed'
