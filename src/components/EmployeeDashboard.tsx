@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import {
   Activity as ActivityIcon,
   AlertCircle,
+  AlertTriangle,
   ArrowLeft,
   Award,
   BookOpen,
@@ -9,12 +10,14 @@ import {
   CalendarCheck,
   CalendarClock,
   Camera,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   ClipboardCheck,
   ClipboardList,
   Clock,
+  Copy,
   Download,
   Edit3,
   ExternalLink,
@@ -205,6 +208,26 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     target: SuratPerizinanTarget;
     canDownload: boolean;
   } | null>(null);
+  const [copiedPermitKey, setCopiedPermitKey] = useState<string | null>(null);
+  const [sentPermitMap, setSentPermitMap] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = localStorage.getItem(`permit_wa_sent_${staff.id}`);
+      return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+    } catch {
+      return {};
+    }
+  });
+  const toggleSentPermitKey = (key: string, nextVal: boolean) => {
+    setSentPermitMap((prev) => {
+      const updated = { ...prev, [key]: nextVal };
+      try {
+        localStorage.setItem(`permit_wa_sent_${staff.id}`, JSON.stringify(updated));
+      } catch {
+        // ignore storage errors
+      }
+      return updated;
+    });
+  };
   const [showForceCheckOutConfirm, setShowForceCheckOutConfirm] = useState(false);
   const [earlyOutReason, setEarlyOutReason] = useState('');
   const [showLateCheckInModal, setShowLateCheckInModal] = useState(false);
@@ -1921,8 +1944,193 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
           </div>
         ) : (
           <div className="grid grid-cols-1 landscape-wide:grid-cols-12 lg:grid-cols-12 gap-4 items-start">
-            {/* Card 1: Status Hari Ini (+ Check In/Out) + Jam Masuk/Pulang + Tugas + Jadwal + Status & Daftar Pegawai */}
+            {/* Card 1: Notif Izin/Cuti ACC + Status Hari Ini (+ Check In/Out) + Jam Masuk/Pulang + Tugas + Jadwal + Status & Daftar Pegawai */}
             <section className="landscape-wide:col-span-6 lg:col-span-6 bg-white rounded-[24px] shadow-[0_6px_24px_rgba(6,33,82,0.18)] p-4 sm:p-5 space-y-4">
+              {/* Peringatan Kirim Berkas Izin / Cuti yang Sudah Di-ACC ke Grup WhatsApp Ma'had An-Nama' */}
+              {(() => {
+                const originBase =
+                  typeof window !== 'undefined' && window.location.origin
+                    ? window.location.origin
+                    : 'https://pegawaiman.web.id';
+                const approvedIzinAlerts = myIzin
+                  .filter((i) => i.status === 'DISETUJUI' && i.tanggal >= todayIso)
+                  .map((i) => {
+                    const publicLink = i.shareToken
+                      ? `${originBase}/?berkas=${encodeURIComponent(i.shareToken)}`
+                      : '';
+                    const isToday = i.tanggal === todayIso;
+                    const bodyLine = isToday
+                      ? `Bismillah, afwan saya hari ini (${formatTanggalID(i.tanggal)}) izin ${i.jenisIzin}, alasan ${i.alasan}`
+                      : `Bismillah, afwan saya pada tanggal ${formatTanggalID(i.tanggal)} izin ${i.jenisIzin}, alasan ${i.alasan}`;
+                    const message = publicLink ? `${bodyLine}\nlink : ${publicLink}` : bodyLine;
+                    return {
+                      key: `izin_${i.id}`,
+                      kind: 'izin' as const,
+                      kindLabel: 'Izin',
+                      titleDate: formatTanggalID(i.tanggal),
+                      jenis: i.jenisIzin,
+                      sortDate: i.tanggal,
+                      publicLink,
+                      message,
+                      target: { kind: 'izin', data: i } as SuratPerizinanTarget,
+                    };
+                  });
+
+                const approvedCutiAlerts = myCuti
+                  .filter(
+                    (c) =>
+                      c.statusAkhir === 'DISETUJUI' &&
+                      c.statusAdmin === 'DISETUJUI' &&
+                      c.statusKepalaUnit === 'DISETUJUI' &&
+                      c.tanggalBerakhir >= todayIso
+                  )
+                  .map((c) => {
+                    const publicLink = c.shareToken
+                      ? `${originBase}/?berkas=${encodeURIComponent(c.shareToken)}`
+                      : '';
+                    const dateRange =
+                      c.tanggalMulai === c.tanggalBerakhir
+                        ? formatTanggalID(c.tanggalMulai)
+                        : `${formatTanggalID(c.tanggalMulai)} s/d ${formatTanggalID(c.tanggalBerakhir)}`;
+                    const coversToday = c.tanggalMulai <= todayIso && c.tanggalBerakhir >= todayIso;
+                    const bodyLine = coversToday
+                      ? `Bismillah, afwan saya hari ini (${dateRange}) cuti ${c.jenisCuti}, alasan ${c.alasan}`
+                      : `Bismillah, afwan saya pada tanggal ${dateRange} cuti ${c.jenisCuti}, alasan ${c.alasan}`;
+                    const message = publicLink ? `${bodyLine}\nlink : ${publicLink}` : bodyLine;
+                    return {
+                      key: `cuti_${c.id}`,
+                      kind: 'cuti' as const,
+                      kindLabel: 'Cuti',
+                      titleDate: dateRange,
+                      jenis: c.jenisCuti,
+                      sortDate: c.tanggalMulai,
+                      publicLink,
+                      message,
+                      target: { kind: 'cuti', data: c } as SuratPerizinanTarget,
+                    };
+                  });
+
+                const approvedAlerts = [...approvedIzinAlerts, ...approvedCutiAlerts].sort((a, b) =>
+                  a.sortDate.localeCompare(b.sortDate)
+                );
+
+                if (approvedAlerts.length === 0) return null;
+
+                return (
+                  <div className="space-y-2.5">
+                    {approvedAlerts.map((item) => {
+                      const isCollapsed = Boolean(sentPermitMap[item.key]);
+                      const waUrl = `https://wa.me/?text=${encodeURIComponent(item.message)}`;
+                      const isCopied = copiedPermitKey === item.key;
+
+                      if (isCollapsed) {
+                        return (
+                          <div
+                            key={item.key}
+                            className="rounded-2xl border border-emerald-200 bg-emerald-50/80 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-emerald-950"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                              <span className="font-bold truncate">
+                                Berkas {item.kindLabel} ({item.titleDate}) telah disetujui · Sudah ditandai terkirim
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => toggleSentPermitKey(item.key, false)}
+                              className="px-2.5 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-100 font-bold text-[11px] shrink-0"
+                            >
+                              Tampilkan
+                            </button>
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <div
+                          key={item.key}
+                          className="rounded-2xl border-2 border-amber-300 bg-amber-50 p-3.5 space-y-2.5 shadow-sm"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-start gap-2.5 min-w-0">
+                              <span className="w-8 h-8 rounded-xl bg-amber-200/90 text-amber-900 flex items-center justify-center shrink-0">
+                                <AlertTriangle className="w-4 h-4" />
+                              </span>
+                              <div className="min-w-0">
+                                <p className="text-xs font-extrabold text-amber-950 leading-snug">
+                                  PERINGATAN: Kirim Berkas {item.kindLabel} ke Grup WhatsApp Ma&apos;had An-Nama&apos;
+                                </p>
+                                <p className="text-[11px] text-amber-900 mt-0.5 leading-snug">
+                                  Pengajuan {item.kindLabel.toLowerCase()} ({item.jenis} · {item.titleDate}) sudah di-ACC. Segera kirimkan pesan &amp; link berkas berikut:
+                                </p>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => toggleSentPermitKey(item.key, true)}
+                              title="Tandai sudah dikirim ke grup WhatsApp"
+                              className="px-2 py-1 rounded-lg border border-amber-300 bg-white/80 hover:bg-white text-[10px] font-bold text-amber-900 whitespace-nowrap shrink-0"
+                            >
+                              Sudah Dikirim
+                            </button>
+                          </div>
+
+                          <div className="rounded-xl border border-amber-200 bg-white px-3 py-2 text-[11px] text-[#1F2937] whitespace-pre-wrap break-all leading-relaxed font-medium select-all">
+                            {item.message}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            <a
+                              href={waUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex-1 min-w-[200px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm transition-colors text-center"
+                            >
+                              <MessageCircle className="w-4 h-4 shrink-0" />
+                              <span>Kirim ke Grup WhatsApp Ma&apos;had An-Nama&apos;</span>
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                                  void navigator.clipboard.writeText(item.message).then(() => {
+                                    setCopiedPermitKey(item.key);
+                                    setTimeout(() => {
+                                      setCopiedPermitKey((curr) => (curr === item.key ? null : curr));
+                                    }, 2200);
+                                  });
+                                }
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-amber-100 border border-amber-300 text-amber-950 text-xs font-bold transition-colors whitespace-nowrap"
+                            >
+                              {isCopied ? (
+                                <>
+                                  <Check className="w-3.5 h-3.5 text-emerald-700" />
+                                  <span>Tersalin</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3.5 h-3.5" />
+                                  <span>Salin Pesan</span>
+                                </>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setViewingPermitForm({ target: item.target, canDownload: true })}
+                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold transition-colors whitespace-nowrap"
+                            >
+                              <FileText className="w-3.5 h-3.5" />
+                              <span>Lihat Berkas</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+
               {/* Top Status Banner + Compact Check In / Check Out on the right side */}
               {(() => {
                 const todayApprovedCuti = myCuti.some(

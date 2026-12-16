@@ -14,6 +14,7 @@ import type {
   IzinRequest,
   PayrollRecord,
   PayrollSignature,
+  PublicPermitResponse,
   ResumeCorrection,
   SchoolSettings,
   StaffDirectoryEntry,
@@ -529,6 +530,10 @@ export async function updateCutiRecord(id: string, payload: Partial<CutiRequest>
 
 export async function deleteCutiRecord(id: string): Promise<void> {
   await apiDelete(`/api/cuti/${encodeURIComponent(id)}`);
+}
+
+export async function getPublicPermit(token: string): Promise<PublicPermitResponse> {
+  return apiGet(`/api/public/permit?token=${encodeURIComponent(token)}`, { noStore: true });
 }
 
 // --- Payroll & Signatures ---

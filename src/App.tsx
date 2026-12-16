@@ -4,6 +4,7 @@ import { EmployeeDashboard } from './components/EmployeeDashboard';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoginView } from './components/LoginView';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { PublicPermitView } from './components/PublicPermitView';
 import {
   getCurrentSession,
   getPublicSettings,
@@ -31,6 +32,10 @@ function AppContent() {
   const [viewMode, setViewMode] = useState<'admin' | 'employee'>('admin');
   const [impersonatedStaff, setImpersonatedStaff] = useState<StaffProfile | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [publicPermitToken, setPublicPermitToken] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    return new URLSearchParams(window.location.search).get('berkas')?.trim() || '';
+  });
 
   const refreshSchool = useCallback(async () => {
     try {
@@ -118,6 +123,19 @@ function AppContent() {
     setImpersonatedStaff(null);
     setViewMode('admin');
   };
+
+  const handleExitPublicPermit = () => {
+    setPublicPermitToken('');
+    if (typeof window !== 'undefined') {
+      const nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.delete('berkas');
+      window.history.replaceState({}, '', `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
+    }
+  };
+
+  if (publicPermitToken) {
+    return <PublicPermitView token={publicPermitToken} onExitToApp={handleExitPublicPermit} />;
+  }
 
   if (authLoading) {
     return (

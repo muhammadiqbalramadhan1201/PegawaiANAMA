@@ -70,18 +70,23 @@ function getFormalStampClass(statusWord: string): string {
   return 'border-emerald-600 text-emerald-700';
 }
 
-export const SuratPerizinanModal: React.FC<SuratPerizinanModalProps> = ({
-  target,
-  school,
-  directory,
-  currentStaff,
-  canDownload = true,
-  onClose,
-}) => {
-  const [downloading, setDownloading] = useState(false);
+export interface SuratPerizinanSheetProps {
+  target: SuratPerizinanTarget;
+  school: Pick<SchoolSettings, 'namaSekolah' | 'logoHeaderUrl' | 'logoLoginUrl'> | {
+    namaSekolah: string;
+    logoHeaderUrl?: string;
+    logoLoginUrl?: string;
+  };
+  directory?: Array<StaffDirectoryEntry | StaffProfile>;
+  currentStaff?: StaffProfile | StaffDirectoryEntry;
+}
 
-  if (!target) return null;
-
+function resolveSuratComputed(
+  target: SuratPerizinanTarget,
+  school: SuratPerizinanSheetProps['school'],
+  directory?: Array<StaffDirectoryEntry | StaffProfile>,
+  currentStaff?: StaffProfile | StaffDirectoryEntry
+) {
   const logoUrl =
     sanitizeSafeUrl(school.logoHeaderUrl) || sanitizeSafeUrl(school.logoLoginUrl) || '';
 
@@ -157,79 +162,50 @@ export const SuratPerizinanModal: React.FC<SuratPerizinanModalProps> = ({
         ...(cuti!.catatanAdmin ? [{ label: 'Catatan Admin', value: cuti!.catatanAdmin }] : []),
       ];
 
-  const handleDownload = async () => {
-    if (!canDownload || !isPdfReady) return;
-    setDownloading(true);
-    try {
-      if (izin) {
-        await downloadSuratIzinPdf(school.namaSekolah, izin, directory, currentStaff, {
-          schoolLogoUrl: logoUrl || undefined,
-        });
-      } else if (cuti) {
-        await downloadSuratCutiPdf(school.namaSekolah, cuti, directory, currentStaff, {
-          schoolLogoUrl: logoUrl || undefined,
-        });
-      }
-    } finally {
-      setDownloading(false);
-    }
+  return {
+    logoUrl,
+    isIzin,
+    izin,
+    cuti,
+    requestId,
+    statusAkhir,
+    isPdfReady,
+    applicantName,
+    applicantNiy,
+    applicantJabatan,
+    adminName,
+    adminNiy,
+    kepalaUnitName,
+    kepalaUnitNiy,
+    dataRows,
   };
+}
+
+export const SuratPerizinanSheet: React.FC<SuratPerizinanSheetProps> = ({
+  target,
+  school,
+  directory,
+  currentStaff,
+}) => {
+  const {
+    logoUrl,
+    isIzin,
+    izin,
+    cuti,
+    requestId,
+    statusAkhir,
+    applicantName,
+    applicantNiy,
+    applicantJabatan,
+    adminName,
+    adminNiy,
+    kepalaUnitName,
+    kepalaUnitNiy,
+    dataRows,
+  } = resolveSuratComputed(target, school, directory, currentStaff);
 
   return (
-    <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-3 sm:p-4 overflow-y-auto"
-      onClick={onClose}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden"
-      >
-        {/* App-native Navy Gradient Modal Header */}
-        <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <button
-              type="button"
-              onClick={onClose}
-              title="Kembali"
-              className="p-1.5 rounded-lg hover:bg-white/15 transition-colors shrink-0"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </button>
-            <div className="min-w-0">
-              <h3 className="font-bold text-sm sm:text-base leading-tight truncate">
-                {isIzin ? 'Formulir Pengajuan Izin' : 'Formulir Pengajuan Cuti'}
-              </h3>
-              <p className="text-[11px] text-blue-100/90 truncate">
-                {applicantName} · {requestId}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {canDownload && isPdfReady && (
-              <button
-                type="button"
-                disabled={downloading}
-                onClick={() => void handleDownload()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white text-[#093275] hover:bg-blue-50 text-xs font-bold transition-colors disabled:opacity-60 whitespace-nowrap shrink-0"
-              >
-                <Download className="w-3.5 h-3.5" />
-                {downloading ? 'Menyiapkan...' : isIzin ? 'Unduh PDF Izin' : 'Unduh PDF Cuti'}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Tutup Formulir"
-              className="p-1.5 rounded-lg text-white/90 hover:text-white hover:bg-white/15 transition-colors shrink-0"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
-
-        {/* Scrollable Formal Paper Sheet */}
-        <div className="p-3 sm:p-5 overflow-y-auto bg-slate-100/90">
-          <div className="relative bg-white border border-slate-300 shadow-sm p-4 sm:p-7 text-[#1F2937] overflow-hidden">
+    <div className="relative bg-white border border-slate-300 shadow-sm p-4 sm:p-7 text-[#1F2937] overflow-hidden">
             {/* Background Logo Watermark matching PDF */}
             {logoUrl && (
               <div
@@ -458,6 +434,109 @@ export const SuratPerizinanModal: React.FC<SuratPerizinanModalProps> = ({
               </div>
             </div>
           </div>
+  );
+};
+
+export const SuratPerizinanModal: React.FC<SuratPerizinanModalProps> = ({
+  target,
+  school,
+  directory,
+  currentStaff,
+  canDownload = true,
+  onClose,
+}) => {
+  const [downloading, setDownloading] = useState(false);
+
+  if (!target) return null;
+
+  const {
+    logoUrl,
+    isIzin,
+    izin,
+    cuti,
+    requestId,
+    isPdfReady,
+    applicantName,
+  } = resolveSuratComputed(target, school, directory, currentStaff);
+
+  const handleDownload = async () => {
+    if (!canDownload || !isPdfReady) return;
+    setDownloading(true);
+    try {
+      if (izin) {
+        await downloadSuratIzinPdf(school.namaSekolah, izin, directory, currentStaff, {
+          schoolLogoUrl: logoUrl || undefined,
+        });
+      } else if (cuti) {
+        await downloadSuratCutiPdf(school.namaSekolah, cuti, directory, currentStaff, {
+          schoolLogoUrl: logoUrl || undefined,
+        });
+      }
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-3 sm:p-4 overflow-y-auto"
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden"
+      >
+        {/* App-native Navy Gradient Modal Header */}
+        <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={onClose}
+              title="Kembali"
+              className="p-1.5 rounded-lg hover:bg-white/15 transition-colors shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <div className="min-w-0">
+              <h3 className="font-bold text-sm sm:text-base leading-tight truncate">
+                {isIzin ? 'Formulir Pengajuan Izin' : 'Formulir Pengajuan Cuti'}
+              </h3>
+              <p className="text-[11px] text-blue-100/90 truncate">
+                {applicantName} · {requestId}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {canDownload && isPdfReady && (
+              <button
+                type="button"
+                disabled={downloading}
+                onClick={() => void handleDownload()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white text-[#093275] hover:bg-blue-50 text-xs font-bold transition-colors disabled:opacity-60 whitespace-nowrap shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                {downloading ? 'Menyiapkan...' : isIzin ? 'Unduh PDF Izin' : 'Unduh PDF Cuti'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup Formulir"
+              className="p-1.5 rounded-lg text-white/90 hover:text-white hover:bg-white/15 transition-colors shrink-0"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Scrollable Formal Paper Sheet */}
+        <div className="p-3 sm:p-5 overflow-y-auto bg-slate-100/90">
+          <SuratPerizinanSheet
+            target={target}
+            school={school}
+            directory={directory}
+            currentStaff={currentStaff}
+          />
 
           {canDownload && !isPdfReady && (
             <p className="text-center text-[11px] text-[#6B7280] mt-3">

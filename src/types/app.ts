@@ -173,6 +173,7 @@ export interface IzinRequest {
   catatanAdmin?: string;
   reviewedBy?: string;
   reviewedAt?: string;
+  shareToken?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -206,6 +207,7 @@ export interface CutiRequest {
   kepalaUnitReviewedBy?: string;
   kepalaUnitReviewedAt?: string;
   statusAkhir: 'MENUNGGU' | 'DISETUJUI' | 'DITOLAK';
+  shareToken?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -876,5 +878,20 @@ export interface IzinKeluarRecord {
   createdAt: string;
   updatedAt: string;
 }
+
+export type PublicPermitResponse =
+  | {
+      kind: 'izin';
+      permit: IzinRequest;
+      school: Pick<SchoolSettings, 'id' | 'namaSekolah' | 'logoHeaderUrl' | 'logoLoginUrl' | 'versiAplikasi'>;
+      signers: StaffDirectoryEntry[];
+    }
+  | {
+      kind: 'cuti';
+      permit: CutiRequest;
+      school: Pick<SchoolSettings, 'id' | 'namaSekolah' | 'logoHeaderUrl' | 'logoLoginUrl' | 'versiAplikasi'>;
+      signers: StaffDirectoryEntry[];
+    };
+
 
 

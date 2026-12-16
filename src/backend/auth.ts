@@ -88,7 +88,7 @@ export async function sha256Hex(value: string): Promise<string> {
   return bytesToHex(new Uint8Array(digest));
 }
 
-async function resolveVaultAesKey(db: DbAdapter, secret?: string): Promise<CryptoKey> {
+async function resolvePersistentSecretMaterial(db: DbAdapter, secret?: string): Promise<string> {
   let rawKeyMaterial = (secret || '').trim();
   if (!rawKeyMaterial) {
     const existing = await db
@@ -125,8 +125,59 @@ async function resolveVaultAesKey(db: DbAdapter, secret?: string): Promise<Crypt
       }
     }
   }
+  return rawKeyMaterial;
+}
+
+async function resolveVaultAesKey(db: DbAdapter, secret?: string): Promise<CryptoKey> {
+  const rawKeyMaterial = await resolvePersistentSecretMaterial(db, secret);
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`staff-vault:${rawKeyMaterial}`));
   return crypto.subtle.importKey('raw', digest, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+}
+
+async function resolvePermitHmacKey(db: DbAdapter, secret?: string): Promise<CryptoKey> {
+  const rawKeyMaterial = await resolvePersistentSecretMaterial(db, secret);
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`permit-share-v1:${rawKeyMaterial}`));
+  return crypto.subtle.importKey('raw', digest, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+}
+
+export async function createPermitShareToken(
+  db: DbAdapter,
+  kind: 'izin' | 'cuti',
+  id: string,
+  secret?: string
+): Promise<string> {
+  const cleanId = String(id || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!cleanId) return '';
+  const key = await resolvePermitHmacKey(db, secret);
+  const payload = `permit-share:v1:${kind}:${cleanId}`;
+  const sigBuf = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload));
+  const sig = bytesToBase64Url(new Uint8Array(sigBuf));
+  return `${kind}.${cleanId}.${sig}`;
+}
+
+export async function verifyPermitShareToken(
+  db: DbAdapter,
+  token: string,
+  secret?: string
+): Promise<{ kind: 'izin' | 'cuti'; id: string } | null> {
+  const trimmed = String(token || '').trim();
+  if (!trimmed || trimmed.length > 260) return null;
+  const parts = trimmed.split('.');
+  if (parts.length !== 3) return null;
+  const [kindRaw, idRaw, sigRaw] = parts;
+  if (kindRaw !== 'izin' && kindRaw !== 'cuti') return null;
+  if (!/^[a-zA-Z0-9_-]{3,128}$/.test(idRaw)) return null;
+  if (!/^[a-zA-Z0-9_-]{20,80}$/.test(sigRaw)) return null;
+  try {
+    const key = await resolvePermitHmacKey(db, secret);
+    const payload = `permit-share:v1:${kindRaw}:${idRaw}`;
+    const expectedSig = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload)));
+    const actualSig = base64UrlToBytes(sigRaw);
+    if (!constantTimeEqual(actualSig, expectedSig)) return null;
+    return { kind: kindRaw, id: idRaw };
+  } catch {
+    return null;
+  }
 }
 
 export async function encryptStaffPassword(db: DbAdapter, password: string, secret?: string): Promise<string> {

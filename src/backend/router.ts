@@ -1,6 +1,7 @@
 import {
   buildClearSessionCookie,
   buildSessionCookie,
+  createPermitShareToken,
   createSession,
   decryptStaffPassword,
   encryptStaffPassword,
@@ -11,6 +12,7 @@ import {
   revokeSession,
   sha256Hex,
   verifyPassword,
+  verifyPermitShareToken,
 } from './auth';
 import type { DbAdapter } from './db';
 import { ensureSchema } from './schema';
@@ -45,6 +47,7 @@ import type {
   NotificationControlSettings,
   PayrollRecord,
   PayrollSignature,
+  PublicPermitResponse,
   ResumeCorrection,
   SchoolSettings,
   StaffDirectoryEntry,
@@ -606,6 +609,180 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       needsBootstrap: !hasAdmin && !hasEnvBootstrap,
       hasAdmin,
       fonnteConfigured: Boolean(fonnteToken),
+    });
+  }
+
+  if (method === 'GET' && path === '/api/public/permit') {
+    const token = String(url.searchParams.get('token') || '').trim();
+    const verified = await verifyPermitShareToken(db, token, vaultSecret);
+    if (!verified) {
+      return errorResponse('Tautan berkas perizinan tidak valid.', 403);
+    }
+
+    const rawSchool = await getSettingDoc<SchoolSettings>(db, 'school', DEFAULT_SCHOOL);
+    const school = {
+      id: rawSchool.id,
+      namaSekolah: rawSchool.namaSekolah,
+      logoLoginUrl: rawSchool.logoLoginUrl,
+      logoHeaderUrl: rawSchool.logoHeaderUrl,
+      versiAplikasi: rawSchool.versiAplikasi,
+    };
+
+    const loadMinimalSigners = async (
+      staffIds: string[],
+      usernames: string[]
+    ): Promise<StaffDirectoryEntry[]> => {
+      const seen = new Map<string, StaffDirectoryEntry>();
+      const cleanIds = Array.from(new Set(staffIds.map((s) => sanitizeId(String(s || ''))).filter(Boolean)));
+      const cleanUsers = Array.from(
+        new Set(usernames.map((u) => String(u || '').trim().toLowerCase()).filter(Boolean))
+      );
+
+      for (const sid of cleanIds) {
+        const sRow = await db
+          .prepare(
+            'SELECT id, uid, username, namaLengkap, niy, jabatan, jenisPegawai, statusPegawai, statusAkun, isKepalaUnit FROM staff WHERE id = ? LIMIT 1'
+          )
+          .bind(sid)
+          .first<Record<string, unknown>>();
+        if (sRow) {
+          seen.set(String(sRow.id), {
+            id: String(sRow.id),
+            uid: String(sRow.uid),
+            username: String(sRow.username),
+            namaLengkap: String(sRow.namaLengkap),
+            niy: String(sRow.niy || ''),
+            jabatan: String(sRow.jabatan || ''),
+            jenisPegawai: sRow.jenisPegawai as StaffDirectoryEntry['jenisPegawai'],
+            statusPegawai: sRow.statusPegawai as StaffDirectoryEntry['statusPegawai'],
+            statusAkun: sRow.statusAkun as StaffDirectoryEntry['statusAkun'],
+            isKepalaUnit: Boolean(sRow.isKepalaUnit),
+          });
+        }
+      }
+
+      for (const uname of cleanUsers) {
+        const sRow = await db
+          .prepare(
+            'SELECT id, uid, username, namaLengkap, niy, jabatan, jenisPegawai, statusPegawai, statusAkun, isKepalaUnit FROM staff WHERE LOWER(username) = ? OR LOWER(namaLengkap) = ? LIMIT 1'
+          )
+          .bind(uname, uname)
+          .first<Record<string, unknown>>();
+        if (sRow && !seen.has(String(sRow.id))) {
+          seen.set(String(sRow.id), {
+            id: String(sRow.id),
+            uid: String(sRow.uid),
+            username: String(sRow.username),
+            namaLengkap: String(sRow.namaLengkap),
+            niy: String(sRow.niy || ''),
+            jabatan: String(sRow.jabatan || ''),
+            jenisPegawai: sRow.jenisPegawai as StaffDirectoryEntry['jenisPegawai'],
+            statusPegawai: sRow.statusPegawai as StaffDirectoryEntry['statusPegawai'],
+            statusAkun: sRow.statusAkun as StaffDirectoryEntry['statusAkun'],
+            isKepalaUnit: Boolean(sRow.isKepalaUnit),
+          });
+        }
+      }
+      return Array.from(seen.values());
+    };
+
+    if (verified.kind === 'izin') {
+      const row = await db
+        .prepare('SELECT * FROM izinRequests WHERE id = ? LIMIT 1')
+        .bind(verified.id)
+        .first<Record<string, unknown>>();
+      if (!row || String(row.status) !== 'DISETUJUI') {
+        return errorResponse('Berkas izin belum disetujui atau tidak ditemukan.', 404);
+      }
+      const permit: IzinRequest = {
+        id: String(row.id),
+        staffId: String(row.staffId),
+        staffUid: String(row.staffUid),
+        nama: String(row.nama),
+        tanggal: String(row.tanggal),
+        jenisIzin: String(row.jenisIzin),
+        alasan: String(row.alasan),
+        penggantiId: String(row.penggantiId),
+        penggantiNama: String(row.penggantiNama),
+        tugasDilimpahkan: String(row.tugasDilimpahkan),
+        pernyataanDisetujui: Boolean(row.pernyataanDisetujui),
+        lampiranUrl: normalizeSafeDocUrl(String(row.lampiranUrl || '')),
+        status: 'DISETUJUI',
+        catatanAdmin: String(row.catatanAdmin || ''),
+        reviewedBy: String(row.reviewedBy || ''),
+        reviewedAt: String(row.reviewedAt || ''),
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+      };
+      const signers = await loadMinimalSigners(
+        [permit.staffId, permit.penggantiId],
+        [permit.reviewedBy || '']
+      );
+      const payload: PublicPermitResponse = { kind: 'izin', permit, school, signers };
+      return new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+        },
+      });
+    }
+
+    const row = await db
+      .prepare('SELECT * FROM cutiRequests WHERE id = ? LIMIT 1')
+      .bind(verified.id)
+      .first<Record<string, unknown>>();
+    if (
+      !row ||
+      String(row.statusAkhir) !== 'DISETUJUI' ||
+      String(row.statusAdmin) !== 'DISETUJUI' ||
+      String(row.statusKepalaUnit) !== 'DISETUJUI'
+    ) {
+      return errorResponse('Berkas cuti belum disetujui lengkap atau tidak ditemukan.', 404);
+    }
+    const permit: CutiRequest = {
+      id: String(row.id),
+      staffId: String(row.staffId),
+      staffUid: String(row.staffUid),
+      nama: String(row.nama),
+      tanggalMulai: String(row.tanggalMulai),
+      tanggalBerakhir: String(row.tanggalBerakhir),
+      jumlahHari: Number(row.jumlahHari),
+      jenisCuti: String(row.jenisCuti),
+      alasan: String(row.alasan),
+      kepalaUnitId: String(row.kepalaUnitId),
+      kepalaUnitUid: String(row.kepalaUnitUid),
+      kepalaUnitNama: String(row.kepalaUnitNama),
+      penggantiId: String(row.penggantiId),
+      penggantiNama: String(row.penggantiNama),
+      penggantiNiy: String(row.penggantiNiy || ''),
+      penggantiJabatan: String(row.penggantiJabatan || ''),
+      tugasDilimpahkan: String(row.tugasDilimpahkan),
+      pernyataanDisetujui: Boolean(row.pernyataanDisetujui),
+      lampiranUrl: normalizeSafeDocUrl(String(row.lampiranUrl || '')),
+      statusAdmin: 'DISETUJUI',
+      catatanAdmin: String(row.catatanAdmin || ''),
+      adminReviewedBy: String(row.adminReviewedBy || ''),
+      adminReviewedAt: String(row.adminReviewedAt || ''),
+      statusKepalaUnit: 'DISETUJUI',
+      catatanKepalaUnit: String(row.catatanKepalaUnit || ''),
+      kepalaUnitReviewedBy: String(row.kepalaUnitReviewedBy || ''),
+      kepalaUnitReviewedAt: String(row.kepalaUnitReviewedAt || ''),
+      statusAkhir: 'DISETUJUI',
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    };
+    const signers = await loadMinimalSigners(
+      [permit.staffId, permit.penggantiId, permit.kepalaUnitId],
+      [permit.kepalaUnitReviewedBy || '', permit.adminReviewedBy || '']
+    );
+    const payload: PublicPermitResponse = { kind: 'cuti', permit, school, signers };
+    return new Response(JSON.stringify(payload), {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+      },
     });
   }
 
@@ -2407,11 +2584,21 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       isAdmin && scope === 'all'
         ? await db.prepare(sql).all<Record<string, unknown>>()
         : await db.prepare(sql).bind(currentStaff.id).all<Record<string, unknown>>();
-    const list: IzinRequest[] = res.results.map((r) => ({
-      ...(r as unknown as IzinRequest),
-      lampiranUrl: normalizeSafeDocUrl(String(r.lampiranUrl || '')),
-      pernyataanDisetujui: Boolean(r.pernyataanDisetujui),
-    }));
+    const list: IzinRequest[] = await Promise.all(
+      res.results.map(async (r) => {
+        const status = String(r.status) as IzinRequest['status'];
+        const shareToken =
+          status === 'DISETUJUI'
+            ? await createPermitShareToken(db, 'izin', String(r.id), vaultSecret)
+            : undefined;
+        return {
+          ...(r as unknown as IzinRequest),
+          lampiranUrl: normalizeSafeDocUrl(String(r.lampiranUrl || '')),
+          pernyataanDisetujui: Boolean(r.pernyataanDisetujui),
+          ...(shareToken ? { shareToken } : {}),
+        };
+      })
+    );
     return jsonResponse(list);
   }
 
@@ -2508,6 +2695,16 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       const adminActorLabel = `${currentStaff.namaLengkap || currentStaff.username}${catatanClean.trim() ? ` (${catatanClean.trim()})` : ''}`;
       if (applicantInfo.noWa) {
         const isApproved = body.decision === 'DISETUJUI';
+        const permitShareToken = isApproved
+          ? await createPermitShareToken(db, 'izin', id, vaultSecret)
+          : '';
+        const originUrl =
+          url.origin && !url.hostname.includes('localhost') && !url.hostname.startsWith('127.')
+            ? url.origin
+            : `https://${APP_PUBLIC_URL}`;
+        const publicDocLink = permitShareToken
+          ? `${originUrl}/?berkas=${encodeURIComponent(permitShareToken)}`
+          : APP_PUBLIC_URL;
         const lines = [
           `${isApproved ? '✅' : '❌'} PENGAJUAN PERIZINAN Tidak Masuk`,
           `Atas Nama : ${existing.nama}`,
@@ -2519,10 +2716,14 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
           `${isApproved ? 'DITERIMA' : 'DITOLAK'} tgl ${now.formattedDate} ${now.hhmm}`,
           `Acc admin : ${adminActorLabel}`,
           '',
-          isApproved
-            ? 'Silahkan download filenya dan kirim di grup.'
-            : 'Silahkan cek status dan catatan penolakan di aplikasi.',
-          APP_PUBLIC_URL,
+          ...(isApproved
+            ? [
+                "Silahkan kirim pesan & link berkas berikut ke grup WhatsApp Ma'had An-Nama':",
+                '',
+                `Bismillah, afwan saya hari ini (${formatTanggalID(String(existing.tanggal || ''))}) izin ${String(existing.jenisIzin || '')}, alasan ${String(existing.alasan || '')}`,
+                `link : ${publicDocLink}`,
+              ]
+            : ['Silahkan cek status dan catatan penolakan di aplikasi.', APP_PUBLIC_URL]),
         ];
         await sendFonnteWhatsApp(env, db, applicantInfo.noWa, lines.join('\n'));
       }
@@ -2669,12 +2870,24 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         .bind(currentStaff.id)
         .all<Record<string, unknown>>();
     }
-    const list: CutiRequest[] = res.results.map((r) => ({
-      ...(r as unknown as CutiRequest),
-      lampiranUrl: normalizeSafeDocUrl(String(r.lampiranUrl || '')),
-      jumlahHari: Number(r.jumlahHari),
-      pernyataanDisetujui: Boolean(r.pernyataanDisetujui),
-    }));
+    const list: CutiRequest[] = await Promise.all(
+      res.results.map(async (r) => {
+        const fullyApproved =
+          String(r.statusAkhir) === 'DISETUJUI' &&
+          String(r.statusAdmin) === 'DISETUJUI' &&
+          String(r.statusKepalaUnit) === 'DISETUJUI';
+        const shareToken = fullyApproved
+          ? await createPermitShareToken(db, 'cuti', String(r.id), vaultSecret)
+          : undefined;
+        return {
+          ...(r as unknown as CutiRequest),
+          lampiranUrl: normalizeSafeDocUrl(String(r.lampiranUrl || '')),
+          jumlahHari: Number(r.jumlahHari),
+          pernyataanDisetujui: Boolean(r.pernyataanDisetujui),
+          ...(shareToken ? { shareToken } : {}),
+        };
+      })
+    );
     return jsonResponse(list);
   }
 
@@ -2809,6 +3022,16 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       const adminActorLabel = `${currentStaff.namaLengkap || currentStaff.username}${catatanClean.trim() ? ` (${catatanClean.trim()})` : ''}`;
       if (applicantInfo.noWa) {
         const isApproved = body.decision === 'DISETUJUI';
+        const permitShareToken = isApproved
+          ? await createPermitShareToken(db, 'cuti', id, vaultSecret)
+          : '';
+        const originUrl =
+          url.origin && !url.hostname.includes('localhost') && !url.hostname.startsWith('127.')
+            ? url.origin
+            : `https://${APP_PUBLIC_URL}`;
+        const publicDocLink = permitShareToken
+          ? `${originUrl}/?berkas=${encodeURIComponent(permitShareToken)}`
+          : APP_PUBLIC_URL;
         const lines = [
           `${isApproved ? '✅' : '❌'} PENGAJUAN PERIZINAN Cuti`,
           `Atas Nama : ${existing.nama}`,
@@ -2820,10 +3043,14 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
           `${isApproved ? 'DITERIMA' : 'DITOLAK'} tgl ${now.formattedDate} ${now.hhmm}`,
           `Acc admin : ${adminActorLabel}`,
           '',
-          isApproved
-            ? 'Silahkan download filenya dan kirim di grup.'
-            : 'Silahkan cek status dan catatan penolakan di aplikasi.',
-          APP_PUBLIC_URL,
+          ...(isApproved
+            ? [
+                "Silahkan kirim pesan & link berkas berikut ke grup WhatsApp Ma'had An-Nama':",
+                '',
+                `Bismillah, afwan saya hari ini (${tanggalLabel}) cuti ${String(existing.jenisCuti || '')}, alasan ${String(existing.alasan || '')}`,
+                `link : ${publicDocLink}`,
+              ]
+            : ['Silahkan cek status dan catatan penolakan di aplikasi.', APP_PUBLIC_URL]),
         ];
         await sendFonnteWhatsApp(env, db, applicantInfo.noWa, lines.join('\n'));
       }
