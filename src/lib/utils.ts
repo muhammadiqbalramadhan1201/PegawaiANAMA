@@ -377,24 +377,19 @@ export function haversineDistanceMeters(lat1: number, lon1: number, lat2: number
 }
 
 export function getStatusBadgeClass(status: string): string {
-  const s = status.toLowerCase();
+  const s = String(status || '').toLowerCase().trim();
   if (
-    s.includes('tepat waktu') ||
-    s.includes('disetujui') ||
-    s.includes('sudah ttd') ||
-    s === 'ttd' ||
-    s === 'aktif' ||
-    s === 'sudah check out' ||
-    s === 'dipublikasikan' ||
-    s === 'tercapai' ||
-    s === 'selesai' ||
-    s.includes('sudah diisi') ||
-    s === 'sedang dibuka'
+    s.includes('tidak hadir') ||
+    s === 'alpha' ||
+    s === 'alpa' ||
+    s === 'a' ||
+    s.includes('ditolak')
   ) {
-    return 'bg-emerald-50 text-emerald-700 border border-emerald-200';
+    return 'bg-red-50 text-red-700 border border-red-200';
   }
   if (
     s.includes('terlambat') ||
+    s.includes('telat') ||
     s.includes('pulang cepat') ||
     s.includes('menunggu') ||
     s === 'pending' ||
@@ -415,6 +410,23 @@ export function getStatusBadgeClass(status: string): string {
     s === 'belum dinilai'
   ) {
     return 'bg-blue-50 text-blue-700 border border-blue-200';
+  }
+  if (
+    s.includes('tepat waktu') ||
+    s === 'hadir' ||
+    s.includes('sudah check in') ||
+    s.includes('disetujui') ||
+    s.includes('sudah ttd') ||
+    s === 'ttd' ||
+    s === 'aktif' ||
+    s === 'sudah check out' ||
+    s === 'dipublikasikan' ||
+    s === 'tercapai' ||
+    s === 'selesai' ||
+    s.includes('sudah diisi') ||
+    s === 'sedang dibuka'
+  ) {
+    return 'bg-emerald-50 text-emerald-700 border border-emerald-200';
   }
   return 'bg-red-50 text-red-700 border border-red-200';
 }

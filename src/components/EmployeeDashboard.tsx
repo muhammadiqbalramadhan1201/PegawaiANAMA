@@ -90,6 +90,7 @@ import {
   getAcademicYearOptions,
   getAttendancePeriodDates,
   getCurrentAcademicYear,
+  getDayKeyFromIsoDate,
   getJakartaDateParts,
   getStatusBadgeClass,
   HARI_LIST,
@@ -3231,6 +3232,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
 
           let filteredAttendance: AttendanceRecord[] = [];
           let periodDescription = '';
+          let periodDatesList: string[] = [];
           if (attMonthFilter === 'ALL') {
             const minIso = `${startYear}-07-01`;
             const maxIso = `${endYear}-06-30`;
@@ -3238,9 +3240,17 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               .filter((a) => a.tanggal >= minIso && a.tanggal <= maxIso)
               .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
             periodDescription = `Tahun Ajaran ${attAcademicYearFilter} (Juli ${startYear} – Juni ${endYear})`;
+            // Build dates from minIso up to min(maxIso, yesterday)
+            const cursor = new Date(`${minIso}T00:00:00Z`);
+            const endBound = maxIso < todayIso ? maxIso : todayIso;
+            while (cursor.toISOString().slice(0, 10) <= endBound) {
+              periodDatesList.push(cursor.toISOString().slice(0, 10));
+              cursor.setUTCDate(cursor.getUTCDate() + 1);
+            }
           } else {
             const targetYear = attMonthFilter >= 7 ? startYear : endYear;
-            const periodSet = new Set(getAttendancePeriodDates(attMonthFilter, targetYear));
+            periodDatesList = getAttendancePeriodDates(attMonthFilter, targetYear);
+            const periodSet = new Set(periodDatesList);
             filteredAttendance = myAttendance
               .filter((a) => periodSet.has(a.tanggal))
               .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
@@ -3249,8 +3259,99 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
             periodDescription = `Periode 26 ${prevMonthName} s/d 25 ${currMonthName} ${targetYear}`;
           }
 
-          const totalTepat = filteredAttendance.filter((a) => a.statusMasuk === 'Tepat Waktu').length;
-          const totalTelat = filteredAttendance.filter((a) => a.statusMasuk === 'Terlambat').length;
+          const activeHolidays = importantDates.filter(
+            (t) => t.statusAktif === 'Aktif' && Boolean(t.isLibur)
+          );
+          const isHolidayDate = (isoDate: string) =>
+            activeHolidays.some(
+              (h) =>
+                h.tanggalMulai <= isoDate &&
+                (h.tanggalSelesai || h.tanggalMulai) >= isoDate &&
+                (!h.targetStaffIds || h.targetStaffIds.length === 0 || h.targetStaffIds.includes(staff.id))
+            );
+
+          type RiwayatRow =
+            | {
+                kind: 'att';
+                key: string;
+                tanggal: string;
+                data: AttendanceRecord;
+              }
+            | {
+                kind: 'izin';
+                key: string;
+                tanggal: string;
+                data: IzinRequest;
+              }
+            | {
+                kind: 'cuti';
+                key: string;
+                tanggal: string;
+                data: CutiRequest;
+              }
+            | {
+                kind: 'alpha';
+                key: string;
+                tanggal: string;
+              };
+
+          const earliestKnownDate = [
+            staff.tanggalMulaiBekerja || '',
+            ...myAttendance.map((a) => a.tanggal),
+            ...myIzin.map((i) => i.tanggal),
+            ...myCuti.map((c) => c.tanggalMulai),
+          ]
+            .filter(Boolean)
+            .sort()[0] || '';
+
+          const riwayatRows: RiwayatRow[] = [];
+          const seenDates = new Set<string>();
+          let totalHadir = 0;
+          let totalTelat = 0;
+          let totalIzinCuti = 0;
+          let totalAlpha = 0;
+
+          for (const a of filteredAttendance) {
+            seenDates.add(a.tanggal);
+            riwayatRows.push({ kind: 'att', key: `att_${a.id}`, tanggal: a.tanggal, data: a });
+            if (a.statusMasuk === 'Terlambat') totalTelat++;
+            else totalHadir++;
+          }
+
+          for (const d of periodDatesList) {
+            if (seenDates.has(d)) continue;
+            const approvedCuti = myCuti.find(
+              (c) =>
+                c.statusAkhir === 'DISETUJUI' &&
+                c.tanggalMulai <= d &&
+                c.tanggalBerakhir >= d
+            );
+            if (approvedCuti) {
+              seenDates.add(d);
+              totalIzinCuti++;
+              riwayatRows.push({ kind: 'cuti', key: `cuti_${approvedCuti.id}_${d}`, tanggal: d, data: approvedCuti });
+              continue;
+            }
+            const approvedIzin = myIzin.find((i) => i.status === 'DISETUJUI' && i.tanggal === d);
+            if (approvedIzin) {
+              seenDates.add(d);
+              totalIzinCuti++;
+              riwayatRows.push({ kind: 'izin', key: `izin_${approvedIzin.id}_${d}`, tanggal: d, data: approvedIzin });
+              continue;
+            }
+            // Mark Alpha only for past scheduled workdays (before today) after employee start/earliest record
+            if (d >= todayIso) continue;
+            if (earliestKnownDate && d < earliestKnownDate) continue;
+            if (isHolidayDate(d)) continue;
+            const dayKey = getDayKeyFromIsoDate(d);
+            const sched = staff.jadwalKerja?.[dayKey];
+            if (!sched || !sched.jamMasuk || !sched.jamPulang) continue;
+            seenDates.add(d);
+            totalAlpha++;
+            riwayatRows.push({ kind: 'alpha', key: `alpha_${d}`, tanggal: d });
+          }
+
+          riwayatRows.sort((a, b) => b.tanggal.localeCompare(a.tanggal));
 
           return (
             <section className="bg-white rounded-[24px] shadow-[0_6px_24px_rgba(6,33,82,0.18)] p-4 sm:p-5 space-y-4">
@@ -3269,7 +3370,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                       : 'text-[#1F2937] hover:bg-white/70'
                   }`}
                 >
-                  Riwayat Absensi ({filteredAttendance.length})
+                  Riwayat Absensi ({riwayatRows.length})
                 </button>
                 <button
                   type="button"
@@ -3325,19 +3426,25 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                           </select>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2 pt-1 sm:pt-4">
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1 sm:pt-4">
                         <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold text-[11px] tabular-nums">
-                          TW: {totalTepat}
+                          Hadir: {totalHadir}
                         </span>
                         <span className="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 font-bold text-[11px] tabular-nums">
                           Telat: {totalTelat}
+                        </span>
+                        <span className="px-2.5 py-1 rounded-lg bg-red-50 border border-red-200 text-red-700 font-bold text-[11px] tabular-nums">
+                          Alpha: {totalAlpha}
+                        </span>
+                        <span className="px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 font-bold text-[11px] tabular-nums">
+                          Izin/Cuti: {totalIzinCuti}
                         </span>
                       </div>
                     </div>
 
                     <p className="text-[11px] font-semibold text-[#093275]">{periodDescription}</p>
 
-                    {filteredAttendance.length === 0 ? (
+                    {riwayatRows.length === 0 ? (
                       <p className="text-center text-xs text-[#6B7280] py-8">
                         Belum ada catatan kehadiran pada periode yang dipilih.
                       </p>
@@ -3354,48 +3461,134 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100">
-                            {filteredAttendance.map((a) => (
-                              <tr key={a.id} className="hover:bg-slate-50/70">
-                                <td className="py-2.5 px-3 font-mono-tabular">{formatTanggalID(a.tanggal)}</td>
-                                <td className="py-2.5 px-3 font-mono-tabular">
-                                  <div>{a.jamCheckIn || '-'}</div>
-                                  {a.statusMasuk && (
-                                    <span className="text-[10px] text-[#6B7280]">{a.statusMasuk}</span>
-                                  )}
-                                  {a.alasanMasukLibur && (
-                                    <div className="text-[10px] text-blue-700 mt-0.5 font-sans">
-                                      Alasan masuk libur: {a.alasanMasukLibur}
-                                    </div>
-                                  )}
-                                  {a.alasanTerlambat && (
-                                    <div className="text-[10px] text-amber-700 mt-0.5 font-sans">
-                                      Alasan terlambat: {a.alasanTerlambat}
-                                    </div>
-                                  )}
-                                </td>
-                                <td className="py-2.5 px-3 font-mono-tabular">
-                                  <div>{a.jamCheckOut || '-'}</div>
-                                  {a.statusPulang && (
-                                    <span className="text-[10px] text-[#6B7280] font-sans block">{a.statusPulang}</span>
-                                  )}
-                                  {a.alasanPulangCepat && (
-                                    <div className="text-[10px] text-rose-700 mt-0.5 font-sans">
-                                      Alasan pulang cepat: {a.alasanPulangCepat}
-                                    </div>
-                                  )}
-                                </td>
-                                <td className="py-2.5 px-3">{a.lokasiMasukNama || '-'}</td>
-                                <td className="py-2.5 px-3">
-                                  <span
-                                    className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
-                                      a.statusHari
-                                    )}`}
-                                  >
-                                    {a.statusHari}
-                                  </span>
-                                </td>
-                              </tr>
-                            ))}
+                            {riwayatRows.map((row) => {
+                              if (row.kind === 'cuti') {
+                                const c = row.data;
+                                return (
+                                  <tr key={row.key} className="bg-blue-50/25 hover:bg-blue-50/50">
+                                    <td className="py-2.5 px-3 font-mono-tabular whitespace-nowrap">{formatTanggalID(row.tanggal)}</td>
+                                    <td className="py-2.5 px-3 text-blue-700 font-semibold">-</td>
+                                    <td className="py-2.5 px-3 text-blue-700 font-semibold">-</td>
+                                    <td className="py-2.5 px-3">
+                                      <div className="font-semibold text-blue-800">{c.jenisCuti}</div>
+                                      {c.alasan && (
+                                        <div className="text-[10px] text-[#6B7280] mt-0.5">{c.alasan}</div>
+                                      )}
+                                    </td>
+                                    <td className="py-2.5 px-3 whitespace-nowrap">
+                                      <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                                        Cuti
+                                      </span>
+                                    </td>
+                                  </tr>
+                                );
+                              }
+                              if (row.kind === 'izin') {
+                                const i = row.data;
+                                return (
+                                  <tr key={row.key} className="bg-blue-50/25 hover:bg-blue-50/50">
+                                    <td className="py-2.5 px-3 font-mono-tabular whitespace-nowrap">{formatTanggalID(row.tanggal)}</td>
+                                    <td className="py-2.5 px-3 text-blue-700 font-semibold">-</td>
+                                    <td className="py-2.5 px-3 text-blue-700 font-semibold">-</td>
+                                    <td className="py-2.5 px-3">
+                                      <div className="font-semibold text-blue-800">{i.jenisIzin}</div>
+                                      {i.alasan && (
+                                        <div className="text-[10px] text-[#6B7280] mt-0.5">{i.alasan}</div>
+                                      )}
+                                    </td>
+                                    <td className="py-2.5 px-3 whitespace-nowrap">
+                                      <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                                        Izin
+                                      </span>
+                                    </td>
+                                  </tr>
+                                );
+                              }
+                              if (row.kind === 'alpha') {
+                                return (
+                                  <tr key={row.key} className="bg-red-50/25 hover:bg-red-50/50">
+                                    <td className="py-2.5 px-3 font-mono-tabular whitespace-nowrap">{formatTanggalID(row.tanggal)}</td>
+                                    <td className="py-2.5 px-3 text-red-700 font-semibold">-</td>
+                                    <td className="py-2.5 px-3 text-red-700 font-semibold">-</td>
+                                    <td className="py-2.5 px-3 text-red-700/80">Tidak ada catatan kehadiran</td>
+                                    <td className="py-2.5 px-3 whitespace-nowrap">
+                                      <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">
+                                        Alpha
+                                      </span>
+                                    </td>
+                                  </tr>
+                                );
+                              }
+
+                              const a = row.data;
+                              const isLate = a.statusMasuk === 'Terlambat' || String(a.statusMasuk || '').toLowerCase().includes('telat');
+                              const isHolidayIn = a.statusMasuk === 'Masuk Hari Libur' || Boolean(a.alasanMasukLibur);
+                              const statusMasukTextClass = isLate
+                                ? 'text-amber-700 font-semibold'
+                                : isHolidayIn
+                                ? 'text-blue-700 font-semibold'
+                                : 'text-emerald-700 font-semibold';
+                              const badgeLabel = isLate
+                                ? 'Terlambat'
+                                : isHolidayIn
+                                ? 'Masuk Hari Libur'
+                                : a.statusHari && a.statusHari.toLowerCase().includes('izin')
+                                ? 'Izin'
+                                : a.statusHari && a.statusHari.toLowerCase().includes('cuti')
+                                ? 'Cuti'
+                                : a.statusHari &&
+                                  (a.statusHari.toLowerCase().includes('alpha') ||
+                                    a.statusHari.toLowerCase().includes('alpa') ||
+                                    a.statusHari.toLowerCase().includes('tidak hadir'))
+                                ? 'Alpha'
+                                : 'Hadir';
+                              const badgeClass = isLate
+                                ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                                : isHolidayIn || badgeLabel === 'Izin' || badgeLabel === 'Cuti'
+                                ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                                : badgeLabel === 'Alpha'
+                                ? 'bg-red-50 text-red-700 border border-red-200'
+                                : 'bg-emerald-50 text-emerald-700 border border-emerald-200';
+
+                              return (
+                                <tr key={row.key} className="hover:bg-slate-50/70">
+                                  <td className="py-2.5 px-3 font-mono-tabular whitespace-nowrap">{formatTanggalID(a.tanggal)}</td>
+                                  <td className="py-2.5 px-3 font-mono-tabular">
+                                    <div>{a.jamCheckIn || '-'}</div>
+                                    {a.statusMasuk && (
+                                      <span className={`text-[10px] font-sans ${statusMasukTextClass}`}>{a.statusMasuk}</span>
+                                    )}
+                                    {a.alasanMasukLibur && (
+                                      <div className="text-[10px] text-blue-700 mt-0.5 font-sans">
+                                        Alasan masuk libur: {a.alasanMasukLibur}
+                                      </div>
+                                    )}
+                                    {a.alasanTerlambat && (
+                                      <div className="text-[10px] text-amber-700 mt-0.5 font-sans">
+                                        Alasan terlambat: {a.alasanTerlambat}
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td className="py-2.5 px-3 font-mono-tabular">
+                                    <div>{a.jamCheckOut || '-'}</div>
+                                    {a.statusPulang && (
+                                      <span className="text-[10px] text-[#6B7280] font-sans block">{a.statusPulang}</span>
+                                    )}
+                                    {a.alasanPulangCepat && (
+                                      <div className="text-[10px] text-amber-700 mt-0.5 font-sans">
+                                        Alasan pulang cepat: {a.alasanPulangCepat}
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td className="py-2.5 px-3">{a.lokasiMasukNama || '-'}</td>
+                                  <td className="py-2.5 px-3 whitespace-nowrap">
+                                    <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${badgeClass}`}>
+                                      {badgeLabel}
+                                    </span>
+                                  </td>
+                                </tr>
+                              );
+                            })}
                           </tbody>
                         </table>
                       </div>
@@ -3450,13 +3643,18 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                                   </td>
                                   <td className="py-2.5 px-3 whitespace-nowrap">
                                     <div className="flex flex-col items-start gap-1.5">
-                                      <span
-                                        className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
-                                          c.statusAkhir
-                                        )}`}
-                                      >
-                                        {c.statusAkhir}
-                                      </span>
+                                      <div className="flex flex-wrap items-center gap-1">
+                                        <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                                          Cuti
+                                        </span>
+                                        <span
+                                          className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
+                                            c.statusAkhir
+                                          )}`}
+                                        >
+                                          {c.statusAkhir}
+                                        </span>
+                                      </div>
                                       <button
                                         type="button"
                                         onClick={() =>
@@ -3533,13 +3731,18 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                                   </td>
                                   <td className="py-2.5 px-3 whitespace-nowrap">
                                     <div className="flex flex-col items-start gap-1.5">
-                                      <span
-                                        className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
-                                          i.status
-                                        )}`}
-                                      >
-                                        {i.status}
-                                      </span>
+                                      <div className="flex flex-wrap items-center gap-1">
+                                        <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                                          Izin
+                                        </span>
+                                        <span
+                                          className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
+                                            i.status
+                                          )}`}
+                                        >
+                                          {i.status}
+                                        </span>
+                                      </div>
                                       {i.catatanAdmin && (
                                         <div className="text-[10px] text-[#6B7280] whitespace-normal">
                                           {i.catatanAdmin}
