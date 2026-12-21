@@ -2,7 +2,7 @@ import type { DbAdapter, DbStatement } from './db';
 import { sanitizeId } from '../lib/utils';
 import { SEED_ATTENDANCE_ENTRIES } from './absensiSeedData';
 
-const SEED_SETTING_ID = '_absensi_csv_seed_v2';
+const SEED_SETTING_ID = '_absensi_csv_seed_v3';
 let seedDoneInMemory = false;
 
 function normalizeNameForMatch(name: string): string {

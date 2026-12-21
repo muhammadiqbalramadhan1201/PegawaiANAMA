@@ -1,4 +1,4 @@
-// Auto-generated from CSV izin & cuti imports (APPPegawai - Absensi.csv)
+// Auto-generated from CSV izin & cuti imports (APPPegawai - Absensi (1).csv)
 export interface SeedIzinEntry {
   id: string;
   staffKey: string;
@@ -110,7 +110,7 @@ export const SEED_STAFF_CONTACT_META: Record<string, { noWa: string; niy: string
 
 export const SEED_IZIN_ENTRIES: SeedIzinEntry[] = [
   {
-    "id": "izin_20260724_rido_13",
+    "id": "izin_20260724_rido_12",
     "staffKey": "rido",
     "nama": "Rido Sandi Setiawan, S.Pd.",
     "email": "rido",
@@ -128,7 +128,7 @@ export const SEED_IZIN_ENTRIES: SeedIzinEntry[] = [
     "createdAt": "2026-07-24T07:00:00.000Z"
   },
   {
-    "id": "izin_20260727_hedy_17",
+    "id": "izin_20260727_hedy_16",
     "staffKey": "hedy",
     "nama": "Hedy Achmad Mulyadiarto A.Md. T.",
     "email": "hedy",
@@ -146,7 +146,7 @@ export const SEED_IZIN_ENTRIES: SeedIzinEntry[] = [
     "createdAt": "2026-07-27T07:00:00.000Z"
   },
   {
-    "id": "izin_20260727_irwanto_18",
+    "id": "izin_20260727_irwanto_17",
     "staffKey": "irwanto",
     "nama": "Irwanto",
     "email": "irwanto",
@@ -164,7 +164,7 @@ export const SEED_IZIN_ENTRIES: SeedIzinEntry[] = [
     "createdAt": "2026-07-27T07:00:00.000Z"
   },
   {
-    "id": "izin_20260728_hedy_20",
+    "id": "izin_20260728_hedy_19",
     "staffKey": "hedy",
     "nama": "Hedy Achmad Mulyadiarto A.Md. T.",
     "email": "hedy",
@@ -182,7 +182,7 @@ export const SEED_IZIN_ENTRIES: SeedIzinEntry[] = [
     "createdAt": "2026-07-28T07:00:00.000Z"
   },
   {
-    "id": "izin_20260729_hedy_21",
+    "id": "izin_20260729_hedy_20",
     "staffKey": "hedy",
     "nama": "Hedy Achmad Mulyadiarto A.Md. T.",
     "email": "hedy",
@@ -200,7 +200,7 @@ export const SEED_IZIN_ENTRIES: SeedIzinEntry[] = [
     "createdAt": "2026-07-29T07:00:00.000Z"
   },
   {
-    "id": "izin_20260803_iqbal_25",
+    "id": "izin_20260803_iqbal_24",
     "staffKey": "iqbal",
     "nama": "Muhammad Iqbal Ramadhan, S.Si.",
     "email": "iqbal",
@@ -218,7 +218,7 @@ export const SEED_IZIN_ENTRIES: SeedIzinEntry[] = [
     "createdAt": "2026-08-03T07:00:00.000Z"
   },
   {
-    "id": "izin_20260811_galih_27",
+    "id": "izin_20260811_galih_26",
     "staffKey": "galih",
     "nama": "Muhammad Galih Pramudya, S.Pd., G.r.",
     "email": "galih",
@@ -236,7 +236,7 @@ export const SEED_IZIN_ENTRIES: SeedIzinEntry[] = [
     "createdAt": "2026-08-11T07:00:00.000Z"
   },
   {
-    "id": "izin_20260824_galih_31",
+    "id": "izin_20260824_galih_30",
     "staffKey": "galih",
     "nama": "Muhammad Galih Pramudya, S.Pd., G.r.",
     "email": "galih",
@@ -254,7 +254,7 @@ export const SEED_IZIN_ENTRIES: SeedIzinEntry[] = [
     "createdAt": "2026-08-24T07:00:00.000Z"
   },
   {
-    "id": "izin_20260915_iqbal_104",
+    "id": "izin_20260915_iqbal_103",
     "staffKey": "iqbal",
     "nama": "Muhammad Iqbal Ramadhan, S.Si.",
     "email": "iqbal",
@@ -272,7 +272,7 @@ export const SEED_IZIN_ENTRIES: SeedIzinEntry[] = [
     "createdAt": "2026-09-15T07:00:00.000Z"
   },
   {
-    "id": "izin_20260920_umar_118",
+    "id": "izin_20260920_umar_117",
     "staffKey": "umar",
     "nama": "Umar Abdul Aziz",
     "email": "umar",
@@ -290,7 +290,7 @@ export const SEED_IZIN_ENTRIES: SeedIzinEntry[] = [
     "createdAt": "2026-09-20T07:00:00.000Z"
   },
   {
-    "id": "izin_20260928_andi_147",
+    "id": "izin_20260928_andi_146",
     "staffKey": "andi",
     "nama": "M. Andi Kurniawan, M.Pd.",
     "email": "andi",
@@ -308,7 +308,7 @@ export const SEED_IZIN_ENTRIES: SeedIzinEntry[] = [
     "createdAt": "2026-09-28T07:00:00.000Z"
   },
   {
-    "id": "izin_20260930_abdullah_151",
+    "id": "izin_20260930_abdullah_150",
     "staffKey": "abdullah",
     "nama": "Abdullah",
     "email": "abdullah",
@@ -326,7 +326,7 @@ export const SEED_IZIN_ENTRIES: SeedIzinEntry[] = [
     "createdAt": "2026-09-30T07:00:00.000Z"
   },
   {
-    "id": "izin_20261001_abdullah_157",
+    "id": "izin_20261001_abdullah_156",
     "staffKey": "abdullah",
     "nama": "Abdullah",
     "email": "abdullah",
@@ -344,7 +344,7 @@ export const SEED_IZIN_ENTRIES: SeedIzinEntry[] = [
     "createdAt": "2026-10-01T07:00:00.000Z"
   },
   {
-    "id": "izin_20261002_abdullah_159",
+    "id": "izin_20261002_abdullah_158",
     "staffKey": "abdullah",
     "nama": "Abdullah",
     "email": "abdullah",
@@ -362,7 +362,7 @@ export const SEED_IZIN_ENTRIES: SeedIzinEntry[] = [
     "createdAt": "2026-10-02T07:00:00.000Z"
   },
   {
-    "id": "izin_20261008_hedy_176",
+    "id": "izin_20261008_hedy_175",
     "staffKey": "hedy",
     "nama": "Hedy Achmad Mulyadiarto A.Md. T.",
     "email": "hedy",
@@ -380,7 +380,7 @@ export const SEED_IZIN_ENTRIES: SeedIzinEntry[] = [
     "createdAt": "2026-10-08T07:00:00.000Z"
   },
   {
-    "id": "izin_20261011_umar_184",
+    "id": "izin_20261011_umar_183",
     "staffKey": "umar",
     "nama": "Umar Abdul Aziz",
     "email": "umar",
@@ -398,7 +398,7 @@ export const SEED_IZIN_ENTRIES: SeedIzinEntry[] = [
     "createdAt": "2026-10-11T07:00:00.000Z"
   },
   {
-    "id": "izin_20261101_umar_267",
+    "id": "izin_20261101_umar_266",
     "staffKey": "umar",
     "nama": "Umar Abdul Aziz",
     "email": "umar",
@@ -416,7 +416,7 @@ export const SEED_IZIN_ENTRIES: SeedIzinEntry[] = [
     "createdAt": "2026-11-01T07:00:00.000Z"
   },
   {
-    "id": "izin_20261130_nanang_339",
+    "id": "izin_20261130_nanang_338",
     "staffKey": "nanang",
     "nama": "Nanang Farhani, Lc., S.S., MA.",
     "email": "nanang",
@@ -434,7 +434,7 @@ export const SEED_IZIN_ENTRIES: SeedIzinEntry[] = [
     "createdAt": "2026-11-30T07:00:00.000Z"
   },
   {
-    "id": "izin_20261209_irwanto_409",
+    "id": "izin_20261209_irwanto_408",
     "staffKey": "irwanto",
     "nama": "Irwanto",
     "email": "irwanto",
@@ -450,6 +450,24 @@ export const SEED_IZIN_ENTRIES: SeedIzinEntry[] = [
     "catatanAdmin": "",
     "reviewedAt": "09/12/2026 06:39",
     "createdAt": "2026-12-09T07:00:00.000Z"
+  },
+  {
+    "id": "izin_20261218_iqbal_479",
+    "staffKey": "iqbal",
+    "nama": "Muhammad Iqbal Ramadhan, S.Si.",
+    "email": "iqbal",
+    "noWa": "087766941634",
+    "tanggal": "2026-12-18",
+    "jenisIzin": "Izin Tidak Masuk",
+    "alasan": "Istri Sakit Radang tenggorokan",
+    "penggantiNama": "Hedy Achmad Mulyadiarto A.Md. T.",
+    "penggantiNiy": "2023021003",
+    "penggantiJabatan": "Sekretaris",
+    "tugasDilimpahkan": "Tarik tunai uang saku",
+    "status": "DISETUJUI",
+    "catatanAdmin": "",
+    "reviewedAt": "18/12/2026 05:25",
+    "createdAt": "2026-12-18T07:00:00.000Z"
   }
 ];
 
