@@ -2,7 +2,7 @@ import type { DbAdapter, DbStatement } from './db';
 import { sanitizeId } from '../lib/utils';
 import { SEED_CUTI_ENTRIES, SEED_IZIN_ENTRIES, SEED_STAFF_CONTACT_META } from './izinCutiSeedData';
 
-const SEED_SETTING_ID = '_izin_cuti_csv_seed_v3';
+const SEED_SETTING_ID = '_izin_cuti_csv_seed_v4_replace';
 let seedDoneInMemory = false;
 
 function normalizeNameForMatch(name: string): string {
@@ -205,17 +205,9 @@ export async function ensureInitialIzinCutiSeed(db: DbAdapter): Promise<void> {
     return norm ? staffByNameNorm.get(norm) : undefined;
   };
 
-  // Upsert izinRequests (match existing by staffId + tanggal or id)
-  const existingIzinRes = await db
-    .prepare('SELECT id, staffId, tanggal FROM izinRequests')
-    .all<{ id: string; staffId: string; tanggal: string }>();
+  // Replace all izinRequests cleanly with the authoritative CSV dataset once per DB
+  await db.prepare('DELETE FROM izinRequests').run();
   const existingIzinByKey = new Map<string, string>();
-  for (const r of existingIzinRes.results || []) {
-    const k = `${String(r.staffId)}|${String(r.tanggal)}`;
-    if (!existingIzinByKey.has(k)) {
-      existingIzinByKey.set(k, String(r.id));
-    }
-  }
 
   const insertIzinSql = `INSERT OR IGNORE INTO izinRequests (
     id, staffId, staffUid, nama, email, noWa, tanggal, jenisIzin, alasan,
@@ -295,11 +287,9 @@ export async function ensureInitialIzinCutiSeed(db: DbAdapter): Promise<void> {
 
   await runInBatches(db, izinStmts, 25);
 
-  // Upsert cutiRequests by id
-  const existingCutiRes = await db
-    .prepare('SELECT id FROM cutiRequests')
-    .all<{ id: string }>();
-  const existingCutiIds = new Set((existingCutiRes.results || []).map((r) => String(r.id)));
+  // Replace all cutiRequests cleanly with the authoritative CSV dataset once per DB
+  await db.prepare('DELETE FROM cutiRequests').run();
+  const existingCutiIds = new Set<string>();
 
   const insertCutiSql = `INSERT OR IGNORE INTO cutiRequests (
     id, staffId, staffUid, nama, tanggalMulai, tanggalBerakhir, jumlahHari, jenisCuti, alasan,
@@ -425,6 +415,7 @@ export async function ensureInitialIzinCutiSeed(db: DbAdapter): Promise<void> {
       SEED_SETTING_ID,
       JSON.stringify({
         seededAt: nowIso,
+        mode: 'replace',
         izin: izinStmts.length,
         cuti: cutiStmts.length,
         staffBackfilled: staffBackfillStmts.length,

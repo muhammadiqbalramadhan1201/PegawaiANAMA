@@ -573,7 +573,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 140.213.241.237",
     "createdAt": "2026-09-02T07:00:00.000Z"
   },
   {
@@ -596,7 +596,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9915421,
     "lngPulang": 112.6174295,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A556E",
+    "deviceInfo": "SM-A556E · IP: 210.79.146.42",
     "createdAt": "2026-09-02T07:00:00.000Z"
   },
   {
@@ -619,7 +619,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878324,
     "lngPulang": 112.6848707,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.107",
     "createdAt": "2026-09-03T07:00:00.000Z"
   },
   {
@@ -642,7 +642,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 158.140.163.107",
     "createdAt": "2026-09-03T07:00:00.000Z"
   },
   {
@@ -665,7 +665,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9914806,
     "lngPulang": 112.6173457,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A556E",
+    "deviceInfo": "SM-A556E · IP: 210.79.146.42",
     "createdAt": "2026-09-03T07:00:00.000Z"
   },
   {
@@ -688,7 +688,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2701",
+    "deviceInfo": "CPH2701 · IP: 114.5.110.136",
     "createdAt": "2026-09-03T07:00:00.000Z"
   },
   {
@@ -711,7 +711,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878484,
     "lngPulang": 112.6848643,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.107",
     "createdAt": "2026-09-03T07:00:00.000Z"
   },
   {
@@ -734,7 +734,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878586,
     "lngPulang": 112.6848826,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.107",
     "createdAt": "2026-09-04T07:00:00.000Z"
   },
   {
@@ -757,7 +757,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987622922,
     "lngPulang": 112.6846457,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 182.4.135.3",
     "createdAt": "2026-09-04T07:00:00.000Z"
   },
   {
@@ -780,7 +780,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9915585,
     "lngPulang": 112.6174083,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A556E",
+    "deviceInfo": "SM-A556E · IP: 158.140.163.48",
     "createdAt": "2026-09-04T07:00:00.000Z"
   },
   {
@@ -803,7 +803,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878291,
     "lngPulang": 112.6848595,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.107",
     "createdAt": "2026-09-04T07:00:00.000Z"
   },
   {
@@ -826,7 +826,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878385,
     "lngPulang": 112.6848541,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.48",
     "createdAt": "2026-09-05T07:00:00.000Z"
   },
   {
@@ -849,7 +849,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878289,
     "lngPulang": 112.6848593,
     "catatan": "LokasiValid",
-    "deviceInfo": "Infinix X6851",
+    "deviceInfo": "Infinix X6851 · IP: 158.140.163.107",
     "createdAt": "2026-09-05T07:00:00.000Z"
   },
   {
@@ -872,7 +872,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2701",
+    "deviceInfo": "CPH2701 · IP: 158.140.163.48",
     "createdAt": "2026-09-05T07:00:00.000Z"
   },
   {
@@ -895,7 +895,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878274,
     "lngPulang": 112.6848528,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.107",
     "createdAt": "2026-09-05T07:00:00.000Z"
   },
   {
@@ -918,7 +918,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876826,
     "lngPulang": 112.6846393,
     "catatan": "LokasiValid",
-    "deviceInfo": "Linux aarch64",
+    "deviceInfo": "Linux aarch64 · IP: 140.213.191.115",
     "createdAt": "2026-09-05T07:00:00.000Z"
   },
   {
@@ -941,7 +941,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "Infinix X6831",
+    "deviceInfo": "Infinix X6831 · IP: 114.5.244.108",
     "createdAt": "2026-09-05T07:00:00.000Z"
   },
   {
@@ -964,7 +964,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876758,
     "lngPulang": 112.6782612,
     "catatan": "LokasiValid",
-    "deviceInfo": "Redmi Note 8",
+    "deviceInfo": "Redmi Note 8 · IP: 182.5.234.148",
     "createdAt": "2026-09-05T07:00:00.000Z"
   },
   {
@@ -987,7 +987,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878336,
     "lngPulang": 112.6848712,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.48",
     "createdAt": "2026-09-06T07:00:00.000Z"
   },
   {
@@ -1010,7 +1010,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878359,
     "lngPulang": 112.6848594,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.48",
     "createdAt": "2026-09-06T07:00:00.000Z"
   },
   {
@@ -1033,7 +1033,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878314,
     "lngPulang": 112.684845,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.48",
     "createdAt": "2026-09-07T07:00:00.000Z"
   },
   {
@@ -1056,7 +1056,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 158.140.163.107",
     "createdAt": "2026-09-07T07:00:00.000Z"
   },
   {
@@ -1079,7 +1079,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876524,
     "lngPulang": 112.6846678,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A556E",
+    "deviceInfo": "SM-A556E · IP: 158.140.163.48",
     "createdAt": "2026-09-07T07:00:00.000Z"
   },
   {
@@ -1102,7 +1102,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2701",
+    "deviceInfo": "CPH2701 · IP: 114.8.218.221",
     "createdAt": "2026-09-07T07:00:00.000Z"
   },
   {
@@ -1125,7 +1125,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878271,
     "lngPulang": 112.6848527,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.107",
     "createdAt": "2026-09-08T07:00:00.000Z"
   },
   {
@@ -1148,7 +1148,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 158.140.163.107",
     "createdAt": "2026-09-08T07:00:00.000Z"
   },
   {
@@ -1171,7 +1171,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9915606,
     "lngPulang": 112.6174162,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-T505",
+    "deviceInfo": "SM-T505 · IP: 158.140.163.107",
     "createdAt": "2026-09-08T07:00:00.000Z"
   },
   {
@@ -1194,7 +1194,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876518,
     "lngPulang": 112.6846636,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2701",
+    "deviceInfo": "CPH2701 · IP: 158.140.163.48",
     "createdAt": "2026-09-08T07:00:00.000Z"
   },
   {
@@ -1217,7 +1217,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878305,
     "lngPulang": 112.6848596,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.48",
     "createdAt": "2026-09-09T07:00:00.000Z"
   },
   {
@@ -1240,7 +1240,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 158.140.163.48",
     "createdAt": "2026-09-09T07:00:00.000Z"
   },
   {
@@ -1263,7 +1263,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9915618,
     "lngPulang": 112.6174101,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A556E",
+    "deviceInfo": "SM-A556E · IP: 158.140.163.48",
     "createdAt": "2026-09-09T07:00:00.000Z"
   },
   {
@@ -1286,7 +1286,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2701",
+    "deviceInfo": "CPH2701 · IP: 158.140.163.107",
     "createdAt": "2026-09-09T07:00:00.000Z"
   },
   {
@@ -1309,7 +1309,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878261,
     "lngPulang": 112.6848586,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.48",
     "createdAt": "2026-09-09T07:00:00.000Z"
   },
   {
@@ -1332,7 +1332,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878038,
     "lngPulang": 112.6848606,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 203.78.123.141",
     "createdAt": "2026-09-10T07:00:00.000Z"
   },
   {
@@ -1355,7 +1355,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 158.140.163.107",
     "createdAt": "2026-09-10T07:00:00.000Z"
   },
   {
@@ -1378,7 +1378,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9915664,
     "lngPulang": 112.6174084,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A556E",
+    "deviceInfo": "SM-A556E · IP: 158.140.163.107",
     "createdAt": "2026-09-10T07:00:00.000Z"
   },
   {
@@ -1401,7 +1401,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878602,
     "lngPulang": 112.684883,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.48",
     "createdAt": "2026-09-10T07:00:00.000Z"
   },
   {
@@ -1424,7 +1424,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878433,
     "lngPulang": 112.6848916,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.107",
     "createdAt": "2026-09-11T07:00:00.000Z"
   },
   {
@@ -1447,7 +1447,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987521488,
     "lngPulang": 112.6846002,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A556E",
+    "deviceInfo": "SM-A556E · IP: 158.140.163.107",
     "createdAt": "2026-09-11T07:00:00.000Z"
   },
   {
@@ -1470,7 +1470,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "itel A666LN",
+    "deviceInfo": "itel A666LN · IP: 158.140.163.107",
     "createdAt": "2026-09-11T07:00:00.000Z"
   },
   {
@@ -1493,7 +1493,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987829,
     "lngPulang": 112.6848549,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.107",
     "createdAt": "2026-09-11T07:00:00.000Z"
   },
   {
@@ -1516,7 +1516,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.48",
     "createdAt": "2026-09-12T07:00:00.000Z"
   },
   {
@@ -1539,7 +1539,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "Infinix X6851",
+    "deviceInfo": "Infinix X6851 · IP: 158.140.163.48",
     "createdAt": "2026-09-12T07:00:00.000Z"
   },
   {
@@ -1562,7 +1562,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878587,
     "lngPulang": 112.684883,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.83",
     "createdAt": "2026-09-12T07:00:00.000Z"
   },
   {
@@ -1585,7 +1585,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878526,
     "lngPulang": 112.6848815,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 140.213.237.199",
     "createdAt": "2026-09-13T07:00:00.000Z"
   },
   {
@@ -1608,7 +1608,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878581,
     "lngPulang": 112.6848755,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.19",
     "createdAt": "2026-09-13T07:00:00.000Z"
   },
   {
@@ -1631,7 +1631,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878717,
     "lngPulang": 112.6848946,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.19",
     "createdAt": "2026-09-14T07:00:00.000Z"
   },
   {
@@ -1654,7 +1654,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9915675,
     "lngPulang": 112.617407,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A556E",
+    "deviceInfo": "SM-A556E · IP: 158.140.163.103",
     "createdAt": "2026-09-14T07:00:00.000Z"
   },
   {
@@ -1677,7 +1677,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.19",
     "createdAt": "2026-09-15T07:00:00.000Z"
   },
   {
@@ -1700,7 +1700,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9880033,
     "lngPulang": 112.6848317,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.70",
     "createdAt": "2026-09-16T07:00:00.000Z"
   },
   {
@@ -1723,7 +1723,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 158.140.163.70",
     "createdAt": "2026-09-16T07:00:00.000Z"
   },
   {
@@ -1746,7 +1746,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9915666,
     "lngPulang": 112.617409,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A556E",
+    "deviceInfo": "SM-A556E · IP: 158.140.163.70",
     "createdAt": "2026-09-16T07:00:00.000Z"
   },
   {
@@ -1769,7 +1769,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878627,
     "lngPulang": 112.6848768,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.70",
     "createdAt": "2026-09-16T07:00:00.000Z"
   },
   {
@@ -1792,7 +1792,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878538,
     "lngPulang": 112.6848627,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.70",
     "createdAt": "2026-09-17T07:00:00.000Z"
   },
   {
@@ -1815,7 +1815,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.991432488,
     "lngPulang": 112.617421,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A556E",
+    "deviceInfo": "SM-A556E · IP: 158.140.163.70",
     "createdAt": "2026-09-17T07:00:00.000Z"
   },
   {
@@ -1838,7 +1838,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878563,
     "lngPulang": 112.6848829,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.8",
     "createdAt": "2026-09-17T07:00:00.000Z"
   },
   {
@@ -1861,7 +1861,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878567,
     "lngPulang": 112.6849567,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.8",
     "createdAt": "2026-09-18T07:00:00.000Z"
   },
   {
@@ -1884,7 +1884,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A556E",
+    "deviceInfo": "SM-A556E · IP: 158.140.163.8",
     "createdAt": "2026-09-18T07:00:00.000Z"
   },
   {
@@ -1907,7 +1907,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "itel A666LN",
+    "deviceInfo": "itel A666LN · IP: 158.140.163.8",
     "createdAt": "2026-09-18T07:00:00.000Z"
   },
   {
@@ -1930,7 +1930,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878611,
     "lngPulang": 112.6848773,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.70",
     "createdAt": "2026-09-18T07:00:00.000Z"
   },
   {
@@ -1953,7 +1953,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.70",
     "createdAt": "2026-09-19T07:00:00.000Z"
   },
   {
@@ -1976,7 +1976,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987854,
     "lngPulang": 112.6848852,
     "catatan": "LokasiValid",
-    "deviceInfo": "Infinix X6851",
+    "deviceInfo": "Infinix X6851 · IP: 158.140.163.16",
     "createdAt": "2026-09-19T07:00:00.000Z"
   },
   {
@@ -1999,7 +1999,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "Linux aarch64",
+    "deviceInfo": "Linux aarch64 · IP: 203.78.112.192",
     "createdAt": "2026-09-19T07:00:00.000Z"
   },
   {
@@ -2022,7 +2022,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878017,
     "lngPulang": 112.684765,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.70",
     "createdAt": "2026-09-19T07:00:00.000Z"
   },
   {
@@ -2045,7 +2045,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "Infinix X6831",
+    "deviceInfo": "Infinix X6831 · IP: 114.5.243.254",
     "createdAt": "2026-09-19T07:00:00.000Z"
   },
   {
@@ -2068,7 +2068,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878567,
     "lngPulang": 112.6848849,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.70",
     "createdAt": "2026-09-20T07:00:00.000Z"
   },
   {
@@ -2091,7 +2091,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987857,
     "lngPulang": 112.6848828,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.16",
     "createdAt": "2026-09-21T07:00:00.000Z"
   },
   {
@@ -2114,7 +2114,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 158.140.163.70",
     "createdAt": "2026-09-21T07:00:00.000Z"
   },
   {
@@ -2137,7 +2137,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-T505",
+    "deviceInfo": "SM-T505 · IP: 158.140.163.16",
     "createdAt": "2026-09-21T07:00:00.000Z"
   },
   {
@@ -2160,7 +2160,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.16",
     "createdAt": "2026-09-22T07:00:00.000Z"
   },
   {
@@ -2183,7 +2183,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A556E",
+    "deviceInfo": "SM-A556E · IP: 158.140.163.16",
     "createdAt": "2026-09-22T07:00:00.000Z"
   },
   {
@@ -2206,7 +2206,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2701",
+    "deviceInfo": "CPH2701 · IP: 158.140.163.70",
     "createdAt": "2026-09-22T07:00:00.000Z"
   },
   {
@@ -2229,7 +2229,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 112.215.154.210",
     "createdAt": "2026-09-23T07:00:00.000Z"
   },
   {
@@ -2252,7 +2252,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-T505",
+    "deviceInfo": "SM-T505 · IP: 158.140.163.16",
     "createdAt": "2026-09-23T07:00:00.000Z"
   },
   {
@@ -2275,7 +2275,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987661,
     "lngPulang": 112.6846743,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2701",
+    "deviceInfo": "CPH2701 · IP: 114.5.222.249",
     "createdAt": "2026-09-23T07:00:00.000Z"
   },
   {
@@ -2298,7 +2298,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878606,
     "lngPulang": 112.6848827,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 140.213.191.36",
     "createdAt": "2026-09-23T07:00:00.000Z"
   },
   {
@@ -2321,7 +2321,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987839,
     "lngPulang": 112.6848872,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.16",
     "createdAt": "2026-09-24T07:00:00.000Z"
   },
   {
@@ -2344,7 +2344,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A556E",
+    "deviceInfo": "SM-A556E · IP: 158.140.163.70",
     "createdAt": "2026-09-24T07:00:00.000Z"
   },
   {
@@ -2367,7 +2367,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878406,
     "lngPulang": 112.6848895,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.70",
     "createdAt": "2026-09-24T07:00:00.000Z"
   },
   {
@@ -2390,7 +2390,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 114.79.16.34",
     "createdAt": "2026-09-25T07:00:00.000Z"
   },
   {
@@ -2413,7 +2413,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A556E",
+    "deviceInfo": "SM-A556E · IP: 158.140.163.70",
     "createdAt": "2026-09-25T07:00:00.000Z"
   },
   {
@@ -2436,7 +2436,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.16",
     "createdAt": "2026-09-25T07:00:00.000Z"
   },
   {
@@ -2459,7 +2459,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878444,
     "lngPulang": 112.6849434,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 112.215.242.240",
     "createdAt": "2026-09-26T07:00:00.000Z"
   },
   {
@@ -2505,7 +2505,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2701",
+    "deviceInfo": "CPH2701 · IP: 158.140.163.16",
     "createdAt": "2026-09-26T07:00:00.000Z"
   },
   {
@@ -2528,7 +2528,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.70",
     "createdAt": "2026-09-26T07:00:00.000Z"
   },
   {
@@ -2551,7 +2551,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.70",
     "createdAt": "2026-09-27T07:00:00.000Z"
   },
   {
@@ -2574,7 +2574,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987847,
     "lngPulang": 112.6848894,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.16",
     "createdAt": "2026-09-27T07:00:00.000Z"
   },
   {
@@ -2597,7 +2597,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878148,
     "lngPulang": 112.6849103,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.70",
     "createdAt": "2026-09-28T07:00:00.000Z"
   },
   {
@@ -2620,7 +2620,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 158.140.163.70",
     "createdAt": "2026-09-28T07:00:00.000Z"
   },
   {
@@ -2643,7 +2643,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A556E",
+    "deviceInfo": "SM-A556E · IP: 158.140.163.70",
     "createdAt": "2026-09-28T07:00:00.000Z"
   },
   {
@@ -2666,7 +2666,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878276,
     "lngPulang": 112.6848902,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.70",
     "createdAt": "2026-09-29T07:00:00.000Z"
   },
   {
@@ -2689,7 +2689,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876472,
     "lngPulang": 112.6846594,
     "catatan": "LokasiValid",
-    "deviceInfo": "Mac",
+    "deviceInfo": "Mac · IP: 158.140.163.70",
     "createdAt": "2026-09-29T07:00:00.000Z"
   },
   {
@@ -2712,7 +2712,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878356,
     "lngPulang": 112.6848839,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.70",
     "createdAt": "2026-09-30T07:00:00.000Z"
   },
   {
@@ -2735,7 +2735,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9915438,
     "lngPulang": 112.6173985,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A556E",
+    "deviceInfo": "SM-A556E · IP: 158.140.163.70",
     "createdAt": "2026-09-30T07:00:00.000Z"
   },
   {
@@ -2758,7 +2758,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2701",
+    "deviceInfo": "CPH2701 · IP: 114.8.218.161",
     "createdAt": "2026-09-30T07:00:00.000Z"
   },
   {
@@ -2781,7 +2781,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878372,
     "lngPulang": 112.6848854,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.16",
     "createdAt": "2026-10-01T07:00:00.000Z"
   },
   {
@@ -2804,7 +2804,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "Mac",
+    "deviceInfo": "Mac · IP: 158.140.163.16",
     "createdAt": "2026-10-01T07:00:00.000Z"
   },
   {
@@ -2827,7 +2827,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878397,
     "lngPulang": 112.684863,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.16",
     "createdAt": "2026-10-02T07:00:00.000Z"
   },
   {
@@ -2850,7 +2850,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A556E",
+    "deviceInfo": "SM-A556E · IP: 158.140.163.70",
     "createdAt": "2026-10-02T07:00:00.000Z"
   },
   {
@@ -2873,7 +2873,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.93999,
     "lngPulang": 112.5920599,
     "catatan": "LokasiValid",
-    "deviceInfo": "Infinix X6831",
+    "deviceInfo": "Infinix X6831 · IP: 114.8.227.168",
     "createdAt": "2026-10-02T07:00:00.000Z"
   },
   {
@@ -2896,7 +2896,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878482,
     "lngPulang": 112.6848631,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.16",
     "createdAt": "2026-10-03T07:00:00.000Z"
   },
   {
@@ -2919,7 +2919,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9877525,
     "lngPulang": 112.6849518,
     "catatan": "LokasiValid",
-    "deviceInfo": "Infinix X6851",
+    "deviceInfo": "Infinix X6851 · IP: 158.140.163.70",
     "createdAt": "2026-10-03T07:00:00.000Z"
   },
   {
@@ -2942,7 +2942,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878399,
     "lngPulang": 112.6848648,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.16",
     "createdAt": "2026-10-03T07:00:00.000Z"
   },
   {
@@ -2988,7 +2988,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "Redmi Note 8",
+    "deviceInfo": "Redmi Note 8 · IP: 182.4.132.231",
     "createdAt": "2026-10-03T07:00:00.000Z"
   },
   {
@@ -3011,7 +3011,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878458,
     "lngPulang": 112.6848665,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.16",
     "createdAt": "2026-10-04T07:00:00.000Z"
   },
   {
@@ -3034,7 +3034,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987843,
     "lngPulang": 112.6848614,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.70",
     "createdAt": "2026-10-04T07:00:00.000Z"
   },
   {
@@ -3057,7 +3057,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987892,
     "lngPulang": 112.6848843,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.16",
     "createdAt": "2026-10-05T07:00:00.000Z"
   },
   {
@@ -3080,7 +3080,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A556E",
+    "deviceInfo": "SM-A556E · IP: 158.140.163.70",
     "createdAt": "2026-10-05T07:00:00.000Z"
   },
   {
@@ -3103,7 +3103,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.98784,
     "lngPulang": 112.6848667,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.16",
     "createdAt": "2026-10-06T07:00:00.000Z"
   },
   {
@@ -3126,7 +3126,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A556E",
+    "deviceInfo": "SM-A556E · IP: 158.140.163.70",
     "createdAt": "2026-10-06T07:00:00.000Z"
   },
   {
@@ -3149,7 +3149,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878383,
     "lngPulang": 112.6848393,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 114.79.17.3",
     "createdAt": "2026-10-07T07:00:00.000Z"
   },
   {
@@ -3172,7 +3172,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A556E",
+    "deviceInfo": "SM-A556E · IP: 158.140.163.70",
     "createdAt": "2026-10-07T07:00:00.000Z"
   },
   {
@@ -3195,7 +3195,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878386,
     "lngPulang": 112.6848625,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.70",
     "createdAt": "2026-10-07T07:00:00.000Z"
   },
   {
@@ -3218,7 +3218,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A556E",
+    "deviceInfo": "SM-A556E · IP: 158.140.163.70",
     "createdAt": "2026-10-08T07:00:00.000Z"
   },
   {
@@ -3241,7 +3241,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.16",
     "createdAt": "2026-10-08T07:00:00.000Z"
   },
   {
@@ -3264,7 +3264,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9880212,
     "lngPulang": 112.684832,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 114.79.20.236",
     "createdAt": "2026-10-08T07:00:00.000Z"
   },
   {
@@ -3287,7 +3287,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.70",
     "createdAt": "2026-10-09T07:00:00.000Z"
   },
   {
@@ -3310,7 +3310,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A556E",
+    "deviceInfo": "SM-A556E · IP: 158.140.163.16",
     "createdAt": "2026-10-09T07:00:00.000Z"
   },
   {
@@ -3333,7 +3333,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878508,
     "lngPulang": 112.6848625,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.16",
     "createdAt": "2026-10-09T07:00:00.000Z"
   },
   {
@@ -3356,7 +3356,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987842,
     "lngPulang": 112.6848653,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.70",
     "createdAt": "2026-10-10T07:00:00.000Z"
   },
   {
@@ -3379,7 +3379,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "Infinix X6851",
+    "deviceInfo": "Infinix X6851 · IP: 158.140.163.16",
     "createdAt": "2026-10-10T07:00:00.000Z"
   },
   {
@@ -3402,7 +3402,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9880509,
     "lngPulang": 112.6848122,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2185",
+    "deviceInfo": "CPH2185 · IP: 158.140.163.70",
     "createdAt": "2026-10-10T07:00:00.000Z"
   },
   {
@@ -3425,7 +3425,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.16",
     "createdAt": "2026-10-10T07:00:00.000Z"
   },
   {
@@ -3448,7 +3448,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 114.79.18.175",
     "createdAt": "2026-10-11T07:00:00.000Z"
   },
   {
@@ -3471,7 +3471,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987893,
     "lngPulang": 112.6848518,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.70",
     "createdAt": "2026-10-12T07:00:00.000Z"
   },
   {
@@ -3494,7 +3494,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "Mac",
+    "deviceInfo": "Mac · IP: 158.140.163.16",
     "createdAt": "2026-10-12T07:00:00.000Z"
   },
   {
@@ -3517,7 +3517,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.16",
     "createdAt": "2026-10-13T07:00:00.000Z"
   },
   {
@@ -3540,7 +3540,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A556E",
+    "deviceInfo": "SM-A556E · IP: 158.140.163.70",
     "createdAt": "2026-10-13T07:00:00.000Z"
   },
   {
@@ -3563,7 +3563,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.70",
     "createdAt": "2026-10-14T07:00:00.000Z"
   },
   {
@@ -3586,7 +3586,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878682,
     "lngPulang": 112.6848604,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.16",
     "createdAt": "2026-10-14T07:00:00.000Z"
   },
   {
@@ -3632,7 +3632,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "Mac",
+    "deviceInfo": "Mac · IP: 158.140.163.70",
     "createdAt": "2026-10-15T07:00:00.000Z"
   },
   {
@@ -3655,7 +3655,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878458,
     "lngPulang": 112.6848854,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.16",
     "createdAt": "2026-10-15T07:00:00.000Z"
   },
   {
@@ -3678,7 +3678,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9879571,
     "lngPulang": 112.6848478,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.70",
     "createdAt": "2026-10-16T07:00:00.000Z"
   },
   {
@@ -3701,7 +3701,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876554,
     "lngPulang": 112.6846739,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A556E",
+    "deviceInfo": "SM-A556E · IP: 158.140.163.16",
     "createdAt": "2026-10-16T07:00:00.000Z"
   },
   {
@@ -3724,7 +3724,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "itel A666LN",
+    "deviceInfo": "itel A666LN · IP: 158.140.163.16",
     "createdAt": "2026-10-16T07:00:00.000Z"
   },
   {
@@ -3747,7 +3747,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.16",
     "createdAt": "2026-10-16T07:00:00.000Z"
   },
   {
@@ -3770,7 +3770,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.70",
     "createdAt": "2026-10-17T07:00:00.000Z"
   },
   {
@@ -3793,7 +3793,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9879234,
     "lngPulang": 112.6849214,
     "catatan": "LokasiValid",
-    "deviceInfo": "Infinix X6851",
+    "deviceInfo": "Infinix X6851 · IP: 158.140.163.70",
     "createdAt": "2026-10-17T07:00:00.000Z"
   },
   {
@@ -3816,7 +3816,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.16",
     "createdAt": "2026-10-17T07:00:00.000Z"
   },
   {
@@ -3862,7 +3862,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9692794,
     "lngPulang": 112.6682312,
     "catatan": "LokasiValid",
-    "deviceInfo": "Infinix X6831",
+    "deviceInfo": "Infinix X6831 · IP: 114.5.241.73",
     "createdAt": "2026-10-17T07:00:00.000Z"
   },
   {
@@ -3885,7 +3885,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "Redmi Note 8",
+    "deviceInfo": "Redmi Note 8 · IP: 182.4.132.176",
     "createdAt": "2026-10-17T07:00:00.000Z"
   },
   {
@@ -3908,7 +3908,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.16",
     "createdAt": "2026-10-18T07:00:00.000Z"
   },
   {
@@ -3931,7 +3931,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.70",
     "createdAt": "2026-10-18T07:00:00.000Z"
   },
   {
@@ -3954,7 +3954,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878762,
     "lngPulang": 112.6848741,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.16",
     "createdAt": "2026-10-19T07:00:00.000Z"
   },
   {
@@ -3977,7 +3977,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878494,
     "lngPulang": 112.6848603,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.16",
     "createdAt": "2026-10-20T07:00:00.000Z"
   },
   {
@@ -4000,7 +4000,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.70",
     "createdAt": "2026-10-21T07:00:00.000Z"
   },
   {
@@ -4023,7 +4023,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878536,
     "lngPulang": 112.6848604,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.16",
     "createdAt": "2026-10-21T07:00:00.000Z"
   },
   {
@@ -4046,7 +4046,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.70",
     "createdAt": "2026-10-22T07:00:00.000Z"
   },
   {
@@ -4069,7 +4069,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-G780F",
+    "deviceInfo": "SM-G780F · IP: 182.4.135.205",
     "createdAt": "2026-10-22T07:00:00.000Z"
   },
   {
@@ -4092,7 +4092,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2701",
+    "deviceInfo": "CPH2701 · IP: 114.5.103.205",
     "createdAt": "2026-10-22T07:00:00.000Z"
   },
   {
@@ -4115,7 +4115,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878727,
     "lngPulang": 112.6848507,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.70",
     "createdAt": "2026-10-22T07:00:00.000Z"
   },
   {
@@ -4138,7 +4138,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.105",
     "createdAt": "2026-10-23T07:00:00.000Z"
   },
   {
@@ -4161,7 +4161,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2701",
+    "deviceInfo": "CPH2701 · IP: 114.8.223.181",
     "createdAt": "2026-10-23T07:00:00.000Z"
   },
   {
@@ -4184,7 +4184,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.105",
     "createdAt": "2026-10-23T07:00:00.000Z"
   },
   {
@@ -4207,7 +4207,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.105",
     "createdAt": "2026-10-24T07:00:00.000Z"
   },
   {
@@ -4230,7 +4230,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876448,
     "lngPulang": 112.6846683,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2185",
+    "deviceInfo": "CPH2185 · IP: 158.140.163.30",
     "createdAt": "2026-10-24T07:00:00.000Z"
   },
   {
@@ -4253,7 +4253,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878791,
     "lngPulang": 112.6848553,
     "catatan": "LokasiValid",
-    "deviceInfo": "Infinix X6851",
+    "deviceInfo": "Infinix X6851 · IP: 158.140.163.105",
     "createdAt": "2026-10-24T07:00:00.000Z"
   },
   {
@@ -4276,7 +4276,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878729,
     "lngPulang": 112.6848301,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.105",
     "createdAt": "2026-10-24T07:00:00.000Z"
   },
   {
@@ -4299,7 +4299,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.30",
     "createdAt": "2026-10-25T07:00:00.000Z"
   },
   {
@@ -4322,7 +4322,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878876,
     "lngPulang": 112.6848454,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.30",
     "createdAt": "2026-10-25T07:00:00.000Z"
   },
   {
@@ -4345,7 +4345,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878802,
     "lngPulang": 112.6848468,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.105",
     "createdAt": "2026-10-26T07:00:00.000Z"
   },
   {
@@ -4368,7 +4368,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878671,
     "lngPulang": 112.6848583,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.30",
     "createdAt": "2026-10-27T07:00:00.000Z"
   },
   {
@@ -4391,7 +4391,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "Mac",
+    "deviceInfo": "Mac · IP: 158.140.163.105",
     "createdAt": "2026-10-27T07:00:00.000Z"
   },
   {
@@ -4414,7 +4414,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.30",
     "createdAt": "2026-10-28T07:00:00.000Z"
   },
   {
@@ -4437,7 +4437,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878647,
     "lngPulang": 112.6848621,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.30",
     "createdAt": "2026-10-28T07:00:00.000Z"
   },
   {
@@ -4460,7 +4460,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878389,
     "lngPulang": 112.6848784,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.105",
     "createdAt": "2026-10-29T07:00:00.000Z"
   },
   {
@@ -4483,7 +4483,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987879,
     "lngPulang": 112.6848463,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.105",
     "createdAt": "2026-10-29T07:00:00.000Z"
   },
   {
@@ -4506,7 +4506,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878764,
     "lngPulang": 112.6848639,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.105",
     "createdAt": "2026-10-30T07:00:00.000Z"
   },
   {
@@ -4529,7 +4529,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A556E",
+    "deviceInfo": "SM-A556E · IP: 158.140.163.30",
     "createdAt": "2026-10-30T07:00:00.000Z"
   },
   {
@@ -4552,7 +4552,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "itel A666LN",
+    "deviceInfo": "itel A666LN · IP: 158.140.163.105",
     "createdAt": "2026-10-30T07:00:00.000Z"
   },
   {
@@ -4575,7 +4575,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.105",
     "createdAt": "2026-10-30T07:00:00.000Z"
   },
   {
@@ -4598,7 +4598,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878597,
     "lngPulang": 112.684837,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.30",
     "createdAt": "2026-10-31T07:00:00.000Z"
   },
   {
@@ -4621,7 +4621,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987871,
     "lngPulang": 112.684849,
     "catatan": "LokasiValid",
-    "deviceInfo": "Infinix X6851",
+    "deviceInfo": "Infinix X6851 · IP: 158.140.163.105",
     "createdAt": "2026-10-31T07:00:00.000Z"
   },
   {
@@ -4644,7 +4644,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2185",
+    "deviceInfo": "CPH2185 · IP: 158.140.163.30",
     "createdAt": "2026-10-31T07:00:00.000Z"
   },
   {
@@ -4667,7 +4667,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878648,
     "lngPulang": 112.6848788,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.30",
     "createdAt": "2026-10-31T07:00:00.000Z"
   },
   {
@@ -4690,7 +4690,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878665,
     "lngPulang": 112.6848614,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.105",
     "createdAt": "2026-11-01T07:00:00.000Z"
   },
   {
@@ -4713,7 +4713,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878638,
     "lngPulang": 112.6848585,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.105",
     "createdAt": "2026-11-02T07:00:00.000Z"
   },
   {
@@ -4736,7 +4736,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A556E",
+    "deviceInfo": "SM-A556E · IP: 140.213.218.144",
     "createdAt": "2026-11-02T07:00:00.000Z"
   },
   {
@@ -4759,7 +4759,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.105",
     "createdAt": "2026-11-03T07:00:00.000Z"
   },
   {
@@ -4782,7 +4782,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987874,
     "lngPulang": 112.6848672,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.30",
     "createdAt": "2026-11-04T07:00:00.000Z"
   },
   {
@@ -4805,7 +4805,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2701",
+    "deviceInfo": "CPH2701 · IP: 114.8.218.243",
     "createdAt": "2026-11-04T07:00:00.000Z"
   },
   {
@@ -4828,7 +4828,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987964,
     "lngPulang": 112.6848817,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.30",
     "createdAt": "2026-11-04T07:00:00.000Z"
   },
   {
@@ -4851,7 +4851,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.30",
     "createdAt": "2026-11-05T07:00:00.000Z"
   },
   {
@@ -4874,7 +4874,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2701",
+    "deviceInfo": "CPH2701 · IP: 158.140.163.30",
     "createdAt": "2026-11-05T07:00:00.000Z"
   },
   {
@@ -4897,7 +4897,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878649,
     "lngPulang": 112.6848601,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.30",
     "createdAt": "2026-11-05T07:00:00.000Z"
   },
   {
@@ -4920,7 +4920,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.30",
     "createdAt": "2026-11-06T07:00:00.000Z"
   },
   {
@@ -4943,7 +4943,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A556E",
+    "deviceInfo": "SM-A556E · IP: 158.140.163.30",
     "createdAt": "2026-11-06T07:00:00.000Z"
   },
   {
@@ -4966,7 +4966,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878954,
     "lngPulang": 112.6848583,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.30",
     "createdAt": "2026-11-06T07:00:00.000Z"
   },
   {
@@ -4989,7 +4989,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878783,
     "lngPulang": 112.6848742,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.105",
     "createdAt": "2026-11-07T07:00:00.000Z"
   },
   {
@@ -5012,7 +5012,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878657,
     "lngPulang": 112.6848828,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.30",
     "createdAt": "2026-11-07T07:00:00.000Z"
   },
   {
@@ -5035,7 +5035,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "Linux aarch64",
+    "deviceInfo": "Linux aarch64 · IP: 203.78.112.106",
     "createdAt": "2026-11-07T07:00:00.000Z"
   },
   {
@@ -5058,7 +5058,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878957,
     "lngPulang": 112.6848847,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.30",
     "createdAt": "2026-11-08T07:00:00.000Z"
   },
   {
@@ -5081,7 +5081,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878572,
     "lngPulang": 112.684881,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.30",
     "createdAt": "2026-11-08T07:00:00.000Z"
   },
   {
@@ -5104,7 +5104,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878639,
     "lngPulang": 112.6848633,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.105",
     "createdAt": "2026-11-09T07:00:00.000Z"
   },
   {
@@ -5127,7 +5127,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.105",
     "createdAt": "2026-11-10T07:00:00.000Z"
   },
   {
@@ -5150,7 +5150,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.105",
     "createdAt": "2026-11-11T07:00:00.000Z"
   },
   {
@@ -5173,7 +5173,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.30",
     "createdAt": "2026-11-11T07:00:00.000Z"
   },
   {
@@ -5196,7 +5196,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9879226,
     "lngPulang": 112.6849178,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.30",
     "createdAt": "2026-11-12T07:00:00.000Z"
   },
   {
@@ -5219,7 +5219,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878667,
     "lngPulang": 112.6848573,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.105",
     "createdAt": "2026-11-12T07:00:00.000Z"
   },
   {
@@ -5242,7 +5242,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878644,
     "lngPulang": 112.6848595,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.105",
     "createdAt": "2026-11-13T07:00:00.000Z"
   },
   {
@@ -5265,7 +5265,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A556E",
+    "deviceInfo": "SM-A556E · IP: 158.140.163.30",
     "createdAt": "2026-11-13T07:00:00.000Z"
   },
   {
@@ -5288,7 +5288,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.30",
     "createdAt": "2026-11-13T07:00:00.000Z"
   },
   {
@@ -5311,7 +5311,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.105",
     "createdAt": "2026-11-14T07:00:00.000Z"
   },
   {
@@ -5334,7 +5334,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876697,
     "lngPulang": 112.6846518,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2185",
+    "deviceInfo": "CPH2185 · IP: 134.82.69.27",
     "createdAt": "2026-11-14T07:00:00.000Z"
   },
   {
@@ -5357,7 +5357,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987873,
     "lngPulang": 112.6848612,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.30",
     "createdAt": "2026-11-14T07:00:00.000Z"
   },
   {
@@ -5380,7 +5380,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "Infinix X6831",
+    "deviceInfo": "Infinix X6831 · IP: 114.8.218.55",
     "createdAt": "2026-11-14T07:00:00.000Z"
   },
   {
@@ -5403,7 +5403,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878728,
     "lngPulang": 112.6848738,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.95",
     "createdAt": "2026-11-15T07:00:00.000Z"
   },
   {
@@ -5426,7 +5426,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878958,
     "lngPulang": 112.6848623,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.30",
     "createdAt": "2026-11-15T07:00:00.000Z"
   },
   {
@@ -5449,7 +5449,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878615,
     "lngPulang": 112.6848562,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.64",
     "createdAt": "2026-11-16T07:00:00.000Z"
   },
   {
@@ -5472,7 +5472,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.95",
     "createdAt": "2026-11-17T07:00:00.000Z"
   },
   {
@@ -5495,7 +5495,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2701",
+    "deviceInfo": "CPH2701 · IP: 114.8.222.141",
     "createdAt": "2026-11-17T07:00:00.000Z"
   },
   {
@@ -5518,7 +5518,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.30",
     "createdAt": "2026-11-18T07:00:00.000Z"
   },
   {
@@ -5541,7 +5541,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.30",
     "createdAt": "2026-11-18T07:00:00.000Z"
   },
   {
@@ -5564,7 +5564,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878938,
     "lngPulang": 112.6848623,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.30",
     "createdAt": "2026-11-19T07:00:00.000Z"
   },
   {
@@ -5587,7 +5587,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878765,
     "lngPulang": 112.6848226,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.30",
     "createdAt": "2026-11-19T07:00:00.000Z"
   },
   {
@@ -5610,7 +5610,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.64",
     "createdAt": "2026-11-20T07:00:00.000Z"
   },
   {
@@ -5633,7 +5633,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.64",
     "createdAt": "2026-11-20T07:00:00.000Z"
   },
   {
@@ -5656,7 +5656,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "itel A666LN",
+    "deviceInfo": "itel A666LN · IP: 182.4.133.74",
     "createdAt": "2026-11-20T07:00:00.000Z"
   },
   {
@@ -5679,7 +5679,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.105",
     "createdAt": "2026-11-21T07:00:00.000Z"
   },
   {
@@ -5702,7 +5702,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "M2101K7BNY",
+    "deviceInfo": "M2101K7BNY · IP: 112.215.173.154",
     "createdAt": "2026-11-21T07:00:00.000Z"
   },
   {
@@ -5725,7 +5725,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9879008,
     "lngPulang": 112.6848731,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.30",
     "createdAt": "2026-11-21T07:00:00.000Z"
   },
   {
@@ -5748,7 +5748,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876507,
     "lngPulang": 112.6846098,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.64",
     "createdAt": "2026-11-22T07:00:00.000Z"
   },
   {
@@ -5771,7 +5771,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.30",
     "createdAt": "2026-11-22T07:00:00.000Z"
   },
   {
@@ -5794,7 +5794,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.30",
     "createdAt": "2026-11-23T07:00:00.000Z"
   },
   {
@@ -5817,7 +5817,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878699,
     "lngPulang": 112.6848338,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.105",
     "createdAt": "2026-11-24T07:00:00.000Z"
   },
   {
@@ -5840,7 +5840,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.30",
     "createdAt": "2026-11-25T07:00:00.000Z"
   },
   {
@@ -5863,7 +5863,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878833,
     "lngPulang": 112.6848326,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.105",
     "createdAt": "2026-11-25T07:00:00.000Z"
   },
   {
@@ -5886,7 +5886,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987903,
     "lngPulang": 112.6848399,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.105",
     "createdAt": "2026-11-26T07:00:00.000Z"
   },
   {
@@ -5909,7 +5909,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878786,
     "lngPulang": 112.6848482,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.30",
     "createdAt": "2026-11-26T07:00:00.000Z"
   },
   {
@@ -5932,7 +5932,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878606,
     "lngPulang": 112.6849174,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.105",
     "createdAt": "2026-11-27T07:00:00.000Z"
   },
   {
@@ -5955,7 +5955,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9879489,
     "lngPulang": 112.6848319,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.30",
     "createdAt": "2026-11-27T07:00:00.000Z"
   },
   {
@@ -5978,7 +5978,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.30",
     "createdAt": "2026-11-28T07:00:00.000Z"
   },
   {
@@ -6001,7 +6001,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878376,
     "lngPulang": 112.6848897,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.30",
     "createdAt": "2026-11-28T07:00:00.000Z"
   },
   {
@@ -6024,7 +6024,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "Infinix X6831",
+    "deviceInfo": "Infinix X6831 · IP: 114.5.221.231",
     "createdAt": "2026-11-28T07:00:00.000Z"
   },
   {
@@ -6047,7 +6047,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 158.140.163.105",
     "createdAt": "2026-11-29T07:00:00.000Z"
   },
   {
@@ -6070,7 +6070,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878393,
     "lngPulang": 112.6848822,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 158.140.163.30",
     "createdAt": "2026-11-30T07:00:00.000Z"
   },
   {
@@ -6093,7 +6093,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876745,
     "lngPulang": 112.6846651,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A556E",
+    "deviceInfo": "SM-A556E · IP: 157.85.220.152",
     "createdAt": "2026-11-30T07:00:00.000Z"
   },
   {
@@ -6116,7 +6116,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876759,
     "lngPulang": 112.6846899,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2701",
+    "deviceInfo": "CPH2701 · IP: 114.5.111.218",
     "createdAt": "2026-11-30T07:00:00.000Z"
   },
   {
@@ -6139,7 +6139,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9877011,
     "lngPulang": 112.684645,
     "catatan": "LokasiValid",
-    "deviceInfo": "24069PC21G",
+    "deviceInfo": "24069PC21G · IP: 157.85.220.152",
     "createdAt": "2026-11-30T07:00:00.000Z"
   },
   {
@@ -6162,7 +6162,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987687976,
     "lngPulang": 112.6845834,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 114.5.109.127",
     "createdAt": "2026-11-30T07:00:00.000Z"
   },
   {
@@ -6185,7 +6185,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2591",
+    "deviceInfo": "CPH2591 · IP: 157.85.220.152",
     "createdAt": "2026-11-30T07:00:00.000Z"
   },
   {
@@ -6208,7 +6208,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9877169,
     "lngPulang": 112.6845947,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-G780F",
+    "deviceInfo": "SM-G780F · IP: 182.4.134.31",
     "createdAt": "2026-11-30T07:00:00.000Z"
   },
   {
@@ -6231,7 +6231,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.98763711,
     "lngPulang": 112.6846054,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 182.4.134.52",
     "createdAt": "2026-11-30T07:00:00.000Z"
   },
   {
@@ -6254,7 +6254,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987618125,
     "lngPulang": 112.6846013,
     "catatan": "LokasiValid",
-    "deviceInfo": "Mac",
+    "deviceInfo": "Mac · IP: 157.85.220.152",
     "createdAt": "2026-12-01T07:00:00.000Z"
   },
   {
@@ -6277,7 +6277,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876798,
     "lngPulang": 112.6846882,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-G780F",
+    "deviceInfo": "SM-G780F · IP: 182.4.132.169",
     "createdAt": "2026-12-01T07:00:00.000Z"
   },
   {
@@ -6300,7 +6300,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876753,
     "lngPulang": 112.6846925,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A556E",
+    "deviceInfo": "SM-A556E · IP: 157.85.220.152",
     "createdAt": "2026-12-01T07:00:00.000Z"
   },
   {
@@ -6323,7 +6323,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878292,
     "lngPulang": 112.6848788,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2591",
+    "deviceInfo": "CPH2591 · IP: 157.85.220.152",
     "createdAt": "2026-12-01T07:00:00.000Z"
   },
   {
@@ -6346,7 +6346,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987690287,
     "lngPulang": 112.6845835,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 157.85.220.152",
     "createdAt": "2026-12-01T07:00:00.000Z"
   },
   {
@@ -6369,7 +6369,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876732,
     "lngPulang": 112.6846952,
     "catatan": "LokasiValid",
-    "deviceInfo": "24069PC21G",
+    "deviceInfo": "24069PC21G · IP: 182.4.132.165",
     "createdAt": "2026-12-01T07:00:00.000Z"
   },
   {
@@ -6392,7 +6392,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876686,
     "lngPulang": 112.6846944,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2701",
+    "deviceInfo": "CPH2701 · IP: 114.8.223.252",
     "createdAt": "2026-12-01T07:00:00.000Z"
   },
   {
@@ -6415,7 +6415,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987869,
     "lngPulang": 112.6850156,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 157.85.220.152",
     "createdAt": "2026-12-01T07:00:00.000Z"
   },
   {
@@ -6438,7 +6438,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878273,
     "lngPulang": 112.6848777,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 114.79.17.40",
     "createdAt": "2026-12-02T07:00:00.000Z"
   },
   {
@@ -6461,7 +6461,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987710341,
     "lngPulang": 112.6845651,
     "catatan": "LokasiValid",
-    "deviceInfo": "Mac",
+    "deviceInfo": "Mac · IP: 157.85.220.152",
     "createdAt": "2026-12-02T07:00:00.000Z"
   },
   {
@@ -6484,7 +6484,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876852,
     "lngPulang": 112.6846584,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-G780F",
+    "deviceInfo": "SM-G780F · IP: 182.4.134.76",
     "createdAt": "2026-12-02T07:00:00.000Z"
   },
   {
@@ -6507,7 +6507,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878443,
     "lngPulang": 112.6849007,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2591",
+    "deviceInfo": "CPH2591 · IP: 157.85.220.152",
     "createdAt": "2026-12-02T07:00:00.000Z"
   },
   {
@@ -6530,7 +6530,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876716,
     "lngPulang": 112.6846965,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A556E",
+    "deviceInfo": "SM-A556E · IP: 157.85.220.152",
     "createdAt": "2026-12-02T07:00:00.000Z"
   },
   {
@@ -6553,7 +6553,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876748,
     "lngPulang": 112.6846967,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2701",
+    "deviceInfo": "CPH2701 · IP: 157.85.220.152",
     "createdAt": "2026-12-02T07:00:00.000Z"
   },
   {
@@ -6576,7 +6576,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987568669,
     "lngPulang": 112.6846131,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 157.85.220.152",
     "createdAt": "2026-12-02T07:00:00.000Z"
   },
   {
@@ -6599,7 +6599,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876801,
     "lngPulang": 112.6846867,
     "catatan": "LokasiValid",
-    "deviceInfo": "24069PC21G",
+    "deviceInfo": "24069PC21G · IP: 157.85.220.152",
     "createdAt": "2026-12-02T07:00:00.000Z"
   },
   {
@@ -6622,7 +6622,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9877649,
     "lngPulang": 112.6847981,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 140.213.48.155",
     "createdAt": "2026-12-02T07:00:00.000Z"
   },
   {
@@ -6668,7 +6668,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876825,
     "lngPulang": 112.6846873,
     "catatan": "LokasiValid",
-    "deviceInfo": "vivo 1818",
+    "deviceInfo": "vivo 1818 · IP: 157.85.220.152",
     "createdAt": "2026-12-03T07:00:00.000Z"
   },
   {
@@ -6691,7 +6691,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876969,
     "lngPulang": 112.6845283,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A556E",
+    "deviceInfo": "SM-A556E · IP: 157.85.220.152",
     "createdAt": "2026-12-03T07:00:00.000Z"
   },
   {
@@ -6714,7 +6714,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987568669,
     "lngPulang": 112.6846131,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 157.85.220.152",
     "createdAt": "2026-12-03T07:00:00.000Z"
   },
   {
@@ -6737,7 +6737,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2701",
+    "deviceInfo": "CPH2701 · IP: 157.85.220.152",
     "createdAt": "2026-12-03T07:00:00.000Z"
   },
   {
@@ -6760,7 +6760,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987692,
     "lngPulang": 112.6846684,
     "catatan": "LokasiValid",
-    "deviceInfo": "24069PC21G",
+    "deviceInfo": "24069PC21G · IP: 157.85.220.152",
     "createdAt": "2026-12-03T07:00:00.000Z"
   },
   {
@@ -6783,7 +6783,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878721,
     "lngPulang": 112.6850214,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 157.85.220.152",
     "createdAt": "2026-12-03T07:00:00.000Z"
   },
   {
@@ -6806,7 +6806,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878532,
     "lngPulang": 112.6848966,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2591",
+    "deviceInfo": "CPH2591 · IP: 182.4.132.67",
     "createdAt": "2026-12-03T07:00:00.000Z"
   },
   {
@@ -6829,7 +6829,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9879783,
     "lngPulang": 112.6848343,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 114.79.20.93",
     "createdAt": "2026-12-04T07:00:00.000Z"
   },
   {
@@ -6852,7 +6852,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987602916,
     "lngPulang": 112.6846273,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 140.213.187.23",
     "createdAt": "2026-12-04T07:00:00.000Z"
   },
   {
@@ -6875,7 +6875,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876795,
     "lngPulang": 112.6846916,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-G780F",
+    "deviceInfo": "SM-G780F · IP: 182.4.133.47",
     "createdAt": "2026-12-04T07:00:00.000Z"
   },
   {
@@ -6898,7 +6898,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987568669,
     "lngPulang": 112.6846131,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 140.213.187.23",
     "createdAt": "2026-12-04T07:00:00.000Z"
   },
   {
@@ -6921,7 +6921,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987941,
     "lngPulang": 112.684921,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2591",
+    "deviceInfo": "CPH2591 · IP: 182.4.134.232",
     "createdAt": "2026-12-04T07:00:00.000Z"
   },
   {
@@ -6944,7 +6944,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876305,
     "lngPulang": 112.6847075,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A566B",
+    "deviceInfo": "SM-A566B · IP: 140.213.187.23",
     "createdAt": "2026-12-04T07:00:00.000Z"
   },
   {
@@ -6967,7 +6967,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9877217,
     "lngPulang": 112.6846185,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2701",
+    "deviceInfo": "CPH2701 · IP: 114.5.105.184",
     "createdAt": "2026-12-04T07:00:00.000Z"
   },
   {
@@ -6990,7 +6990,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876757,
     "lngPulang": 112.6846958,
     "catatan": "LokasiValid",
-    "deviceInfo": "24069PC21G",
+    "deviceInfo": "24069PC21G · IP: 140.213.187.23",
     "createdAt": "2026-12-04T07:00:00.000Z"
   },
   {
@@ -7013,7 +7013,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2239",
+    "deviceInfo": "CPH2239 · IP: 140.213.187.23",
     "createdAt": "2026-12-04T07:00:00.000Z"
   },
   {
@@ -7082,7 +7082,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878536,
     "lngPulang": 112.6849106,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2591",
+    "deviceInfo": "CPH2591 · IP: 182.4.135.149",
     "createdAt": "2026-12-05T07:00:00.000Z"
   },
   {
@@ -7105,7 +7105,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9879126,
     "lngPulang": 112.6849655,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 114.79.21.181",
     "createdAt": "2026-12-05T07:00:00.000Z"
   },
   {
@@ -7128,7 +7128,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9879696,
     "lngPulang": 112.6848106,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 114.79.20.155",
     "createdAt": "2026-12-06T07:00:00.000Z"
   },
   {
@@ -7151,7 +7151,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 203.78.113.244",
     "createdAt": "2026-12-06T07:00:00.000Z"
   },
   {
@@ -7174,7 +7174,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 114.79.16.37",
     "createdAt": "2026-12-07T07:00:00.000Z"
   },
   {
@@ -7197,7 +7197,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876351,
     "lngPulang": 112.6847101,
     "catatan": "LokasiValid",
-    "deviceInfo": "vivo 1818",
+    "deviceInfo": "vivo 1818 · IP: 157.85.220.4",
     "createdAt": "2026-12-07T07:00:00.000Z"
   },
   {
@@ -7220,7 +7220,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876338,
     "lngPulang": 112.6847078,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-G780F",
+    "deviceInfo": "SM-G780F · IP: 157.85.220.4",
     "createdAt": "2026-12-07T07:00:00.000Z"
   },
   {
@@ -7243,7 +7243,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878525,
     "lngPulang": 112.6849164,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2591",
+    "deviceInfo": "CPH2591 · IP: 182.4.132.42",
     "createdAt": "2026-12-07T07:00:00.000Z"
   },
   {
@@ -7266,7 +7266,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876462,
     "lngPulang": 112.6847008,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A566B",
+    "deviceInfo": "SM-A566B · IP: 157.85.220.4",
     "createdAt": "2026-12-07T07:00:00.000Z"
   },
   {
@@ -7289,7 +7289,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876347,
     "lngPulang": 112.6847084,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2239",
+    "deviceInfo": "CPH2239 · IP: 157.85.220.4",
     "createdAt": "2026-12-07T07:00:00.000Z"
   },
   {
@@ -7312,7 +7312,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876344,
     "lngPulang": 112.6847112,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2701",
+    "deviceInfo": "CPH2701 · IP: 157.85.220.4",
     "createdAt": "2026-12-07T07:00:00.000Z"
   },
   {
@@ -7335,7 +7335,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876653,
     "lngPulang": 112.6846611,
     "catatan": "LokasiValid",
-    "deviceInfo": "24069PC21G",
+    "deviceInfo": "24069PC21G · IP: 157.85.220.4",
     "createdAt": "2026-12-07T07:00:00.000Z"
   },
   {
@@ -7358,7 +7358,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987634395,
     "lngPulang": 112.6846003,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 157.85.220.4",
     "createdAt": "2026-12-07T07:00:00.000Z"
   },
   {
@@ -7404,7 +7404,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987628794,
     "lngPulang": 112.6846129,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 157.85.220.4",
     "createdAt": "2026-12-08T07:00:00.000Z"
   },
   {
@@ -7427,7 +7427,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876388,
     "lngPulang": 112.6846972,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-G780F",
+    "deviceInfo": "SM-G780F · IP: 182.4.134.118",
     "createdAt": "2026-12-08T07:00:00.000Z"
   },
   {
@@ -7450,7 +7450,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878607,
     "lngPulang": 112.6849127,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2591",
+    "deviceInfo": "CPH2591 · IP: 157.85.220.4",
     "createdAt": "2026-12-08T07:00:00.000Z"
   },
   {
@@ -7473,7 +7473,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9877073,
     "lngPulang": 112.6845742,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A566B",
+    "deviceInfo": "SM-A566B · IP: 157.85.220.4",
     "createdAt": "2026-12-08T07:00:00.000Z"
   },
   {
@@ -7496,7 +7496,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987634395,
     "lngPulang": 112.6846003,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 157.85.220.4",
     "createdAt": "2026-12-08T07:00:00.000Z"
   },
   {
@@ -7519,7 +7519,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876351,
     "lngPulang": 112.6847103,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2701",
+    "deviceInfo": "CPH2701 · IP: 157.85.220.4",
     "createdAt": "2026-12-08T07:00:00.000Z"
   },
   {
@@ -7542,7 +7542,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876331,
     "lngPulang": 112.6847168,
     "catatan": "LokasiValid",
-    "deviceInfo": "24069PC21G",
+    "deviceInfo": "24069PC21G · IP: 157.85.220.4",
     "createdAt": "2026-12-08T07:00:00.000Z"
   },
   {
@@ -7565,7 +7565,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987641,
     "lngPulang": 112.6847068,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2239",
+    "deviceInfo": "CPH2239 · IP: 157.85.220.4",
     "createdAt": "2026-12-08T07:00:00.000Z"
   },
   {
@@ -7588,7 +7588,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9877589,
     "lngPulang": 112.6848725,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 114.79.22.41",
     "createdAt": "2026-12-09T07:00:00.000Z"
   },
   {
@@ -7611,7 +7611,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 157.85.220.4",
     "createdAt": "2026-12-09T07:00:00.000Z"
   },
   {
@@ -7634,7 +7634,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876471,
     "lngPulang": 112.6846871,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-G780F",
+    "deviceInfo": "SM-G780F · IP: 182.4.132.63",
     "createdAt": "2026-12-09T07:00:00.000Z"
   },
   {
@@ -7657,7 +7657,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9877208,
     "lngPulang": 112.6846451,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A566B",
+    "deviceInfo": "SM-A566B · IP: 157.85.220.4",
     "createdAt": "2026-12-09T07:00:00.000Z"
   },
   {
@@ -7680,7 +7680,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876364,
     "lngPulang": 112.6847053,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2239",
+    "deviceInfo": "CPH2239 · IP: 157.85.220.4",
     "createdAt": "2026-12-09T07:00:00.000Z"
   },
   {
@@ -7703,7 +7703,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876361,
     "lngPulang": 112.68471,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2701",
+    "deviceInfo": "CPH2701 · IP: 157.85.220.4",
     "createdAt": "2026-12-09T07:00:00.000Z"
   },
   {
@@ -7726,7 +7726,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876356,
     "lngPulang": 112.6847079,
     "catatan": "LokasiValid",
-    "deviceInfo": "24069PC21G",
+    "deviceInfo": "24069PC21G · IP: 157.85.220.4",
     "createdAt": "2026-12-09T07:00:00.000Z"
   },
   {
@@ -7749,7 +7749,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 203.78.112.201",
     "createdAt": "2026-12-09T07:00:00.000Z"
   },
   {
@@ -7772,7 +7772,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987634036,
     "lngPulang": 112.6846239,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 157.85.220.4",
     "createdAt": "2026-12-09T07:00:00.000Z"
   },
   {
@@ -7795,7 +7795,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 203.78.118.234",
     "createdAt": "2026-12-10T07:00:00.000Z"
   },
   {
@@ -7818,7 +7818,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987617403,
     "lngPulang": 112.6846062,
     "catatan": "LokasiValid",
-    "deviceInfo": "vivo 1818",
+    "deviceInfo": "vivo 1818 · IP: 157.85.220.4",
     "createdAt": "2026-12-10T07:00:00.000Z"
   },
   {
@@ -7841,7 +7841,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876341,
     "lngPulang": 112.684702,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A566B",
+    "deviceInfo": "SM-A566B · IP: 157.85.220.87",
     "createdAt": "2026-12-10T07:00:00.000Z"
   },
   {
@@ -7864,7 +7864,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876668,
     "lngPulang": 112.6846633,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-G780F",
+    "deviceInfo": "SM-G780F · IP: 182.4.134.214",
     "createdAt": "2026-12-10T07:00:00.000Z"
   },
   {
@@ -7887,7 +7887,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876341,
     "lngPulang": 112.684702,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A566B",
+    "deviceInfo": "SM-A566B · IP: 157.85.220.87",
     "createdAt": "2026-12-10T07:00:00.000Z"
   },
   {
@@ -7910,7 +7910,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876338,
     "lngPulang": 112.6847029,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2239",
+    "deviceInfo": "CPH2239 · IP: 157.85.220.87",
     "createdAt": "2026-12-10T07:00:00.000Z"
   },
   {
@@ -7933,7 +7933,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987629359,
     "lngPulang": 112.6846278,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 157.85.220.87",
     "createdAt": "2026-12-10T07:00:00.000Z"
   },
   {
@@ -7956,7 +7956,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876756,
     "lngPulang": 112.6846572,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2701",
+    "deviceInfo": "CPH2701 · IP: 114.8.222.247",
     "createdAt": "2026-12-10T07:00:00.000Z"
   },
   {
@@ -7979,7 +7979,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876886,
     "lngPulang": 112.6846486,
     "catatan": "LokasiValid",
-    "deviceInfo": "24069PC21G",
+    "deviceInfo": "24069PC21G · IP: 157.85.220.87",
     "createdAt": "2026-12-10T07:00:00.000Z"
   },
   {
@@ -8025,7 +8025,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 114.79.16.48",
     "createdAt": "2026-12-11T07:00:00.000Z"
   },
   {
@@ -8048,7 +8048,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 157.85.220.87",
     "createdAt": "2026-12-11T07:00:00.000Z"
   },
   {
@@ -8071,7 +8071,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878667,
     "lngPulang": 112.6850196,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2591",
+    "deviceInfo": "CPH2591 · IP: 182.4.133.183",
     "createdAt": "2026-12-11T07:00:00.000Z"
   },
   {
@@ -8094,7 +8094,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987613883,
     "lngPulang": 112.6846624,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 114.5.245.224",
     "createdAt": "2026-12-11T07:00:00.000Z"
   },
   {
@@ -8117,7 +8117,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876337,
     "lngPulang": 112.684702,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A566B",
+    "deviceInfo": "SM-A566B · IP: 112.215.244.193",
     "createdAt": "2026-12-11T07:00:00.000Z"
   },
   {
@@ -8140,7 +8140,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876347,
     "lngPulang": 112.6847088,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2239",
+    "deviceInfo": "CPH2239 · IP: 114.8.226.70",
     "createdAt": "2026-12-11T07:00:00.000Z"
   },
   {
@@ -8163,7 +8163,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876342,
     "lngPulang": 112.6847029,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-G780F",
+    "deviceInfo": "SM-G780F · IP: 182.4.132.49",
     "createdAt": "2026-12-11T07:00:00.000Z"
   },
   {
@@ -8186,7 +8186,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876446,
     "lngPulang": 112.6846747,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2701",
+    "deviceInfo": "CPH2701 · IP: 114.5.103.58",
     "createdAt": "2026-12-11T07:00:00.000Z"
   },
   {
@@ -8209,7 +8209,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876276,
     "lngPulang": 112.6847065,
     "catatan": "LokasiValid",
-    "deviceInfo": "24069PC21G",
+    "deviceInfo": "24069PC21G · IP: 182.4.132.0",
     "createdAt": "2026-12-11T07:00:00.000Z"
   },
   {
@@ -8232,7 +8232,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 140.213.174.126",
     "createdAt": "2026-12-11T07:00:00.000Z"
   },
   {
@@ -8278,7 +8278,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987735,
     "lngPulang": 112.6845379,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2591",
+    "deviceInfo": "CPH2591 · IP: 182.4.134.47",
     "createdAt": "2026-12-12T07:00:00.000Z"
   },
   {
@@ -8301,7 +8301,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9877289,
     "lngPulang": 112.6847611,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 114.79.19.144",
     "createdAt": "2026-12-12T07:00:00.000Z"
   },
   {
@@ -8324,7 +8324,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878572,
     "lngPulang": 112.6848906,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 114.79.21.50",
     "createdAt": "2026-12-13T07:00:00.000Z"
   },
   {
@@ -8347,7 +8347,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 140.213.191.43",
     "createdAt": "2026-12-13T07:00:00.000Z"
   },
   {
@@ -8370,7 +8370,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878483,
     "lngPulang": 112.6849023,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 114.79.20.97",
     "createdAt": "2026-12-14T07:00:00.000Z"
   },
   {
@@ -8393,7 +8393,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987456457,
     "lngPulang": 112.6846676,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 157.85.220.87",
     "createdAt": "2026-12-14T07:00:00.000Z"
   },
   {
@@ -8416,7 +8416,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876351,
     "lngPulang": 112.6847103,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2591",
+    "deviceInfo": "CPH2591 · IP: 157.85.220.87",
     "createdAt": "2026-12-14T07:00:00.000Z"
   },
   {
@@ -8439,7 +8439,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876338,
     "lngPulang": 112.6847106,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2701",
+    "deviceInfo": "CPH2701 · IP: 157.85.220.87",
     "createdAt": "2026-12-14T07:00:00.000Z"
   },
   {
@@ -8462,7 +8462,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876302,
     "lngPulang": 112.6847103,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-G780F",
+    "deviceInfo": "SM-G780F · IP: 182.4.133.39",
     "createdAt": "2026-12-14T07:00:00.000Z"
   },
   {
@@ -8485,7 +8485,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 114.8.221.252",
     "createdAt": "2026-12-14T07:00:00.000Z"
   },
   {
@@ -8508,7 +8508,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876352,
     "lngPulang": 112.684703,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A566B",
+    "deviceInfo": "SM-A566B · IP: 157.85.220.87",
     "createdAt": "2026-12-14T07:00:00.000Z"
   },
   {
@@ -8531,7 +8531,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2239",
+    "deviceInfo": "CPH2239 · IP: 114.5.241.235",
     "createdAt": "2026-12-14T07:00:00.000Z"
   },
   {
@@ -8554,7 +8554,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876336,
     "lngPulang": 112.6847201,
     "catatan": "LokasiValid",
-    "deviceInfo": "24069PC21G",
+    "deviceInfo": "24069PC21G · IP: 182.4.135.66",
     "createdAt": "2026-12-14T07:00:00.000Z"
   },
   {
@@ -8600,7 +8600,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987629819,
     "lngPulang": 112.6846099,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 157.85.220.87",
     "createdAt": "2026-12-15T07:00:00.000Z"
   },
   {
@@ -8623,7 +8623,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876342,
     "lngPulang": 112.6847058,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2591",
+    "deviceInfo": "CPH2591 · IP: 157.85.220.87",
     "createdAt": "2026-12-15T07:00:00.000Z"
   },
   {
@@ -8646,7 +8646,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9877141,
     "lngPulang": 112.6846406,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A566B",
+    "deviceInfo": "SM-A566B · IP: 157.85.220.87",
     "createdAt": "2026-12-15T07:00:00.000Z"
   },
   {
@@ -8669,7 +8669,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876443,
     "lngPulang": 112.684689,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-G780F",
+    "deviceInfo": "SM-G780F · IP: 182.4.134.241",
     "createdAt": "2026-12-15T07:00:00.000Z"
   },
   {
@@ -8692,7 +8692,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987635,
     "lngPulang": 112.684707,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2701",
+    "deviceInfo": "CPH2701 · IP: 157.85.220.87",
     "createdAt": "2026-12-15T07:00:00.000Z"
   },
   {
@@ -8715,7 +8715,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 157.85.220.87",
     "createdAt": "2026-12-15T07:00:00.000Z"
   },
   {
@@ -8738,7 +8738,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.98765878,
     "lngPulang": 112.6845964,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2239",
+    "deviceInfo": "CPH2239 · IP: 157.85.220.87",
     "createdAt": "2026-12-15T07:00:00.000Z"
   },
   {
@@ -8761,7 +8761,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876348,
     "lngPulang": 112.6847103,
     "catatan": "LokasiValid",
-    "deviceInfo": "24069PC21G",
+    "deviceInfo": "24069PC21G · IP: 157.85.220.87",
     "createdAt": "2026-12-15T07:00:00.000Z"
   },
   {
@@ -8784,7 +8784,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878652,
     "lngPulang": 112.6849872,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 114.79.22.141",
     "createdAt": "2026-12-16T07:00:00.000Z"
   },
   {
@@ -8807,7 +8807,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987454901,
     "lngPulang": 112.6846686,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 140.213.187.21",
     "createdAt": "2026-12-16T07:00:00.000Z"
   },
   {
@@ -8830,7 +8830,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876291,
     "lngPulang": 112.6845373,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2591",
+    "deviceInfo": "CPH2591 · IP: 140.213.187.21",
     "createdAt": "2026-12-16T07:00:00.000Z"
   },
   {
@@ -8853,7 +8853,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876351,
     "lngPulang": 112.6845445,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-G780F",
+    "deviceInfo": "SM-G780F · IP: 182.4.133.212",
     "createdAt": "2026-12-16T07:00:00.000Z"
   },
   {
@@ -8876,7 +8876,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876393,
     "lngPulang": 112.6845064,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A566B",
+    "deviceInfo": "SM-A566B · IP: 140.213.187.21",
     "createdAt": "2026-12-16T07:00:00.000Z"
   },
   {
@@ -8899,7 +8899,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987632,
     "lngPulang": 112.6845328,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2701",
+    "deviceInfo": "CPH2701 · IP: 140.213.187.21",
     "createdAt": "2026-12-16T07:00:00.000Z"
   },
   {
@@ -8922,7 +8922,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876368,
     "lngPulang": 112.6845393,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 140.213.187.21",
     "createdAt": "2026-12-16T07:00:00.000Z"
   },
   {
@@ -8945,7 +8945,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987594255,
     "lngPulang": 112.6846888,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 140.213.187.21",
     "createdAt": "2026-12-16T07:00:00.000Z"
   },
   {
@@ -8968,7 +8968,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876288,
     "lngPulang": 112.6845522,
     "catatan": "LokasiValid",
-    "deviceInfo": "24069PC21G",
+    "deviceInfo": "24069PC21G · IP: 182.4.134.40",
     "createdAt": "2026-12-16T07:00:00.000Z"
   },
   {
@@ -8991,7 +8991,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878475,
     "lngPulang": 112.6848783,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 140.213.187.21",
     "createdAt": "2026-12-16T07:00:00.000Z"
   },
   {
@@ -9014,7 +9014,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 203.78.113.96",
     "createdAt": "2026-12-17T07:00:00.000Z"
   },
   {
@@ -9037,7 +9037,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987597787,
     "lngPulang": 112.684652,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 140.213.187.30",
     "createdAt": "2026-12-17T07:00:00.000Z"
   },
   {
@@ -9060,7 +9060,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2701",
+    "deviceInfo": "CPH2701 · IP: 114.5.103.209",
     "createdAt": "2026-12-17T07:00:00.000Z"
   },
   {
@@ -9083,7 +9083,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876348,
     "lngPulang": 112.6845467,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2591",
+    "deviceInfo": "CPH2591 · IP: 140.213.187.30",
     "createdAt": "2026-12-17T07:00:00.000Z"
   },
   {
@@ -9106,7 +9106,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987650999,
     "lngPulang": 112.6845864,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2239",
+    "deviceInfo": "CPH2239 · IP: 114.8.224.60",
     "createdAt": "2026-12-17T07:00:00.000Z"
   },
   {
@@ -9129,7 +9129,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "24069PC21G",
+    "deviceInfo": "24069PC21G · IP: 182.4.132.188",
     "createdAt": "2026-12-17T07:00:00.000Z"
   },
   {
@@ -9152,7 +9152,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876348,
     "lngPulang": 112.6845006,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-G780F",
+    "deviceInfo": "SM-G780F · IP: 182.4.134.58",
     "createdAt": "2026-12-17T07:00:00.000Z"
   },
   {
@@ -9175,7 +9175,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987642,
     "lngPulang": 112.6845066,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A566B",
+    "deviceInfo": "SM-A566B · IP: 112.215.242.100",
     "createdAt": "2026-12-17T07:00:00.000Z"
   },
   {
@@ -9198,7 +9198,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 157.85.220.9",
     "createdAt": "2026-12-17T07:00:00.000Z"
   },
   {
@@ -9221,7 +9221,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9877815,
     "lngPulang": 112.6847312,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 114.79.20.146",
     "createdAt": "2026-12-18T07:00:00.000Z"
   },
   {
@@ -9244,7 +9244,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987605167,
     "lngPulang": 112.6845975,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 157.85.220.9",
     "createdAt": "2026-12-18T07:00:00.000Z"
   },
   {
@@ -9267,7 +9267,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987848,
     "lngPulang": 112.6848899,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2591",
+    "deviceInfo": "CPH2591 · IP: 157.85.220.9",
     "createdAt": "2026-12-18T07:00:00.000Z"
   },
   {
@@ -9290,7 +9290,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876361,
     "lngPulang": 112.6844989,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-G780F",
+    "deviceInfo": "SM-G780F · IP: 182.4.132.174",
     "createdAt": "2026-12-18T07:00:00.000Z"
   },
   {
@@ -9313,7 +9313,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876372,
     "lngPulang": 112.6845511,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2239",
+    "deviceInfo": "CPH2239 · IP: 157.85.220.9",
     "createdAt": "2026-12-18T07:00:00.000Z"
   },
   {
@@ -9336,7 +9336,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987634395,
     "lngPulang": 112.6846003,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 157.85.220.9",
     "createdAt": "2026-12-18T07:00:00.000Z"
   },
   {
@@ -9359,7 +9359,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876365,
     "lngPulang": 112.6845419,
     "catatan": "LokasiValid",
-    "deviceInfo": "24069PC21G",
+    "deviceInfo": "24069PC21G · IP: 157.85.220.9",
     "createdAt": "2026-12-18T07:00:00.000Z"
   },
   {
@@ -9382,7 +9382,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9876403,
     "lngPulang": 112.6845083,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2701",
+    "deviceInfo": "CPH2701 · IP: 114.5.104.63",
     "createdAt": "2026-12-18T07:00:00.000Z"
   },
   {
@@ -9428,7 +9428,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987853,
     "lngPulang": 112.6848778,
     "catatan": "LokasiValid",
-    "deviceInfo": "2311DRK48G",
+    "deviceInfo": "2311DRK48G · IP: 203.78.112.41",
     "createdAt": "2026-12-19T07:00:00.000Z"
   },
   {
@@ -9451,7 +9451,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.987554267,
     "lngPulang": 112.6846754,
     "catatan": "LokasiValid",
-    "deviceInfo": "vivo 1818",
+    "deviceInfo": "vivo 1818 · IP: 157.85.220.9",
     "createdAt": "2026-12-19T07:00:00.000Z"
   },
   {
@@ -9474,7 +9474,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878653,
     "lngPulang": 112.6849164,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2591",
+    "deviceInfo": "CPH2591 · IP: 157.85.220.9",
     "createdAt": "2026-12-19T07:00:00.000Z"
   },
   {
@@ -9497,7 +9497,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2701",
+    "deviceInfo": "CPH2701 · IP: 157.85.220.9",
     "createdAt": "2026-12-19T07:00:00.000Z"
   },
   {
@@ -9520,7 +9520,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": -7.9878606,
     "lngPulang": 112.6850209,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 114.79.21.58",
     "createdAt": "2026-12-19T07:00:00.000Z"
   },
   {
@@ -9543,7 +9543,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "TECNO LJ6",
+    "deviceInfo": "TECNO LJ6 · IP: 114.79.21.58",
     "createdAt": "2026-12-20T07:00:00.000Z"
   },
   {
@@ -9566,7 +9566,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "Mac",
+    "deviceInfo": "Mac · IP: 140.213.187.90",
     "createdAt": "2026-12-21T07:00:00.000Z"
   },
   {
@@ -9589,7 +9589,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "24069PC21G",
+    "deviceInfo": "24069PC21G · IP: 140.213.187.90",
     "createdAt": "2026-12-21T07:00:00.000Z"
   },
   {
@@ -9612,7 +9612,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-A566B",
+    "deviceInfo": "SM-A566B · IP: 140.213.187.90",
     "createdAt": "2026-12-21T07:00:00.000Z"
   },
   {
@@ -9635,7 +9635,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "SM-G780F",
+    "deviceInfo": "SM-G780F · IP: 182.4.133.148",
     "createdAt": "2026-12-21T07:00:00.000Z"
   },
   {
@@ -9658,7 +9658,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2239",
+    "deviceInfo": "CPH2239 · IP: 140.213.187.90",
     "createdAt": "2026-12-21T07:00:00.000Z"
   },
   {
@@ -9681,7 +9681,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2701",
+    "deviceInfo": "CPH2701 · IP: 114.5.223.249",
     "createdAt": "2026-12-21T07:00:00.000Z"
   },
   {
@@ -9704,7 +9704,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "iPhone",
+    "deviceInfo": "iPhone · IP: 140.213.187.90",
     "createdAt": "2026-12-21T07:00:00.000Z"
   },
   {
@@ -9727,7 +9727,7 @@ export const SEED_ATTENDANCE_ENTRIES: SeedAttendanceEntry[] = [
     "latPulang": null,
     "lngPulang": null,
     "catatan": "LokasiValid",
-    "deviceInfo": "CPH2591",
+    "deviceInfo": "CPH2591 · IP: 140.213.187.90",
     "createdAt": "2026-12-21T07:00:00.000Z"
   }
 ];

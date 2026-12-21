@@ -2,7 +2,7 @@ import type { DbAdapter, DbStatement } from './db';
 import { sanitizeId } from '../lib/utils';
 import { SEED_ATTENDANCE_ENTRIES } from './absensiSeedData';
 
-const SEED_SETTING_ID = '_absensi_csv_seed_v3';
+const SEED_SETTING_ID = '_absensi_csv_seed_v4_replace';
 let seedDoneInMemory = false;
 
 function normalizeNameForMatch(name: string): string {
@@ -149,19 +149,10 @@ export async function ensureInitialAbsensiSeed(db: DbAdapter): Promise<void> {
     deviceInfo: string;
   }
 
-  const existingAttRes = await db
-    .prepare(
-      'SELECT id, staffId, tanggal, jamCheckIn, jamCheckOut, statusMasuk, statusPulang, statusHari, lokasiMasukNama, latMasuk, lngMasuk, lokasiPulangNama, latPulang, lngPulang, deviceInfo FROM attendance'
-    )
-    .all<ExistingAttendanceRow>();
+  // Replace all attendance records cleanly with the authoritative CSV dataset once per DB
+  await db.prepare('DELETE FROM attendance').run();
 
   const existingAttMap = new Map<string, ExistingAttendanceRow>();
-  for (const r of existingAttRes.results || []) {
-    const k = `${String(r.staffId)}|${String(r.tanggal)}`;
-    if (!existingAttMap.has(k)) {
-      existingAttMap.set(k, r);
-    }
-  }
 
   const insertAttendanceSql = `INSERT OR IGNORE INTO attendance (
     id, staffId, staffUid, staffNama, tanggal, jadwalMasuk, jadwalPulang,
@@ -294,6 +285,7 @@ export async function ensureInitialAbsensiSeed(db: DbAdapter): Promise<void> {
       SEED_SETTING_ID,
       JSON.stringify({
         seededAt: nowIso,
+        mode: 'replace',
         inserted: insertedCount,
         updated: updatedCount,
         total: SEED_ATTENDANCE_ENTRIES.length,
