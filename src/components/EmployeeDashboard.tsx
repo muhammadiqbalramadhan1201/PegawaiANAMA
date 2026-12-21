@@ -5813,7 +5813,163 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   </p>
                 </div>
               ) : (
-                tugasItems.map((item) => (
+                tugasItems.map((item) => {
+                  if (item.kind === 'kegiatan') {
+                    const act = item.activity;
+                    const linkedTgp = importantDates.find((tp) => tp.activityId === act.id) || null;
+                    const isToday =
+                      act.tanggal <= todayIso && (act.tanggalSelesai || act.tanggal) >= todayIso;
+                    const fotoUrl = act.fotoUrl || linkedTgp?.fotoUrl || '';
+                    const parsedLoc = parseLocationWithLink(
+                      act.lokasi || linkedTgp?.lokasi || '',
+                      act.lokasiUrl || linkedTgp?.lokasiUrl
+                    );
+                    const rawKet = linkedTgp?.keterangan || '';
+                    const isLegacyAutoKet = Boolean(rawKet && /^Kegiatan\s*·/i.test(rawKet));
+                    const displayKeterangan = isLegacyAutoKet ? '' : rawKet.trim();
+
+                    return (
+                      <div
+                        key={item.id}
+                        className={`rounded-2xl border p-3.5 sm:p-4 space-y-3 shadow-xs ${
+                          isToday
+                            ? 'bg-amber-50/80 border-amber-300'
+                            : 'bg-white border-slate-200'
+                        }`}
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                          <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                            <span
+                              className={`inline-block px-2 py-0.5 rounded-lg border text-[10.5px] font-bold shrink-0 ${item.badgeClass}`}
+                            >
+                              {item.badgeLabel}
+                            </span>
+                            {isToday && (
+                              <span className="px-2 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-bold shrink-0">
+                                Hari Ini
+                              </span>
+                            )}
+                            {linkedTgp?.isLibur && (
+                              <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold shrink-0">
+                                Hari Libur
+                              </span>
+                            )}
+                            {(act.tampilDiTanggalPenting || linkedTgp) && (
+                              <span className="px-2 py-0.5 rounded-md bg-blue-50 text-[#093275] border border-blue-200 text-[10px] font-bold shrink-0">
+                                Tanggal Penting
+                              </span>
+                            )}
+                          </div>
+                          <span className="inline-flex items-center self-start px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-mono-tabular font-bold text-[11px] text-[#093275] shrink-0">
+                            {formatTanggalRentangHariID(act.tanggal, act.tanggalSelesai)}
+                          </span>
+                        </div>
+
+                        <div className="flex items-start gap-3 min-w-0">
+                          {fotoUrl ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPreviewActivityPhoto({ url: fotoUrl, title: act.namaKegiatan })
+                              }
+                              className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden border border-slate-200 bg-white shrink-0 hover:ring-2 hover:ring-[#093275] transition-all"
+                              title="Ketuk untuk perbesar foto kegiatan"
+                            >
+                              <img
+                                src={fotoUrl}
+                                alt={act.namaKegiatan}
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-cover"
+                              />
+                            </button>
+                          ) : (
+                            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl border border-slate-200 bg-slate-50 flex flex-col items-center justify-center text-slate-400 shrink-0">
+                              <ImageIcon className="w-5 h-5 sm:w-6 sm:h-6" />
+                              <span className="text-[9px] mt-1 font-semibold">Kegiatan</span>
+                            </div>
+                          )}
+
+                          <div className="space-y-1.5 min-w-0 flex-1">
+                            <p className="text-sm font-bold text-[#1F2937] leading-snug break-words">
+                              {act.namaKegiatan}
+                            </p>
+                            {(act.jamMulai || act.tahunAjaran) && (
+                              <p className="text-xs font-semibold text-[#093275] font-mono-tabular">
+                                {act.jamMulai
+                                  ? `Waktu: ${act.jamMulai}${act.jamSelesai ? `–${act.jamSelesai}` : ''} WIB`
+                                  : ''}
+                                {act.jamMulai && act.tahunAjaran ? ' · ' : ''}
+                                {act.tahunAjaran ? `TA ${act.tahunAjaran}` : ''}
+                              </p>
+                            )}
+                            {displayKeterangan && (
+                              <p className="text-xs text-[#374151] font-medium whitespace-pre-line break-words">
+                                {displayKeterangan}
+                              </p>
+                            )}
+                            {(act.lokasi || act.lokasiUrl || linkedTgp?.lokasi || linkedTgp?.lokasiUrl) && (
+                              <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#374151]">
+                                <MapPin className="w-3.5 h-3.5 text-[#093275] shrink-0" />
+                                {parsedLoc.label && parsedLoc.label !== parsedLoc.url && (
+                                  <span className="break-words">{parsedLoc.label}</span>
+                                )}
+                                {parsedLoc.url && (
+                                  <a
+                                    href={parsedLoc.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-[#093275] font-semibold hover:bg-blue-50"
+                                  >
+                                    <ExternalLink className="w-3 h-3" />
+                                    Buka Lokasi
+                                  </a>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="pt-2.5 border-t border-slate-200/80 flex flex-wrap items-center justify-end gap-1.5">
+                          {fotoUrl && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPreviewActivityPhoto({ url: fotoUrl, title: act.namaKegiatan })
+                              }
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-[#1F2937] hover:bg-slate-50"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              Lihat Foto
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActivityIzinReason('');
+                              setActivitySaran('');
+                              setIzinActivityTarget(act);
+                            }}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-bold"
+                          >
+                            Izin
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActivitySaran('');
+                              setSigningActivity(act);
+                            }}
+                            className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold shadow-sm"
+                          >
+                            <PenTool className="w-3.5 h-3.5" />
+                            TTD Hadir
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  return (
                   <div
                     key={item.id}
                     className="bg-white rounded-2xl border border-slate-200 p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
@@ -5888,33 +6044,6 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                         </>
                       )}
 
-                      {item.kind === 'kegiatan' && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActivitySaran('');
-                              setSigningActivity(item.activity);
-                            }}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold"
-                          >
-                            <PenTool className="w-3.5 h-3.5" />
-                            TTD Hadir
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActivityIzinReason('');
-                              setActivitySaran('');
-                              setIzinActivityTarget(item.activity);
-                            }}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-bold"
-                          >
-                            Izin
-                          </button>
-                        </>
-                      )}
-
                       {item.kind === 'kinerja' && (
                         <button
                           type="button"
@@ -5971,7 +6100,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                       )}
                     </div>
                   </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>
