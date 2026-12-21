@@ -727,6 +727,7 @@ export interface TanggalPentingItem {
   lokasi?: string;
   lokasiUrl?: string;
   fotoUrl?: string;
+  isLibur?: boolean;
   statusAktif: 'Aktif' | 'Tidak Aktif';
   createdAt?: string;
   updatedAt?: string;

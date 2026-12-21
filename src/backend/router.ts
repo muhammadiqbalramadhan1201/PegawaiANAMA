@@ -2192,10 +2192,25 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     }
 
     const daySchedule = currentStaff.jadwalKerja?.[now.dayKey];
-    const isHoliday = !daySchedule || !daySchedule.jamMasuk || !daySchedule.jamPulang;
+    const holidayRows = await db
+      .prepare(
+        "SELECT namaKegiatan, targetStaffIdsJson FROM tanggalPenting WHERE statusAktif = 'Aktif' AND COALESCE(isLibur, 0) = 1 AND tanggalMulai <= ? AND COALESCE(NULLIF(tanggalSelesai, ''), tanggalMulai) >= ?"
+      )
+      .bind(now.isoDate, now.isoDate)
+      .all<{ namaKegiatan: string; targetStaffIdsJson: string }>();
+    const matchedHoliday = (holidayRows.results || []).find((r) => {
+      const targets = safeJsonParse<string[]>(r.targetStaffIdsJson, []);
+      return !Array.isArray(targets) || targets.length === 0 || targets.includes(currentStaff.id);
+    });
+    const isScheduleHoliday = !daySchedule || !daySchedule.jamMasuk || !daySchedule.jamPulang;
+    const isHoliday = isScheduleHoliday || Boolean(matchedHoliday);
     const alasanMasukLibur = String(body.alasanMasukLibur || '').trim().slice(0, 400);
     if (isHoliday && !alasanMasukLibur) {
-      return errorResponse('Hari ini jadwal libur Anda. Mohon isi alasan: Kenapa anda hari ini masuk ?');
+      return errorResponse(
+        matchedHoliday
+          ? `Hari ini ditetapkan sebagai hari libur (${matchedHoliday.namaKegiatan}). Mohon isi alasan: Kenapa anda hari ini masuk ?`
+          : 'Hari ini jadwal libur Anda. Mohon isi alasan: Kenapa anda hari ini masuk ?'
+      );
     }
     const schedInMin = !isHoliday ? hhmmToMinutes(daySchedule.jamMasuk) : null;
     const nowMin = hhmmToMinutes(now.hhmm);
@@ -2359,7 +2374,18 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     }
 
     const daySchedule = currentStaff.jadwalKerja?.[now.dayKey];
-    const isHolidayCheckOut = !existing.jadwalPulang && (!daySchedule || !daySchedule.jamPulang);
+    const holidayOutRows = await db
+      .prepare(
+        "SELECT targetStaffIdsJson FROM tanggalPenting WHERE statusAktif = 'Aktif' AND COALESCE(isLibur, 0) = 1 AND tanggalMulai <= ? AND COALESCE(NULLIF(tanggalSelesai, ''), tanggalMulai) >= ?"
+      )
+      .bind(now.isoDate, now.isoDate)
+      .all<{ targetStaffIdsJson: string }>();
+    const hasHolidayToday = (holidayOutRows.results || []).some((r) => {
+      const targets = safeJsonParse<string[]>(r.targetStaffIdsJson, []);
+      return !Array.isArray(targets) || targets.length === 0 || targets.includes(currentStaff.id);
+    });
+    const isHolidayCheckOut =
+      hasHolidayToday || (!existing.jadwalPulang && (!daySchedule || !daySchedule.jamPulang));
     const jadwalPulang = existing.jadwalPulang || daySchedule?.jamPulang || '15:00';
     const statusPulang = isHolidayCheckOut
       ? 'Pulang Hari Libur'

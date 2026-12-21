@@ -2708,6 +2708,7 @@ export async function handleKinerjaApiRequest(
         tanggalSelesai: String(r.tanggalSelesai || r.tanggalMulai),
         keterangan: String(r.keterangan || ''),
         targetStaffIds: safeParse<string[]>(r.targetStaffIdsJson, []),
+        isLibur: Boolean(Number(r.isLibur || 0)),
         statusAktif: r.statusAktif === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif',
         activityId: actId || undefined,
         lokasi: linkedAct?.lokasi || undefined,
@@ -2747,11 +2748,12 @@ export async function handleKinerjaApiRequest(
     const nowIso = new Date().toISOString();
     const targets = Array.isArray(it.targetStaffIds) ? it.targetStaffIds : [];
     const activityId = it.activityId ? sanitizeId(String(it.activityId)) : '';
+    const isLibur = it.isLibur ? 1 : 0;
 
     if (body.isNew) {
       await db
         .prepare(
-          'INSERT INTO tanggalPenting (id, namaKegiatan, tanggalMulai, tanggalSelesai, keterangan, targetStaffIdsJson, statusAktif, activityId, createdAt, updatedAt, createdBy) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          'INSERT INTO tanggalPenting (id, namaKegiatan, tanggalMulai, tanggalSelesai, keterangan, targetStaffIdsJson, isLibur, statusAktif, activityId, createdAt, updatedAt, createdBy) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         )
         .bind(
           id,
@@ -2760,6 +2762,7 @@ export async function handleKinerjaApiRequest(
           tanggalSelesai,
           String(it.keterangan || '').slice(0, 500),
           JSON.stringify(targets),
+          isLibur,
           it.statusAktif === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif',
           activityId,
           nowIso,
@@ -2770,7 +2773,7 @@ export async function handleKinerjaApiRequest(
     } else {
       await db
         .prepare(
-          'UPDATE tanggalPenting SET namaKegiatan = ?, tanggalMulai = ?, tanggalSelesai = ?, keterangan = ?, targetStaffIdsJson = ?, statusAktif = ?, activityId = COALESCE(NULLIF(?, \'\'), activityId), updatedAt = ? WHERE id = ?'
+          'UPDATE tanggalPenting SET namaKegiatan = ?, tanggalMulai = ?, tanggalSelesai = ?, keterangan = ?, targetStaffIdsJson = ?, isLibur = ?, statusAktif = ?, activityId = COALESCE(NULLIF(?, \'\'), activityId), updatedAt = ? WHERE id = ?'
         )
         .bind(
           namaKegiatan.slice(0, 160),
@@ -2778,6 +2781,7 @@ export async function handleKinerjaApiRequest(
           tanggalSelesai,
           String(it.keterangan || '').slice(0, 500),
           JSON.stringify(targets),
+          isLibur,
           it.statusAktif === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif',
           activityId,
           nowIso,
@@ -3414,6 +3418,7 @@ export async function handleKinerjaApiRequest(
           tanggalSelesai: String(r.tanggalSelesai || r.tanggalMulai),
           keterangan: String(r.keterangan || ''),
           targetStaffIds: safeParse<string[]>(r.targetStaffIdsJson, []),
+          isLibur: Boolean(Number(r.isLibur || 0)),
           statusAktif: 'Aktif' as const,
           activityId: actId || undefined,
           lokasi: linkedAct?.lokasi || undefined,

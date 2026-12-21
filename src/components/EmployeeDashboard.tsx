@@ -514,7 +514,20 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   // Derived Today State
   const todayIso = clock.isoDate;
   const todaySchedule = staff.jadwalKerja?.[clock.dayKey];
-  const isLiburToday = !todaySchedule || !todaySchedule.jamMasuk || !todaySchedule.jamPulang;
+  const isScheduleLiburToday = !todaySchedule || !todaySchedule.jamMasuk || !todaySchedule.jamPulang;
+  const todayHolidayTanggalPenting = useMemo(() => {
+    const tgpList = dashboardSummary?.tanggalPenting || [];
+    return (
+      tgpList.find(
+        (item) =>
+          item.statusAktif === 'Aktif' &&
+          Boolean(item.isLibur) &&
+          item.tanggalMulai <= todayIso &&
+          (item.tanggalSelesai || item.tanggalMulai) >= todayIso
+      ) || null
+    );
+  }, [dashboardSummary, todayIso]);
+  const isLiburToday = isScheduleLiburToday || Boolean(todayHolidayTanggalPenting);
   const todayAttendance = useMemo(() => {
     const todayRows = myAttendance.filter((a) => a.tanggal === todayIso);
     return todayRows.find((a) => !a.jamCheckOut) || todayRows[0] || null;
@@ -2162,7 +2175,9 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   badgeRightText = isHolidayCheckIn ? 'HARI LIBUR' : isLateToday ? 'TELAT' : 'TEPAT WAKTU';
                 } else if (isLiburToday) {
                   bannerClass = 'bg-blue-50 border-blue-200 text-blue-900';
-                  mainStatusText = 'Libur Sesuai Jadwal';
+                  mainStatusText = todayHolidayTanggalPenting
+                    ? `Libur - ${todayHolidayTanggalPenting.namaKegiatan}`
+                    : 'Libur Sesuai Jadwal';
                   badgeRightText = 'LIBUR';
                 }
 
@@ -5115,6 +5130,11 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                               Hari Ini
                             </span>
                           )}
+                          {item.isLibur && (
+                            <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold shrink-0">
+                              Hari Libur
+                            </span>
+                          )}
                           {item.activityId && (
                             <span className="px-2 py-0.5 rounded-md bg-blue-50 text-[#093275] border border-blue-200 text-[10px] font-bold shrink-0">
                               Kegiatan Pegawai
@@ -6327,7 +6347,15 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               className="p-5 short-landscape:p-4 space-y-3 text-xs text-[#1F2937] overflow-y-auto"
             >
               <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900">
-                Hari ini terdaftar sebagai <strong>jadwal libur</strong> Anda. Silakan lengkapi keterangan di bawah ini sebelum melakukan Check In.
+                {todayHolidayTanggalPenting ? (
+                  <>
+                    Hari ini ditetapkan sebagai <strong>hari libur ({todayHolidayTanggalPenting.namaKegiatan})</strong>. Silakan lengkapi keterangan di bawah ini sebelum melakukan Check In.
+                  </>
+                ) : (
+                  <>
+                    Hari ini terdaftar sebagai <strong>jadwal libur</strong> Anda. Silakan lengkapi keterangan di bawah ini sebelum melakukan Check In.
+                  </>
+                )}
               </div>
               <div>
                 <label className="block font-bold text-sm text-[#1F2937] mb-1.5">

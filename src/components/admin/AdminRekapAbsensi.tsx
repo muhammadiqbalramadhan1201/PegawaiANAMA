@@ -2,12 +2,13 @@ import React, { useMemo, useState } from 'react';
 import { Download, RefreshCw } from 'lucide-react';
 import { downloadRekapAbsensiPdf } from '../../lib/pdf';
 import {
+  formatTanggalID,
   getAttendancePeriodDates,
   getDayKeyFromIsoDate,
   getJakartaDateParts,
   NAMA_BULAN,
 } from '../../lib/utils';
-import type { AttendanceRecord, CutiRequest, IzinRequest, StaffProfile } from '../../types/app';
+import type { AttendanceRecord, CutiRequest, IzinRequest, StaffProfile, TanggalPentingItem } from '../../types/app';
 
 interface AdminRekapAbsensiProps {
   schoolName: string;
@@ -15,8 +16,54 @@ interface AdminRekapAbsensiProps {
   attendanceList: AttendanceRecord[];
   izinList: IzinRequest[];
   cutiList: CutiRequest[];
+  tanggalPentingList?: TanggalPentingItem[];
   onRefresh: () => Promise<void>;
   loading: boolean;
+}
+
+function formatCoordPair(lat?: number, lng?: number): string {
+  if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+    return '-';
+  }
+  return `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+}
+
+function formatDeviceText(raw?: string): string {
+  const s = String(raw || '').trim();
+  if (!s) return '-';
+  // Seeded CSV rows already hold short model names like "SM-A566B", "iPhone", "CPH2591"
+  if (s.length <= 40 && !s.includes('Mozilla/')) return s;
+
+  // Extract readable model/OS from full browser User-Agent strings
+  if (/iPhone/i.test(s)) {
+    const iosMatch = s.match(/OS\s+([\d_]+)/i);
+    return iosMatch ? `iPhone (iOS ${iosMatch[1].replace(/_/g, '.')})` : 'iPhone';
+  }
+  if (/iPad/i.test(s)) {
+    const iosMatch = s.match(/OS\s+([\d_]+)/i);
+    return iosMatch ? `iPad (iOS ${iosMatch[1].replace(/_/g, '.')})` : 'iPad';
+  }
+  const androidBuildMatch = s.match(/Android\s+([\d.]+)?[^;)]*;\s*([^;)]+?)\s*(?:Build\/|\))/i);
+  if (androidBuildMatch) {
+    const ver = androidBuildMatch[1] ? `Android ${androidBuildMatch[1]}` : 'Android';
+    const model = androidBuildMatch[2]?.trim();
+    if (model && model !== 'K' && model.toLowerCase() !== 'wv') {
+      return `${model} (${ver})`;
+    }
+    return ver;
+  }
+  if (/Windows NT/i.test(s)) return 'Komputer Windows';
+  if (/Macintosh|Mac OS X/i.test(s)) return 'Komputer Mac';
+  if (/Linux/i.test(s)) return 'Perangkat Linux';
+  return s.slice(0, 80);
+}
+
+interface AttendanceTextLogEntry {
+  key: string;
+  tanggal: string;
+  jam: string;
+  sortKey: string;
+  textLine: string;
 }
 
 export const AdminRekapAbsensi: React.FC<AdminRekapAbsensiProps> = ({
@@ -25,6 +72,7 @@ export const AdminRekapAbsensi: React.FC<AdminRekapAbsensiProps> = ({
   attendanceList,
   izinList,
   cutiList,
+  tanggalPentingList = [],
   onRefresh,
   loading,
 }) => {
@@ -33,6 +81,24 @@ export const AdminRekapAbsensi: React.FC<AdminRekapAbsensiProps> = ({
   const [tahun, setTahun] = useState(now.year);
 
   const dates = useMemo(() => getAttendancePeriodDates(bulan, tahun), [bulan, tahun]);
+  const periodDateSet = useMemo(() => new Set(dates), [dates]);
+
+  const holidayMapByDate = useMemo(() => {
+    const activeHolidays = tanggalPentingList.filter((t) => t.statusAktif === 'Aktif' && Boolean(t.isLibur));
+    return (isoDate: string, staffId: string) =>
+      activeHolidays.find(
+        (h) =>
+          h.tanggalMulai <= isoDate &&
+          (h.tanggalSelesai || h.tanggalMulai) >= isoDate &&
+          (h.targetStaffIds.length === 0 || h.targetStaffIds.includes(staffId))
+      );
+  }, [tanggalPentingList]);
+
+  const staffById = useMemo(() => {
+    const m = new Map<string, StaffProfile>();
+    for (const s of staffList) m.set(s.id, s);
+    return m;
+  }, [staffList]);
 
   const formatJamDot = (raw?: string): string => {
     const v = String(raw || '').trim();
@@ -63,6 +129,8 @@ export const AdminRekapAbsensi: React.FC<AdminRekapAbsensiProps> = ({
         const izin = izinList.find((i) => i.staffId === s.id && i.status === 'DISETUJUI' && i.tanggal === d);
         if (izin) return { code: 'I', checkIn: '', checkOut: '' };
 
+        if (holidayMapByDate(d, s.id)) return { code: '-', checkIn: '', checkOut: '' };
+
         const dayKey = getDayKeyFromIsoDate(d);
         const sched = s.jadwalKerja?.[dayKey];
         if (!sched || !sched.jamMasuk || !sched.jamPulang) return { code: '-', checkIn: '', checkOut: '' };
@@ -71,7 +139,70 @@ export const AdminRekapAbsensi: React.FC<AdminRekapAbsensiProps> = ({
       });
       return { staff: s, cells, totalHadir };
     });
-  }, [staffList, dates, attendanceList, cutiList, izinList, now.isoDate]);
+  }, [staffList, dates, attendanceList, cutiList, izinList, holidayMapByDate, now.isoDate]);
+
+  const activityLogs = useMemo<AttendanceTextLogEntry[]>(() => {
+    const entries: AttendanceTextLogEntry[] = [];
+    for (const att of attendanceList) {
+      if (!periodDateSet.has(att.tanggal)) continue;
+      const st = staffById.get(att.staffId);
+      const nama = st?.namaLengkap || att.staffNama || '-';
+      const device = formatDeviceText(att.deviceInfo);
+      const tglText = formatTanggalID(att.tanggal);
+
+      if (att.jamCheckIn) {
+        const parts: string[] = [
+          `${tglText} ${att.jamCheckIn}`,
+          'Check In',
+          nama,
+          `Status: ${att.statusMasuk || 'Tepat Waktu'}`,
+          `Lokasi: ${att.lokasiMasukNama || '-'}${att.jarakMasukMeter ? ` (${att.jarakMasukMeter}m)` : ''}`,
+          `Koordinat: ${formatCoordPair(att.latMasuk, att.lngMasuk)}`,
+        ];
+        if (typeof att.akurasiMasukMeter === 'number' && Number.isFinite(att.akurasiMasukMeter)) {
+          parts.push(`Akurasi GPS: ${att.akurasiMasukMeter}m`);
+        }
+        parts.push(`HP/Perangkat: ${device}`);
+        if (att.alasanMasukLibur) parts.push(`Alasan Masuk Libur: ${att.alasanMasukLibur}`);
+        if (att.alasanTerlambat) parts.push(`Alasan Terlambat: ${att.alasanTerlambat}`);
+        if (att.materiPengajaran) parts.push(`Materi: ${att.materiPengajaran}`);
+        if (att.suspiciousFlag && att.suspiciousReason) parts.push(`Catatan GPS: ${att.suspiciousReason}`);
+        entries.push({
+          key: `in_${att.id}`,
+          tanggal: att.tanggal,
+          jam: att.jamCheckIn,
+          sortKey: `${att.tanggal}_${att.jamCheckIn.padStart(5, '0')}_1`,
+          textLine: parts.join(' | '),
+        });
+      }
+
+      if (att.jamCheckOut) {
+        const parts: string[] = [
+          `${tglText} ${att.jamCheckOut}`,
+          'Check Out',
+          nama,
+          `Status: ${att.statusPulang || 'Sudah Check Out'}`,
+          `Lokasi: ${att.lokasiPulangNama || '-'}${att.jarakPulangMeter ? ` (${att.jarakPulangMeter}m)` : ''}`,
+          `Koordinat: ${formatCoordPair(att.latPulang, att.lngPulang)}`,
+        ];
+        if (typeof att.akurasiPulangMeter === 'number' && Number.isFinite(att.akurasiPulangMeter)) {
+          parts.push(`Akurasi GPS: ${att.akurasiPulangMeter}m`);
+        }
+        parts.push(`HP/Perangkat: ${device}`);
+        if (att.alasanPulangCepat) parts.push(`Alasan Pulang Cepat: ${att.alasanPulangCepat}`);
+        entries.push({
+          key: `out_${att.id}`,
+          tanggal: att.tanggal,
+          jam: att.jamCheckOut,
+          sortKey: `${att.tanggal}_${att.jamCheckOut.padStart(5, '0')}_2`,
+          textLine: parts.join(' | '),
+        });
+      }
+    }
+
+    entries.sort((a, b) => b.sortKey.localeCompare(a.sortKey));
+    return entries;
+  }, [attendanceList, periodDateSet, staffById]);
 
   const codeClass = (c: string) => {
     if (c === 'H') return 'bg-emerald-50 text-emerald-700 font-bold';
@@ -199,8 +330,29 @@ export const AdminRekapAbsensi: React.FC<AdminRekapAbsensiProps> = ({
 
       <p className="text-[11px] text-[#6B7280]">
         Kode: <strong>H</strong> = Hadir Tepat Waktu · <strong>T</strong> = Terlambat · <strong>HL</strong> = Masuk Hari Libur ·{' '}
-        <strong>I</strong> = Izin · <strong>C</strong> = Cuti · <strong>A</strong> = Alpa · <strong>-</strong> = Libur sesuai jadwal kerja
+        <strong>I</strong> = Izin · <strong>C</strong> = Cuti · <strong>A</strong> = Alpa · <strong>-</strong> = Libur jadwal / Tanggal Penting libur
       </p>
+
+      <div className="pt-3 border-t border-slate-200 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-bold text-[#1F2937]">Log Aktivitas Absensi</h3>
+          <span className="text-[11px] text-[#6B7280] font-mono-tabular">
+            {activityLogs.length} catatan pada periode ini
+          </span>
+        </div>
+
+        {activityLogs.length === 0 ? (
+          <p className="text-xs text-[#6B7280] py-3">Belum ada log aktivitas absensi pada periode ini.</p>
+        ) : (
+          <div className="max-h-96 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/70 divide-y divide-slate-200 font-mono text-[11px] leading-relaxed text-[#1F2937]">
+            {activityLogs.map((log) => (
+              <div key={log.key} className="px-3 py-2 break-words whitespace-pre-wrap">
+                {log.textLine}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 };

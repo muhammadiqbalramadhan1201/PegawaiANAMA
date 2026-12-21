@@ -607,6 +607,7 @@ export const SCHEMA_STATEMENTS: string[] = [
     tanggalSelesai TEXT NOT NULL,
     keterangan TEXT NOT NULL DEFAULT '',
     targetStaffIdsJson TEXT NOT NULL DEFAULT '[]',
+    isLibur INTEGER NOT NULL DEFAULT 0,
     statusAktif TEXT NOT NULL DEFAULT 'Aktif',
     createdAt TEXT NOT NULL,
     updatedAt TEXT NOT NULL,
@@ -793,6 +794,9 @@ export async function ensureSchema(db: DbAdapter): Promise<void> {
     const tgpCols = await db.prepare('PRAGMA table_info(tanggalPenting)').all<{ name: string }>();
     if (!tgpCols.results.some((c) => c.name === 'activityId')) {
       await db.prepare("ALTER TABLE tanggalPenting ADD COLUMN activityId TEXT NOT NULL DEFAULT ''").run();
+    }
+    if (!tgpCols.results.some((c) => c.name === 'isLibur')) {
+      await db.prepare('ALTER TABLE tanggalPenting ADD COLUMN isLibur INTEGER NOT NULL DEFAULT 0').run();
     }
     const actActionCols = await db.prepare('PRAGMA table_info(activityActions)').all<{ name: string }>();
     if (!actActionCols.results.some((c) => c.name === 'saran')) {

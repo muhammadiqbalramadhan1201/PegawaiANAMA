@@ -744,6 +744,7 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
             attendanceList={attendanceList}
             izinList={izinList}
             cutiList={cutiList}
+            tanggalPentingList={dashboardSummary?.tanggalPenting || []}
             onRefresh={loadAllData}
             loading={loading}
           />

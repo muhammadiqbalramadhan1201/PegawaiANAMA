@@ -455,6 +455,7 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
                   tanggalSelesai: now.isoDate,
                   keterangan: '',
                   targetStaffIds: [],
+                  isLibur: false,
                   statusAktif: 'Aktif',
                 })
               }
@@ -707,6 +708,11 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
                           <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(t.statusAktif)}`}>
                             {t.statusAktif}
                           </span>
+                          {t.isLibur && (
+                            <span className="px-2 py-0.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">
+                              Hari Libur
+                            </span>
+                          )}
                           {t.activityId && (
                             <span className="px-2 py-0.5 rounded-lg bg-blue-50 text-[#093275] border border-blue-200 text-[10px] font-bold">
                               Terkoneksi Kegiatan
@@ -1070,6 +1076,20 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
                   className="w-full px-3 py-2 rounded-xl border border-slate-300"
                 />
               </div>
+              <label className="flex items-start gap-2.5 p-3 rounded-xl border border-rose-200 bg-rose-50/60 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(tgpModal.isLibur)}
+                  onChange={(e) => setTgpModal({ ...tgpModal, isLibur: e.target.checked })}
+                  className="mt-0.5"
+                />
+                <div>
+                  <span className="font-bold text-rose-800 block">Tetapkan sebagai Hari Libur</span>
+                  <span className="text-[11px] text-[#4B5563]">
+                    Jika dicentang, status hari ini di pegawai otomatis berubah menjadi Libur (walaupun hari kerja). Pegawai tetap bisa Check In dengan mengisi alasan.
+                  </span>
+                </div>
+              </label>
               <div>
                 <label className="block font-bold mb-1">Status</label>
                 <select
