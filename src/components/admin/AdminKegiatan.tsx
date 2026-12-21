@@ -243,7 +243,7 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
         ? `${parsedLoc.label} (${parsedLoc.url})`
         : parsedLoc.url
       : parsedLoc.label;
-    const msg = `Assalamu'alaikum. Undangan Kegiatan: *${act.namaKegiatan}*\nTanggal: ${formatTanggalRentangID(act.tanggal, act.tanggalSelesai)}\nWaktu: ${act.jamMulai} - ${act.jamSelesai} WIB\nLokasi: ${locLine}\nMohon melakukan konfirmasi kehadiran/TTD di APP PEGAWAI.`;
+    const msg = `Assalamu'alaikum. Undangan Kegiatan: *${act.namaKegiatan}*\nTanggal: ${formatTanggalRentangID(act.tanggal, act.tanggalSelesai)}\nWaktu: ${act.jamMulai} - ${act.jamSelesai} WIB\nLokasi: ${locLine}\nMohon melakukan konfirmasi kehadiran/TTD di APP PEGAWAI.\nLink: https://PegawaiMAN.web.id`;
     window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
   };
 
