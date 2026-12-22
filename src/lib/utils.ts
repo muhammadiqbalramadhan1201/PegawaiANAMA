@@ -735,3 +735,45 @@ export function compareKpiByNomor(
   if (numA !== numB) return numA - numB;
   return (Number(b.bobot) || 0) - (Number(a.bobot) || 0) || a.namaKpi.localeCompare(b.namaKpi);
 }
+
+export function hasActivityStarted(
+  tanggal?: string | null,
+  jamMulai?: string | null,
+  nowIsoDate?: string | null,
+  nowHhmm?: string | null
+): boolean {
+  const startDate = String(tanggal || '').trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) return true;
+
+  const refDate = String(nowIsoDate || '').trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(refDate)) return true;
+
+  if (refDate > startDate) return true;
+  if (refDate < startDate) return false;
+
+  const timeMatch = /^(\d{1,2}):(\d{2})/.exec(String(jamMulai || '').trim());
+  const startHhmm = timeMatch ? `${timeMatch[1].padStart(2, '0')}:${timeMatch[2]}` : '00:00';
+
+  const refMatch = /^(\d{1,2}):(\d{2})/.exec(String(nowHhmm || '').trim());
+  const refHhmm = refMatch ? `${refMatch[1].padStart(2, '0')}:${refMatch[2]}` : '00:00';
+
+  return refHhmm >= startHhmm;
+}
+
+export function formatActivitySignLockedMessage(
+  tanggal?: string | null,
+  jamMulai?: string | null
+): string {
+  const startDate = String(tanggal || '').trim().slice(0, 10);
+  const timeMatch = /^(\d{1,2}):(\d{2})/.exec(String(jamMulai || '').trim());
+  const startHhmm = timeMatch ? `${timeMatch[1].padStart(2, '0')}:${timeMatch[2]}` : '';
+  const dateLabel = startDate ? formatTanggalID(startDate) : '';
+  if (dateLabel && startHhmm) {
+    return `TTD dibuka mulai ${dateLabel} pukul ${startHhmm} WIB`;
+  }
+  if (dateLabel) {
+    return `TTD dibuka mulai ${dateLabel}`;
+  }
+  return 'TTD belum dibuka sebelum kegiatan dimulai';
+}
+

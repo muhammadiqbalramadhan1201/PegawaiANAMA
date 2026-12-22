@@ -59,9 +59,11 @@ import type {
 import {
   computePayrollTotal,
   createDefaultSchedule,
+  formatActivitySignLockedMessage,
   formatTanggalID,
   formatTanggalRentangID,
   generateId,
+  hasActivityStarted,
   haversineDistanceMeters,
   isKepalaUnitJabatan,
   NAMA_BULAN,
@@ -3854,6 +3856,13 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     }
 
     const now = getJakartaNow();
+
+    if (tipeAksi === 'TTD' && !hasActivityStarted(activity.tanggal, activity.jamMulai, now.isoDate, now.hhmm)) {
+      return errorResponse(
+        `${formatActivitySignLockedMessage(activity.tanggal, activity.jamMulai)}. Untuk izin, silakan gunakan tombol Izin.`,
+        400
+      );
+    }
 
     await db
       .prepare(

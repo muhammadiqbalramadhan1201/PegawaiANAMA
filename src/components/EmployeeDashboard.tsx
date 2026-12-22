@@ -80,6 +80,7 @@ import {
   calculatePeriodWorkHours,
   computeDurationLabel,
   countLeaveDaysBySchedule,
+  formatActivitySignLockedMessage,
   formatRupiah,
   formatTanggalHariID,
   formatTanggalID,
@@ -94,6 +95,7 @@ import {
   getJakartaDateParts,
   getStatusBadgeClass,
   HARI_LIST,
+  hasActivityStarted,
   NAMA_BULAN,
   normalizeSafeDocUrl,
   parseLocationWithLink,
@@ -1603,6 +1605,12 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
 
   const handleConfirmActivitySignature = async (dataUrl: string) => {
     if (!signingActivity) return;
+    if (!hasActivityStarted(signingActivity.tanggal, signingActivity.jamMulai, clock.isoDate, clock.hhmm)) {
+      const msg = `${formatActivitySignLockedMessage(signingActivity.tanggal, signingActivity.jamMulai)}. Untuk izin, silakan gunakan tombol Izin.`;
+      setSigningActivity(null);
+      setFeedback({ type: 'err', text: msg });
+      throw new Error(msg);
+    }
     setSubmitting(true);
     try {
       await submitActivityAction({
@@ -2784,6 +2792,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   const action = activityActionMap.get(act.id);
                   const statusLabel = action ? action.tipeAksi : 'BELUM';
                   const parsedLoc = parseLocationWithLink(act.lokasi, act.lokasiUrl);
+                  const canSign = hasActivityStarted(act.tanggal, act.jamMulai, clock.isoDate, clock.hhmm);
+                  const signLockNote = !canSign && !action ? formatActivitySignLockedMessage(act.tanggal, act.jamMulai) : '';
                   return (
                     <div
                       key={act.id}
@@ -2863,6 +2873,12 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                               )}
                             </div>
                           )}
+                          {signLockNote && (
+                            <p className="text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1 inline-flex items-center gap-1.5">
+                              <Lock className="w-3 h-3 shrink-0" />
+                              <span>{signLockNote} (Izin tetap bisa diajukan sekarang)</span>
+                            </p>
+                          )}
                         </div>
                       </div>
 
@@ -2880,14 +2896,21 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                           <>
                             <button
                               type="button"
+                              disabled={!canSign}
+                              title={signLockNote || 'Tanda tangan kehadiran kegiatan'}
                               onClick={() => {
+                                if (!canSign) return;
                                 setActivitySaran('');
                                 setSigningActivity(act);
                               }}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#093275] text-white text-xs font-semibold hover:bg-[#062152]"
+                              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold ${
+                                canSign
+                                  ? 'bg-[#093275] text-white hover:bg-[#062152]'
+                                  : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                              }`}
                             >
-                              <PenTool className="w-3.5 h-3.5" />
-                              Tanda Tangan
+                              {canSign ? <PenTool className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+                              {canSign ? 'Tanda Tangan' : 'TTD Belum Dibuka'}
                             </button>
                             <button
                               type="button"
@@ -5311,6 +5334,13 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                     ? myActivities.find((a) => a.id === item.activityId) || null
                     : null;
                   const linkedAction = linkedActivity ? activityActionMap.get(linkedActivity.id) : undefined;
+                  const canSignLinked = linkedActivity
+                    ? hasActivityStarted(linkedActivity.tanggal, linkedActivity.jamMulai, clock.isoDate, clock.hhmm)
+                    : false;
+                  const linkedSignLockNote =
+                    linkedActivity && !linkedAction && !canSignLinked
+                      ? formatActivitySignLockedMessage(linkedActivity.tanggal, linkedActivity.jamMulai)
+                      : '';
                   const isLegacyAutoKet = Boolean(item.activityId && item.keterangan && /^Kegiatan\s*·/i.test(item.keterangan));
                   const displayKeterangan = isLegacyAutoKet
                     ? linkedActivity
@@ -5421,6 +5451,12 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
 
                       {linkedActivity && (
                         <div className="pt-2.5 border-t border-slate-200/80 flex flex-wrap items-center justify-end gap-2">
+                          {linkedSignLockNote && (
+                            <span className="mr-auto text-[11px] font-medium text-amber-800 inline-flex items-center gap-1">
+                              <Lock className="w-3 h-3 shrink-0" />
+                              <span>{linkedSignLockNote}</span>
+                            </span>
+                          )}
                           {!linkedAction ? (
                             <>
                               <button
@@ -5438,16 +5474,23 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                               </button>
                               <button
                                 type="button"
+                                disabled={!canSignLinked}
+                                title={linkedSignLockNote || 'Tanda tangan kehadiran kegiatan'}
                                 onClick={() => {
+                                  if (!canSignLinked) return;
                                   setShowTanggalPentingModal(false);
                                   setReturnToTanggalPenting(true);
                                   setActivitySaran('');
                                   setSigningActivity(linkedActivity);
                                 }}
-                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#093275] text-white font-semibold hover:bg-[#062152] shadow-sm transition-colors"
+                                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl font-semibold shadow-sm transition-colors ${
+                                  canSignLinked
+                                    ? 'bg-[#093275] text-white hover:bg-[#062152]'
+                                    : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                                }`}
                               >
-                                <PenTool className="w-3.5 h-3.5" />
-                                Tanda Tangan
+                                {canSignLinked ? <PenTool className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+                                {canSignLinked ? 'Tanda Tangan' : 'TTD Belum Dibuka'}
                               </button>
                             </>
                           ) : (
@@ -6133,6 +6176,12 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                         </div>
 
                         <div className="pt-2.5 border-t border-slate-200/80 flex flex-wrap items-center justify-end gap-1.5">
+                          {!hasActivityStarted(act.tanggal, act.jamMulai, clock.isoDate, clock.hhmm) && (
+                            <span className="mr-auto text-[11px] font-medium text-amber-800 inline-flex items-center gap-1">
+                              <Lock className="w-3 h-3 shrink-0" />
+                              <span>{formatActivitySignLockedMessage(act.tanggal, act.jamMulai)}</span>
+                            </span>
+                          )}
                           {fotoUrl && (
                             <button
                               type="button"
@@ -6156,17 +6205,32 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                           >
                             Izin
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActivitySaran('');
-                              setSigningActivity(act);
-                            }}
-                            className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold shadow-sm"
-                          >
-                            <PenTool className="w-3.5 h-3.5" />
-                            TTD Hadir
-                          </button>
+                          {(() => {
+                            const canSignTugas = hasActivityStarted(act.tanggal, act.jamMulai, clock.isoDate, clock.hhmm);
+                            const lockMsg = !canSignTugas
+                              ? formatActivitySignLockedMessage(act.tanggal, act.jamMulai)
+                              : '';
+                            return (
+                              <button
+                                type="button"
+                                disabled={!canSignTugas}
+                                title={lockMsg || 'Tanda tangan hadir kegiatan'}
+                                onClick={() => {
+                                  if (!canSignTugas) return;
+                                  setActivitySaran('');
+                                  setSigningActivity(act);
+                                }}
+                                className={`inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl text-xs font-bold shadow-sm ${
+                                  canSignTugas
+                                    ? 'bg-[#093275] hover:bg-[#062152] text-white'
+                                    : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                                }`}
+                              >
+                                {canSignTugas ? <PenTool className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+                                {canSignTugas ? 'TTD Hadir' : 'TTD Belum Dibuka'}
+                              </button>
+                            );
+                          })()}
                         </div>
                       </div>
                     );
