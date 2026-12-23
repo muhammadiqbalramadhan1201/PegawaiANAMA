@@ -243,8 +243,8 @@ export const AdminKegiatan: React.FC<AdminKegiatanProps> = ({
         ? `${parsedLoc.label} (${parsedLoc.url})`
         : parsedLoc.url
       : parsedLoc.label;
-    const msg = `Bismillah,\nPENGUMUMAN KEGIATAN\n*${act.namaKegiatan}*\nInsyaa Allah dilaksanakan pada:\n🗓️ Hari, Tanggal : ${formatTanggalRentangHariID(act.tanggal, act.tanggalSelesai)}\n⏰ Jam : ${act.jamMulai} - ${act.jamSelesai} WIB\n📍 Lokasi : ${locLine}\n\nMohon melakukan konfirmasi kehadiran/TTD di APP PEGAWAI.\nLink: https://PegawaiMAN.web.id`;
-    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+    const msg = `Bismillah,\nPENGUMUMAN KEGIATAN\n*${act.namaKegiatan}*\nInsyaa Allah dilaksanakan pada:\n\u{1F5D3}\u{FE0F} Hari, Tanggal : ${formatTanggalRentangHariID(act.tanggal, act.tanggalSelesai)}\n\u{23F0} Jam : ${act.jamMulai} - ${act.jamSelesai} WIB\n\u{1F4CD} Lokasi : ${locLine}\n\nMohon melakukan konfirmasi kehadiran/TTD di APP PEGAWAI.\nLink: https://PegawaiMAN.web.id`;
+    window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
   };
 
   const handleDownloadActivityPdf = async (
