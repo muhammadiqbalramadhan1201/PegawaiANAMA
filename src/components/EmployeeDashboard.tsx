@@ -77,6 +77,7 @@ import {
 } from '../lib/apiService';
 import { downloadSlipGajiPdf } from '../lib/pdf';
 import {
+  ATTENDANCE_LATE_TOLERANCE_MINUTES,
   calculatePeriodWorkHours,
   computeDurationLabel,
   countLeaveDaysBySchedule,
@@ -92,12 +93,14 @@ import {
   getAttendancePeriodDates,
   getCurrentAcademicYear,
   getDayKeyFromIsoDate,
+  getEffectiveStatusMasuk,
   getJakartaDateParts,
   getStatusBadgeClass,
   HARI_LIST,
   hasActivityStarted,
   NAMA_BULAN,
   normalizeSafeDocUrl,
+  parseJamToMinutes,
   parseLocationWithLink,
   sanitizeSafeUrl,
   toJournalTimeInputValue,
@@ -892,8 +895,9 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     let terlambat = 0;
     for (const a of myAttendance) {
       if (!periodDates.has(a.tanggal)) continue;
-      if (a.statusMasuk === 'Tepat Waktu' || a.statusMasuk === 'Masuk Hari Libur') tepatWaktu++;
-      else if (a.statusMasuk === 'Terlambat') terlambat++;
+      const effStatus = getEffectiveStatusMasuk(a, staff.jadwalKerja);
+      if (effStatus === 'Tepat Waktu' || effStatus === 'Masuk Hari Libur') tepatWaktu++;
+      else if (effStatus === 'Terlambat') terlambat++;
     }
     const izinDisetujui = myIzin.filter((i) => i.status === 'DISETUJUI' && periodDates.has(i.tanggal)).length;
     const cutiDisetujuiPeriod = myCuti.filter(
@@ -915,7 +919,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
       cutiTahunanTerpakai,
       sisaCuti,
     };
-  }, [myAttendance, myIzin, myCuti, periodDates, clock.year, staff.cutiJatahTahunan]);
+  }, [myAttendance, myIzin, myCuti, periodDates, clock.year, staff.cutiJatahTahunan, staff.jadwalKerja]);
 
   // Badges & partitioned unread notifications
   const unreadNotifs = useMemo(
@@ -2159,8 +2163,11 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   (c) => c.statusAkhir === 'DISETUJUI' && c.tanggalMulai <= todayIso && c.tanggalBerakhir >= todayIso
                 );
                 const todayApprovedIzin = myIzin.some((i) => i.status === 'DISETUJUI' && i.tanggal === todayIso);
-                const isLateToday = Boolean(todayAttendance?.statusMasuk?.toLowerCase().includes('terlambat'));
-                const isHolidayCheckIn = todayAttendance?.statusMasuk === 'Masuk Hari Libur';
+                const todayEffectiveStatus = todayAttendance
+                  ? getEffectiveStatusMasuk(todayAttendance, staff.jadwalKerja)
+                  : '';
+                const isLateToday = todayEffectiveStatus.toLowerCase().includes('terlambat');
+                const isHolidayCheckIn = todayEffectiveStatus === 'Masuk Hari Libur';
 
                 let bannerClass = 'bg-red-50 border-red-200 text-red-900';
                 let mainStatusText = 'Belum Check In';
@@ -2180,7 +2187,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                     : isLateToday
                     ? 'bg-amber-50 border-amber-300 text-amber-950'
                     : 'bg-[#D7FBE6] border-[#9CE8BD] text-[#065F46]';
-                  mainStatusText = `Check In - ${todayAttendance.statusMasuk}`;
+                  mainStatusText = `Check In - ${todayEffectiveStatus}`;
                   badgeRightText = isHolidayCheckIn ? 'HARI LIBUR' : isLateToday ? 'TELAT' : 'TEPAT WAKTU';
                 } else if (isLiburToday) {
                   bannerClass = 'bg-blue-50 border-blue-200 text-blue-900';
@@ -2190,13 +2197,9 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   badgeRightText = 'LIBUR';
                 }
 
-                const toMins = (hhmm?: string): number | null => {
-                  const m = /^(\d{1,2}):(\d{2})/.exec(String(hhmm || '').trim());
-                  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
-                };
-                const schedInMin = toMins(todaySchedule?.jamMasuk);
-                const nowMin = toMins(clock.hhmm);
-                const isLateOver5Min = schedInMin !== null && nowMin !== null && nowMin - schedInMin > 5;
+                const schedInMin = parseJamToMinutes(todaySchedule?.jamMasuk);
+                const nowMin = parseJamToMinutes(clock.hhmm);
+                const isPastScheduleIn = schedInMin !== null && nowMin !== null && nowMin > schedInMin;
                 const isBeforeScheduleOut = !isLiburToday && clock.hhmm < (todaySchedule?.jamPulang || '15:00');
 
                 return (
@@ -2243,7 +2246,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                           <button
                             type="button"
                             onClick={() => {
-                              if (isLateOver5Min) {
+                              if (isPastScheduleIn) {
                                 setLateReason('');
                                 setShowLateCheckInModal(true);
                               } else {
@@ -3337,7 +3340,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
           for (const a of filteredAttendance) {
             seenDates.add(a.tanggal);
             riwayatRows.push({ kind: 'att', key: `att_${a.id}`, tanggal: a.tanggal, data: a });
-            if (a.statusMasuk === 'Terlambat') totalTelat++;
+            if (getEffectiveStatusMasuk(a, staff.jadwalKerja) === 'Terlambat') totalTelat++;
             else totalHadir++;
           }
 
@@ -3544,8 +3547,11 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                               }
 
                               const a = row.data;
-                              const isLate = a.statusMasuk === 'Terlambat' || String(a.statusMasuk || '').toLowerCase().includes('telat');
-                              const isHolidayIn = a.statusMasuk === 'Masuk Hari Libur' || Boolean(a.alasanMasukLibur);
+                              const effectiveStatusMasuk = getEffectiveStatusMasuk(a, staff.jadwalKerja);
+                              const isLate =
+                                effectiveStatusMasuk === 'Terlambat' ||
+                                effectiveStatusMasuk.toLowerCase().includes('telat');
+                              const isHolidayIn = effectiveStatusMasuk === 'Masuk Hari Libur';
                               const statusMasukTextClass = isLate
                                 ? 'text-amber-700 font-semibold'
                                 : isHolidayIn
@@ -3578,8 +3584,10 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                                   <td className="py-2.5 px-3 font-mono-tabular whitespace-nowrap">{formatTanggalID(a.tanggal)}</td>
                                   <td className="py-2.5 px-3 font-mono-tabular">
                                     <div>{a.jamCheckIn || '-'}</div>
-                                    {a.statusMasuk && (
-                                      <span className={`text-[10px] font-sans ${statusMasukTextClass}`}>{a.statusMasuk}</span>
+                                    {effectiveStatusMasuk && (
+                                      <span className={`text-[10px] font-sans ${statusMasukTextClass}`}>
+                                        {effectiveStatusMasuk}
+                                      </span>
                                     )}
                                     {a.alasanMasukLibur && (
                                       <div className="text-[10px] text-blue-700 mt-0.5 font-sans">
@@ -6630,49 +6638,65 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         </div>
       )}
 
-      {/* Late Check In (>5 minutes) Reason Modal */}
-      {showLateCheckInModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 short-landscape:p-2 overflow-y-auto"
-          onClick={() => !submitting && setShowLateCheckInModal(false)}
-        >
+      {/* Late Check In (past scheduled jamMasuk) Reason Modal */}
+      {showLateCheckInModal && (() => {
+        const modalSchedMin = parseJamToMinutes(todaySchedule?.jamMasuk);
+        const modalNowMin = parseJamToMinutes(clock.hhmm);
+        const modalLateMin =
+          modalSchedMin !== null && modalNowMin !== null ? Math.max(0, modalNowMin - modalSchedMin) : 0;
+        const isWithinGrace = modalLateMin > 0 && modalLateMin <= ATTENDANCE_LATE_TOLERANCE_MINUTES;
+        return (
           <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 short-landscape:p-2 overflow-y-auto"
+            onClick={() => !submitting && setShowLateCheckInModal(false)}
           >
-            <div className="bg-amber-600 text-white px-5 py-3.5 short-landscape:py-2.5 flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-2">
-                <Clock className="w-4 h-4 text-amber-100" />
-                <h3 className="font-bold text-sm">Konfirmasi Check In Terlambat</h3>
-              </div>
-              <button type="button" disabled={submitting} onClick={() => setShowLateCheckInModal(false)}>
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const trimmed = lateReason.trim();
-                if (!trimmed) {
-                  setFeedback({
-                    type: 'err',
-                    text: 'Mohon isi alasan terlambat terlebih dahulu.',
-                  });
-                  return;
-                }
-                setShowLateCheckInModal(false);
-                void executeCheckIn(undefined, trimmed);
-              }}
-              className="p-5 short-landscape:p-4 space-y-3 text-xs text-[#1F2937] overflow-y-auto"
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden"
             >
-              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 leading-relaxed">
-                Jadwal masuk Anda pukul <strong>{todaySchedule?.jamMasuk || '-'} WIB</strong>, sedangkan waktu saat ini{' '}
-                <strong>{clock.hhmm} WIB</strong> (terlambat lebih dari 5 menit). Mohon isi alasan keterlambatan Anda.
+              <div className="bg-amber-600 text-white px-5 py-3.5 short-landscape:py-2.5 flex items-center justify-between shrink-0">
+                <div className="flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-amber-100" />
+                  <h3 className="font-bold text-sm">Konfirmasi Check In Melewati Jadwal</h3>
+                </div>
+                <button type="button" disabled={submitting} onClick={() => setShowLateCheckInModal(false)}>
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <div>
-                <label className="block font-bold text-sm text-[#1F2937] mb-1.5">
-                  Alasan Terlambat *
-                </label>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const trimmed = lateReason.trim();
+                  if (!trimmed) {
+                    setFeedback({
+                      type: 'err',
+                      text: 'Mohon isi alasan terlambat terlebih dahulu.',
+                    });
+                    return;
+                  }
+                  setShowLateCheckInModal(false);
+                  void executeCheckIn(undefined, trimmed);
+                }}
+                className="p-5 short-landscape:p-4 space-y-3 text-xs text-[#1F2937] overflow-y-auto"
+              >
+                <div
+                  className={`p-3 rounded-xl border leading-relaxed ${
+                    isWithinGrace
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
+                      : 'bg-amber-50 border-amber-200 text-amber-950'
+                  }`}
+                >
+                  Jadwal masuk Anda pukul <strong>{todaySchedule?.jamMasuk || '-'} WIB</strong>, sedangkan waktu saat ini{' '}
+                  <strong>{clock.hhmm} WIB</strong>
+                  {modalLateMin > 0 ? ` (lewat ${modalLateMin} menit)` : ''}.{' '}
+                  {isWithinGrace
+                    ? `Karena masih dalam toleransi ${ATTENDANCE_LATE_TOLERANCE_MINUTES} menit, di rekap absensi tetap terhitung Tepat Waktu (hijau), namun mohon isi alasan keterlambatan Anda.`
+                    : `Karena melewati toleransi ${ATTENDANCE_LATE_TOLERANCE_MINUTES} menit, di rekap absensi terhitung Terlambat. Mohon isi alasan keterlambatan Anda.`}
+                </div>
+                <div>
+                  <label className="block font-bold text-sm text-[#1F2937] mb-1.5">
+                    Alasan Terlambat *
+                  </label>
                 <textarea
                   rows={3}
                   required
@@ -6699,10 +6723,11 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   Lanjutkan Check In
                 </button>
               </div>
-            </form>
+              </form>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Holiday Check In Reason Modal */}
       {showHolidayCheckInModal && (

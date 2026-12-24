@@ -777,3 +777,43 @@ export function formatActivitySignLockedMessage(
   return 'TTD belum dibuka sebelum kegiatan dimulai';
 }
 
+export const ATTENDANCE_LATE_TOLERANCE_MINUTES = 5;
+
+export function parseJamToMinutes(raw?: string | null): number | null {
+  const match = /^(\d{1,2}):(\d{2})/.exec(String(raw || '').trim());
+  if (!match) return null;
+  const h = Number(match[1]);
+  const m = Number(match[2]);
+  if (!Number.isFinite(h) || !Number.isFinite(m) || h < 0 || h > 23 || m < 0 || m > 59) return null;
+  return h * 60 + m;
+}
+
+export function getEffectiveStatusMasuk(
+  att: {
+    tanggal?: string;
+    jamCheckIn?: string;
+    jadwalMasuk?: string;
+    statusMasuk?: string;
+    alasanMasukLibur?: string;
+  },
+  jadwalKerja?: WeeklySchedule
+): string {
+  const rawStatus = String(att.statusMasuk || '').trim();
+  if (rawStatus === 'Masuk Hari Libur' || Boolean(String(att.alasanMasukLibur || '').trim())) {
+    return 'Masuk Hari Libur';
+  }
+
+  const scheduledJam =
+    String(att.jadwalMasuk || '').trim() ||
+    (att.tanggal && /^\d{4}-\d{2}-\d{2}/.test(att.tanggal) && jadwalKerja
+      ? String(jadwalKerja[getDayKeyFromIsoDate(att.tanggal)]?.jamMasuk || '').trim()
+      : '');
+
+  const schedInMin = parseJamToMinutes(scheduledJam);
+  const checkInMin = parseJamToMinutes(att.jamCheckIn);
+  if (schedInMin !== null && checkInMin !== null) {
+    return checkInMin - schedInMin <= ATTENDANCE_LATE_TOLERANCE_MINUTES ? 'Tepat Waktu' : 'Terlambat';
+  }
+
+  return rawStatus || 'Tepat Waktu';
+}

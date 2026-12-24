@@ -9,6 +9,7 @@ import { downloadResumeAbsensiPdf } from '../../lib/pdf';
 import {
   getAttendancePeriodDates,
   getDayKeyFromIsoDate,
+  getEffectiveStatusMasuk,
   getJakartaDateParts,
   NAMA_BULAN,
   sanitizeId,
@@ -70,7 +71,7 @@ export const AdminResumeAbsensi: React.FC<AdminResumeAbsensiProps> = ({
       for (const d of dates) {
         const att = attendanceList.find((x) => x.staffId === s.id && x.tanggal === d);
         if (att) {
-          if (att.statusMasuk === 'Terlambat') t++;
+          if (getEffectiveStatusMasuk(att, s.jadwalKerja) === 'Terlambat') t++;
           else tw++;
           continue;
         }

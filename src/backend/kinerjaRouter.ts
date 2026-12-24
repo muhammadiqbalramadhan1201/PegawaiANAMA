@@ -27,7 +27,7 @@ import type {
   WeeklySchedule,
   WorkflowStatus,
 } from '../types/app';
-import { createDefaultSchedule, formatTanggalID, generateId, normalizeSafeDocUrl, sanitizeId, sanitizeSafeUrl } from '../lib/utils';
+import { createDefaultSchedule, formatTanggalID, generateId, getEffectiveStatusMasuk, normalizeSafeDocUrl, sanitizeId, sanitizeSafeUrl } from '../lib/utils';
 import { getKontrolPeriodKeyForTemplate, isKontrolScheduledForDate } from '../lib/kontrolSchedule';
 import { computeKontrolCompletion } from '../lib/kontrolChecklist';
 import type { VapidEnv } from './webPush';
@@ -2311,7 +2311,7 @@ export async function handleKinerjaApiRequest(
       db.prepare('SELECT * FROM kontrolKerjaLogs WHERE staffId = ? AND tanggal >= ? AND tanggal <= ?').bind(targetStaffId, startDate, endDate).all<Record<string, unknown>>(),
       db.prepare('SELECT * FROM programKerja WHERE staffId = ? ORDER BY updatedAt DESC').bind(targetStaffId).all<Record<string, unknown>>(),
       db.prepare('SELECT * FROM lpjRecords WHERE staffId = ? ORDER BY updatedAt DESC').bind(targetStaffId).all<Record<string, unknown>>(),
-      db.prepare('SELECT tanggal, statusMasuk FROM attendance WHERE staffId = ? AND tanggal >= ? AND tanggal <= ?').bind(targetStaffId, startDate, endDate).all<{ tanggal: string; statusMasuk: string }>(),
+      db.prepare('SELECT tanggal, jadwalMasuk, jamCheckIn, statusMasuk, alasanMasukLibur FROM attendance WHERE staffId = ? AND tanggal >= ? AND tanggal <= ?').bind(targetStaffId, startDate, endDate).all<{ tanggal: string; jadwalMasuk: string; jamCheckIn: string; statusMasuk: string; alasanMasukLibur: string }>(),
       db.prepare("SELECT tanggal, jenisIzin, status FROM izinRequests WHERE staffId = ? AND status = 'DISETUJUI' AND tanggal >= ? AND tanggal <= ?").bind(targetStaffId, startDate, endDate).all<{ tanggal: string; jenisIzin: string }>(),
       db.prepare("SELECT tanggalMulai, tanggalBerakhir FROM cutiRequests WHERE staffId = ? AND statusAkhir = 'DISETUJUI'").bind(targetStaffId).all<{ tanggalMulai: string; tanggalBerakhir: string }>(),
       db.prepare('SELECT verifikatorId FROM kinerjaAccess WHERE staffId = ? LIMIT 1').bind(targetStaffId).first<{ verifikatorId: string }>(),
@@ -2386,7 +2386,7 @@ export async function handleKinerjaApiRequest(
     const progBelumTerlaksana = programs.filter((p) => p.status === 'Disetujui' && !lpjDoneProgIds.has(p.id)).length;
 
     // Auto-calculate Attendance within startDate..endDate
-    const attMap = new Map(attRes.results.map((a) => [a.tanggal, a.statusMasuk]));
+    const attMap = new Map(attRes.results.map((a) => [a.tanggal, getEffectiveStatusMasuk(a, jadwal)]));
     const izinMap = new Map(izinRes.results.map((i) => [i.tanggal, i.jenisIzin]));
     const cutiDates = new Set<string>();
     for (const c of cutiRes.results) {

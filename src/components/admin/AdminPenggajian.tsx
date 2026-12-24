@@ -8,6 +8,7 @@ import {
   getAcademicYearOptions,
   getAttendancePeriodDates,
   getCurrentAcademicYear,
+  getEffectiveStatusMasuk,
   getJakartaDateParts,
   getStatusBadgeClass,
   NAMA_BULAN,
@@ -85,9 +86,10 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
 
         const attInPeriod = attendanceList.filter((a) => a.staffId === s.id && periodDates.has(a.tanggal));
         const hCount = attInPeriod.length;
-        const twCount = attInPeriod.filter(
-          (a) => a.statusMasuk === 'Tepat Waktu' || a.statusMasuk === 'Masuk Hari Libur'
-        ).length;
+        const twCount = attInPeriod.filter((a) => {
+          const eff = getEffectiveStatusMasuk(a, s.jadwalKerja);
+          return eff === 'Tepat Waktu' || eff === 'Masuk Hari Libur';
+        }).length;
 
         const autoPendidikan = s.pendidikanTerakhir || prev?.pendidikan || '';
         const autoJabatan = s.jabatan || prev?.jabatan || '';

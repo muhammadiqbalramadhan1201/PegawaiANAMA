@@ -5,6 +5,7 @@ import {
   formatTanggalID,
   getAttendancePeriodDates,
   getDayKeyFromIsoDate,
+  getEffectiveStatusMasuk,
   getJakartaDateParts,
   NAMA_BULAN,
 } from '../../lib/utils';
@@ -114,8 +115,9 @@ export const AdminRekapAbsensi: React.FC<AdminRekapAbsensiProps> = ({
         const att = attendanceList.find((a) => a.staffId === s.id && a.tanggal === d);
         if (att) {
           totalHadir++;
-          const isHolidayIn = att.statusMasuk === 'Masuk Hari Libur' || Boolean(att.alasanMasukLibur);
-          const code = att.statusMasuk === 'Terlambat' ? 'T' : isHolidayIn ? 'HL' : 'H';
+          const effStatus = getEffectiveStatusMasuk(att, s.jadwalKerja);
+          const isHolidayIn = effStatus === 'Masuk Hari Libur';
+          const code = effStatus === 'Terlambat' ? 'T' : isHolidayIn ? 'HL' : 'H';
           return {
             code,
             checkIn: formatJamDot(att.jamCheckIn),
@@ -155,7 +157,7 @@ export const AdminRekapAbsensi: React.FC<AdminRekapAbsensiProps> = ({
           `${tglText} ${att.jamCheckIn}`,
           'Check In',
           nama,
-          `Status: ${att.statusMasuk || 'Tepat Waktu'}`,
+          `Status: ${getEffectiveStatusMasuk(att, st?.jadwalKerja) || 'Tepat Waktu'}`,
           `Lokasi: ${att.lokasiMasukNama || '-'}${att.jarakMasukMeter ? ` (${att.jarakMasukMeter}m)` : ''}`,
           `Koordinat: ${formatCoordPair(att.latMasuk, att.lngMasuk)}`,
         ];

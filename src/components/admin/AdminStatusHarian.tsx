@@ -24,6 +24,7 @@ import {
   formatRupiah,
   formatTanggalID,
   formatWhatsAppUrl,
+  getEffectiveStatusMasuk,
   getJakartaDateParts,
   getStatusBadgeClass,
   HARI_LIST,
@@ -175,6 +176,7 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
 
       if (att.jamCheckIn) {
         const ts = parseTimestampToJakarta(undefined, att.tanggal, att.jamCheckIn);
+        const effStatus = getEffectiveStatusMasuk(att, st?.jadwalKerja);
         list.push({
           id: `att_in_${att.id}`,
           staffId: att.staffId,
@@ -191,8 +193,8 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
             att.materiPengajaran ? ` · Materi: ${att.materiPengajaran}` : ''
           }`,
           extraWarning: att.suspiciousFlag ? att.suspiciousReason : undefined,
-          badgeLabel: att.statusMasuk || 'Check In',
-          badgeStyle: getStatusBadgeClass(att.statusMasuk || 'Tepat Waktu'),
+          badgeLabel: effStatus || 'Check In',
+          badgeStyle: getStatusBadgeClass(effStatus || 'Tepat Waktu'),
           isoDate: att.tanggal,
           timeLabel: att.jamCheckIn,
           sortKey: ts.sortKey,

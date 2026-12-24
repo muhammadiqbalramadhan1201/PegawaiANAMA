@@ -57,12 +57,14 @@ import type {
   WhatsAppSettings,
 } from '../types/app';
 import {
+  ATTENDANCE_LATE_TOLERANCE_MINUTES,
   computePayrollTotal,
   createDefaultSchedule,
   formatActivitySignLockedMessage,
   formatTanggalID,
   formatTanggalRentangID,
   generateId,
+  getEffectiveStatusMasuk,
   hasActivityStarted,
   haversineDistanceMeters,
   isKepalaUnitJabatan,
@@ -1769,9 +1771,11 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
 
   if (method === 'GET' && path === '/api/attendance/public') {
     const tanggal = url.searchParams.get('tanggal') || getJakartaNow().isoDate;
-    const [attRes, izinRes, cutiRes] = await Promise.all([
+    const [attRes, izinRes, cutiRes, staffSchedRes] = await Promise.all([
       db
-        .prepare('SELECT id, staffId, staffUid, staffNama, tanggal, jamCheckIn, jamCheckOut, statusMasuk, statusHari FROM attendance WHERE tanggal = ?')
+        .prepare(
+          'SELECT id, staffId, staffUid, staffNama, tanggal, jadwalMasuk, jamCheckIn, jamCheckOut, statusMasuk, statusHari, alasanMasukLibur FROM attendance WHERE tanggal = ?'
+        )
         .bind(tanggal)
         .all<Record<string, unknown>>(),
       db
@@ -1782,15 +1786,32 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         .prepare("SELECT staffId, staffUid, nama FROM cutiRequests WHERE tanggalMulai <= ? AND tanggalBerakhir >= ? AND statusAkhir = 'DISETUJUI'")
         .bind(tanggal, tanggal)
         .all<Record<string, unknown>>(),
+      db
+        .prepare('SELECT id, jadwalKerjaJson FROM staff')
+        .all<{ id: string; jadwalKerjaJson: string }>(),
     ]);
 
     const izinSet = new Set(izinRes.results.map((r) => String(r.staffId)));
     const cutiSet = new Set(cutiRes.results.map((r) => String(r.staffId)));
+    const jadwalByStaffId = new Map<string, WeeklySchedule>();
+    for (const s of staffSchedRes.results) {
+      jadwalByStaffId.set(String(s.id), safeJsonParse<WeeklySchedule>(s.jadwalKerjaJson, {} as WeeklySchedule));
+    }
 
     const mapByStaff = new Map<string, AttendancePublicSummary>();
     for (const r of attRes.results) {
       const sid = String(r.staffId);
       const permit: 'Izin' | 'Cuti' | '' = cutiSet.has(sid) ? 'Cuti' : izinSet.has(sid) ? 'Izin' : '';
+      const effectiveStatusMasuk = getEffectiveStatusMasuk(
+        {
+          tanggal: String(r.tanggal || ''),
+          jadwalMasuk: String(r.jadwalMasuk || ''),
+          jamCheckIn: String(r.jamCheckIn || ''),
+          statusMasuk: String(r.statusMasuk || ''),
+          alasanMasukLibur: String(r.alasanMasukLibur || ''),
+        },
+        jadwalByStaffId.get(sid)
+      );
       mapByStaff.set(sid, {
         id: String(r.id),
         staffId: sid,
@@ -1799,7 +1820,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         tanggal: String(r.tanggal),
         jamCheckIn: String(r.jamCheckIn || ''),
         jamCheckOut: String(r.jamCheckOut || ''),
-        statusMasuk: String(r.statusMasuk || ''),
+        statusMasuk: effectiveStatusMasuk,
         statusHari: String(r.statusHari || ''),
         statusIzinCuti: permit,
       });
@@ -1902,7 +1923,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     };
 
     const [staffRes, attRes, izinRes, cutiRes, actRes, actActionsRes, sigRes, payRes, jrnRes] = await Promise.all([
-      db.prepare('SELECT id, namaLengkap, jabatan, fotoProfilUrl FROM staff').all<Record<string, unknown>>(),
+      db.prepare('SELECT id, namaLengkap, jabatan, fotoProfilUrl, jadwalKerjaJson FROM staff').all<Record<string, unknown>>(),
       db.prepare('SELECT * FROM attendance ORDER BY tanggal DESC, jamCheckIn DESC LIMIT 120').all<Record<string, unknown>>(),
       db.prepare('SELECT * FROM izinRequests ORDER BY tanggal DESC, createdAt DESC LIMIT 80').all<Record<string, unknown>>(),
       db.prepare('SELECT * FROM cutiRequests ORDER BY tanggalMulai DESC, createdAt DESC LIMIT 80').all<Record<string, unknown>>(),
@@ -1913,12 +1934,13 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       db.prepare('SELECT * FROM teachingJournals ORDER BY tanggalMengajar DESC, createdAt DESC LIMIT 100').all<Record<string, unknown>>(),
     ]);
 
-    const staffMap = new Map<string, { nama: string; jabatan: string; foto: string }>();
+    const staffMap = new Map<string, { nama: string; jabatan: string; foto: string; jadwalKerja: WeeklySchedule }>();
     for (const s of staffRes.results) {
       staffMap.set(String(s.id), {
         nama: String(s.namaLengkap || ''),
         jabatan: String(s.jabatan || 'Pegawai'),
         foto: sanitizeSafeUrl(String(s.fotoProfilUrl || '')),
+        jadwalKerja: safeJsonParse<WeeklySchedule>(s.jadwalKerjaJson, {} as WeeklySchedule),
       });
     }
 
@@ -1959,7 +1981,17 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
           category: 'absensi',
           actionTitle: 'cek in',
           detailText: `${loc}${dist ? ` (${dist}m)` : ''}${alasanLibur ? ` · Alasan masuk libur: ${alasanLibur}` : ''}${alasanTerlambat ? ` · Alasan terlambat: ${alasanTerlambat}` : ''}${materi ? ` · Materi: ${materi}` : ''}`,
-          badgeLabel: String(att.statusMasuk || 'Check In'),
+          badgeLabel:
+            getEffectiveStatusMasuk(
+              {
+                tanggal,
+                jadwalMasuk: String(att.jadwalMasuk || ''),
+                jamCheckIn: jamIn,
+                statusMasuk: String(att.statusMasuk || ''),
+                alasanMasukLibur: alasanLibur,
+              },
+              st?.jadwalKerja
+            ) || 'Check In',
           isoDate: tanggal,
           timeLabel: jamIn,
           sortKey: ts.sortKey,
@@ -2218,8 +2250,10 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     const nowMin = hhmmToMinutes(now.hhmm);
     const lateMinutes = schedInMin !== null && nowMin !== null ? nowMin - schedInMin : 0;
     const alasanTerlambat = String(body.alasanTerlambat || '').trim().slice(0, 400);
-    if (!isHoliday && lateMinutes > 5 && !alasanTerlambat) {
-      return errorResponse('Anda terlambat lebih dari 5 menit dari jadwal masuk. Mohon isi alasan terlambat terlebih dahulu.');
+    if (!isHoliday && lateMinutes > 0 && !alasanTerlambat) {
+      return errorResponse(
+        `Waktu check in melewati jadwal masuk (${daySchedule.jamMasuk} WIB). Mohon isi alasan terlambat terlebih dahulu.`
+      );
     }
 
     const geoRows = await db.prepare("SELECT * FROM geofences WHERE status = 'Aktif'").all<Record<string, unknown>>();
@@ -2262,7 +2296,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     const jadwalPulang = isHoliday ? '' : daySchedule.jamPulang;
     const statusMasuk = isHoliday
       ? 'Masuk Hari Libur'
-      : now.hhmm <= daySchedule.jamMasuk
+      : lateMinutes <= ATTENDANCE_LATE_TOLERANCE_MINUTES
       ? 'Tepat Waktu'
       : 'Terlambat';
     let suspiciousFlag = 0;
@@ -2300,7 +2334,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         lng,
         materiPengajaran.slice(0, 400),
         isHoliday ? alasanMasukLibur : '',
-        !isHoliday && statusMasuk === 'Terlambat' ? alasanTerlambat : '',
+        !isHoliday && lateMinutes > 0 ? alasanTerlambat : '',
         String(body.deviceInfo || '').slice(0, 300),
         suspiciousFlag,
         suspiciousReason,
