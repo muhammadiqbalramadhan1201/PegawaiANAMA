@@ -166,6 +166,17 @@ export function getAttendancePeriodDates(bulan: number, tahun: number): string[]
   return dates;
 }
 
+export function getCurrentAttendancePeriod(date = new Date()): { bulan: number; tahun: number } {
+  const now = getJakartaDateParts(date);
+  if (now.day >= 26) {
+    return {
+      bulan: now.month === 12 ? 1 : now.month + 1,
+      tahun: now.month === 12 ? now.year + 1 : now.year,
+    };
+  }
+  return { bulan: now.month, tahun: now.year };
+}
+
 export function getDayKeyFromIsoDate(isoDate: string): DayKey {
   const [y, m, d] = isoDate.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));

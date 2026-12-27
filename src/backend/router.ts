@@ -2015,7 +2015,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
           badgeLabel: String(att.statusPulang || 'Sudah Check Out'),
           isoDate: tanggal,
           timeLabel: jamOut,
-          sortKey: ts.sortKey,
+          sortKey: ts.sortKey + 1,
           iconKind: 'checkout',
         });
       }
@@ -2407,6 +2407,15 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     const existing = mapAttendanceRow(existingRow);
     if (existing.jamCheckOut) {
       return errorResponse('Anda sudah melakukan Check Out hari ini.');
+    }
+    const createdMs = existingRow.createdAt ? Date.parse(String(existingRow.createdAt)) : NaN;
+    if (Number.isFinite(createdMs)) {
+      const elapsedMs = Date.now() - createdMs;
+      if (elapsedMs >= 0 && elapsedMs < 60_000) {
+        return errorResponse(
+          'Check Out terlalu cepat setelah Check In. Tunggu minimal 1 menit untuk mencegah salah klik ganda.'
+        );
+      }
     }
 
     const daySchedule = currentStaff.jadwalKerja?.[now.dayKey];

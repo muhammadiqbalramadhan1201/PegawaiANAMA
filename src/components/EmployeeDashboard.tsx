@@ -234,6 +234,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
       return updated;
     });
   };
+  const [showCheckOutConfirm, setShowCheckOutConfirm] = useState(false);
   const [showForceCheckOutConfirm, setShowForceCheckOutConfirm] = useState(false);
   const [earlyOutReason, setEarlyOutReason] = useState('');
   const [showLateCheckInModal, setShowLateCheckInModal] = useState(false);
@@ -371,6 +372,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     setPreviewActivityPhoto(null);
     setReturnToTanggalPenting(false);
   });
+  useRegisterBackOverlay(showCheckOutConfirm, () => setShowCheckOutConfirm(false));
   useRegisterBackOverlay(showForceCheckOutConfirm, () => setShowForceCheckOutConfirm(false));
   useRegisterBackOverlay(showLateCheckInModal, () => setShowLateCheckInModal(false));
   useRegisterBackOverlay(showHolidayCheckInModal, () => setShowHolidayCheckInModal(false));
@@ -2268,7 +2270,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                               setEarlyOutReason('');
                               setShowForceCheckOutConfirm(true);
                             } else {
-                              void executeCheckOut();
+                              setShowCheckOutConfirm(true);
                             }
                           }}
                           disabled={submitting}
@@ -6565,6 +6567,60 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         onConfirm={handleConfirmActivitySignature}
         submitting={submitting}
       />
+
+      {/* Standard / Holiday Check Out Confirmation Modal */}
+      {showCheckOutConfirm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 short-landscape:p-2 overflow-y-auto"
+          onClick={() => !submitting && setShowCheckOutConfirm(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden"
+          >
+            <div className="bg-rose-600 text-white px-5 py-3.5 short-landscape:py-2.5 flex items-center justify-between shrink-0">
+              <h3 className="font-bold text-sm">Konfirmasi Check Out</h3>
+              <button type="button" disabled={submitting} onClick={() => setShowCheckOutConfirm(false)}>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 short-landscape:p-4 space-y-4 text-xs text-[#1F2937] overflow-y-auto">
+              <p className="leading-relaxed">
+                Apakah Anda yakin ingin melakukan <strong>Check Out</strong> sekarang pada pukul{' '}
+                <strong>{clock.hhmm} WIB</strong>?
+                {todayAttendance?.jamCheckIn ? (
+                  <>
+                    {' '}
+                    Waktu Check In Anda hari ini tercatat pukul{' '}
+                    <strong>{todayAttendance.jamCheckIn} WIB</strong>.
+                  </>
+                ) : null}
+              </p>
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => setShowCheckOutConfirm(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => {
+                    setShowCheckOutConfirm(false);
+                    void executeCheckOut();
+                  }}
+                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold disabled:opacity-50"
+                >
+                  Ya, Check Out
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Force Check Out Confirmation Modal */}
       {showForceCheckOutConfirm && (

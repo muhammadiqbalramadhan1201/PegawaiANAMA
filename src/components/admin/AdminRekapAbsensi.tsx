@@ -4,6 +4,7 @@ import { downloadRekapAbsensiPdf } from '../../lib/pdf';
 import {
   formatTanggalID,
   getAttendancePeriodDates,
+  getCurrentAttendancePeriod,
   getDayKeyFromIsoDate,
   getEffectiveStatusMasuk,
   getJakartaDateParts,
@@ -78,8 +79,9 @@ export const AdminRekapAbsensi: React.FC<AdminRekapAbsensiProps> = ({
   loading,
 }) => {
   const now = getJakartaDateParts();
-  const [bulan, setBulan] = useState(now.month);
-  const [tahun, setTahun] = useState(now.year);
+  const defaultPeriod = useMemo(() => getCurrentAttendancePeriod(), []);
+  const [bulan, setBulan] = useState(defaultPeriod.bulan);
+  const [tahun, setTahun] = useState(defaultPeriod.tahun);
 
   const dates = useMemo(() => getAttendancePeriodDates(bulan, tahun), [bulan, tahun]);
   const periodDateSet = useMemo(() => new Set(dates), [dates]);

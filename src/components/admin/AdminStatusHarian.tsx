@@ -219,7 +219,7 @@ export const AdminStatusHarian: React.FC<AdminStatusHarianProps> = ({
           badgeStyle: getStatusBadgeClass(att.statusPulang || 'Sudah Check Out'),
           isoDate: att.tanggal,
           timeLabel: att.jamCheckOut,
-          sortKey: ts.sortKey,
+          sortKey: ts.sortKey + 1,
           iconKind: 'checkout',
         });
       }

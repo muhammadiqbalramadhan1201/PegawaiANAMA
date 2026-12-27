@@ -8,6 +8,7 @@ import {
   getAcademicYearOptions,
   getAttendancePeriodDates,
   getCurrentAcademicYear,
+  getCurrentAttendancePeriod,
   getEffectiveStatusMasuk,
   getJakartaDateParts,
   getStatusBadgeClass,
@@ -60,8 +61,9 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
   onFeedback,
 }) => {
   const now = getJakartaDateParts();
-  const [bulan, setBulan] = useState(now.month);
-  const [tahun, setTahun] = useState(now.year);
+  const defaultPeriod = useMemo(() => getCurrentAttendancePeriod(), []);
+  const [bulan, setBulan] = useState(defaultPeriod.bulan);
+  const [tahun, setTahun] = useState(defaultPeriod.tahun);
   const [tahunAjaran, setTahunAjaran] = useState(getCurrentAcademicYear());
   const [includeAdmin, setIncludeAdmin] = useState(true);
   const [drafts, setDrafts] = useState<PayrollRecord[]>([]);

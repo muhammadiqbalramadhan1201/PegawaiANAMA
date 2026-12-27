@@ -8,6 +8,7 @@ import {
 import { downloadResumeAbsensiPdf } from '../../lib/pdf';
 import {
   getAttendancePeriodDates,
+  getCurrentAttendancePeriod,
   getDayKeyFromIsoDate,
   getEffectiveStatusMasuk,
   getJakartaDateParts,
@@ -35,8 +36,9 @@ export const AdminResumeAbsensi: React.FC<AdminResumeAbsensiProps> = ({
   onFeedback,
 }) => {
   const now = getJakartaDateParts();
-  const [bulan, setBulan] = useState(now.month);
-  const [tahun, setTahun] = useState(now.year);
+  const defaultPeriod = useMemo(() => getCurrentAttendancePeriod(), []);
+  const [bulan, setBulan] = useState(defaultPeriod.bulan);
+  const [tahun, setTahun] = useState(defaultPeriod.tahun);
   const [corrections, setCorrections] = useState<ResumeCorrection[]>([]);
   const [editingRow, setEditingRow] = useState<{ staff: StaffProfile; corr?: ResumeCorrection } | null>(null);
   useRegisterBackOverlay(Boolean(editingRow), () => setEditingRow(null));
