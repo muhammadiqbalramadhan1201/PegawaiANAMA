@@ -770,6 +770,7 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
             staffList={staffList}
             attendanceList={attendanceList}
             payrollList={payrollList}
+            journals={journals}
             onRefresh={loadAllData}
             onFeedback={handleFeedback}
           />

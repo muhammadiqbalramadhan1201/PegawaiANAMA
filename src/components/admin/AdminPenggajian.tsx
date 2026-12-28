@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CreditCard, Download, RefreshCw, Save, Send, Users } from 'lucide-react';
-import { savePayrollBatch } from '../../lib/apiService';
+import { listResumeCorrections, savePayrollBatch } from '../../lib/apiService';
 import { downloadPayrollPembayaranPdf, downloadPayrollRecapPdf } from '../../lib/pdf';
 import {
   computePayrollTotal,
@@ -15,13 +15,20 @@ import {
   NAMA_BULAN,
   sanitizeId,
 } from '../../lib/utils';
-import type { AttendanceRecord, PayrollRecord, StaffProfile } from '../../types/app';
+import type {
+  AttendanceRecord,
+  PayrollRecord,
+  ResumeCorrection,
+  StaffProfile,
+  TeachingJournal,
+} from '../../types/app';
 
 interface AdminPenggajianProps {
   schoolName: string;
   staffList: StaffProfile[];
   attendanceList: AttendanceRecord[];
   payrollList: PayrollRecord[];
+  journals: TeachingJournal[];
   onRefresh: () => Promise<void>;
   onFeedback: (type: 'ok' | 'err', text: string) => void;
 }
@@ -57,6 +64,7 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
   staffList,
   attendanceList,
   payrollList,
+  journals,
   onRefresh,
   onFeedback,
 }) => {
@@ -68,9 +76,41 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
   const [includeAdmin, setIncludeAdmin] = useState(true);
   const [drafts, setDrafts] = useState<PayrollRecord[]>([]);
   const [saving, setSaving] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [syncTick, setSyncTick] = useState(0);
   const [pembayaranMode, setPembayaranMode] = useState(false);
+  const [correctionsState, setCorrectionsState] = useState<{
+    key: string;
+    items: ResumeCorrection[];
+  }>({ key: '', items: [] });
+  const syncingRef = useRef(false);
+  const pendingForceSyncRef = useRef(false);
 
-  const periodDates = useMemo(() => new Set(getAttendancePeriodDates(bulan, tahun)), [bulan, tahun]);
+  const periodKey = `${tahun}-${bulan}`;
+  const periodDateList = useMemo(() => getAttendancePeriodDates(bulan, tahun), [bulan, tahun]);
+  const periodDates = useMemo(() => new Set(periodDateList), [periodDateList]);
+  const activeCorrections = useMemo(
+    () => (correctionsState.key === periodKey ? correctionsState.items : []),
+    [correctionsState, periodKey]
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    listResumeCorrections(bulan, tahun)
+      .then((items) => {
+        if (!cancelled) {
+          setCorrectionsState({ key: periodKey, items });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setCorrectionsState({ key: periodKey, items: [] });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [bulan, tahun, periodKey]);
 
   const buildRows = useCallback(
     (forceAutoSync: boolean, currentDrafts?: PayrollRecord[]): PayrollRecord[] => {
@@ -86,11 +126,25 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
         const prev = payrollList.find((p) => p.staffId === s.id && p.bulan === prevBulan && p.tahun === prevTahun);
         const currentRow = currentDrafts?.find((d) => d.staffId === s.id);
 
-        const attInPeriod = attendanceList.filter((a) => a.staffId === s.id && periodDates.has(a.tanggal));
-        const hCount = attInPeriod.length;
-        const twCount = attInPeriod.filter((a) => {
-          const eff = getEffectiveStatusMasuk(a, s.jadwalKerja);
-          return eff === 'Tepat Waktu' || eff === 'Masuk Hari Libur';
+        // Hitung H & TW persis seperti Resume Absensi (termasuk koreksi terpisah Hadir & TW)
+        let tw = 0;
+        let t = 0;
+        for (const d of periodDateList) {
+          const att = attendanceList.find((x) => x.staffId === s.id && x.tanggal === d);
+          if (att) {
+            if (getEffectiveStatusMasuk(att, s.jadwalKerja) === 'Terlambat') t++;
+            else tw++;
+          }
+        }
+        const corr = activeCorrections.find((x) => x.staffId === s.id);
+        const hCount = Math.max(0, tw + t + (corr?.hadirDelta || 0));
+        const twCount = Math.max(0, tw + (corr?.hDelta || 0));
+
+        // Hitung jumlah sesi freelance dari Jurnal Mengajar pada periode absensi
+        const freelanceCount = journals.filter((j) => {
+          const matchStaff = j.staffId === s.id || (Boolean(s.uid) && j.staffUid === s.uid);
+          const tgl = String(j.tanggalMengajar || '').slice(0, 10);
+          return matchStaff && periodDates.has(tgl);
         }).length;
 
         const autoPendidikan = s.pendidikanTerakhir || prev?.pendidikan || '';
@@ -120,6 +174,10 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
           const mergedH = isDraft && (existing.jumlahHadir ?? 0) === 0 && hCount > 0 ? hCount : existing.jumlahHadir ?? 0;
           const mergedTw =
             isDraft && (existing.jumlahTepatWaktu ?? 0) === 0 && twCount > 0 ? twCount : existing.jumlahTepatWaktu ?? 0;
+          const mergedFreelance =
+            isDraft && (existing.jumlahFreelance ?? 0) === 0 && freelanceCount > 0
+              ? freelanceCount
+              : existing.jumlahFreelance ?? 0;
           const mergedGajiPokok = isDraft ? existing.gajiPokok || autoGajiPokok : existing.gajiPokok;
           const mergedTarifKehadiran = isDraft ? existing.tarifKehadiran || autoTarifKehadiran : existing.tarifKehadiran;
           const mergedTunjPendidikan = isDraft ? existing.tunjanganPendidikan || autoTunjPendidikan : existing.tunjanganPendidikan;
@@ -144,6 +202,7 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
             tunjanganPendidikan: mergedTunjPendidikan,
             tunjanganJabatan: mergedTunjJabatan,
             tarifFreelance: mergedTarifFreelance,
+            jumlahFreelance: mergedFreelance,
             tarifLembur: mergedTarifLembur,
             fasilitasNonTunai: mergedFasilitas,
           };
@@ -188,7 +247,7 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
           tunjanganPendidikan: autoTunjPendidikan,
           tunjanganJabatan: autoTunjJabatan,
           tarifFreelance: autoTarifFreelance,
-          jumlahFreelance: sourceManual?.jumlahFreelance ?? 0,
+          jumlahFreelance: freelanceCount,
           pengajarFreelance: 0,
           kasbon: sourceManual?.kasbon ?? 0,
           fasilitasNonTunai: autoFasilitasNonTunai,
@@ -220,20 +279,58 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
         return { ...base, ...calc };
       });
     },
-    [bulan, tahun, tahunAjaran, includeAdmin, staffList, payrollList, attendanceList, periodDates]
+    [
+      bulan,
+      tahun,
+      tahunAjaran,
+      includeAdmin,
+      staffList,
+      payrollList,
+      attendanceList,
+      journals,
+      periodDateList,
+      periodDates,
+      activeCorrections,
+    ]
   );
 
-  // Build rows from saved period, or auto-populate H, TW, GAPOK & defaults
+  // Build rows from saved period, or auto-populate H, TW (Resume Absensi), Freelance (Jurnal), GAPOK & defaults
   useEffect(() => {
+    if (syncingRef.current) return;
+    if (pendingForceSyncRef.current) {
+      pendingForceSyncRef.current = false;
+      setDrafts((prev) => buildRows(true, prev));
+      return;
+    }
     setDrafts(buildRows(false));
-  }, [buildRows]);
+  }, [buildRows, syncTick]);
 
-  const handleAutoSyncAll = () => {
-    setDrafts((prev) => buildRows(true, prev));
-    onFeedback(
-      'ok',
-      `Data H, TW, Gaji Pokok, dan tunjangan default untuk periode ${NAMA_BULAN[bulan - 1]} ${tahun} berhasil disinkronkan. Anda tetap dapat mengedit setiap kolom sebelum menyimpan.`
-    );
+  const handleAutoSyncAll = async () => {
+    syncingRef.current = true;
+    setSyncing(true);
+    try {
+      const [freshCorrections] = await Promise.all([
+        listResumeCorrections(bulan, tahun),
+        onRefresh(),
+      ]);
+      syncingRef.current = false;
+      pendingForceSyncRef.current = true;
+      setCorrectionsState({ key: periodKey, items: freshCorrections });
+      setSyncTick((n) => n + 1);
+      setSyncing(false);
+      onFeedback(
+        'ok',
+        `Data H & TW (acuan Resume Absensi), Jml Freelance (Jurnal Mengajar periode ${NAMA_BULAN[bulan - 1]} ${tahun}), Gaji Pokok, dan tunjangan default berhasil disinkronkan. Anda tetap dapat mengedit setiap kolom sebelum menyimpan.`
+      );
+    } catch (err) {
+      syncingRef.current = false;
+      pendingForceSyncRef.current = false;
+      setSyncing(false);
+      onFeedback(
+        'err',
+        err instanceof Error ? err.message : 'Gagal menarik data terbaru dari Resume Absensi dan Jurnal Mengajar.'
+      );
+    }
   };
 
   const updateRowField = (staffId: string, field: keyof PayrollRecord, value: number) => {
@@ -344,13 +441,13 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
           </select>
           <button
             type="button"
-            disabled={saving || drafts.length === 0}
-            onClick={handleAutoSyncAll}
-            title="Tarik ulang data H, TW (absensi) & Gaji Pokok/Tunjangan default dari Master Pegawai"
+            disabled={saving || syncing || drafts.length === 0}
+            onClick={() => void handleAutoSyncAll()}
+            title="Tarik ulang H & TW (acuan Resume Absensi termasuk koreksi), Jml Freelance (Jurnal Mengajar periode absensi), serta Gaji Pokok/Tunjangan default dari Master Pegawai"
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-[#1F2937] text-xs font-bold hover:bg-slate-100 disabled:opacity-50"
           >
-            <RefreshCw className="w-3.5 h-3.5 text-[#093275]" />
-            Ambil Data Otomatis
+            <RefreshCw className={`w-3.5 h-3.5 text-[#093275] ${syncing ? 'animate-spin' : ''}`} />
+            {syncing ? 'Menyinkronkan...' : 'Ambil Data Otomatis'}
           </button>
           <button
             type="button"
@@ -708,7 +805,7 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
                           value={r.jumlahFreelance}
                           onChange={(v) => updateRowField(r.staffId, 'jumlahFreelance', v)}
                           className="w-14 px-1.5 py-1 border border-slate-300 rounded text-right font-mono-tabular"
-                          title="Jumlah"
+                          title="Jumlah sesi freelance (dari Jurnal Mengajar pada periode absensi)"
                         />
                       </div>
                     </td>
