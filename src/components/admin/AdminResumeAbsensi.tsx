@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Download, Edit3, Trash2, X } from 'lucide-react';
+import { Download, Edit3, FileSpreadsheet, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import {
   deleteResumeCorrection,
   listResumeCorrections,
   saveResumeCorrection,
 } from '../../lib/apiService';
+import { downloadCsvFile } from '../../lib/exportCsv';
 import { downloadResumeAbsensiPdf } from '../../lib/pdf';
 import {
   getAttendancePeriodDates,
@@ -15,7 +16,14 @@ import {
   NAMA_BULAN,
   sanitizeId,
 } from '../../lib/utils';
-import type { AttendanceRecord, CutiRequest, IzinRequest, ResumeCorrection, StaffProfile } from '../../types/app';
+import type {
+  AttendanceRecord,
+  CutiRequest,
+  IzinRequest,
+  ResumeCorrection,
+  StaffProfile,
+  TanggalPentingItem,
+} from '../../types/app';
 import { useRegisterBackOverlay } from '../../hooks/useDashboardBackNavigation';
 
 interface AdminResumeAbsensiProps {
@@ -24,6 +32,7 @@ interface AdminResumeAbsensiProps {
   attendanceList: AttendanceRecord[];
   izinList: IzinRequest[];
   cutiList: CutiRequest[];
+  tanggalPentingList?: TanggalPentingItem[];
   onFeedback: (type: 'ok' | 'err', text: string) => void;
 }
 
@@ -33,12 +42,17 @@ export const AdminResumeAbsensi: React.FC<AdminResumeAbsensiProps> = ({
   attendanceList,
   izinList,
   cutiList,
+  tanggalPentingList = [],
   onFeedback,
 }) => {
   const now = getJakartaDateParts();
   const defaultPeriod = useMemo(() => getCurrentAttendancePeriod(), []);
   const [bulan, setBulan] = useState(defaultPeriod.bulan);
   const [tahun, setTahun] = useState(defaultPeriod.tahun);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [jenisFilter, setJenisFilter] = useState('ALL');
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [corrections, setCorrections] = useState<ResumeCorrection[]>([]);
   const [editingRow, setEditingRow] = useState<{
     staff: StaffProfile;
@@ -70,6 +84,24 @@ export const AdminResumeAbsensi: React.FC<AdminResumeAbsensiProps> = ({
 
   const dates = useMemo(() => getAttendancePeriodDates(bulan, tahun), [bulan, tahun]);
 
+  const isHolidayForStaff = useMemo(() => {
+    const activeHolidays = tanggalPentingList.filter((t) => t.statusAktif === 'Aktif' && Boolean(t.isLibur));
+    return (isoDate: string, staffId: string) =>
+      activeHolidays.some(
+        (h) =>
+          h.tanggalMulai <= isoDate &&
+          (h.tanggalSelesai || h.tanggalMulai) >= isoDate &&
+          (h.targetStaffIds.length === 0 || h.targetStaffIds.includes(staffId))
+      );
+  }, [tanggalPentingList]);
+
+  const holidayDatesInPeriod = useMemo(() => {
+    const activeHolidays = tanggalPentingList.filter((t) => t.statusAktif === 'Aktif' && Boolean(t.isLibur));
+    return dates.filter((d) =>
+      activeHolidays.some((h) => h.tanggalMulai <= d && (h.tanggalSelesai || h.tanggalMulai) >= d)
+    );
+  }, [tanggalPentingList, dates]);
+
   const rows = useMemo(() => {
     const activeStaff = staffList.filter((s) => s.statusPegawai === 'Aktif');
     return activeStaff.map((s) => {
@@ -96,6 +128,9 @@ export const AdminResumeAbsensi: React.FC<AdminResumeAbsensiProps> = ({
         const iz = izinList.find((x) => x.staffId === s.id && x.status === 'DISETUJUI' && x.tanggal === d);
         if (iz) {
           i++;
+          continue;
+        }
+        if (isHolidayForStaff(d, s.id)) {
           continue;
         }
         const sched = s.jadwalKerja?.[getDayKeyFromIsoDate(d)];
@@ -129,10 +164,22 @@ export const AdminResumeAbsensi: React.FC<AdminResumeAbsensiProps> = ({
         corr,
       };
     });
-  }, [staffList, dates, attendanceList, cutiList, izinList, corrections, now.isoDate]);
+  }, [staffList, dates, attendanceList, cutiList, izinList, corrections, isHolidayForStaff, now.isoDate]);
+
+  const filteredRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return rows.filter((r) => {
+      if (jenisFilter !== 'ALL' && r.staff.jenisPegawai !== jenisFilter) return false;
+      if (q) {
+        const hay = `${r.staff.namaLengkap} ${r.staff.jabatan} ${r.staff.username}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [rows, searchQuery, jenisFilter]);
 
   const totals = useMemo(() => {
-    return rows.reduce(
+    return filteredRows.reduce(
       (acc, r) => ({
         hadir: acc.hadir + r.totalHadir,
         tw: acc.tw + r.tepatWaktu,
@@ -143,7 +190,44 @@ export const AdminResumeAbsensi: React.FC<AdminResumeAbsensiProps> = ({
       }),
       { hadir: 0, tw: 0, t: 0, i: 0, c: 0, a: 0 }
     );
-  }, [rows]);
+  }, [filteredRows]);
+
+  const handleExportCsv = () => {
+    downloadCsvFile(
+      `resume_absensi_${tahun}_${String(bulan).padStart(2, '0')}.csv`,
+      ['No', 'Nama Pegawai', 'Jabatan', 'Jenis Pegawai', 'Hadir', 'Tepat Waktu', 'Terlambat', 'Izin', 'Cuti', 'Alpa', 'Koreksi'],
+      filteredRows.map((r, idx) => [
+        idx + 1,
+        r.staff.namaLengkap,
+        r.staff.jabatan,
+        r.staff.jenisPegawai,
+        r.totalHadir,
+        r.tepatWaktu,
+        r.terlambat,
+        r.izin,
+        r.cuti,
+        r.alpa,
+        r.corr ? r.corr.alasan : '',
+      ])
+    );
+  };
+
+  const handleResetAllCorrections = async () => {
+    if (corrections.length === 0) return;
+    setResetting(true);
+    try {
+      for (const c of corrections) {
+        await deleteResumeCorrection(c.id);
+      }
+      setShowResetConfirm(false);
+      await loadCorrections();
+      onFeedback('ok', `Seluruh koreksi resume periode ${NAMA_BULAN[bulan - 1]} ${tahun} berhasil direset.`);
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal mereset koreksi resume.');
+    } finally {
+      setResetting(false);
+    }
+  };
 
   const handleSaveCorrection = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -178,9 +262,32 @@ export const AdminResumeAbsensi: React.FC<AdminResumeAbsensiProps> = ({
       <div className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-bold text-[#1F2937]">Resume Absensi Pegawai</h2>
-          <p className="text-xs text-[#6B7280]">Periode 26 s/d 25 · {NAMA_BULAN[bulan - 1]} {tahun}</p>
+          <p className="text-xs text-[#6B7280]">
+            Periode 26 s/d 25 · {NAMA_BULAN[bulan - 1]} {tahun}
+            {holidayDatesInPeriod.length > 0 ? ` · ${holidayDatesInPeriod.length} hari libur dikecualikan dari Alpa` : ''}
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-[#6B7280] absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari nama pegawai..."
+              className="pl-8 pr-3 py-2 rounded-xl border border-slate-300 text-xs w-44"
+            />
+          </div>
+          <select
+            value={jenisFilter}
+            onChange={(e) => setJenisFilter(e.target.value)}
+            className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold"
+          >
+            <option value="ALL">Semua Jenis</option>
+            <option value="Pegawai Tetap">Tetap</option>
+            <option value="Pegawai Kontrak">Kontrak</option>
+            <option value="Pegawai Freelance">Freelance</option>
+          </select>
           <select
             value={bulan}
             onChange={(e) => setBulan(Number(e.target.value))}
@@ -203,6 +310,25 @@ export const AdminResumeAbsensi: React.FC<AdminResumeAbsensiProps> = ({
               </option>
             ))}
           </select>
+          {corrections.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowResetConfirm(true)}
+              title="Hapus seluruh koreksi resume pada periode ini"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100 whitespace-nowrap"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Reset Koreksi ({corrections.length})
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs font-semibold hover:bg-emerald-100 whitespace-nowrap"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            Export CSV
+          </button>
           <button
             type="button"
             onClick={() =>
@@ -210,7 +336,7 @@ export const AdminResumeAbsensi: React.FC<AdminResumeAbsensiProps> = ({
                 schoolName,
                 bulan,
                 tahun,
-                rows: rows.map((r) => ({
+                rows: filteredRows.map((r) => ({
                   nama: r.staff.namaLengkap,
                   jabatan: r.staff.jabatan,
                   totalHadir: r.totalHadir,
@@ -266,7 +392,7 @@ export const AdminResumeAbsensi: React.FC<AdminResumeAbsensiProps> = ({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {rows.map((r, idx) => (
+            {filteredRows.map((r, idx) => (
               <tr key={r.staff.id} className="hover:bg-slate-50">
                 <td className="py-2.5 px-3 font-mono-tabular">{idx + 1}</td>
                 <td className="py-2.5 px-3 font-semibold text-[#1F2937]">{r.staff.namaLengkap}</td>
@@ -412,6 +538,36 @@ export const AdminResumeAbsensi: React.FC<AdminResumeAbsensiProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {showResetConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm p-5 space-y-3 text-xs">
+            <h3 className="font-bold text-sm text-[#1F2937]">Reset Koreksi Periode Ini?</h3>
+            <p className="text-[#6B7280]">
+              Seluruh <strong>{corrections.length}</strong> koreksi resume pada periode{' '}
+              <strong>{NAMA_BULAN[bulan - 1]} {tahun}</strong> akan dihapus dan kembali ke hitungan otomatis absensi.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={resetting}
+                onClick={() => setShowResetConfirm(false)}
+                className="px-4 py-2 rounded-xl border border-slate-200 font-semibold"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={resetting}
+                onClick={() => void handleResetAllCorrections()}
+                className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold disabled:opacity-50"
+              >
+                {resetting ? 'Mereset...' : 'Ya, Reset Semua'}
+              </button>
+            </div>
           </div>
         </div>
       )}

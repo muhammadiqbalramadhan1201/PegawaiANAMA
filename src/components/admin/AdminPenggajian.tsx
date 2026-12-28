@@ -1,10 +1,31 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CreditCard, Download, RefreshCw, Save, Send, Users } from 'lucide-react';
-import { listResumeCorrections, savePayrollBatch } from '../../lib/apiService';
+import {
+  BookOpen,
+  Copy,
+  CreditCard,
+  Download,
+  FileSpreadsheet,
+  Lock,
+  RefreshCw,
+  Save,
+  Search,
+  Send,
+  Unlock,
+  Users,
+  X,
+} from 'lucide-react';
+import {
+  getPayrollLocks,
+  listResumeCorrections,
+  savePayrollBatch,
+  setPayrollLock,
+} from '../../lib/apiService';
+import { downloadCsvFile } from '../../lib/exportCsv';
 import { downloadPayrollPembayaranPdf, downloadPayrollRecapPdf } from '../../lib/pdf';
 import {
   computePayrollTotal,
   formatRupiah,
+  formatTanggalID,
   getAcademicYearOptions,
   getAttendancePeriodDates,
   getCurrentAcademicYear,
@@ -79,6 +100,15 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
   const [syncing, setSyncing] = useState(false);
   const [syncTick, setSyncTick] = useState(0);
   const [pembayaranMode, setPembayaranMode] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'DRAFT' | 'DIPUBLIKASIKAN'>('ALL');
+  const [jenisFilter, setJenisFilter] = useState('ALL');
+  const [lockedKeys, setLockedKeys] = useState<string[]>([]);
+  const [togglingLock, setTogglingLock] = useState(false);
+  const [journalModalStaff, setJournalModalStaff] = useState<{
+    nama: string;
+    items: TeachingJournal[];
+  } | null>(null);
   const [correctionsState, setCorrectionsState] = useState<{
     key: string;
     items: ResumeCorrection[];
@@ -87,12 +117,25 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
   const pendingForceSyncRef = useRef(false);
 
   const periodKey = `${tahun}-${bulan}`;
+  const isPeriodLocked = useMemo(() => lockedKeys.includes(periodKey), [lockedKeys, periodKey]);
   const periodDateList = useMemo(() => getAttendancePeriodDates(bulan, tahun), [bulan, tahun]);
   const periodDates = useMemo(() => new Set(periodDateList), [periodDateList]);
   const activeCorrections = useMemo(
     () => (correctionsState.key === periodKey ? correctionsState.items : []),
     [correctionsState, periodKey]
   );
+
+  useEffect(() => {
+    let cancelled = false;
+    getPayrollLocks()
+      .then((res) => {
+        if (!cancelled) setLockedKeys(Array.isArray(res.lockedKeys) ? res.lockedKeys : []);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -169,7 +212,10 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
             ? s.fasilitasNonTunaiDefault
             : prev?.fasilitasNonTunai) || 0;
 
-        if (existing && !forceAutoSync) {
+        const isProtectedPublished = Boolean(
+          existing && (existing.statusPayroll === 'DIPUBLIKASIKAN' || existing.isSigned)
+        );
+        if (existing && (!forceAutoSync || isProtectedPublished)) {
           const isDraft = existing.statusPayroll === 'DRAFT';
           const mergedH = isDraft && (existing.jumlahHadir ?? 0) === 0 && hCount > 0 ? hCount : existing.jumlahHadir ?? 0;
           const mergedTw =
@@ -306,6 +352,10 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
   }, [buildRows, syncTick]);
 
   const handleAutoSyncAll = async () => {
+    if (isPeriodLocked) {
+      onFeedback('err', 'Periode payroll ini sedang dikunci. Buka kunci terlebih dahulu sebelum menyinkronkan data.');
+      return;
+    }
     syncingRef.current = true;
     setSyncing(true);
     try {
@@ -313,6 +363,7 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
         listResumeCorrections(bulan, tahun),
         onRefresh(),
       ]);
+      const skippedProtected = drafts.filter((r) => r.statusPayroll === 'DIPUBLIKASIKAN' || r.isSigned).length;
       syncingRef.current = false;
       pendingForceSyncRef.current = true;
       setCorrectionsState({ key: periodKey, items: freshCorrections });
@@ -320,7 +371,9 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
       setSyncing(false);
       onFeedback(
         'ok',
-        `Data H & TW (acuan Resume Absensi), Jml Freelance (Jurnal Mengajar periode ${NAMA_BULAN[bulan - 1]} ${tahun}), Gaji Pokok, dan tunjangan default berhasil disinkronkan. Kolom Lembur (Tarif × Jml) tetap dipertahankan sebagai isian manual.`
+        `Data H & TW (acuan Resume Absensi), Jml Freelance (Jurnal Mengajar periode ${NAMA_BULAN[bulan - 1]} ${tahun}), Gaji Pokok, dan tunjangan default berhasil disinkronkan. Kolom Lembur (Tarif × Jml) tetap dipertahankan sebagai isian manual.${
+          skippedProtected > 0 ? ` ${skippedProtected} baris yang sudah dipublikasikan/ditandatangani tetap dilindungi.` : ''
+        }`
       );
     } catch (err) {
       syncingRef.current = false;
@@ -333,8 +386,168 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
     }
   };
 
+  const handleToggleLock = async () => {
+    setTogglingLock(true);
+    try {
+      const nextLocked = !isPeriodLocked;
+      const res = await setPayrollLock(bulan, tahun, nextLocked);
+      setLockedKeys(res.lockedKeys || []);
+      onFeedback(
+        'ok',
+        nextLocked
+          ? `Periode payroll ${NAMA_BULAN[bulan - 1]} ${tahun} berhasil dikunci.`
+          : `Kunci periode payroll ${NAMA_BULAN[bulan - 1]} ${tahun} dibuka.`
+      );
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal mengubah status kunci periode.');
+    } finally {
+      setTogglingLock(false);
+    }
+  };
+
+  const handleCopyFromPrevMonth = () => {
+    if (isPeriodLocked) {
+      onFeedback('err', 'Periode sedang dikunci. Buka kunci terlebih dahulu.');
+      return;
+    }
+    const prevBulan = bulan === 1 ? 12 : bulan - 1;
+    const prevTahun = bulan === 1 ? tahun - 1 : tahun;
+    let copied = 0;
+    let skipped = 0;
+    setDrafts((prev) =>
+      prev.map((row) => {
+        if (row.statusPayroll === 'DIPUBLIKASIKAN' || row.isSigned) {
+          skipped++;
+          return row;
+        }
+        const prevRec = payrollList.find(
+          (p) => p.staffId === row.staffId && p.bulan === prevBulan && p.tahun === prevTahun
+        );
+        if (!prevRec) return row;
+        copied++;
+        const updated: PayrollRecord = {
+          ...row,
+          pendidikan: prevRec.pendidikan || row.pendidikan,
+          jabatan: prevRec.jabatan || row.jabatan,
+          gajiPokok: prevRec.gajiPokok ?? row.gajiPokok,
+          tarifKehadiran: prevRec.tarifKehadiran ?? row.tarifKehadiran,
+          tunjanganPendidikan: prevRec.tunjanganPendidikan ?? row.tunjanganPendidikan,
+          tunjanganJabatan: prevRec.tunjanganJabatan ?? row.tunjanganJabatan,
+          tarifFreelance: prevRec.tarifFreelance ?? row.tarifFreelance,
+          fasilitasNonTunai: prevRec.fasilitasNonTunai ?? row.fasilitasNonTunai,
+        };
+        const calc = computePayrollTotal({
+          gajiPokok: updated.gajiPokok,
+          tarifKehadiran: updated.tarifKehadiran,
+          jumlahTepatWaktu: updated.jumlahTepatWaktu || 0,
+          tunjanganPendidikan: updated.tunjanganPendidikan,
+          tunjanganJabatan: updated.tunjanganJabatan,
+          tarifFreelance: updated.tarifFreelance,
+          jumlahFreelance: updated.jumlahFreelance,
+          kasbon: updated.kasbon,
+          tarifLembur: updated.tarifLembur,
+          jumlahLembur: updated.jumlahLembur,
+        });
+        return { ...updated, ...calc };
+      })
+    );
+    if (copied === 0) {
+      onFeedback('err', `Tidak ada data payroll bulan ${NAMA_BULAN[prevBulan - 1]} ${prevTahun} untuk disalin.`);
+    } else {
+      onFeedback(
+        'ok',
+        `Tarif & tunjangan dari ${NAMA_BULAN[prevBulan - 1]} ${prevTahun} disalin ke ${copied} pegawai draft${
+          skipped > 0 ? ` (${skipped} baris dipublikasikan dilewati)` : ''
+        }. Lembur tetap manual.`
+      );
+    }
+  };
+
+  const getJournalsForStaff = useCallback(
+    (staffId: string, staffUid?: string) =>
+      journals
+        .filter((j) => {
+          const matchStaff = j.staffId === staffId || (Boolean(staffUid) && j.staffUid === staffUid);
+          const tgl = String(j.tanggalMengajar || '').slice(0, 10);
+          return matchStaff && periodDates.has(tgl);
+        })
+        .sort((a, b) => String(b.tanggalMengajar || '').localeCompare(String(a.tanggalMengajar || ''))),
+    [journals, periodDates]
+  );
+
+  const filteredDrafts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return drafts.filter((r) => {
+      if (statusFilter !== 'ALL' && r.statusPayroll !== statusFilter) return false;
+      if (jenisFilter !== 'ALL' && r.waktuKerja !== jenisFilter) return false;
+      if (q) {
+        const hay = `${r.nama} ${r.email} ${r.jabatan}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [drafts, searchQuery, statusFilter, jenisFilter]);
+
+  const handleExportCsv = () => {
+    if (pembayaranMode) {
+      downloadCsvFile(
+        `pembayaran_payroll_${tahun}_${String(bulan).padStart(2, '0')}.csv`,
+        ['Periode', 'Nama', 'Email', 'H', 'TW', 'Total Gaji', 'Bank', 'No Rekening', 'Status'],
+        filteredDrafts.map((r) => [
+          r.periodeLabel,
+          r.nama,
+          r.email || '',
+          r.jumlahHadir ?? 0,
+          r.jumlahTepatWaktu ?? 0,
+          r.totalMukafaah,
+          r.namaBank || '',
+          r.noRekening || '',
+          r.statusPayroll,
+        ])
+      );
+    } else {
+      downloadCsvFile(
+        `rekap_payroll_${tahun}_${String(bulan).padStart(2, '0')}.csv`,
+        [
+          'No', 'Periode', 'Nama', 'Email', 'Waktu Kerja', 'H', 'TW', 'Pendidikan', 'Jabatan',
+          'Gaji Pokok', 'Tarif Kehadiran', 'Tunj Kehadiran', 'Tunj Pendidikan', 'Tunj Jabatan',
+          'Tarif Freelance', 'Jml Freelance', 'Nominal Freelance', 'Kasbon', 'Fasilitas Non Tunai',
+          'Tarif Lembur', 'Jml Lembur', 'Nominal Lembur', 'Total Mukafaah', 'Bank', 'No Rekening', 'Status',
+        ],
+        filteredDrafts.map((r, idx) => [
+          idx + 1,
+          r.periodeLabel,
+          r.nama,
+          r.email || '',
+          r.waktuKerja,
+          r.jumlahHadir ?? 0,
+          r.jumlahTepatWaktu ?? 0,
+          r.pendidikan || '',
+          r.jabatan || '',
+          r.gajiPokok,
+          r.tarifKehadiran,
+          r.tunjanganKehadiran,
+          r.tunjanganPendidikan,
+          r.tunjanganJabatan,
+          r.tarifFreelance,
+          r.jumlahFreelance,
+          r.pengajarFreelance,
+          r.kasbon,
+          r.fasilitasNonTunai,
+          r.tarifLembur,
+          r.jumlahLembur,
+          r.lembur,
+          r.totalMukafaah,
+          r.namaBank || '',
+          r.noRekening || '',
+          r.statusPayroll,
+        ])
+      );
+    }
+  };
+
   const summaryTotals = useMemo(() => {
-    return drafts.reduce(
+    return filteredDrafts.reduce(
       (acc, r) => ({
         totalPegawai: acc.totalPegawai + 1,
         publishedCount: acc.publishedCount + (r.statusPayroll === 'DIPUBLIKASIKAN' ? 1 : 0),
@@ -366,7 +579,7 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
         totalMukafaah: 0,
       }
     );
-  }, [drafts]);
+  }, [filteredDrafts]);
 
   const updateRowField = (staffId: string, field: keyof PayrollRecord, value: number) => {
     setDrafts((prev) =>
@@ -476,9 +689,19 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
           </select>
           <button
             type="button"
-            disabled={saving || syncing || drafts.length === 0}
+            disabled={saving || syncing || isPeriodLocked || drafts.length === 0}
+            onClick={handleCopyFromPrevMonth}
+            title="Salin Gaji Pokok, tarif & tunjangan dari bulan sebelumnya ke baris draft"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-[#1F2937] text-xs font-semibold hover:bg-slate-100 disabled:opacity-50"
+          >
+            <Copy className="w-3.5 h-3.5 text-[#093275]" />
+            Salin Bulan Lalu
+          </button>
+          <button
+            type="button"
+            disabled={saving || syncing || isPeriodLocked || drafts.length === 0}
             onClick={() => void handleAutoSyncAll()}
-            title="Tarik ulang H & TW (acuan Resume Absensi termasuk koreksi), Jml Freelance (Jurnal Mengajar periode absensi), serta Gaji Pokok/Tunjangan default. Kolom Lembur (Tarif × Jml) tidak diubah."
+            title="Tarik ulang H & TW (acuan Resume Absensi), Jml Freelance (Jurnal Mengajar periode absensi), & default. Baris Dipublikasikan & Lembur (Tarif × Jml) tetap terlindungi."
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-[#1F2937] text-xs font-bold hover:bg-slate-100 disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 text-[#093275] ${syncing ? 'animate-spin' : ''}`} />
@@ -486,7 +709,7 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
           </button>
           <button
             type="button"
-            disabled={saving || drafts.length === 0}
+            disabled={saving || isPeriodLocked || drafts.length === 0}
             onClick={() => handleSave(false)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#093275] text-[#093275] text-xs font-bold hover:bg-blue-50 disabled:opacity-50"
           >
@@ -495,12 +718,26 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
           </button>
           <button
             type="button"
-            disabled={saving || drafts.length === 0}
+            disabled={saving || isPeriodLocked || drafts.length === 0}
             onClick={() => handleSave(true)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#093275] text-white text-xs font-bold hover:bg-[#062152] disabled:opacity-50"
           >
             <Send className="w-3.5 h-3.5" />
             Payroll (Publikasikan)
+          </button>
+          <button
+            type="button"
+            disabled={togglingLock}
+            onClick={() => void handleToggleLock()}
+            title={isPeriodLocked ? 'Buka kunci agar periode ini bisa diedit kembali' : 'Kunci periode ini agar tidak berubah tidak sengaja'}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors disabled:opacity-50 ${
+              isPeriodLocked
+                ? 'bg-red-600 text-white hover:bg-red-700'
+                : 'border border-slate-300 bg-white text-[#1F2937] hover:bg-slate-50'
+            }`}
+          >
+            {isPeriodLocked ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+            {isPeriodLocked ? 'Buka Kunci' : 'Kunci Periode'}
           </button>
           <button
             type="button"
@@ -517,19 +754,84 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
           </button>
           <button
             type="button"
-            disabled={drafts.length === 0}
+            disabled={filteredDrafts.length === 0}
+            onClick={handleExportCsv}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs font-bold hover:bg-emerald-100 disabled:opacity-50"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            CSV
+          </button>
+          <button
+            type="button"
+            disabled={filteredDrafts.length === 0}
             onClick={() =>
               pembayaranMode
-                ? downloadPayrollPembayaranPdf(schoolName, bulan, tahun, drafts)
-                : downloadPayrollRecapPdf(schoolName, bulan, tahun, drafts)
+                ? downloadPayrollPembayaranPdf(schoolName, bulan, tahun, filteredDrafts)
+                : downloadPayrollRecapPdf(schoolName, bulan, tahun, filteredDrafts)
             }
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 disabled:opacity-50"
           >
             <Download className="w-3.5 h-3.5" />
-            Download
+            PDF
           </button>
         </div>
       </div>
+
+      {isPeriodLocked && (
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-2.5 text-xs text-amber-800 flex items-center gap-2 font-medium">
+          <Lock className="w-4 h-4 shrink-0" />
+          <span>
+            Periode <strong>{NAMA_BULAN[bulan - 1]} {tahun}</strong> sedang <strong>dikunci</strong>. Data tidak dapat diubah atau disinkronkan sampai kunci dibuka.
+          </span>
+        </div>
+      )}
+
+      {drafts.length > 0 && (
+        <div className="bg-white rounded-2xl border border-slate-200 px-3.5 py-2.5 flex flex-wrap items-center gap-2 text-xs">
+          <div className="relative flex-1 min-w-[180px] max-w-xs">
+            <Search className="w-3.5 h-3.5 text-[#6B7280] absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari nama, email, atau jabatan..."
+              className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-300 text-xs"
+            />
+          </div>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as 'ALL' | 'DRAFT' | 'DIPUBLIKASIKAN')}
+            className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold"
+          >
+            <option value="ALL">Semua Status</option>
+            <option value="DRAFT">Draft</option>
+            <option value="DIPUBLIKASIKAN">Dipublikasikan</option>
+          </select>
+          <select
+            value={jenisFilter}
+            onChange={(e) => setJenisFilter(e.target.value)}
+            className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold"
+          >
+            <option value="ALL">Semua Jenis Pegawai</option>
+            <option value="Pegawai Tetap">Pegawai Tetap</option>
+            <option value="Pegawai Kontrak">Pegawai Kontrak</option>
+            <option value="Pegawai Freelance">Pegawai Freelance</option>
+          </select>
+          {(searchQuery || statusFilter !== 'ALL' || jenisFilter !== 'ALL') && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setStatusFilter('ALL');
+                setJenisFilter('ALL');
+              }}
+              className="text-[11px] font-semibold text-[#093275] hover:underline px-2"
+            >
+              Reset filter ({filteredDrafts.length}/{drafts.length})
+            </button>
+          )}
+        </div>
+      )}
 
       {drafts.length === 0 ? (
         <div className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-8 text-center text-xs text-[#6B7280]">
@@ -550,7 +852,7 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {drafts.map((r) => {
+              {filteredDrafts.map((r) => {
                 const periodeText = r.periodeLabel.toLowerCase().startsWith('mukafaah')
                   ? r.periodeLabel
                   : `Mukafaah ${r.periodeLabel}`;
@@ -589,7 +891,7 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
         <>
           {/* Mobile & Tablet Friendly Card View */}
           <div className="grid grid-cols-1 gap-3 lg:hidden">
-            {drafts.map((r, idx) => (
+            {filteredDrafts.map((r, idx) => (
               <div key={r.staffId} className="bg-white rounded-[22px] shadow-sm border border-slate-200 p-4 space-y-3 text-xs">
                 <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-2.5">
                   <div>
@@ -692,7 +994,18 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-[#6B7280] mb-1">Jml Sesi Freelance</label>
+                    <label className="flex items-center justify-between text-[11px] font-semibold text-[#6B7280] mb-1">
+                      <span>Jml Sesi Freelance</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setJournalModalStaff({ nama: r.nama, items: getJournalsForStaff(r.staffId, r.staffUid) })
+                        }
+                        className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[#093275] hover:underline"
+                      >
+                        <BookOpen className="w-3 h-3" /> Jurnal
+                      </button>
+                    </label>
                     <NumInput
                       value={r.jumlahFreelance}
                       onChange={(v) => updateRowField(r.staffId, 'jumlahFreelance', v)}
@@ -763,7 +1076,7 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {drafts.map((r, idx) => (
+                {filteredDrafts.map((r, idx) => (
                   <tr key={r.staffId} className="hover:bg-slate-50">
                     <td className="py-2 px-2 font-mono-tabular">{idx + 1}</td>
                     <td className="py-2 px-2">{r.periodeLabel}</td>
@@ -855,6 +1168,16 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
                           className="w-14 px-1.5 py-1 border border-slate-300 rounded text-right font-mono-tabular"
                           title="Jumlah sesi freelance (dari Jurnal Mengajar pada periode absensi)"
                         />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setJournalModalStaff({ nama: r.nama, items: getJournalsForStaff(r.staffId, r.staffUid) })
+                          }
+                          title="Lihat rincian Jurnal Mengajar pada periode ini"
+                          className="p-1 rounded border border-blue-200 bg-blue-50 text-[#093275] hover:bg-blue-100"
+                        >
+                          <BookOpen className="w-3 h-3" />
+                        </button>
                       </div>
                     </td>
                     <td className="py-2 px-2">
@@ -969,6 +1292,46 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
                 Fasilitas Non Tunai (Terpisah): {formatRupiah(summaryTotals.totalFasilitasNonTunai)}
               </div>
             )}
+          </div>
+        </div>
+      )}
+      {journalModalStaff && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[85dvh] flex flex-col overflow-hidden text-xs">
+            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-3.5 flex items-center justify-between shrink-0">
+              <div>
+                <h3 className="font-bold text-sm">Rincian Jurnal Mengajar — {journalModalStaff.nama}</h3>
+                <p className="text-[11px] text-blue-100">
+                  Periode {NAMA_BULAN[bulan - 1]} {tahun} · {journalModalStaff.items.length} sesi tercatat
+                </p>
+              </div>
+              <button type="button" onClick={() => setJournalModalStaff(null)}>
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-4 overflow-y-auto space-y-2">
+              {journalModalStaff.items.length === 0 ? (
+                <p className="text-center text-[#6B7280] py-6">
+                  Belum ada catatan jurnal mengajar pada periode absensi ini.
+                </p>
+              ) : (
+                journalModalStaff.items.map((j) => (
+                  <div key={j.id} className="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-[#1F2937]">{j.mataPelajaran || 'Mata Pelajaran'}</span>
+                      <span className="font-mono-tabular text-[11px] text-[#093275] font-semibold">
+                        {formatTanggalID(j.tanggalMengajar)}
+                      </span>
+                    </div>
+                    <p className="text-[#4B5563]">{j.materiPelajaran || '-'}</p>
+                    <div className="text-[10px] text-[#6B7280] flex flex-wrap gap-2">
+                      <span>Jam: {String(j.jamMulai)} – {String(j.jamSelesai)}</span>
+                      {j.santriKelas && <span>· Kelas: {j.santriKelas}</span>}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
           </div>
         </div>
       )}

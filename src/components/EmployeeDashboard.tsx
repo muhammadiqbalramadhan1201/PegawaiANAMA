@@ -1460,6 +1460,29 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     [cutiMulai, cutiAkhir, staff.jadwalKerja]
   );
 
+  const cutiQuotaForSelectedYear = useMemo(() => {
+    const selectedYear = (cutiMulai || clock.isoDate).slice(0, 4);
+    const approved = myCuti
+      .filter(
+        (c) =>
+          c.statusAkhir === 'DISETUJUI' &&
+          c.jenisCuti === 'Cuti Tahunan' &&
+          c.tanggalMulai.startsWith(selectedYear)
+      )
+      .reduce((acc, c) => acc + (c.jumlahHari || 0), 0);
+    const pending = myCuti
+      .filter(
+        (c) =>
+          c.statusAkhir === 'MENUNGGU' &&
+          c.jenisCuti === 'Cuti Tahunan' &&
+          c.tanggalMulai.startsWith(selectedYear)
+      )
+      .reduce((acc, c) => acc + (c.jumlahHari || 0), 0);
+    const jatah = summaryStats.jatahCuti;
+    const sisa = Math.max(0, jatah - approved - pending);
+    return { year: selectedYear, jatah, approved, pending, sisa };
+  }, [cutiMulai, clock.isoDate, myCuti, summaryStats.jatahCuti]);
+
   const handleSubmitCuti = async (e: React.FormEvent) => {
     e.preventDefault();
     const ku = kepalaUnitChoices.find((k) => k.id === cutiKepalaId);
@@ -1476,10 +1499,13 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
       setFeedback({ type: 'err', text: 'Rentang tanggal tidak mengandung hari kerja aktif sesuai jadwal Anda.' });
       return;
     }
-    if (cutiJenis === 'Cuti Tahunan' && computedCutiDays > summaryStats.sisaCuti) {
+    if (cutiJenis === 'Cuti Tahunan' && computedCutiDays > cutiQuotaForSelectedYear.sisa) {
       setFeedback({
         type: 'err',
-        text: `Pengajuan ${computedCutiDays} hari melebihi sisa jatah cuti tahunan Anda (${summaryStats.sisaCuti} hari).`,
+        text:
+          cutiQuotaForSelectedYear.pending > 0
+            ? `Pengajuan ${computedCutiDays} hari melebihi sisa kuota cuti tahunan ${cutiQuotaForSelectedYear.year} (${cutiQuotaForSelectedYear.sisa} hari tersisa; ${cutiQuotaForSelectedYear.approved} disetujui, ${cutiQuotaForSelectedYear.pending} menunggu).`
+            : `Pengajuan ${computedCutiDays} hari melebihi sisa jatah cuti tahunan ${cutiQuotaForSelectedYear.year} Anda (${cutiQuotaForSelectedYear.sisa} hari).`,
       });
       return;
     }
@@ -4323,18 +4349,24 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               </button>
             </div>
             <form onSubmit={handleSubmitCuti} className="p-5 space-y-3 overflow-y-auto text-xs">
-              <div className="grid grid-cols-3 gap-2 text-center bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+              <div className={`grid ${cutiQuotaForSelectedYear.pending > 0 ? 'grid-cols-4' : 'grid-cols-3'} gap-2 text-center bg-slate-50 p-2.5 rounded-xl border border-slate-200`}>
                 <div>
-                  <span className="text-[#6B7280] block">Jatah Tahunan</span>
-                  <strong className="text-sm font-mono-tabular">{summaryStats.jatahCuti} hr</strong>
+                  <span className="text-[#6B7280] block">Jatah {cutiQuotaForSelectedYear.year}</span>
+                  <strong className="text-sm font-mono-tabular">{cutiQuotaForSelectedYear.jatah} hr</strong>
                 </div>
                 <div>
                   <span className="text-[#6B7280] block">Terpakai</span>
-                  <strong className="text-sm font-mono-tabular">{summaryStats.cutiTahunanTerpakai} hr</strong>
+                  <strong className="text-sm font-mono-tabular">{cutiQuotaForSelectedYear.approved} hr</strong>
                 </div>
+                {cutiQuotaForSelectedYear.pending > 0 && (
+                  <div>
+                    <span className="text-amber-700 block">Menunggu</span>
+                    <strong className="text-sm font-mono-tabular text-amber-700">{cutiQuotaForSelectedYear.pending} hr</strong>
+                  </div>
+                )}
                 <div>
-                  <span className="text-[#6B7280] block">Sisa Cuti</span>
-                  <strong className="text-sm font-mono-tabular text-[#093275]">{summaryStats.sisaCuti} hr</strong>
+                  <span className="text-[#6B7280] block">Sisa Kuota</span>
+                  <strong className="text-sm font-mono-tabular text-[#093275]">{cutiQuotaForSelectedYear.sisa} hr</strong>
                 </div>
               </div>
 

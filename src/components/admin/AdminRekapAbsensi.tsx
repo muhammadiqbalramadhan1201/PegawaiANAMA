@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Download, RefreshCw } from 'lucide-react';
+import { Download, FileSpreadsheet, RefreshCw } from 'lucide-react';
+import { downloadCsvFile } from '../../lib/exportCsv';
 import { downloadRekapAbsensiPdf } from '../../lib/pdf';
 import {
   formatTanggalID,
@@ -265,6 +266,29 @@ export const AdminRekapAbsensi: React.FC<AdminRekapAbsensiProps> = ({
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              downloadCsvFile(
+                `rekap_absensi_${tahun}_${String(bulan).padStart(2, '0')}.csv`,
+                ['Nama Pegawai', 'Jabatan', ...dates.map((d) => `${d.slice(8, 10)} (${getDayShortLabelID(d)})`), 'Total Hadir'],
+                rows.map((r) => [
+                  r.staff.namaLengkap,
+                  r.staff.jabatan,
+                  ...r.cells.map((c) =>
+                    c.code === 'H' || c.code === 'T' || c.code === 'HL'
+                      ? `${c.code} (${c.checkIn}-${c.checkOut})`
+                      : c.code
+                  ),
+                  r.totalHadir,
+                ])
+              )
+            }
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs font-semibold hover:bg-emerald-100 whitespace-nowrap"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            Export CSV
           </button>
           <button
             type="button"

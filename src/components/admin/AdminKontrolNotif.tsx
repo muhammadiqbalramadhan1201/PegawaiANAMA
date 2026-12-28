@@ -17,6 +17,7 @@ import {
   getNotificationControlsAdmin,
   processScheduledNotificationsNow,
   saveNotificationControlsAdmin,
+  sendAttendanceReminderNow,
 } from '../../lib/apiService';
 import { formatTanggalID, getJakartaDateParts } from '../../lib/utils';
 import type {
@@ -74,6 +75,7 @@ export const AdminKontrolNotif: React.FC<AdminKontrolNotifProps> = ({ staffList,
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [processingQueue, setProcessingQueue] = useState(false);
+  const [remindingMode, setRemindingMode] = useState<string | null>(null);
 
   // Custom notification composer
   const [customTitle, setCustomTitle] = useState('');
@@ -774,6 +776,55 @@ export const AdminKontrolNotif: React.FC<AdminKontrolNotifProps> = ({ staffList,
           )}
         </section>
       </div>
+
+      {/* Quick Attendance Reminder Card */}
+      <section className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
+        <div>
+          <h3 className="text-sm font-bold text-[#1F2937] flex items-center gap-2">
+            <Clock className="w-4 h-4 text-[#093275]" /> Pengingat Absensi Hari Ini
+          </h3>
+          <p className="text-[#6B7280] mt-0.5">
+            Kirim notifikasi &amp; push otomatis khusus ke pegawai terjadwal yang belum Check In atau belum Check Out hari ini (izin, cuti, dan hari libur dilewati).
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2 shrink-0">
+          {([
+            ['check_in', 'Belum Check In'],
+            ['check_out', 'Belum Check Out'],
+            ['both', 'Keduanya'],
+          ] as const).map(([mode, lbl]) => (
+            <button
+              key={mode}
+              type="button"
+              disabled={remindingMode !== null}
+              onClick={async () => {
+                setRemindingMode(mode);
+                try {
+                  const res = await sendAttendanceReminderNow(mode);
+                  onFeedback(
+                    'ok',
+                    res.checkInCount === 0 && res.checkOutCount === 0
+                      ? 'Semua pegawai terjadwal sudah melengkapi absensi hari ini.'
+                      : `Pengingat terkirim: ${res.checkInCount} belum Check In, ${res.checkOutCount} belum Check Out.`
+                  );
+                } catch (err) {
+                  onFeedback('err', err instanceof Error ? err.message : 'Gagal mengirim pengingat absensi.');
+                } finally {
+                  setRemindingMode(null);
+                }
+              }}
+              className={`px-3.5 py-2 rounded-xl font-bold inline-flex items-center gap-1.5 disabled:opacity-50 ${
+                mode === 'both'
+                  ? 'bg-[#093275] text-white hover:bg-[#062152]'
+                  : 'border border-slate-300 bg-slate-50 text-[#1F2937] hover:bg-slate-100'
+              }`}
+            >
+              <Send className="w-3.5 h-3.5" />
+              {remindingMode === mode ? 'Mengirim...' : lbl}
+            </button>
+          ))}
+        </div>
+      </section>
 
       {/* Bottom Save */}
       <div className="flex justify-end">

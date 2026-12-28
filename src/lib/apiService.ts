@@ -1090,3 +1090,42 @@ export async function submitIzinKeluar(params: {
 export async function deleteIzinKeluar(id: string): Promise<void> {
   await apiDelete(`/api/kinerja/izin-keluar/${encodeURIComponent(id)}`);
 }
+
+// ============================================================
+// PAYROLL PERIOD LOCKS, BACKUP/RESTORE & ATTENDANCE REMINDER
+// ============================================================
+
+export async function getPayrollLocks(): Promise<{ lockedKeys: string[] }> {
+  return apiGet('/api/payroll/locks', { noStore: true });
+}
+
+export async function setPayrollLock(
+  bulan: number,
+  tahun: number,
+  locked: boolean
+): Promise<{ ok: boolean; lockedKeys: string[] }> {
+  return apiPost('/api/payroll/locks', { bulan, tahun, locked });
+}
+
+export async function fetchAdminBackup(): Promise<{
+  version: number;
+  exportedAt: string;
+  exportedBy: string;
+  data: Record<string, Record<string, unknown>[]>;
+}> {
+  return apiGet('/api/admin/backup', { noStore: true });
+}
+
+export async function restoreAdminBackup(data: Record<string, Record<string, unknown>[]>): Promise<{
+  ok: boolean;
+  totalInserted: number;
+  summary: Record<string, { inserted: number; skipped: number }>;
+}> {
+  return apiPost('/api/admin/restore', { data });
+}
+
+export async function sendAttendanceReminderNow(
+  mode: 'check_in' | 'check_out' | 'both'
+): Promise<{ ok: boolean; checkInCount: number; checkOutCount: number }> {
+  return apiPost('/api/notifications/remind-attendance', { mode });
+}

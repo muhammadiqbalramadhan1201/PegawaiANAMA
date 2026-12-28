@@ -760,6 +760,7 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
             attendanceList={attendanceList}
             izinList={izinList}
             cutiList={cutiList}
+            tanggalPentingList={dashboardSummary?.tanggalPenting || []}
             onFeedback={handleFeedback}
           />
         )}
@@ -819,6 +820,9 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
             waSettings={waSettings}
             staffList={staffList}
             geofences={geofences}
+            attendanceList={attendanceList}
+            payrollList={payrollList}
+            activities={activities}
             onRefresh={loadAllData}
             onFeedback={handleFeedback}
           />

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Building2,
   CheckCircle2,
@@ -8,16 +8,24 @@ import {
   EyeOff,
   FileSpreadsheet,
   FileUp,
+  HardDriveDownload,
+  History,
   KeyRound,
   MapPin,
   MessageSquare,
   Plus,
+  RefreshCw,
+  Search,
   Send,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import {
   apiGet,
+  fetchAdminBackup,
   importAttendanceBatch,
+  listAuditLogs,
+  restoreAdminBackup,
   saveActivity,
   saveGeofence,
   savePayrollBatch,
@@ -27,6 +35,7 @@ import {
   triggerWhatsAppNotification,
   uploadStaffDocument,
 } from '../../lib/apiService';
+import { downloadCsvFile } from '../../lib/exportCsv';
 import {
   computePayrollTotal,
   createDefaultSchedule,
@@ -38,16 +47,19 @@ import {
   sanitizeId,
 } from '../../lib/utils';
 import type {
+  Activity,
   AttendanceRecord,
+  AuditLog,
   GeofenceLocation,
   JenisPegawai,
+  PayrollRecord,
   SchoolSettings,
   StaffProfile,
   WhatsAppSettings,
 } from '../../types/app';
 import { AdminLokasiAbsensi } from './AdminLokasiAbsensi';
 
-type MasterTab = 'lokasi' | 'sekolah_wa' | 'csv';
+type MasterTab = 'lokasi' | 'sekolah_wa' | 'csv' | 'backup' | 'audit';
 
 type CsvDataset = 'pegawai' | 'lokasi' | 'absensi' | 'payroll' | 'kegiatan';
 
@@ -56,6 +68,9 @@ interface AdminMasterDataProps {
   waSettings: WhatsAppSettings;
   staffList: StaffProfile[];
   geofences: GeofenceLocation[];
+  attendanceList?: AttendanceRecord[];
+  payrollList?: PayrollRecord[];
+  activities?: Activity[];
   onRefresh: () => Promise<void>;
   onFeedback: (type: 'ok' | 'err', text: string) => void;
 }
@@ -156,6 +171,9 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
   waSettings,
   staffList,
   geofences,
+  attendanceList = [],
+  payrollList = [],
+  activities = [],
   onRefresh,
   onFeedback,
 }) => {
@@ -189,6 +207,129 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
   const [csvText, setCsvText] = useState('');
   const [csvImporting, setCsvImporting] = useState(false);
   const [csvResult, setCsvResult] = useState<{ imported: number; skipped: number; errors: string[] } | null>(null);
+
+  // Backup & Restore state
+  const [downloadingBackup, setDownloadingBackup] = useState(false);
+  const [restoreData, setRestoreData] = useState<Record<string, Record<string, unknown>[]> | null>(null);
+  const [restoreFileName, setRestoreFileName] = useState('');
+  const [restoring, setRestoring] = useState(false);
+  const [restoreResult, setRestoreResult] = useState<{
+    totalInserted: number;
+    summary: Record<string, { inserted: number; skipped: number }>;
+  } | null>(null);
+
+  // Audit Log state
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditSearch, setAuditSearch] = useState('');
+
+  const loadAuditLogs = useCallback(async () => {
+    setAuditLoading(true);
+    try {
+      const list = await listAuditLogs();
+      setAuditLogs(list);
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal memuat riwayat aktivitas admin.');
+    } finally {
+      setAuditLoading(false);
+    }
+  }, [onFeedback]);
+
+  useEffect(() => {
+    if (subTab === 'audit') {
+      void loadAuditLogs();
+    }
+  }, [subTab, loadAuditLogs]);
+
+  const filteredAuditLogs = useMemo(() => {
+    const q = auditSearch.trim().toLowerCase();
+    if (!q) return auditLogs;
+    return auditLogs.filter((l) =>
+      `${l.action} ${l.actorEmail} ${l.actorRole} ${l.targetCollection} ${l.targetId} ${l.summary}`
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [auditLogs, auditSearch]);
+
+  const handleExportDatasetCsv = () => {
+    const dateStamp = getJakartaDateParts().isoDate;
+    if (csvDataset === 'pegawai') {
+      downloadCsvFile(
+        `data_pegawai_${dateStamp}.csv`,
+        ['namaLengkap', 'username', 'email', 'noWa', 'niy', 'jabatan', 'jenisPegawai', 'statusPegawai', 'tanggalMulaiBekerja', 'namaBank', 'noRekening', 'cutiJatahTahunan'],
+        staffList.map((s) => [
+          s.namaLengkap, s.username, s.email, s.noWa, s.niy, s.jabatan, s.jenisPegawai,
+          s.statusPegawai, s.tanggalMulaiBekerja, s.namaBank, s.noRekening, s.cutiJatahTahunan,
+        ])
+      );
+    } else if (csvDataset === 'lokasi') {
+      downloadCsvFile(
+        `data_lokasi_${dateStamp}.csv`,
+        ['namaLokasi', 'alamat', 'latitude', 'longitude', 'radiusMeter', 'cakupan', 'status'],
+        geofences.map((g) => [g.namaLokasi, g.alamat, g.latitude, g.longitude, g.radiusMeter, g.cakupan, g.status])
+      );
+    } else if (csvDataset === 'absensi') {
+      downloadCsvFile(
+        `data_absensi_${dateStamp}.csv`,
+        ['staffNama', 'tanggal', 'jamCheckIn', 'jamCheckOut', 'statusMasuk', 'statusPulang', 'statusHari', 'lokasiMasukNama'],
+        attendanceList.map((a) => [
+          a.staffNama, a.tanggal, a.jamCheckIn, a.jamCheckOut, a.statusMasuk, a.statusPulang, a.statusHari, a.lokasiMasukNama,
+        ])
+      );
+    } else if (csvDataset === 'payroll') {
+      downloadCsvFile(
+        `data_payroll_${dateStamp}.csv`,
+        ['nama', 'email', 'bulan', 'tahun', 'gajiPokok', 'tarifKehadiran', 'jumlahTepatWaktu', 'tunjanganPendidikan', 'tunjanganJabatan', 'kasbon', 'fasilitasNonTunai', 'totalMukafaah', 'statusPayroll'],
+        payrollList.map((p) => [
+          p.nama, p.email, p.bulan, p.tahun, p.gajiPokok, p.tarifKehadiran, p.jumlahTepatWaktu,
+          p.tunjanganPendidikan, p.tunjanganJabatan, p.kasbon, p.fasilitasNonTunai, p.totalMukafaah, p.statusPayroll,
+        ])
+      );
+    } else {
+      downloadCsvFile(
+        `data_kegiatan_${dateStamp}.csv`,
+        ['namaKegiatan', 'lokasi', 'tanggal', 'jamMulai', 'jamSelesai', 'tahunAjaran'],
+        activities.map((a) => [a.namaKegiatan, a.lokasi, a.tanggal, a.jamMulai, a.jamSelesai, a.tahunAjaran])
+      );
+    }
+    onFeedback('ok', `Data ${CSV_DATASET_LABELS[csvDataset]} berhasil diekspor ke CSV.`);
+  };
+
+  const handleDownloadBackup = async () => {
+    setDownloadingBackup(true);
+    try {
+      const payload = await fetchAdminBackup();
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `backup_pegawaiman_${getJakartaDateParts().isoDate}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      onFeedback('ok', 'Cadangan penuh data berhasil diunduh.');
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal membuat file cadangan.');
+    } finally {
+      setDownloadingBackup(false);
+    }
+  };
+
+  const handleRunRestore = async () => {
+    if (!restoreData) return;
+    setRestoring(true);
+    try {
+      const res = await restoreAdminBackup(restoreData);
+      setRestoreResult({ totalInserted: res.totalInserted, summary: res.summary });
+      await onRefresh();
+      onFeedback('ok', `Pemulihan selesai: ${res.totalInserted} baris data baru berhasil digabungkan.`);
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal memulihkan data dari cadangan.');
+    } finally {
+      setRestoring(false);
+    }
+  };
 
   useEffect(() => {
     setNamaSekolah(school.namaSekolah);
@@ -596,11 +737,13 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-2.5">
         {[
           { key: 'lokasi' as const, label: 'Lokasi Valid Absensi', sub: `${geofences.length} Titik GPS`, icon: MapPin },
           { key: 'sekolah_wa' as const, label: 'Sekolah & WA', sub: 'Logo & Fonnte', icon: Building2 },
-          { key: 'csv' as const, label: 'Migrasi CSV', sub: 'Impor Aman', icon: FileSpreadsheet },
+          { key: 'csv' as const, label: 'Impor / Ekspor CSV', sub: 'Excel & Migrasi', icon: FileSpreadsheet },
+          { key: 'backup' as const, label: 'Backup & Restore', sub: 'Cadangan JSON', icon: HardDriveDownload },
+          { key: 'audit' as const, label: 'Riwayat Aktivitas', sub: 'Audit Log Admin', icon: History },
         ].map((item) => {
           const Icon = item.icon;
           const active = subTab === item.key;
@@ -845,13 +988,22 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
                 Impor data awal pegawai, lokasi, absensi, payroll, atau kegiatan tanpa menimpa data yang sudah ada.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={downloadCsvTemplate}
-              className="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-            >
-              <Download className="w-3.5 h-3.5 text-[#093275]" /> Unduh Template CSV ({CSV_DATASET_LABELS[csvDataset]})
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={handleExportDatasetCsv}
+                className="px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" /> Ekspor CSV ({CSV_DATASET_LABELS[csvDataset]})
+              </button>
+              <button
+                type="button"
+                onClick={downloadCsvTemplate}
+                className="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              >
+                <Download className="w-3.5 h-3.5 text-[#093275]" /> Unduh Template CSV
+              </button>
+            </div>
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -935,6 +1087,185 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
                 Hasil Impor: <strong>{csvResult.imported}</strong> data berhasil masuk,{' '}
                 <strong>{csvResult.skipped}</strong> dilewati.
               </span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {subTab === 'backup' && (
+        <div className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4 text-xs">
+          <div>
+            <h3 className="text-base font-bold text-[#1F2937]">Backup & Restore Data</h3>
+            <p className="text-xs text-[#6B7280]">
+              Unduh cadangan penuh seluruh data operasional (tanpa password & sesi login) dalam format JSON, atau pulihkan dengan mode gabung aman tanpa menghapus data yang sudah ada.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50 space-y-3">
+              <div className="font-bold text-sm text-[#1F2937] flex items-center gap-2">
+                <HardDriveDownload className="w-4 h-4 text-[#093275]" /> Unduh Backup Penuh
+              </div>
+              <p className="text-[#6B7280]">
+                Mencakup data pegawai (profil & tarif default), lokasi GPS, absensi, izin, cuti, penggajian, TTD gaji, kegiatan, jurnal mengajar, koreksi resume, tanggal penting, dan pengumuman.
+              </p>
+              <button
+                type="button"
+                disabled={downloadingBackup}
+                onClick={() => void handleDownloadBackup()}
+                className="px-4 py-2.5 rounded-xl bg-[#093275] hover:bg-[#062152] text-white font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <Download className="w-4 h-4" />
+                {downloadingBackup ? 'Menyiapkan Backup...' : 'Download File Backup (.json)'}
+              </button>
+            </div>
+
+            <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50 space-y-3">
+              <div className="font-bold text-sm text-[#1F2937] flex items-center gap-2">
+                <Upload className="w-4 h-4 text-emerald-700" /> Restore Data (Gabung Aman)
+              </div>
+              <p className="text-[#6B7280]">
+                Pilih file backup <code>.json</code>. Baris dengan ID yang sudah ada akan dilewati sehingga tidak merusak akun admin maupun data aktif.
+              </p>
+              <label className="px-4 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[#093275] font-semibold cursor-pointer inline-flex items-center gap-1.5">
+                <FileUp className="w-3.5 h-3.5" /> Pilih File Backup .JSON
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    setRestoreFileName(file.name);
+                    setRestoreResult(null);
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      try {
+                        const parsed = JSON.parse(String(reader.result || '{}')) as {
+                          data?: Record<string, Record<string, unknown>[]>;
+                        };
+                        if (!parsed?.data || typeof parsed.data !== 'object') {
+                          setRestoreData(null);
+                          onFeedback('err', 'Struktur file backup JSON tidak valid.');
+                          return;
+                        }
+                        setRestoreData(parsed.data);
+                      } catch {
+                        setRestoreData(null);
+                        onFeedback('err', 'Gagal membaca file backup JSON.');
+                      }
+                    };
+                    reader.readAsText(file);
+                  }}
+                />
+              </label>
+
+              {restoreData && (
+                <div className="p-3 rounded-xl bg-white border border-slate-200 space-y-2">
+                  <div className="font-bold text-[#1F2937]">Pratinjau: {restoreFileName}</div>
+                  <div className="grid grid-cols-2 gap-1 text-[11px] text-[#6B7280]">
+                    {Object.entries(restoreData)
+                      .filter(([, arr]) => Array.isArray(arr) && arr.length > 0)
+                      .map(([k, arr]) => (
+                        <div key={k}>
+                          {k}: <strong className="text-[#1F2937]">{arr.length}</strong> baris
+                        </div>
+                      ))}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={restoring}
+                    onClick={() => void handleRunRestore()}
+                    className="w-full px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold disabled:opacity-50"
+                  >
+                    {restoring ? 'Memulihkan...' : 'Konfirmasi Restore Aman'}
+                  </button>
+                </div>
+              )}
+
+              {restoreResult && (
+                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 space-y-1">
+                  <div className="font-bold">Berhasil memulihkan {restoreResult.totalInserted} baris data baru.</div>
+                  <div className="text-[11px] flex flex-wrap gap-x-3 gap-y-0.5">
+                    {Object.entries(restoreResult.summary).map(([tbl, st]) => (
+                      <span key={tbl}>
+                        {tbl}: +{st.inserted} (lewati {st.skipped})
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {subTab === 'audit' && (
+        <div className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4 text-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-base font-bold text-[#1F2937]">Riwayat Aktivitas Admin (Audit Log)</h3>
+              <p className="text-xs text-[#6B7280]">
+                Catatan 300 aksi penting terakhir seperti perubahan gaji, kunci periode, koreksi absensi, backup, dan reset akun.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-[#6B7280] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={auditSearch}
+                  onChange={(e) => setAuditSearch(e.target.value)}
+                  placeholder="Cari aksi / pelaku..."
+                  className="pl-8 pr-3 py-2 rounded-xl border border-slate-300 text-xs w-48"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={auditLoading}
+                onClick={() => void loadAuditLogs()}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 font-semibold hover:bg-slate-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${auditLoading ? 'animate-spin' : ''}`} />
+                Refresh
+              </button>
+            </div>
+          </div>
+
+          {auditLoading && auditLogs.length === 0 ? (
+            <p className="text-center text-[#6B7280] py-8">Memuat riwayat aktivitas...</p>
+          ) : filteredAuditLogs.length === 0 ? (
+            <p className="text-center text-[#6B7280] py-8">Belum ada catatan aktivitas yang cocok.</p>
+          ) : (
+            <div className="overflow-x-auto border border-slate-200 rounded-2xl">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-[#093275] text-white">
+                  <tr>
+                    <th className="py-2.5 px-3">Waktu</th>
+                    <th className="py-2.5 px-3">Pelaku</th>
+                    <th className="py-2.5 px-3">Aksi</th>
+                    <th className="py-2.5 px-3">Ringkasan</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredAuditLogs.map((log) => (
+                    <tr key={log.id} className="hover:bg-slate-50">
+                      <td className="py-2.5 px-3 font-mono-tabular whitespace-nowrap text-[#6B7280]">
+                        {String(log.createdAt || '').slice(0, 19).replace('T', ' ')}
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap font-semibold text-[#1F2937]">
+                        {log.actorEmail || '-'}
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <span className="px-2 py-0.5 rounded-lg bg-blue-50 border border-blue-200 text-[#093275] font-bold text-[10px]">
+                          {log.action}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 text-[#374151]">{log.summary}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
         </div>

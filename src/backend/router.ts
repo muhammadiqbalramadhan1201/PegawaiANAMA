@@ -64,6 +64,7 @@ import {
   formatTanggalID,
   formatTanggalRentangID,
   generateId,
+  getDayKeyFromIsoDate,
   getEffectiveStatusMasuk,
   hasActivityStarted,
   haversineDistanceMeters,
@@ -2989,20 +2990,25 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       const cutiYear = String(body.tanggalMulai).slice(0, 4);
       const usedRow = await db
         .prepare(
-          `SELECT COALESCE(SUM(jumlahHari), 0) AS total
+          `SELECT
+             COALESCE(SUM(CASE WHEN statusAkhir = 'DISETUJUI' THEN jumlahHari ELSE 0 END), 0) AS approvedTotal,
+             COALESCE(SUM(CASE WHEN statusAkhir = 'MENUNGGU' THEN jumlahHari ELSE 0 END), 0) AS pendingTotal
            FROM cutiRequests
-           WHERE staffId = ? AND statusAkhir = 'DISETUJUI' AND jenisCuti = 'Cuti Tahunan' AND substr(tanggalMulai, 1, 4) = ?`
+           WHERE staffId = ? AND statusAkhir IN ('DISETUJUI', 'MENUNGGU') AND jenisCuti = 'Cuti Tahunan' AND substr(tanggalMulai, 1, 4) = ?`
         )
         .bind(currentStaff.id, cutiYear)
-        .first<{ total?: number }>();
+        .first<{ approvedTotal?: number; pendingTotal?: number }>();
       const jatahCuti = Number.isFinite(Number(currentStaff.cutiJatahTahunan))
         ? Math.max(0, Math.floor(Number(currentStaff.cutiJatahTahunan)))
         : 12;
-      const terpakai = Number(usedRow?.total ?? 0);
-      const sisaCuti = Math.max(0, jatahCuti - terpakai);
+      const terpakai = Number(usedRow?.approvedTotal ?? 0);
+      const menunggu = Number(usedRow?.pendingTotal ?? 0);
+      const sisaCuti = Math.max(0, jatahCuti - terpakai - menunggu);
       if (reqDays > sisaCuti) {
         return errorResponse(
-          `Pengajuan ${reqDays} hari melebihi sisa jatah cuti tahunan Anda (${sisaCuti} hari dari jatah ${jatahCuti} hari).`,
+          menunggu > 0
+            ? `Pengajuan ${reqDays} hari melebihi sisa kuota cuti tahunan ${cutiYear} (${sisaCuti} hari tersisa; ${terpakai} disetujui, ${menunggu} masih menunggu dari jatah ${jatahCuti} hari).`
+            : `Pengajuan ${reqDays} hari melebihi sisa jatah cuti tahunan ${cutiYear} Anda (${sisaCuti} hari dari jatah ${jatahCuti} hari).`,
           400
         );
       }
@@ -3092,6 +3098,34 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     const body = await readJson<{ decision?: 'DISETUJUI' | 'DITOLAK'; catatanAdmin?: string }>(request);
     if (body.decision !== 'DISETUJUI' && body.decision !== 'DITOLAK') {
       return errorResponse('Keputusan harus DISETUJUI atau DITOLAK.');
+    }
+
+    if (body.decision === 'DISETUJUI' && String(existing.jenisCuti || '').trim() === 'Cuti Tahunan') {
+      const cutiYear = String(existing.tanggalMulai || '').slice(0, 4);
+      const targetStaff = await db
+        .prepare('SELECT cutiJatahTahunan FROM staff WHERE id = ? LIMIT 1')
+        .bind(String(existing.staffId))
+        .first<{ cutiJatahTahunan?: number }>();
+      const usedRow = await db
+        .prepare(
+          `SELECT COALESCE(SUM(jumlahHari), 0) AS total
+           FROM cutiRequests
+           WHERE staffId = ? AND id != ? AND statusAkhir = 'DISETUJUI' AND jenisCuti = 'Cuti Tahunan' AND substr(tanggalMulai, 1, 4) = ?`
+        )
+        .bind(String(existing.staffId), id, cutiYear)
+        .first<{ total?: number }>();
+      const jatahCuti = Number.isFinite(Number(targetStaff?.cutiJatahTahunan))
+        ? Math.max(0, Math.floor(Number(targetStaff?.cutiJatahTahunan)))
+        : 12;
+      const terpakai = Number(usedRow?.total ?? 0);
+      const sisaCuti = Math.max(0, jatahCuti - terpakai);
+      const reqDays = Number(existing.jumlahHari ?? 0);
+      if (reqDays > sisaCuti) {
+        return errorResponse(
+          `Tidak dapat menyetujui: pengajuan ${reqDays} hari melebihi sisa kuota cuti tahunan ${cutiYear} pegawai (${sisaCuti} hari dari jatah ${jatahCuti} hari).`,
+          400
+        );
+      }
     }
 
     const now = getJakartaNow();
@@ -3376,6 +3410,33 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         : statusKepalaUnit === 'DISETUJUI' && statusAdmin === 'DISETUJUI'
           ? 'DISETUJUI'
           : 'MENUNGGU';
+    if (statusAkhir === 'DISETUJUI' && jenisCuti === 'Cuti Tahunan') {
+      const cutiYear = tanggalMulai.slice(0, 4);
+      const targetStaff = await db
+        .prepare('SELECT cutiJatahTahunan FROM staff WHERE id = ? LIMIT 1')
+        .bind(String(existing.staffId))
+        .first<{ cutiJatahTahunan?: number }>();
+      const usedRow = await db
+        .prepare(
+          `SELECT COALESCE(SUM(jumlahHari), 0) AS total
+           FROM cutiRequests
+           WHERE staffId = ? AND id != ? AND statusAkhir = 'DISETUJUI' AND jenisCuti = 'Cuti Tahunan' AND substr(tanggalMulai, 1, 4) = ?`
+        )
+        .bind(String(existing.staffId), id, cutiYear)
+        .first<{ total?: number }>();
+      const jatahCuti = Number.isFinite(Number(targetStaff?.cutiJatahTahunan))
+        ? Math.max(0, Math.floor(Number(targetStaff?.cutiJatahTahunan)))
+        : 12;
+      const terpakai = Number(usedRow?.total ?? 0);
+      const sisaCuti = Math.max(0, jatahCuti - terpakai);
+      if (jumlahHari > sisaCuti) {
+        return errorResponse(
+          `Tidak dapat menyimpan: ${jumlahHari} hari melebihi sisa kuota cuti tahunan ${cutiYear} pegawai (${sisaCuti} hari dari jatah ${jatahCuti} hari).`,
+          400
+        );
+      }
+    }
+
     const catatanAdmin = String(body.catatanAdmin ?? existing.catatanAdmin ?? '').trim().slice(0, 300);
     const nowIso = new Date().toISOString();
 
@@ -3446,12 +3507,57 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     return jsonResponse(res.results.map(mapPayrollRow));
   }
 
+  if (method === 'GET' && path === '/api/payroll/locks') {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const lockDoc = await getSettingDoc<{ lockedKeys?: string[] }>(db, 'payroll_locks', { lockedKeys: [] });
+    return jsonResponse({ lockedKeys: Array.isArray(lockDoc.lockedKeys) ? lockDoc.lockedKeys : [] });
+  }
+
+  if (method === 'POST' && path === '/api/payroll/locks') {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const body = await readJson<{ bulan?: number; tahun?: number; locked?: boolean }>(request);
+    const bulan = Number(body.bulan);
+    const tahun = Number(body.tahun);
+    if (!Number.isFinite(bulan) || bulan < 1 || bulan > 12 || !Number.isFinite(tahun) || tahun < 2020) {
+      return errorResponse('Periode payroll tidak valid.');
+    }
+    const key = `${tahun}-${bulan}`;
+    const lockDoc = await getSettingDoc<{ lockedKeys?: string[] }>(db, 'payroll_locks', { lockedKeys: [] });
+    const nextSet = new Set<string>(Array.isArray(lockDoc.lockedKeys) ? lockDoc.lockedKeys : []);
+    if (body.locked) nextSet.add(key);
+    else nextSet.delete(key);
+    const lockedKeys = Array.from(nextSet).sort();
+    await db
+      .prepare('INSERT OR REPLACE INTO settings (id, dataJson, updatedAt, updatedBy) VALUES (?, ?, ?, ?)')
+      .bind('payroll_locks', JSON.stringify({ lockedKeys }), new Date().toISOString(), currentStaff.id)
+      .run();
+    await writeAudit(
+      db,
+      currentStaff,
+      body.locked ? 'LOCK_PAYROLL_PERIOD' : 'UNLOCK_PAYROLL_PERIOD',
+      'payroll',
+      key,
+      `${body.locked ? 'Mengunci' : 'Membuka kunci'} periode payroll ${NAMA_BULAN[bulan - 1] || bulan} ${tahun}.`
+    );
+    return jsonResponse({ ok: true, lockedKeys });
+  }
+
   if (method === 'POST' && path === '/api/payroll/batch') {
     if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
     const body = await readJson<{ records?: PayrollRecord[]; publish?: boolean }>(request);
     const records = Array.isArray(body.records) ? body.records : [];
     const publish = Boolean(body.publish);
     if (records.length === 0) return jsonResponse({ ok: true, count: 0 });
+
+    const lockDoc = await getSettingDoc<{ lockedKeys?: string[] }>(db, 'payroll_locks', { lockedKeys: [] });
+    const lockedKeys = new Set<string>(Array.isArray(lockDoc.lockedKeys) ? lockDoc.lockedKeys : []);
+    const blockedPeriod = records.find((r) => lockedKeys.has(`${Number(r.tahun)}-${Number(r.bulan)}`));
+    if (blockedPeriod) {
+      return errorResponse(
+        `Periode payroll ${NAMA_BULAN[Number(blockedPeriod.bulan) - 1] || blockedPeriod.bulan} ${blockedPeriod.tahun} sedang dikunci. Buka kunci terlebih dahulu sebelum mengubah data.`,
+        400
+      );
+    }
 
     const now = getJakartaNow();
     const nowIso = new Date().toISOString();
@@ -4273,8 +4379,199 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
 
   if (method === 'GET' && path === '/api/audit-logs') {
     if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
-    const res = await db.prepare('SELECT * FROM auditLogs ORDER BY createdAt DESC LIMIT 100').all<Record<string, unknown>>();
+    const res = await db.prepare('SELECT * FROM auditLogs ORDER BY createdAt DESC LIMIT 300').all<Record<string, unknown>>();
     return jsonResponse(res.results as unknown as AuditLog[]);
+  }
+
+  // --- Safe Backup & Non-Destructive Merge Restore (Admin only) ---
+  if (method === 'GET' && path === '/api/admin/backup') {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const [
+      staffRows,
+      geofencesRows,
+      attendanceRows,
+      izinRows,
+      cutiRows,
+      payrollRows,
+      payrollSigRows,
+      activitiesRows,
+      activityActionsRows,
+      journalsRows,
+      resumeCorrRows,
+      tanggalPentingRows,
+      pengumumanRows,
+      settingsRows,
+    ] = await Promise.all([
+      db.prepare(`SELECT id, uid, username, namaLengkap, email, noWa, niy, tempatLahir, tanggalLahir, alamatRumah,
+        pendidikanTerakhir, jabatan, jenisPegawai, statusPegawai, statusAkun, role, isKepalaUnit,
+        tanggalMulaiBekerja, tanggalAkhirKontrak, statusKontrak, dokumenSpkUrl, dokumenPedomanUrl,
+        dokumenPendukungUrl, fotoProfilUrl, jadwalKerjaJson, noRekening, namaBank, catatanProfil,
+        cutiJatahTahunan, gajiPokokDefault, tunjanganPendidikanDefault, tunjanganJabatanDefault,
+        tarifKehadiranDefault, tarifFreelanceDefault, tarifLemburDefault, fasilitasNonTunaiDefault,
+        allowedGeofenceIdsJson, createdAt, updatedAt FROM staff`).all<Record<string, unknown>>(),
+      db.prepare('SELECT * FROM geofences').all<Record<string, unknown>>(),
+      db.prepare('SELECT * FROM attendance').all<Record<string, unknown>>(),
+      db.prepare('SELECT * FROM izinRequests').all<Record<string, unknown>>(),
+      db.prepare('SELECT * FROM cutiRequests').all<Record<string, unknown>>(),
+      db.prepare('SELECT * FROM payroll').all<Record<string, unknown>>(),
+      db.prepare('SELECT * FROM payrollSignatures').all<Record<string, unknown>>(),
+      db.prepare('SELECT * FROM activities').all<Record<string, unknown>>(),
+      db.prepare('SELECT * FROM activityActions').all<Record<string, unknown>>(),
+      db.prepare('SELECT * FROM teachingJournals').all<Record<string, unknown>>(),
+      db.prepare('SELECT * FROM resumeCorrections').all<Record<string, unknown>>(),
+      db.prepare('SELECT * FROM tanggalPenting').all<Record<string, unknown>>(),
+      db.prepare('SELECT * FROM pengumuman').all<Record<string, unknown>>(),
+      db.prepare("SELECT id, dataJson, updatedAt, updatedBy FROM settings WHERE id IN ('school', 'payroll_locks', 'notifications')").all<Record<string, unknown>>(),
+    ]);
+
+    await writeAudit(
+      db,
+      currentStaff,
+      'BACKUP_EXPORT',
+      'backup',
+      'full',
+      'Mengunduh cadangan penuh data aplikasi (tanpa kredensial & sesi).'
+    );
+
+    return jsonResponse({
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      exportedBy: currentStaff.username,
+      data: {
+        staff: staffRows.results || [],
+        geofences: geofencesRows.results || [],
+        attendance: attendanceRows.results || [],
+        izinRequests: izinRows.results || [],
+        cutiRequests: cutiRows.results || [],
+        payroll: payrollRows.results || [],
+        payrollSignatures: payrollSigRows.results || [],
+        activities: activitiesRows.results || [],
+        activityActions: activityActionsRows.results || [],
+        teachingJournals: journalsRows.results || [],
+        resumeCorrections: resumeCorrRows.results || [],
+        tanggalPenting: tanggalPentingRows.results || [],
+        pengumuman: pengumumanRows.results || [],
+        settings: settingsRows.results || [],
+      },
+    });
+  }
+
+  if (method === 'POST' && path === '/api/admin/restore') {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const body = await readJson<{ data?: Record<string, Record<string, unknown>[]> }>(request);
+    if (!body?.data || typeof body.data !== 'object') {
+      return errorResponse('Format file cadangan tidak valid.');
+    }
+
+    const ALLOWED_RESTORE_TABLES: Record<string, string[]> = {
+      geofences: [
+        'id', 'namaLokasi', 'alamat', 'latitude', 'longitude', 'radiusMeter', 'cakupan', 'status',
+        'createdAt', 'updatedAt', 'createdBy', 'updatedBy',
+      ],
+      attendance: [
+        'id', 'staffId', 'staffUid', 'staffNama', 'tanggal', 'jamCheckIn', 'jamCheckOut',
+        'lokasiMasukId', 'lokasiMasukNama', 'lokasiPulangId', 'lokasiPulangNama',
+        'latMasuk', 'lngMasuk', 'akurasiMasukMeter', 'jarakMasukMeter',
+        'latPulang', 'lngPulang', 'akurasiPulangMeter', 'jarakPulangMeter',
+        'statusMasuk', 'statusPulang', 'statusHari', 'alasanTerlambat', 'alasanPulangCepat',
+        'alasanMasukLibur', 'materiPengajaran', 'deviceInfo', 'suspiciousFlag', 'suspiciousReason',
+        'createdAt', 'updatedAt',
+      ],
+      izinRequests: [
+        'id', 'staffId', 'staffUid', 'nama', 'tanggal', 'jenisIzin', 'alasan', 'lampiranUrl',
+        'status', 'catatanAdmin', 'reviewedBy', 'reviewedAt', 'createdAt', 'updatedAt',
+      ],
+      cutiRequests: [
+        'id', 'staffId', 'staffUid', 'nama', 'tanggalMulai', 'tanggalBerakhir', 'jumlahHari',
+        'jenisCuti', 'alasan', 'kepalaUnitId', 'kepalaUnitUid', 'kepalaUnitNama',
+        'penggantiId', 'penggantiNama', 'penggantiNiy', 'penggantiJabatan', 'tugasDilimpahkan',
+        'pernyataanDisetujui', 'lampiranUrl', 'statusKepalaUnit', 'catatanKepalaUnit',
+        'kepalaUnitReviewedBy', 'kepalaUnitReviewedAt', 'statusAdmin', 'catatanAdmin',
+        'adminReviewedBy', 'adminReviewedAt', 'statusAkhir', 'createdAt', 'updatedAt',
+      ],
+      payroll: [
+        'id', 'staffId', 'staffUid', 'nama', 'email', 'pendidikan', 'jabatan', 'bulan', 'tahun',
+        'tahunAjaran', 'periodeLabel', 'waktuKerja', 'jumlahHadir', 'jumlahTepatWaktu',
+        'gajiPokok', 'tarifKehadiran', 'tunjanganKehadiran', 'tunjanganPendidikan',
+        'tunjanganJabatan', 'tarifFreelance', 'jumlahFreelance', 'pengajarFreelance',
+        'kasbon', 'fasilitasNonTunai', 'tarifLembur', 'jumlahLembur', 'lembur', 'totalMukafaah',
+        'noRekening', 'namaBank', 'statusPayroll', 'publishedAt', 'isSigned', 'signedAt',
+        'signatureId', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy',
+      ],
+      activities: [
+        'id', 'namaKegiatan', 'lokasi', 'tanggal', 'jamMulai', 'jamSelesai', 'deskripsi',
+        'targetStaffIdsJson', 'tahunAjaran', 'createdAt', 'updatedAt', 'createdBy',
+      ],
+      activityActions: [
+        'id', 'activityId', 'staffId', 'staffUid', 'staffNama', 'aksi', 'alasan',
+        'signatureDataUrl', 'signedAt', 'createdAt', 'updatedAt',
+      ],
+      teachingJournals: [
+        'id', 'staffId', 'staffUid', 'namaPengajar', 'tanggalMengajar', 'mataPelajaran',
+        'materiPelajaran', 'santriKelas', 'santriAbsen', 'jamMulai', 'jamSelesai',
+        'tahunAjaran', 'createdAt', 'updatedAt',
+      ],
+      resumeCorrections: [
+        'id', 'staffId', 'bulan', 'tahun', 'hadirDelta', 'hDelta', 'tDelta', 'iDelta',
+        'cDelta', 'aDelta', 'alasan', 'updatedBy', 'updatedAt',
+      ],
+      tanggalPenting: [
+        'id', 'namaKegiatan', 'tanggalMulai', 'tanggalSelesai', 'keterangan',
+        'targetStaffIdsJson', 'isLibur', 'statusAktif', 'activityId', 'createdAt', 'updatedAt', 'createdBy',
+      ],
+      pengumuman: [
+        'id', 'judul', 'isi', 'targetStaffIdsJson', 'statusAktif', 'createdAt', 'updatedAt', 'createdBy',
+      ],
+    };
+
+    const summary: Record<string, { inserted: number; skipped: number }> = {};
+    let totalInserted = 0;
+
+    for (const [table, allowedCols] of Object.entries(ALLOWED_RESTORE_TABLES)) {
+      const rows = Array.isArray(body.data[table]) ? body.data[table] : [];
+      if (rows.length === 0) continue;
+      let inserted = 0;
+      let skipped = 0;
+      for (const row of rows) {
+        if (!row || typeof row !== 'object' || !row.id) {
+          skipped++;
+          continue;
+        }
+        const cols = allowedCols.filter((c) => c in row);
+        if (cols.length === 0) {
+          skipped++;
+          continue;
+        }
+        const placeholders = cols.map(() => '?').join(', ');
+        const values = cols.map((c) => (row[c] === undefined ? null : row[c]));
+        try {
+          const res = await db
+            .prepare(`INSERT OR IGNORE INTO ${table} (${cols.join(', ')}) VALUES (${placeholders})`)
+            .bind(...values)
+            .run();
+          if ((res as { meta?: { changes?: number } })?.meta?.changes && Number((res as { meta?: { changes?: number } }).meta?.changes) > 0) {
+            inserted++;
+            totalInserted++;
+          } else {
+            skipped++;
+          }
+        } catch {
+          skipped++;
+        }
+      }
+      summary[table] = { inserted, skipped };
+    }
+
+    await writeAudit(
+      db,
+      currentStaff,
+      'BACKUP_RESTORE',
+      'backup',
+      'merge',
+      `Memulihkan ${totalInserted} baris data baru dari file cadangan (mode gabung aman).`
+    );
+
+    return jsonResponse({ ok: true, totalInserted, summary });
   }
 
   // --- Web Push Notification Subscriptions (No Fonnte required) ---
@@ -4574,6 +4871,107 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     const id = sanitizeId(path.slice('/api/notifications/scheduled/'.length));
     await db.prepare('DELETE FROM scheduledNotifications WHERE id = ?').bind(id).run();
     return jsonResponse({ ok: true });
+  }
+
+  if (method === 'POST' && path === '/api/notifications/remind-attendance') {
+    if (!isAdmin) return errorResponse('Akses khusus Administrator.', 403);
+    const body = await readJson<{ mode?: 'check_in' | 'check_out' | 'both' }>(request);
+    const mode = body.mode === 'check_in' || body.mode === 'check_out' ? body.mode : 'both';
+    const now = getJakartaNow();
+    const todayIso = now.isoDate;
+    const dayKey = getDayKeyFromIsoDate(todayIso);
+
+    const [staffRes, attRes, izinRes, cutiRes, holidayRes] = await Promise.all([
+      db.prepare("SELECT id, namaLengkap, jadwalKerjaJson FROM staff WHERE statusPegawai = 'Aktif' AND statusAkun = 'Aktif'").all<Record<string, unknown>>(),
+      db.prepare('SELECT staffId, jamCheckIn, jamCheckOut FROM attendance WHERE tanggal = ?').bind(todayIso).all<Record<string, unknown>>(),
+      db.prepare("SELECT staffId FROM izinRequests WHERE status = 'DISETUJUI' AND tanggal = ?").bind(todayIso).all<Record<string, unknown>>(),
+      db.prepare("SELECT staffId FROM cutiRequests WHERE statusAkhir = 'DISETUJUI' AND tanggalMulai <= ? AND tanggalBerakhir >= ?").bind(todayIso, todayIso).all<Record<string, unknown>>(),
+      db.prepare("SELECT targetStaffIdsJson FROM tanggalPenting WHERE statusAktif = 'Aktif' AND COALESCE(isLibur, 0) = 1 AND tanggalMulai <= ? AND COALESCE(NULLIF(tanggalSelesai, ''), tanggalMulai) >= ?").bind(todayIso, todayIso).all<Record<string, unknown>>(),
+    ]);
+
+    const izinSet = new Set((izinRes.results || []).map((r) => String(r.staffId)));
+    const cutiSet = new Set((cutiRes.results || []).map((r) => String(r.staffId)));
+    const attByStaff = new Map<string, { jamCheckIn?: string; jamCheckOut?: string }>();
+    for (const r of attRes.results || []) {
+      attByStaff.set(String(r.staffId), {
+        jamCheckIn: String(r.jamCheckIn || ''),
+        jamCheckOut: String(r.jamCheckOut || ''),
+      });
+    }
+    const holidayRules = (holidayRes.results || []).map((r) => {
+      try {
+        const parsed = JSON.parse(String(r.targetStaffIdsJson || '[]'));
+        return Array.isArray(parsed) ? parsed.map(String) : [];
+      } catch {
+        return [] as string[];
+      }
+    });
+
+    const needCheckInIds: string[] = [];
+    const needCheckOutIds: string[] = [];
+
+    for (const s of staffRes.results || []) {
+      const sid = String(s.id);
+      if (izinSet.has(sid) || cutiSet.has(sid)) continue;
+      if (holidayRules.some((targets) => targets.length === 0 || targets.includes(sid))) continue;
+      let sched: WeeklySchedule | null = null;
+      try {
+        sched = JSON.parse(String(s.jadwalKerjaJson || '{}')) as WeeklySchedule;
+      } catch {
+        sched = null;
+      }
+      const daySched = sched?.[dayKey];
+      if (!daySched || !daySched.jamMasuk || !daySched.jamPulang) continue;
+
+      const att = attByStaff.get(sid);
+      if (!att || !att.jamCheckIn) {
+        needCheckInIds.push(sid);
+      } else if (!att.jamCheckOut) {
+        needCheckOutIds.push(sid);
+      }
+    }
+
+    let checkInCount = 0;
+    let checkOutCount = 0;
+
+    if ((mode === 'check_in' || mode === 'both') && needCheckInIds.length > 0) {
+      checkInCount = needCheckInIds.length;
+      await dispatchNotificationEvent(db, env, {
+        category: 'pengingat_absensi',
+        staffIds: needCheckInIds,
+        title: 'Pengingat Check In Absensi',
+        message: `Assalamu'alaikum, hari ini (${formatTanggalID(todayIso)}) Anda belum melakukan Check In. Mohon segera lakukan absensi masuk di aplikasi.`,
+        type: 'WARNING',
+        targetMenu: 'presensi',
+        tag: `remind-in-${todayIso}`,
+        createdBy: currentStaff.id,
+      }).catch(() => {});
+    }
+
+    if ((mode === 'check_out' || mode === 'both') && needCheckOutIds.length > 0) {
+      checkOutCount = needCheckOutIds.length;
+      await dispatchNotificationEvent(db, env, {
+        category: 'pengingat_absensi',
+        staffIds: needCheckOutIds,
+        title: 'Pengingat Check Out Absensi',
+        message: `Assalamu'alaikum, Anda sudah Check In hari ini (${formatTanggalID(todayIso)}) namun belum melakukan Check Out. Jangan lupa absen pulang saat selesai bertugas.`,
+        type: 'WARNING',
+        targetMenu: 'presensi',
+        tag: `remind-out-${todayIso}`,
+        createdBy: currentStaff.id,
+      }).catch(() => {});
+    }
+
+    await writeAudit(
+      db,
+      currentStaff,
+      'SEND_ATTENDANCE_REMINDER',
+      'notifications',
+      todayIso,
+      `Mengirim pengingat absensi (${mode}): ${checkInCount} belum check-in, ${checkOutCount} belum check-out.`
+    );
+
+    return jsonResponse({ ok: true, checkInCount, checkOutCount });
   }
 
   if (path.startsWith('/api/kinerja/')) {

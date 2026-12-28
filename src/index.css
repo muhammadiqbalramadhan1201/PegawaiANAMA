@@ -15,10 +15,10 @@
   }
 
   :root.dark {
-    --page-bg: #090E1A;
-    --card-bg: #111827;
+    --page-bg: #222D3D;
+    --card-bg: #2B394E;
     --text-primary: #F1F5F9;
-    --text-secondary: #94A3B8;
+    --text-secondary: #B4C2D6;
   }
 
   html,
@@ -77,12 +77,12 @@
 }
 
 html.dark .bg-app-pattern {
-  background-color: #090E1A;
+  background-color: #222D3D;
 }
 
 html.dark .bg-app-pattern::before {
-  background-color: #1E293B;
-  opacity: 0.42;
+  background-color: #324157;
+  opacity: 0.45;
 }
 
 /* ==========================================================================
@@ -96,13 +96,13 @@ html.dark {
 
 /* Primary & secondary surfaces */
 html.dark .bg-white:not(.keep-light):not(.keep-light *):not(img):not(canvas):not([class*="bg-white/"]):not(header button.bg-white):not(.bg-\[\#062152\] button.bg-white) {
-  background-color: #111827;
+  background-color: #2B394E;
 }
 
 html.dark .bg-white\/95:not(.keep-light):not(.keep-light *):not(img),
 html.dark .bg-white\/90:not(.keep-light):not(.keep-light *):not(img),
 html.dark .bg-white\/80:not(.keep-light):not(.keep-light *):not(img) {
-  background-color: rgba(17, 24, 39, 0.92);
+  background-color: rgba(43, 57, 78, 0.94);
 }
 
 html.dark .bg-\[\#F7F9FC\]:not(.keep-light):not(.keep-light *),
@@ -111,19 +111,19 @@ html.dark .bg-slate-50\/70:not(.keep-light):not(.keep-light *),
 html.dark .bg-slate-50\/60:not(.keep-light):not(.keep-light *),
 html.dark .bg-slate-50\/50:not(.keep-light):not(.keep-light *),
 html.dark .bg-gray-50:not(.keep-light):not(.keep-light *) {
-  background-color: #182235;
+  background-color: #33435B;
 }
 
 html.dark .bg-slate-100:not(.keep-light):not(.keep-light *),
 html.dark .bg-slate-100\/80:not(.keep-light):not(.keep-light *),
 html.dark .bg-gray-100:not(.keep-light):not(.keep-light *),
 html.dark .bg-\[\#E5E7EB\]:not(.keep-light):not(.keep-light *) {
-  background-color: #202C42;
+  background-color: #3B4D68;
 }
 
 html.dark .bg-slate-200:not(.keep-light):not(.keep-light *),
 html.dark .bg-slate-200\/80:not(.keep-light):not(.keep-light *) {
-  background-color: #29364E;
+  background-color: #465A78;
 }
 
 /* Soft semantic / status tint surfaces */
@@ -135,12 +135,12 @@ html.dark .bg-blue-50\/50:not(.keep-light):not(.keep-light *),
 html.dark .bg-blue-50\/40:not(.keep-light):not(.keep-light *),
 html.dark .bg-blue-50\/30:not(.keep-light):not(.keep-light *),
 html.dark .bg-blue-50\/25:not(.keep-light):not(.keep-light *) {
-  background-color: rgba(30, 58, 138, 0.28);
+  background-color: rgba(59, 130, 246, 0.22);
 }
 
 html.dark .bg-blue-100:not(.keep-light):not(.keep-light *),
 html.dark .bg-blue-100\/80:not(.keep-light):not(.keep-light *) {
-  background-color: rgba(30, 64, 175, 0.36);
+  background-color: rgba(59, 130, 246, 0.30);
 }
 
 html.dark .bg-emerald-50:not(.keep-light):not(.keep-light *),
@@ -150,11 +150,11 @@ html.dark .bg-emerald-50\/40:not(.keep-light):not(.keep-light *),
 html.dark .bg-emerald-50\/30:not(.keep-light):not(.keep-light *),
 html.dark .bg-emerald-50\/25:not(.keep-light):not(.keep-light *),
 html.dark .bg-\[\#D7FBE6\]:not(.keep-light):not(.keep-light *) {
-  background-color: rgba(6, 78, 59, 0.38);
+  background-color: rgba(16, 185, 129, 0.22);
 }
 
 html.dark .bg-teal-50:not(.keep-light):not(.keep-light *) {
-  background-color: rgba(17, 94, 89, 0.35);
+  background-color: rgba(20, 184, 166, 0.22);
 }
 
 html.dark .bg-amber-50:not(.keep-light):not(.keep-light *),
@@ -163,12 +163,12 @@ html.dark .bg-amber-50\/50:not(.keep-light):not(.keep-light *),
 html.dark .bg-amber-50\/40:not(.keep-light):not(.keep-light *),
 html.dark .bg-amber-50\/30:not(.keep-light):not(.keep-light *),
 html.dark .bg-amber-50\/25:not(.keep-light):not(.keep-light *) {
-  background-color: rgba(120, 53, 15, 0.34);
+  background-color: rgba(245, 158, 11, 0.22);
 }
 
 html.dark .bg-amber-100:not(.keep-light):not(.keep-light *),
 html.dark .bg-amber-200\/80:not(.keep-light):not(.keep-light *) {
-  background-color: rgba(146, 64, 14, 0.45);
+  background-color: rgba(245, 158, 11, 0.30);
 }
 
 html.dark .bg-red-50:not(.keep-light):not(.keep-light *),
@@ -176,12 +176,12 @@ html.dark .bg-red-50\/50:not(.keep-light):not(.keep-light *),
 html.dark .bg-red-50\/30:not(.keep-light):not(.keep-light *),
 html.dark .bg-red-50\/25:not(.keep-light):not(.keep-light *),
 html.dark .bg-rose-50:not(.keep-light):not(.keep-light *) {
-  background-color: rgba(127, 29, 29, 0.34);
+  background-color: rgba(239, 68, 68, 0.22);
 }
 
 html.dark .bg-purple-50:not(.keep-light):not(.keep-light *),
 html.dark .bg-indigo-50:not(.keep-light):not(.keep-light *) {
-  background-color: rgba(76, 29, 149, 0.32);
+  background-color: rgba(139, 92, 246, 0.22);
 }
 
 /* Hover surface states */
@@ -189,40 +189,40 @@ html.dark .hover\:bg-slate-50:hover:not(.keep-light):not(.keep-light *),
 html.dark .hover\:bg-slate-50\/70:hover:not(.keep-light):not(.keep-light *),
 html.dark .hover\:bg-slate-100:hover:not(.keep-light):not(.keep-light *),
 html.dark .hover\:bg-gray-50:hover:not(.keep-light):not(.keep-light *) {
-  background-color: #1F2B42;
+  background-color: #3A4B66;
 }
 
 html.dark .hover\:bg-blue-50:hover:not(.keep-light):not(.keep-light *),
 html.dark .hover\:bg-blue-100:hover:not(.keep-light):not(.keep-light *) {
-  background-color: rgba(30, 64, 175, 0.38);
+  background-color: rgba(59, 130, 246, 0.32);
 }
 
 html.dark .hover\:bg-red-50:hover:not(.keep-light):not(.keep-light *) {
-  background-color: rgba(127, 29, 29, 0.44);
+  background-color: rgba(239, 68, 68, 0.30);
 }
 
 /* Borders & dividers */
 html.dark .border-slate-100:not(.keep-light):not(.keep-light *),
 html.dark .border-gray-100:not(.keep-light):not(.keep-light *) {
-  border-color: #1E293B;
+  border-color: #384962;
 }
 
 html.dark .border-slate-200:not(.keep-light):not(.keep-light *),
 html.dark .border-slate-200\/80:not(.keep-light):not(.keep-light *),
 html.dark .border-gray-200:not(.keep-light):not(.keep-light *) {
-  border-color: #29364E;
+  border-color: #425573;
 }
 
 html.dark .border-slate-300:not(.keep-light):not(.keep-light *),
 html.dark .border-gray-300:not(.keep-light):not(.keep-light *) {
-  border-color: #3B4C69;
+  border-color: #556A8A;
 }
 
 html.dark .divide-slate-100 > :not(:first-child),
 html.dark .divide-slate-200 > :not(:first-child),
 html.dark .divide-gray-100 > :not(:first-child),
 html.dark .divide-gray-200 > :not(:first-child) {
-  border-color: #243147;
+  border-color: #3C4F6B;
 }
 
 html.dark .border-blue-200:not(.keep-light):not(.keep-light *) {
@@ -261,14 +261,14 @@ html.dark .text-slate-700:not(.keep-light):not(.keep-light *),
 html.dark .text-slate-600:not(.keep-light):not(.keep-light *),
 html.dark .text-gray-700:not(.keep-light):not(.keep-light *),
 html.dark .text-gray-600:not(.keep-light):not(.keep-light *) {
-  color: #CBD5E1;
+  color: #DCE5F0;
 }
 
 html.dark .text-\[\#6B7280\]:not(.keep-light):not(.keep-light *),
 html.dark .text-slate-500:not(.keep-light):not(.keep-light *),
 html.dark .text-slate-400:not(.keep-light):not(.keep-light *),
 html.dark .text-gray-500:not(.keep-light):not(.keep-light *) {
-  color: #94A3B8;
+  color: #B4C2D6;
 }
 
 /* Brand blue text lifted to crisp sky-blue on dark surfaces */
@@ -312,18 +312,18 @@ html.dark .text-indigo-700:not(.keep-light):not(.keep-light *) {
 html.dark input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not(.keep-light):not(.keep-light *),
 html.dark textarea:not(.keep-light):not(.keep-light *),
 html.dark select:not(.keep-light):not(.keep-light *) {
-  background-color: #0F172A;
+  background-color: #212D40;
   color: #F1F5F9;
-  border-color: #334155;
+  border-color: #516686;
 }
 
 html.dark input:not(.keep-light *)::placeholder,
 html.dark textarea:not(.keep-light *)::placeholder {
-  color: #64748B;
+  color: #94A6C0;
 }
 
 html.dark select option {
-  background-color: #0F172A;
+  background-color: #212D40;
   color: #F1F5F9;
 }
 
@@ -339,14 +339,17 @@ html.dark canvas.bg-white {
   background-color: #FFFFFF;
 }
 html.dark .sticky.bg-white:not(.keep-light):not(.keep-light *) {
-  background-color: #111827;
+  background-color: #2B394E;
+}
+html.dark .sticky.bg-slate-50:not(.keep-light):not(.keep-light *) {
+  background-color: #33435B;
 }
 
 /* Sticky dark backdrop for headers/sidebars */
 html.dark header.bg-gradient-to-br,
 html.dark header.bg-gradient-to-r,
 html.dark aside.bg-gradient-to-b {
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.30);
 }
 
 /* Custom clean scrollbar for horizontal tables and bottom nav */
