@@ -184,6 +184,19 @@ export function getDayKeyFromIsoDate(isoDate: string): DayKey {
   return map[dt.getUTCDay()];
 }
 
+export function getDayShortLabelID(isoDate: string): string {
+  const shortMap: Record<DayKey, string> = {
+    senin: 'Sen',
+    selasa: 'Sel',
+    rabu: 'Rab',
+    kamis: 'Kam',
+    jumat: 'Jum',
+    sabtu: 'Sab',
+    minggu: 'Min',
+  };
+  return shortMap[getDayKeyFromIsoDate(isoDate)] || '';
+}
+
 export function countLeaveDaysBySchedule(startIso: string, endIso: string, jadwal?: WeeklySchedule): number {
   if (!startIso || !endIso || endIso < startIso) return 0;
   const [sy, sm, sd] = startIso.split('-').map(Number);

@@ -6,6 +6,7 @@ import {
   getAttendancePeriodDates,
   getCurrentAttendancePeriod,
   getDayKeyFromIsoDate,
+  getDayShortLabelID,
   getEffectiveStatusMasuk,
   getJakartaDateParts,
   NAMA_BULAN,
@@ -298,11 +299,24 @@ export const AdminRekapAbsensi: React.FC<AdminRekapAbsensiProps> = ({
           <thead className="bg-[#093275] text-white">
             <tr>
               <th className="py-2.5 px-2.5 text-left sticky left-0 bg-[#093275] z-10 min-w-[150px]">Nama Pegawai</th>
-              {dates.map((d) => (
-                <th key={d} className="py-2.5 px-1 font-mono-tabular min-w-[34px]">
-                  {d.slice(8, 10)}
-                </th>
-              ))}
+              {dates.map((d) => {
+                const dayShort = getDayShortLabelID(d);
+                const isWeekend = dayShort === 'Sab' || dayShort === 'Min';
+                return (
+                  <th key={d} className="py-2 px-1 font-mono-tabular min-w-[36px] align-middle">
+                    <div className="flex flex-col items-center leading-tight">
+                      <span>{d.slice(8, 10)}</span>
+                      <span
+                        className={`text-[9px] font-sans font-semibold mt-0.5 ${
+                          isWeekend ? 'text-amber-300' : 'text-blue-200'
+                        }`}
+                      >
+                        {dayShort}
+                      </span>
+                    </div>
+                  </th>
+                );
+              })}
               <th className="py-2.5 px-2.5 font-bold">Total</th>
             </tr>
           </thead>

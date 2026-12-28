@@ -23,6 +23,7 @@ import {
   formatTanggalPanjangID,
   formatTanggalRentangHariID,
   formatTanggalRentangID,
+  getDayShortLabelID,
   getJakartaDateParts,
   NAMA_BULAN,
   parseLocationWithLink,
@@ -68,7 +69,7 @@ export function downloadRekapAbsensiPdf(params: {
     'Periode 26 s/d 25'
   );
 
-  const dayHeaders = params.dates.map((d) => d.slice(8, 10));
+  const dayHeaders = params.dates.map((d) => `${d.slice(8, 10)}\n${getDayShortLabelID(d)}`);
   const head = [['No', 'Nama Pegawai', ...dayHeaders, 'Total']];
   const body = params.rows.map((r, idx) => [
     String(idx + 1),
@@ -86,7 +87,7 @@ export function downloadRekapAbsensiPdf(params: {
       0: { cellWidth: 6 },
       1: { cellWidth: 34, halign: 'left', fontSize: 6.5 },
     },
-    headStyles: { fillColor: [10, 58, 130], textColor: 255, fontSize: 6.2 },
+    headStyles: { fillColor: [10, 58, 130], textColor: 255, fontSize: 5.4, valign: 'middle' },
     margin: { left: 6, right: 6 },
   });
 
