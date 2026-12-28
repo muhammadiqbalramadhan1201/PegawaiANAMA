@@ -105,12 +105,13 @@ export const AdminResumeAbsensi: React.FC<AdminResumeAbsensiProps> = ({
       }
 
       const corr = corrections.find((x) => x.staffId === s.id);
+      const baseHadir = tw + t;
+      const totalHadir = Math.max(0, baseHadir + (corr?.hadirDelta || 0));
       const tepatWaktu = Math.max(0, tw + (corr?.hDelta || 0));
       const terlambat = Math.max(0, t + (corr?.tDelta || 0));
       const izin = Math.max(0, i + (corr?.iDelta || 0));
       const cuti = Math.max(0, c + (corr?.cDelta || 0));
       const alpa = Math.max(0, a + (corr?.aDelta || 0));
-      const totalHadir = Math.max(0, tepatWaktu + terlambat + (corr?.hadirDelta || 0));
 
       return {
         staff: s,
@@ -348,7 +349,7 @@ export const AdminResumeAbsensi: React.FC<AdminResumeAbsensiProps> = ({
             </div>
             <form onSubmit={handleSaveCorrection} className="p-5 short-landscape:p-4 space-y-3 text-xs overflow-y-auto">
               <p className="text-[#6B7280]">
-                Masukkan selisih penyesuaian (+/-) yang akan dicatat dalam audit log. Penyesuaian <strong>Hadir</strong> mengatur total hadir kerja secara langsung (selain dari TW + Telat).
+                Masukkan selisih penyesuaian (+/-) yang akan dicatat dalam audit log. Setiap kolom berdiri sendiri: penyesuaian <strong>Hadir</strong> dan <strong>TW</strong> dihitung terpisah.
               </p>
               <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
                 {[
@@ -371,9 +372,9 @@ export const AdminResumeAbsensi: React.FC<AdminResumeAbsensiProps> = ({
                 ))}
               </div>
               {(() => {
+                const nextHadir = Math.max(0, editingRow.baseTw + editingRow.baseTelat + (Number(hadirDelta) || 0));
                 const nextTw = Math.max(0, editingRow.baseTw + (Number(hDelta) || 0));
                 const nextTelat = Math.max(0, editingRow.baseTelat + (Number(tDelta) || 0));
-                const nextHadir = Math.max(0, nextTw + nextTelat + (Number(hadirDelta) || 0));
                 const nextIzin = Math.max(0, editingRow.baseIzin + (Number(iDelta) || 0));
                 const nextCuti = Math.max(0, editingRow.baseCuti + (Number(cDelta) || 0));
                 const nextAlpa = Math.max(0, editingRow.baseAlpa + (Number(aDelta) || 0));
