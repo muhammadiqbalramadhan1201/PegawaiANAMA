@@ -527,7 +527,9 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
           noRekening: form.noRekening.trim(),
           namaBank: form.namaBank.trim(),
           catatanProfil: form.catatanProfil.trim(),
-          cutiJatahTahunan: Number(form.cutiJatahTahunan) || 12,
+          cutiJatahTahunan: Number.isFinite(Number(form.cutiJatahTahunan))
+            ? Math.max(0, Math.min(60, Math.floor(Number(form.cutiJatahTahunan))))
+            : 12,
           gajiPokokDefault: Number(form.gajiPokokDefault) || 0,
           tunjanganPendidikanDefault: Number(form.tunjanganPendidikanDefault) || 0,
           tunjanganJabatanDefault: Number(form.tunjanganJabatanDefault) || 0,
@@ -1676,7 +1678,17 @@ export const AdminTambahPegawai: React.FC<AdminTambahPegawaiProps> = ({
                   min={0}
                   max={60}
                   value={form.cutiJatahTahunan}
-                  onChange={(e) => setForm({ ...form, cutiJatahTahunan: Number(e.target.value) })}
+                  onFocus={(e) => e.target.select()}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    const parsed = raw === '' ? 0 : Number(raw);
+                    setForm({
+                      ...form,
+                      cutiJatahTahunan: Number.isFinite(parsed)
+                        ? Math.max(0, Math.min(60, Math.floor(parsed)))
+                        : 0,
+                    });
+                  }}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono-tabular"
                 />
               </div>

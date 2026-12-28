@@ -685,6 +685,7 @@ export interface DashboardSummaryResponse {
     lpjCount: number;
     lpjPendingOpen: number;
     izinKeluarAllowed?: boolean;
+    cutiJatahTahunan?: number;
   };
   pendingTasks: PendingKinerjaTaskItem[];
   supervisoryAccess?: {

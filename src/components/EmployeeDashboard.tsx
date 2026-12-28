@@ -911,7 +911,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     const cutiTahunanTerpakai = myCuti
       .filter((c) => c.statusAkhir === 'DISETUJUI' && c.jenisCuti === 'Cuti Tahunan' && c.tanggalMulai.startsWith(currentYear))
       .reduce((acc, c) => acc + (c.jumlahHari || 0), 0);
-    const jatahCuti = staff.cutiJatahTahunan || 12;
+    const rawJatah = dashboardSummary?.mySummary?.cutiJatahTahunan ?? staff.cutiJatahTahunan ?? 12;
+    const jatahCuti = Number.isFinite(Number(rawJatah)) ? Math.max(0, Math.floor(Number(rawJatah))) : 12;
     const sisaCuti = Math.max(0, jatahCuti - cutiTahunanTerpakai);
 
     return {
@@ -922,7 +923,16 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
       cutiTahunanTerpakai,
       sisaCuti,
     };
-  }, [myAttendance, myIzin, myCuti, periodDates, clock.year, staff.cutiJatahTahunan, staff.jadwalKerja]);
+  }, [
+    myAttendance,
+    myIzin,
+    myCuti,
+    periodDates,
+    clock.year,
+    staff.cutiJatahTahunan,
+    dashboardSummary?.mySummary?.cutiJatahTahunan,
+    staff.jadwalKerja,
+  ]);
 
   // Badges & partitioned unread notifications
   const unreadNotifs = useMemo(

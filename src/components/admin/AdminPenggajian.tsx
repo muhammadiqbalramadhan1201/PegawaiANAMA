@@ -251,7 +251,7 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
           pengajarFreelance: 0,
           kasbon: sourceManual?.kasbon ?? 0,
           fasilitasNonTunai: autoFasilitasNonTunai,
-          tarifLembur: autoTarifLembur,
+          tarifLembur: sourceManual ? (sourceManual.tarifLembur ?? 0) : autoTarifLembur,
           jumlahLembur: sourceManual?.jumlahLembur ?? 0,
           lembur: 0,
           totalMukafaah: 0,
@@ -320,7 +320,7 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
       setSyncing(false);
       onFeedback(
         'ok',
-        `Data H & TW (acuan Resume Absensi), Jml Freelance (Jurnal Mengajar periode ${NAMA_BULAN[bulan - 1]} ${tahun}), Gaji Pokok, dan tunjangan default berhasil disinkronkan. Anda tetap dapat mengedit setiap kolom sebelum menyimpan.`
+        `Data H & TW (acuan Resume Absensi), Jml Freelance (Jurnal Mengajar periode ${NAMA_BULAN[bulan - 1]} ${tahun}), Gaji Pokok, dan tunjangan default berhasil disinkronkan. Kolom Lembur (Tarif × Jml) tetap dipertahankan sebagai isian manual.`
       );
     } catch (err) {
       syncingRef.current = false;
@@ -443,7 +443,7 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
             type="button"
             disabled={saving || syncing || drafts.length === 0}
             onClick={() => void handleAutoSyncAll()}
-            title="Tarik ulang H & TW (acuan Resume Absensi termasuk koreksi), Jml Freelance (Jurnal Mengajar periode absensi), serta Gaji Pokok/Tunjangan default dari Master Pegawai"
+            title="Tarik ulang H & TW (acuan Resume Absensi termasuk koreksi), Jml Freelance (Jurnal Mengajar periode absensi), serta Gaji Pokok/Tunjangan default. Kolom Lembur (Tarif × Jml) tidak diubah."
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-[#1F2937] text-xs font-bold hover:bg-slate-100 disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 text-[#093275] ${syncing ? 'animate-spin' : ''}`} />

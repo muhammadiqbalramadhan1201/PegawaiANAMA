@@ -3499,6 +3499,9 @@ export async function handleKinerjaApiRequest(
         lpjCount: myLpjs.length,
         lpjPendingOpen,
         izinKeluarAllowed: !isFreelanceStaff && access.statusAktif && Boolean(access.izinKeluar),
+        cutiJatahTahunan: Number.isFinite(Number(currentStaff.cutiJatahTahunan))
+          ? Math.max(0, Math.floor(Number(currentStaff.cutiJatahTahunan)))
+          : 12,
       },
       pendingTasks,
       supervisoryAccess: {

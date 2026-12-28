@@ -1430,7 +1430,9 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
           String(payload.noRekening || '').trim().slice(0, 50),
           String(payload.namaBank || '').trim().slice(0, 80),
           String(payload.catatanProfil || '').trim().slice(0, 400),
-          Number(payload.cutiJatahTahunan ?? 12),
+          Number.isFinite(Number(payload.cutiJatahTahunan))
+            ? Math.max(0, Math.min(365, Math.floor(Number(payload.cutiJatahTahunan))))
+            : 12,
           Number(payload.gajiPokokDefault ?? 0),
           Number(payload.tunjanganPendidikanDefault ?? 0),
           Number(payload.tunjanganJabatanDefault ?? 0),
@@ -1498,7 +1500,9 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
             String(payload.noRekening || '').trim().slice(0, 50),
             String(payload.namaBank || '').trim().slice(0, 80),
             String(payload.catatanProfil || '').trim().slice(0, 400),
-            Number(payload.cutiJatahTahunan ?? 12),
+            Number.isFinite(Number(payload.cutiJatahTahunan))
+              ? Math.max(0, Math.min(365, Math.floor(Number(payload.cutiJatahTahunan))))
+              : 12,
             Number(payload.gajiPokokDefault ?? 0),
             Number(payload.tunjanganPendidikanDefault ?? 0),
             Number(payload.tunjanganJabatanDefault ?? 0),
@@ -2976,6 +2980,32 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       !body.pernyataanDisetujui
     ) {
       return errorResponse('Seluruh kolom formulir cuti wajib dilengkapi.');
+    }
+    const reqDays = Number(body.jumlahHari);
+    if (!Number.isFinite(reqDays) || reqDays <= 0) {
+      return errorResponse('Jumlah hari cuti tidak valid.');
+    }
+    if (String(body.jenisCuti).trim() === 'Cuti Tahunan') {
+      const cutiYear = String(body.tanggalMulai).slice(0, 4);
+      const usedRow = await db
+        .prepare(
+          `SELECT COALESCE(SUM(jumlahHari), 0) AS total
+           FROM cutiRequests
+           WHERE staffId = ? AND statusAkhir = 'DISETUJUI' AND jenisCuti = 'Cuti Tahunan' AND substr(tanggalMulai, 1, 4) = ?`
+        )
+        .bind(currentStaff.id, cutiYear)
+        .first<{ total?: number }>();
+      const jatahCuti = Number.isFinite(Number(currentStaff.cutiJatahTahunan))
+        ? Math.max(0, Math.floor(Number(currentStaff.cutiJatahTahunan)))
+        : 12;
+      const terpakai = Number(usedRow?.total ?? 0);
+      const sisaCuti = Math.max(0, jatahCuti - terpakai);
+      if (reqDays > sisaCuti) {
+        return errorResponse(
+          `Pengajuan ${reqDays} hari melebihi sisa jatah cuti tahunan Anda (${sisaCuti} hari dari jatah ${jatahCuti} hari).`,
+          400
+        );
+      }
     }
     const id = generateId('cti');
     const nowIso = new Date().toISOString();
