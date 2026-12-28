@@ -333,6 +333,41 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
     }
   };
 
+  const summaryTotals = useMemo(() => {
+    return drafts.reduce(
+      (acc, r) => ({
+        totalPegawai: acc.totalPegawai + 1,
+        publishedCount: acc.publishedCount + (r.statusPayroll === 'DIPUBLIKASIKAN' ? 1 : 0),
+        totalH: acc.totalH + (Number(r.jumlahHadir) || 0),
+        totalTw: acc.totalTw + (Number(r.jumlahTepatWaktu) || 0),
+        totalGajiPokok: acc.totalGajiPokok + (Number(r.gajiPokok) || 0),
+        totalTunjKehadiran: acc.totalTunjKehadiran + (Number(r.tunjanganKehadiran) || 0),
+        totalTunjPendidikan: acc.totalTunjPendidikan + (Number(r.tunjanganPendidikan) || 0),
+        totalTunjJabatan: acc.totalTunjJabatan + (Number(r.tunjanganJabatan) || 0),
+        totalFreelance: acc.totalFreelance + (Number(r.pengajarFreelance) || 0),
+        totalKasbon: acc.totalKasbon + (Number(r.kasbon) || 0),
+        totalFasilitasNonTunai: acc.totalFasilitasNonTunai + (Number(r.fasilitasNonTunai) || 0),
+        totalLembur: acc.totalLembur + (Number(r.lembur) || 0),
+        totalMukafaah: acc.totalMukafaah + (Number(r.totalMukafaah) || 0),
+      }),
+      {
+        totalPegawai: 0,
+        publishedCount: 0,
+        totalH: 0,
+        totalTw: 0,
+        totalGajiPokok: 0,
+        totalTunjKehadiran: 0,
+        totalTunjPendidikan: 0,
+        totalTunjJabatan: 0,
+        totalFreelance: 0,
+        totalKasbon: 0,
+        totalFasilitasNonTunai: 0,
+        totalLembur: 0,
+        totalMukafaah: 0,
+      }
+    );
+  }, [drafts]);
+
   const updateRowField = (staffId: string, field: keyof PayrollRecord, value: number) => {
     setDrafts((prev) =>
       prev.map((row) => {
@@ -535,6 +570,19 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
                 );
               })}
             </tbody>
+            <tfoot>
+              <tr className="bg-slate-50 border-t-2 border-slate-300 font-bold text-[#1F2937]">
+                <td colSpan={3} className="py-3 px-3">
+                  TOTAL ({summaryTotals.totalPegawai} Pegawai)
+                </td>
+                <td className="py-3 px-3 text-right font-mono-tabular">{summaryTotals.totalH}</td>
+                <td className="py-3 px-3 text-right font-mono-tabular">{summaryTotals.totalTw}</td>
+                <td className="py-3 px-3 text-right font-mono-tabular text-[#093275]">
+                  {formatRupiah(summaryTotals.totalMukafaah)}
+                </td>
+                <td className="py-3 px-3" />
+              </tr>
+            </tfoot>
           </table>
         </div>
       ) : (
@@ -854,9 +902,75 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
                   </tr>
                 ))}
               </tbody>
+              <tfoot>
+                <tr className="bg-slate-50 border-t-2 border-slate-300 font-bold text-[#1F2937]">
+                  <td colSpan={2} className="py-2.5 px-2" />
+                  <td className="py-2.5 px-2 sticky left-0 bg-slate-50 border-r border-slate-200 z-10">
+                    TOTAL
+                  </td>
+                  <td colSpan={2} className="py-2.5 px-2 text-[#6B7280] font-semibold">
+                    {summaryTotals.totalPegawai} pegawai
+                  </td>
+                  <td className="py-2.5 px-2 text-right font-mono-tabular">{summaryTotals.totalH}</td>
+                  <td className="py-2.5 px-2 text-right font-mono-tabular">{summaryTotals.totalTw}</td>
+                  <td colSpan={2} className="py-2.5 px-2" />
+                  <td className="py-2.5 px-2 text-right font-mono-tabular">
+                    {formatRupiah(summaryTotals.totalGajiPokok)}
+                  </td>
+                  <td className="py-2.5 px-2 text-right font-mono-tabular text-emerald-700">
+                    {formatRupiah(summaryTotals.totalTunjKehadiran)}
+                  </td>
+                  <td className="py-2.5 px-2 text-right font-mono-tabular">
+                    {formatRupiah(summaryTotals.totalTunjPendidikan)}
+                  </td>
+                  <td className="py-2.5 px-2 text-right font-mono-tabular">
+                    {formatRupiah(summaryTotals.totalTunjJabatan)}
+                  </td>
+                  <td className="py-2.5 px-2 text-right font-mono-tabular">
+                    {formatRupiah(summaryTotals.totalFreelance)}
+                  </td>
+                  <td className="py-2.5 px-2 text-right font-mono-tabular text-red-700">
+                    {formatRupiah(summaryTotals.totalKasbon)}
+                  </td>
+                  <td className="py-2.5 px-2 text-right font-mono-tabular text-[#6B7280]">
+                    {formatRupiah(summaryTotals.totalFasilitasNonTunai)}
+                  </td>
+                  <td className="py-2.5 px-2 text-right font-mono-tabular">
+                    {formatRupiah(summaryTotals.totalLembur)}
+                  </td>
+                  <td className="py-2.5 px-2 text-right font-extrabold font-mono-tabular text-[#093275]">
+                    {formatRupiah(summaryTotals.totalMukafaah)}
+                  </td>
+                  <td colSpan={2} className="py-2.5 px-2" />
+                </tr>
+              </tfoot>
             </table>
           </div>
         </>
+      )}
+
+      {drafts.length > 0 && (
+        <div className="bg-[#093275] text-white rounded-[22px] shadow-sm p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <div className="text-xs font-bold uppercase tracking-wider text-blue-100">
+              Total Gaji Dibayarkan · {NAMA_BULAN[bulan - 1]} {tahun}
+            </div>
+            <div className="text-[11px] text-blue-100/85 mt-0.5">
+              {summaryTotals.totalPegawai} pegawai · {summaryTotals.totalH} H · {summaryTotals.totalTw} TW
+              {summaryTotals.publishedCount > 0 ? ` · ${summaryTotals.publishedCount} dipublikasikan` : ''}
+            </div>
+          </div>
+          <div className="sm:text-right">
+            <div className="text-xl sm:text-2xl font-extrabold font-mono-tabular">
+              {formatRupiah(summaryTotals.totalMukafaah)}
+            </div>
+            {summaryTotals.totalFasilitasNonTunai > 0 && (
+              <div className="text-[11px] text-blue-100/85 font-mono-tabular">
+                Fasilitas Non Tunai (Terpisah): {formatRupiah(summaryTotals.totalFasilitasNonTunai)}
+              </div>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );
