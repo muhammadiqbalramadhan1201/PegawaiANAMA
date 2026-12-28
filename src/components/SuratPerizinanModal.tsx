@@ -205,7 +205,7 @@ export const SuratPerizinanSheet: React.FC<SuratPerizinanSheetProps> = ({
   } = resolveSuratComputed(target, school, directory, currentStaff);
 
   return (
-    <div className="relative bg-white border border-slate-300 shadow-sm p-4 sm:p-7 text-[#1F2937] overflow-hidden">
+    <div className="keep-light relative bg-white border border-slate-300 shadow-sm p-4 sm:p-7 text-[#1F2937] overflow-hidden">
             {/* Background Logo Watermark matching PDF */}
             {logoUrl && (
               <div

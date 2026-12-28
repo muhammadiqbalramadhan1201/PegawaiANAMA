@@ -5,6 +5,7 @@ import { downloadSuratCutiPdf, downloadSuratIzinPdf } from '../lib/pdf';
 import { sanitizeSafeUrl } from '../lib/utils';
 import type { PublicPermitResponse } from '../types/app';
 import { SuratPerizinanSheet, type SuratPerizinanTarget } from './SuratPerizinanModal';
+import { ThemeToggleButton } from './ThemeToggleButton';
 
 interface PublicPermitViewProps {
   token: string;
@@ -134,6 +135,7 @@ export const PublicPermitView: React.FC<PublicPermitViewProps> = ({ token, onExi
           </div>
 
           <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            <ThemeToggleButton variant="icon" />
             {safeAttachmentUrl && (
               <a
                 href={safeAttachmentUrl}

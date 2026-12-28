@@ -62,6 +62,7 @@ import { AdminTtdGaji } from './admin/AdminTtdGaji';
 import { KinerjaAdminView, type KinerjaAdminSubtab } from './kinerja/KinerjaAdminView';
 import { PWAInstallButton } from './PWAInstallButton';
 import { PushNotificationButton } from './PushNotificationButton';
+import { ThemeToggleButton } from './ThemeToggleButton';
 import {
   BackNavigationProvider,
   useBackNavigationContext,
@@ -444,6 +445,7 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
           <div className="text-xs font-semibold text-white truncate">{adminStaff.namaLengkap}</div>
           <div className="text-[10px] text-blue-200/80">Administrator</div>
         </div>
+        <ThemeToggleButton variant="sidebar" />
         {onSwitchToEmployeeView && (
           <button
             type="button"
@@ -537,6 +539,7 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
           <div className="flex items-center gap-1.5 shrink-0">
             <PushNotificationButton staffId={adminStaff.id} variant="header" onFeedback={handleFeedback} />
             <PWAInstallButton variant="header" />
+            <ThemeToggleButton variant="icon" />
             <button
               type="button"
               onClick={() => void loadAllData()}

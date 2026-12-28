@@ -1,5 +1,6 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
 @custom-variant landscape-wide (@media (orientation: landscape) and (min-width: 560px));
 @custom-variant short-landscape (@media (orientation: landscape) and (max-height: 540px));
 
@@ -11,6 +12,13 @@
     --card-bg: #FFFFFF;
     --text-primary: #1F2937;
     --text-secondary: #6B7280;
+  }
+
+  :root.dark {
+    --page-bg: #090E1A;
+    --card-bg: #111827;
+    --text-primary: #F1F5F9;
+    --text-secondary: #94A3B8;
   }
 
   html,
@@ -25,6 +33,7 @@
     -webkit-tap-highlight-color: transparent;
     padding-left: env(safe-area-inset-left);
     padding-right: env(safe-area-inset-right);
+    transition: background-color 160ms ease, color 160ms ease;
   }
 
   .font-mono-tabular {
@@ -46,6 +55,7 @@
   position: relative;
   isolation: isolate;
   background-color: #7A7F85;
+  transition: background-color 160ms ease;
 }
 
 .bg-app-pattern::before {
@@ -64,6 +74,279 @@
   mask-size: 80px 80px;
   -webkit-mask-position: center top;
   mask-position: center top;
+}
+
+html.dark .bg-app-pattern {
+  background-color: #090E1A;
+}
+
+html.dark .bg-app-pattern::before {
+  background-color: #1E293B;
+  opacity: 0.42;
+}
+
+/* ==========================================================================
+   Dark Mode Theme Mapping (Midnight Slate-Navy)
+   Scales cleanly across all dashboards, tables, and modals while preserving
+   logos, signature canvases, dark headers, and printable paper sheets.
+   ========================================================================== */
+html.dark {
+  color-scheme: dark;
+}
+
+/* Primary & secondary surfaces */
+html.dark .bg-white:not(.keep-light):not(.keep-light *):not(img):not(canvas):not([class*="bg-white/"]):not(header button.bg-white):not(.bg-\[\#062152\] button.bg-white) {
+  background-color: #111827;
+}
+
+html.dark .bg-white\/95:not(.keep-light):not(.keep-light *):not(img),
+html.dark .bg-white\/90:not(.keep-light):not(.keep-light *):not(img),
+html.dark .bg-white\/80:not(.keep-light):not(.keep-light *):not(img) {
+  background-color: rgba(17, 24, 39, 0.92);
+}
+
+html.dark .bg-\[\#F7F9FC\]:not(.keep-light):not(.keep-light *),
+html.dark .bg-slate-50:not(.keep-light):not(.keep-light *),
+html.dark .bg-slate-50\/70:not(.keep-light):not(.keep-light *),
+html.dark .bg-slate-50\/60:not(.keep-light):not(.keep-light *),
+html.dark .bg-slate-50\/50:not(.keep-light):not(.keep-light *),
+html.dark .bg-gray-50:not(.keep-light):not(.keep-light *) {
+  background-color: #182235;
+}
+
+html.dark .bg-slate-100:not(.keep-light):not(.keep-light *),
+html.dark .bg-slate-100\/80:not(.keep-light):not(.keep-light *),
+html.dark .bg-gray-100:not(.keep-light):not(.keep-light *),
+html.dark .bg-\[\#E5E7EB\]:not(.keep-light):not(.keep-light *) {
+  background-color: #202C42;
+}
+
+html.dark .bg-slate-200:not(.keep-light):not(.keep-light *),
+html.dark .bg-slate-200\/80:not(.keep-light):not(.keep-light *) {
+  background-color: #29364E;
+}
+
+/* Soft semantic / status tint surfaces */
+html.dark .bg-blue-50:not(.keep-light):not(.keep-light *),
+html.dark .bg-blue-50\/80:not(.keep-light):not(.keep-light *),
+html.dark .bg-blue-50\/70:not(.keep-light):not(.keep-light *),
+html.dark .bg-blue-50\/60:not(.keep-light):not(.keep-light *),
+html.dark .bg-blue-50\/50:not(.keep-light):not(.keep-light *),
+html.dark .bg-blue-50\/40:not(.keep-light):not(.keep-light *),
+html.dark .bg-blue-50\/30:not(.keep-light):not(.keep-light *),
+html.dark .bg-blue-50\/25:not(.keep-light):not(.keep-light *) {
+  background-color: rgba(30, 58, 138, 0.28);
+}
+
+html.dark .bg-blue-100:not(.keep-light):not(.keep-light *),
+html.dark .bg-blue-100\/80:not(.keep-light):not(.keep-light *) {
+  background-color: rgba(30, 64, 175, 0.36);
+}
+
+html.dark .bg-emerald-50:not(.keep-light):not(.keep-light *),
+html.dark .bg-emerald-50\/70:not(.keep-light):not(.keep-light *),
+html.dark .bg-emerald-50\/50:not(.keep-light):not(.keep-light *),
+html.dark .bg-emerald-50\/40:not(.keep-light):not(.keep-light *),
+html.dark .bg-emerald-50\/30:not(.keep-light):not(.keep-light *),
+html.dark .bg-emerald-50\/25:not(.keep-light):not(.keep-light *),
+html.dark .bg-\[\#D7FBE6\]:not(.keep-light):not(.keep-light *) {
+  background-color: rgba(6, 78, 59, 0.38);
+}
+
+html.dark .bg-teal-50:not(.keep-light):not(.keep-light *) {
+  background-color: rgba(17, 94, 89, 0.35);
+}
+
+html.dark .bg-amber-50:not(.keep-light):not(.keep-light *),
+html.dark .bg-amber-50\/70:not(.keep-light):not(.keep-light *),
+html.dark .bg-amber-50\/50:not(.keep-light):not(.keep-light *),
+html.dark .bg-amber-50\/40:not(.keep-light):not(.keep-light *),
+html.dark .bg-amber-50\/30:not(.keep-light):not(.keep-light *),
+html.dark .bg-amber-50\/25:not(.keep-light):not(.keep-light *) {
+  background-color: rgba(120, 53, 15, 0.34);
+}
+
+html.dark .bg-amber-100:not(.keep-light):not(.keep-light *),
+html.dark .bg-amber-200\/80:not(.keep-light):not(.keep-light *) {
+  background-color: rgba(146, 64, 14, 0.45);
+}
+
+html.dark .bg-red-50:not(.keep-light):not(.keep-light *),
+html.dark .bg-red-50\/50:not(.keep-light):not(.keep-light *),
+html.dark .bg-red-50\/30:not(.keep-light):not(.keep-light *),
+html.dark .bg-red-50\/25:not(.keep-light):not(.keep-light *),
+html.dark .bg-rose-50:not(.keep-light):not(.keep-light *) {
+  background-color: rgba(127, 29, 29, 0.34);
+}
+
+html.dark .bg-purple-50:not(.keep-light):not(.keep-light *),
+html.dark .bg-indigo-50:not(.keep-light):not(.keep-light *) {
+  background-color: rgba(76, 29, 149, 0.32);
+}
+
+/* Hover surface states */
+html.dark .hover\:bg-slate-50:hover:not(.keep-light):not(.keep-light *),
+html.dark .hover\:bg-slate-50\/70:hover:not(.keep-light):not(.keep-light *),
+html.dark .hover\:bg-slate-100:hover:not(.keep-light):not(.keep-light *),
+html.dark .hover\:bg-gray-50:hover:not(.keep-light):not(.keep-light *) {
+  background-color: #1F2B42;
+}
+
+html.dark .hover\:bg-blue-50:hover:not(.keep-light):not(.keep-light *),
+html.dark .hover\:bg-blue-100:hover:not(.keep-light):not(.keep-light *) {
+  background-color: rgba(30, 64, 175, 0.38);
+}
+
+html.dark .hover\:bg-red-50:hover:not(.keep-light):not(.keep-light *) {
+  background-color: rgba(127, 29, 29, 0.44);
+}
+
+/* Borders & dividers */
+html.dark .border-slate-100:not(.keep-light):not(.keep-light *),
+html.dark .border-gray-100:not(.keep-light):not(.keep-light *) {
+  border-color: #1E293B;
+}
+
+html.dark .border-slate-200:not(.keep-light):not(.keep-light *),
+html.dark .border-slate-200\/80:not(.keep-light):not(.keep-light *),
+html.dark .border-gray-200:not(.keep-light):not(.keep-light *) {
+  border-color: #29364E;
+}
+
+html.dark .border-slate-300:not(.keep-light):not(.keep-light *),
+html.dark .border-gray-300:not(.keep-light):not(.keep-light *) {
+  border-color: #3B4C69;
+}
+
+html.dark .divide-slate-100 > :not(:first-child),
+html.dark .divide-slate-200 > :not(:first-child),
+html.dark .divide-gray-100 > :not(:first-child),
+html.dark .divide-gray-200 > :not(:first-child) {
+  border-color: #243147;
+}
+
+html.dark .border-blue-200:not(.keep-light):not(.keep-light *) {
+  border-color: rgba(96, 165, 250, 0.34);
+}
+html.dark .border-emerald-200:not(.keep-light):not(.keep-light *),
+html.dark .border-\[\#9CE8BD\]:not(.keep-light):not(.keep-light *) {
+  border-color: rgba(52, 211, 153, 0.36);
+}
+html.dark .border-amber-200:not(.keep-light):not(.keep-light *),
+html.dark .border-amber-300:not(.keep-light):not(.keep-light *) {
+  border-color: rgba(251, 191, 36, 0.38);
+}
+html.dark .border-red-200:not(.keep-light):not(.keep-light *),
+html.dark .border-rose-200:not(.keep-light):not(.keep-light *) {
+  border-color: rgba(248, 113, 113, 0.38);
+}
+html.dark .border-purple-200:not(.keep-light):not(.keep-light *),
+html.dark .border-indigo-200:not(.keep-light):not(.keep-light *) {
+  border-color: rgba(167, 139, 250, 0.36);
+}
+
+/* Primary, secondary & muted typography */
+html.dark .text-\[\#1F2937\]:not(.keep-light):not(.keep-light *),
+html.dark .text-\[\#111827\]:not(.keep-light):not(.keep-light *),
+html.dark .text-slate-900:not(.keep-light):not(.keep-light *),
+html.dark .text-slate-800:not(.keep-light):not(.keep-light *),
+html.dark .text-gray-900:not(.keep-light):not(.keep-light *),
+html.dark .text-gray-800:not(.keep-light):not(.keep-light *) {
+  color: #F1F5F9;
+}
+
+html.dark .text-\[\#374151\]:not(.keep-light):not(.keep-light *),
+html.dark .text-\[\#4B5563\]:not(.keep-light):not(.keep-light *),
+html.dark .text-slate-700:not(.keep-light):not(.keep-light *),
+html.dark .text-slate-600:not(.keep-light):not(.keep-light *),
+html.dark .text-gray-700:not(.keep-light):not(.keep-light *),
+html.dark .text-gray-600:not(.keep-light):not(.keep-light *) {
+  color: #CBD5E1;
+}
+
+html.dark .text-\[\#6B7280\]:not(.keep-light):not(.keep-light *),
+html.dark .text-slate-500:not(.keep-light):not(.keep-light *),
+html.dark .text-slate-400:not(.keep-light):not(.keep-light *),
+html.dark .text-gray-500:not(.keep-light):not(.keep-light *) {
+  color: #94A3B8;
+}
+
+/* Brand blue text lifted to crisp sky-blue on dark surfaces */
+html.dark .text-\[\#093275\]:not(.keep-light):not(.keep-light *):not(.bg-amber-400):not(.bg-white) {
+  color: #93C5FD;
+}
+
+/* Status & semantic text lifted for WCAG AA contrast on dark surfaces */
+html.dark .text-blue-700:not(.keep-light):not(.keep-light *),
+html.dark .text-blue-800:not(.keep-light):not(.keep-light *),
+html.dark .text-blue-900:not(.keep-light):not(.keep-light *) {
+  color: #93C5FD;
+}
+html.dark .text-emerald-700:not(.keep-light):not(.keep-light *),
+html.dark .text-emerald-800:not(.keep-light):not(.keep-light *),
+html.dark .text-\[\#065F46\]:not(.keep-light):not(.keep-light *) {
+  color: #6EE7B7;
+}
+html.dark .text-teal-700:not(.keep-light):not(.keep-light *) {
+  color: #5EEAD4;
+}
+html.dark .text-amber-700:not(.keep-light):not(.keep-light *),
+html.dark .text-amber-800:not(.keep-light):not(.keep-light *),
+html.dark .text-amber-900:not(.keep-light):not(.keep-light *),
+html.dark .text-amber-900\/90:not(.keep-light):not(.keep-light *),
+html.dark .text-amber-950:not(.keep-light):not(.keep-light *) {
+  color: #FCD34D;
+}
+html.dark .text-red-700:not(.keep-light):not(.keep-light *),
+html.dark .text-red-800:not(.keep-light):not(.keep-light *),
+html.dark .text-red-900:not(.keep-light):not(.keep-light *),
+html.dark .text-rose-700:not(.keep-light):not(.keep-light *) {
+  color: #FCA5A5;
+}
+html.dark .text-purple-700:not(.keep-light):not(.keep-light *),
+html.dark .text-indigo-700:not(.keep-light):not(.keep-light *) {
+  color: #D8B4FE;
+}
+
+/* Native form inputs inside dark mode */
+html.dark input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not(.keep-light):not(.keep-light *),
+html.dark textarea:not(.keep-light):not(.keep-light *),
+html.dark select:not(.keep-light):not(.keep-light *) {
+  background-color: #0F172A;
+  color: #F1F5F9;
+  border-color: #334155;
+}
+
+html.dark input:not(.keep-light *)::placeholder,
+html.dark textarea:not(.keep-light *)::placeholder {
+  color: #64748B;
+}
+
+html.dark select option {
+  background-color: #0F172A;
+  color: #F1F5F9;
+}
+
+/* Keep light paper previews & signature canvas crisp */
+.keep-light {
+  color-scheme: light;
+}
+html.dark .keep-light {
+  background-color: #FFFFFF;
+  color: #1F2937;
+}
+html.dark canvas.bg-white {
+  background-color: #FFFFFF;
+}
+html.dark .sticky.bg-white:not(.keep-light):not(.keep-light *) {
+  background-color: #111827;
+}
+
+/* Sticky dark backdrop for headers/sidebars */
+html.dark header.bg-gradient-to-br,
+html.dark header.bg-gradient-to-r,
+html.dark aside.bg-gradient-to-b {
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
 }
 
 /* Custom clean scrollbar for horizontal tables and bottom nav */
@@ -88,19 +371,25 @@
   }
 
   html,
-  body {
+  html.dark,
+  body,
+  html.dark body {
     background: #ffffff !important;
     color: #111827 !important;
+    color-scheme: light !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
 
-  .bg-app-pattern {
+  .bg-app-pattern,
+  html.dark .bg-app-pattern {
     background: #ffffff !important;
     background-image: none !important;
   }
 
-  .bg-app-pattern::before {
+  .bg-app-pattern::before,
+  html.dark .bg-app-pattern::before {
     display: none !important;
   }
 }
+

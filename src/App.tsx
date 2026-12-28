@@ -5,6 +5,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoginView } from './components/LoginView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PublicPermitView } from './components/PublicPermitView';
+import { ThemeProvider } from './hooks/useTheme';
 import {
   getCurrentSession,
   getPublicSettings,
@@ -204,9 +205,11 @@ function AppContent() {
 
 export default function App() {
   return (
-    <ErrorBoundary>
-      <AppContent />
-      <OfflineIndicator />
-    </ErrorBoundary>
+    <ThemeProvider>
+      <ErrorBoundary>
+        <AppContent />
+        <OfflineIndicator />
+      </ErrorBoundary>
+    </ThemeProvider>
   );
 }

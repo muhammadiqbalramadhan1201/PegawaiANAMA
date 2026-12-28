@@ -130,6 +130,7 @@ import { SuratPerizinanModal, type SuratPerizinanTarget } from './SuratPerizinan
 import { KinerjaEmployeeView, type KinerjaEmployeeSubtab } from './kinerja/KinerjaEmployeeView';
 import { PWAInstallButton } from './PWAInstallButton';
 import { PushNotificationButton } from './PushNotificationButton';
+import { ThemeToggleButton } from './ThemeToggleButton';
 import {
   BackNavigationProvider,
   useBackNavigationContext,
@@ -1792,6 +1793,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 onFeedback={(t, msg) => setFeedback({ type: t, text: msg })}
               />
               <PWAInstallButton variant="header" />
+              <ThemeToggleButton variant="header" className="w-full" />
               <button
                 type="button"
                 onClick={() => void handleLogout()}

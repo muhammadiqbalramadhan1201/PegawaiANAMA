@@ -21,6 +21,7 @@ import {
 } from '../lib/apiService';
 import type { SchoolSettings } from '../types/app';
 import { PWAInstallButton } from './PWAInstallButton';
+import { ThemeToggleButton } from './ThemeToggleButton';
 
 interface LoginViewProps {
   school?: SchoolSettings | null;
@@ -234,7 +235,10 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const displayError = error || externalError || '';
 
   return (
-    <div className="min-h-dvh bg-app-pattern flex flex-col items-center justify-center p-4 short-landscape:p-2.5">
+    <div className="relative min-h-dvh bg-app-pattern flex flex-col items-center justify-center p-4 short-landscape:p-2.5">
+      <div className="fixed top-3 right-3 z-30">
+        <ThemeToggleButton variant="floating" />
+      </div>
       <div className="w-full max-w-md landscape-wide:max-w-3xl bg-white rounded-[24px] shadow-[0_10px_32px_rgba(6,33,82,0.28)] overflow-hidden landscape-wide:grid landscape-wide:grid-cols-12 landscape-wide:max-h-[92dvh]">
         {/* Brand Banner */}
         <div className="bg-gradient-to-br from-[#0B3B82] via-[#093275] to-[#062152] px-6 py-7 short-landscape:py-4 text-center text-white rounded-b-[24px] landscape-wide:rounded-b-none landscape-wide:rounded-r-[24px] landscape-wide:col-span-5 landscape-wide:flex landscape-wide:flex-col landscape-wide:justify-center">

@@ -131,7 +131,7 @@ export const SlipGajiModal: React.FC<SlipGajiModalProps> = ({
 
         {/* Scrollable Document Sheet */}
         <div className="p-3 sm:p-5 overflow-y-auto bg-slate-50/70">
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 sm:p-6 space-y-4 text-[#1F2937]">
+          <div className="keep-light bg-white rounded-xl border border-slate-200 shadow-sm p-4 sm:p-6 space-y-4 text-[#1F2937]">
             {/* Kop: Logo left + Centered SLIP GAJI / Bulan ... */}
             <div className="flex items-center justify-between gap-3 border-b-2 border-[#093275]/15 pb-3.5">
               <div className="w-12 sm:w-16 h-12 sm:h-14 flex items-center justify-start shrink-0">
