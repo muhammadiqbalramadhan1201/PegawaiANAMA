@@ -4092,14 +4092,15 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     await db
       .prepare(
         `INSERT OR REPLACE INTO resumeCorrections (
-          id, staffId, bulan, tahun, hDelta, tDelta, iDelta, cDelta, aDelta, alasan, updatedBy, createdAt, updatedAt
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          id, staffId, bulan, tahun, hadirDelta, hDelta, tDelta, iDelta, cDelta, aDelta, alasan, updatedBy, createdAt, updatedAt
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .bind(
         id,
         String(body.staffId || ''),
         Number(body.bulan || 0),
         Number(body.tahun || 0),
+        Number(body.hadirDelta || 0),
         Number(body.hDelta || 0),
         Number(body.tDelta || 0),
         Number(body.iDelta || 0),

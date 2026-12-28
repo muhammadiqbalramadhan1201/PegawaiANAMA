@@ -40,8 +40,17 @@ export const AdminResumeAbsensi: React.FC<AdminResumeAbsensiProps> = ({
   const [bulan, setBulan] = useState(defaultPeriod.bulan);
   const [tahun, setTahun] = useState(defaultPeriod.tahun);
   const [corrections, setCorrections] = useState<ResumeCorrection[]>([]);
-  const [editingRow, setEditingRow] = useState<{ staff: StaffProfile; corr?: ResumeCorrection } | null>(null);
+  const [editingRow, setEditingRow] = useState<{
+    staff: StaffProfile;
+    corr?: ResumeCorrection;
+    baseTw: number;
+    baseTelat: number;
+    baseIzin: number;
+    baseCuti: number;
+    baseAlpa: number;
+  } | null>(null);
   useRegisterBackOverlay(Boolean(editingRow), () => setEditingRow(null));
+  const [hadirDelta, setHadirDelta] = useState(0);
   const [hDelta, setHDelta] = useState(0);
   const [tDelta, setTDelta] = useState(0);
   const [iDelta, setIDelta] = useState(0);
@@ -101,10 +110,15 @@ export const AdminResumeAbsensi: React.FC<AdminResumeAbsensiProps> = ({
       const izin = Math.max(0, i + (corr?.iDelta || 0));
       const cuti = Math.max(0, c + (corr?.cDelta || 0));
       const alpa = Math.max(0, a + (corr?.aDelta || 0));
-      const totalHadir = tepatWaktu + terlambat;
+      const totalHadir = Math.max(0, tepatWaktu + terlambat + (corr?.hadirDelta || 0));
 
       return {
         staff: s,
+        baseTw: tw,
+        baseTelat: t,
+        baseIzin: i,
+        baseCuti: c,
+        baseAlpa: a,
         totalHadir,
         tepatWaktu,
         terlambat,
@@ -141,6 +155,7 @@ export const AdminResumeAbsensi: React.FC<AdminResumeAbsensiProps> = ({
         staffId: editingRow.staff.id,
         bulan,
         tahun,
+        hadirDelta: Number(hadirDelta) || 0,
         hDelta: Number(hDelta) || 0,
         tDelta: Number(tDelta) || 0,
         iDelta: Number(iDelta) || 0,
@@ -262,13 +277,33 @@ export const AdminResumeAbsensi: React.FC<AdminResumeAbsensiProps> = ({
                 <td className="py-2.5 px-3 text-right font-mono-tabular text-blue-700">{r.cuti}</td>
                 <td className="py-2.5 px-3 text-right font-mono-tabular text-red-600">{r.alpa}</td>
                 <td className="py-2.5 px-3 text-[11px] text-[#6B7280]">
-                  {r.corr ? `${r.corr.alasan} (${r.corr.updatedBy})` : '-'}
+                  {r.corr ? (() => {
+                    const fmtD = (n?: number, lbl?: string) => (n ? `${n > 0 ? '+' : ''}${n} ${lbl}` : '');
+                    const tags = [
+                      fmtD(r.corr.hadirDelta, 'Hadir'),
+                      fmtD(r.corr.hDelta, 'TW'),
+                      fmtD(r.corr.tDelta, 'Telat'),
+                      fmtD(r.corr.iDelta, 'Izin'),
+                      fmtD(r.corr.cDelta, 'Cuti'),
+                      fmtD(r.corr.aDelta, 'Alpa'),
+                    ].filter(Boolean);
+                    return `${r.corr.alasan}${tags.length ? ` [${tags.join(', ')}]` : ''} (${r.corr.updatedBy})`;
+                  })() : '-'}
                 </td>
                 <td className="py-2.5 px-3 text-right whitespace-nowrap">
                   <button
                     type="button"
                     onClick={() => {
-                      setEditingRow({ staff: r.staff, corr: r.corr });
+                      setEditingRow({
+                        staff: r.staff,
+                        corr: r.corr,
+                        baseTw: r.baseTw,
+                        baseTelat: r.baseTelat,
+                        baseIzin: r.baseIzin,
+                        baseCuti: r.baseCuti,
+                        baseAlpa: r.baseAlpa,
+                      });
+                      setHadirDelta(r.corr?.hadirDelta || 0);
                       setHDelta(r.corr?.hDelta || 0);
                       setTDelta(r.corr?.tDelta || 0);
                       setIDelta(r.corr?.iDelta || 0);
@@ -304,7 +339,7 @@ export const AdminResumeAbsensi: React.FC<AdminResumeAbsensiProps> = ({
 
       {editingRow && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 short-landscape:p-2 overflow-y-auto">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[92dvh] flex flex-col overflow-hidden">
             <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 short-landscape:py-2.5 flex items-center justify-between shrink-0">
               <h3 className="font-bold text-base">Koreksi Resume — {editingRow.staff.namaLengkap}</h3>
               <button type="button" onClick={() => setEditingRow(null)}>
@@ -312,9 +347,12 @@ export const AdminResumeAbsensi: React.FC<AdminResumeAbsensiProps> = ({
               </button>
             </div>
             <form onSubmit={handleSaveCorrection} className="p-5 short-landscape:p-4 space-y-3 text-xs overflow-y-auto">
-              <p className="text-[#6B7280]">Masukkan selisih penyesuaian (+/-) yang akan dicatat dalam audit log.</p>
-              <div className="grid grid-cols-5 gap-2">
+              <p className="text-[#6B7280]">
+                Masukkan selisih penyesuaian (+/-) yang akan dicatat dalam audit log. Penyesuaian <strong>Hadir</strong> mengatur total hadir kerja secara langsung (selain dari TW + Telat).
+              </p>
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
                 {[
+                  ['Hadir', hadirDelta, setHadirDelta],
                   ['TW', hDelta, setHDelta],
                   ['Telat', tDelta, setTDelta],
                   ['Izin', iDelta, setIDelta],
@@ -332,6 +370,20 @@ export const AdminResumeAbsensi: React.FC<AdminResumeAbsensiProps> = ({
                   </div>
                 ))}
               </div>
+              {(() => {
+                const nextTw = Math.max(0, editingRow.baseTw + (Number(hDelta) || 0));
+                const nextTelat = Math.max(0, editingRow.baseTelat + (Number(tDelta) || 0));
+                const nextHadir = Math.max(0, nextTw + nextTelat + (Number(hadirDelta) || 0));
+                const nextIzin = Math.max(0, editingRow.baseIzin + (Number(iDelta) || 0));
+                const nextCuti = Math.max(0, editingRow.baseCuti + (Number(cDelta) || 0));
+                const nextAlpa = Math.max(0, editingRow.baseAlpa + (Number(aDelta) || 0));
+                return (
+                  <div className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-[#4B5563]">
+                    Hasil akhir:{' '}
+                    <strong className="text-[#093275]">Hadir {nextHadir}</strong> · TW {nextTw} · Telat {nextTelat} · Izin {nextIzin} · Cuti {nextCuti} · Alpa {nextAlpa}
+                  </div>
+                );
+              })()}
               <div>
                 <label className="block font-bold mb-1">Alasan Koreksi *</label>
                 <input

@@ -358,6 +358,7 @@ export interface ResumeCorrection {
   staffId: string;
   bulan: number;
   tahun: number;
+  hadirDelta?: number;
   hDelta: number;
   tDelta: number;
   iDelta: number;

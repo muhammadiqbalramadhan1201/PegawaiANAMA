@@ -315,6 +315,7 @@ export const SCHEMA_STATEMENTS: string[] = [
     staffId TEXT NOT NULL,
     bulan INTEGER NOT NULL,
     tahun INTEGER NOT NULL,
+    hadirDelta INTEGER NOT NULL DEFAULT 0,
     hDelta INTEGER NOT NULL DEFAULT 0,
     tDelta INTEGER NOT NULL DEFAULT 0,
     iDelta INTEGER NOT NULL DEFAULT 0,
@@ -754,6 +755,10 @@ export async function ensureSchema(db: DbAdapter): Promise<void> {
     }
     if (!attCols.results.some((c) => c.name === 'alasanPulangCepat')) {
       await db.prepare("ALTER TABLE attendance ADD COLUMN alasanPulangCepat TEXT NOT NULL DEFAULT ''").run();
+    }
+    const corrCols = await db.prepare('PRAGMA table_info(resumeCorrections)').all<{ name: string }>();
+    if (!corrCols.results.some((c) => c.name === 'hadirDelta')) {
+      await db.prepare('ALTER TABLE resumeCorrections ADD COLUMN hadirDelta INTEGER NOT NULL DEFAULT 0').run();
     }
     const baCols = await db.prepare('PRAGMA table_info(beritaAcara)').all<{ name: string }>();
     const baColSet = new Set(baCols.results.map((c) => c.name));
