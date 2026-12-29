@@ -6,11 +6,13 @@ import {
   BarChart3,
   Bell,
   Calendar,
+  CalendarClock,
   CalendarDays,
   CheckCircle2,
   ClipboardCheck,
   Database,
   DollarSign,
+  History,
   LogOut,
   Menu,
   PanelLeftClose,
@@ -57,6 +59,8 @@ import { AdminMasterData } from './admin/AdminMasterData';
 import { AdminPenggajian } from './admin/AdminPenggajian';
 import { AdminRekapAbsensi } from './admin/AdminRekapAbsensi';
 import { AdminResumeAbsensi } from './admin/AdminResumeAbsensi';
+import { AdminRiwayatGaji } from './admin/AdminRiwayatGaji';
+import { AdminRiwayatKehadiran } from './admin/AdminRiwayatKehadiran';
 import { AdminStatusHarian } from './admin/AdminStatusHarian';
 import { AdminTambahPegawai } from './admin/AdminTambahPegawai';
 import { AdminTtdGaji } from './admin/AdminTtdGaji';
@@ -76,7 +80,9 @@ export type AdminMenu =
   | 'pegawai'
   | 'rekap_absensi'
   | 'resume_absensi'
+  | 'riwayat_kehadiran'
   | 'penggajian'
+  | 'riwayat_gaji'
   | 'ttd_gaji'
   | 'kegiatan'
   | 'kinerja'
@@ -348,6 +354,7 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
         { key: 'status_harian', label: 'Status Harian', shortLabel: 'Harian', icon: ClipboardCheck, badge: pendingCounts.izinCuti },
         { key: 'rekap_absensi', label: 'Rekap Absensi', shortLabel: 'Absensi', icon: CalendarDays },
         { key: 'resume_absensi', label: 'Resume Absensi', shortLabel: 'Resume', icon: BarChart3 },
+        { key: 'riwayat_kehadiran', label: 'Riwayat Kehadiran', shortLabel: 'Riwayat', icon: CalendarClock },
       ],
     },
     {
@@ -355,6 +362,7 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
       items: [
         { key: 'pegawai', label: 'Pegawai', shortLabel: 'Pegawai', icon: Users, badge: pendingCounts.akun },
         { key: 'penggajian', label: 'Penggajian', shortLabel: 'Gaji', icon: DollarSign },
+        { key: 'riwayat_gaji', label: 'Riwayat Gaji', shortLabel: 'Rw. Gaji', icon: History },
         { key: 'ttd_gaji', label: 'TTD Gaji', shortLabel: 'TTD Gaji', icon: PenTool },
       ],
     },
@@ -834,14 +842,8 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
 
         {menu === 'pegawai' && (
           <AdminTambahPegawai
-            schoolName={school.namaSekolah}
-            schoolLogoUrl={school.logoHeaderUrl || school.logoLoginUrl}
             staffList={staffList}
             geofences={geofences}
-            attendanceList={attendanceList}
-            payrollList={payrollList}
-            izinList={izinList}
-            cutiList={cutiList}
             onOpenEmployeeView={onSwitchToEmployeeView}
             onRefresh={loadAllData}
             onFeedback={handleFeedback}
@@ -873,6 +875,19 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
           />
         )}
 
+        {menu === 'riwayat_kehadiran' && (
+          <AdminRiwayatKehadiran
+            schoolName={school.namaSekolah}
+            schoolLogoUrl={school.logoHeaderUrl || school.logoLoginUrl}
+            staffList={staffList}
+            attendanceList={attendanceList}
+            izinList={izinList}
+            cutiList={cutiList}
+            onRefresh={loadAllData}
+            onFeedback={handleFeedback}
+          />
+        )}
+
         {menu === 'penggajian' && (
           <AdminPenggajian
             schoolName={school.namaSekolah}
@@ -882,6 +897,14 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
             journals={journals}
             onRefresh={loadAllData}
             onFeedback={handleFeedback}
+          />
+        )}
+
+        {menu === 'riwayat_gaji' && (
+          <AdminRiwayatGaji
+            staffList={staffList}
+            payrollList={payrollList}
+            onRefresh={loadAllData}
           />
         )}
 
