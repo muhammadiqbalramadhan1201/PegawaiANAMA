@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Download, FileSpreadsheet, RefreshCw } from 'lucide-react';
+import { Download, FileSpreadsheet, Pin, RefreshCw, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { downloadCsvFile } from '../../lib/exportCsv';
 import { downloadRekapAbsensiPdf } from '../../lib/pdf';
 import {
@@ -70,6 +70,108 @@ interface AttendanceTextLogEntry {
   textLine: string;
 }
 
+interface ZoomPreset {
+  pct: number;
+  tableText: string;
+  headerName: string;
+  headerDate: string;
+  headerTotal: string;
+  dayText: string;
+  nameCell: string;
+  dataCell: string;
+  timeText: string;
+  totalCell: string;
+}
+
+const ZOOM_PRESETS: ZoomPreset[] = [
+  {
+    pct: 55,
+    tableText: 'text-[8px]',
+    headerName: 'py-1 px-1.5 min-w-[100px] text-[8px]',
+    headerDate: 'py-1 px-0 min-w-[22px] text-[8px]',
+    headerTotal: 'py-1 px-1 min-w-[30px] text-[8px]',
+    dayText: 'text-[6px]',
+    nameCell: 'py-1 px-1.5 text-[8px]',
+    dataCell: 'py-0.5 px-0',
+    timeText: 'text-[6px] leading-[1.05]',
+    totalCell: 'py-1 px-1 text-[8px]',
+  },
+  {
+    pct: 70,
+    tableText: 'text-[9px]',
+    headerName: 'py-1.5 px-2 min-w-[120px] text-[9px]',
+    headerDate: 'py-1.5 px-0.5 min-w-[27px] text-[9px]',
+    headerTotal: 'py-1.5 px-1.5 min-w-[36px] text-[9px]',
+    dayText: 'text-[7px]',
+    nameCell: 'py-1 px-2 text-[9px]',
+    dataCell: 'py-1 px-0.5',
+    timeText: 'text-[7px] leading-[1.1]',
+    totalCell: 'py-1 px-1.5 text-[9px]',
+  },
+  {
+    pct: 85,
+    tableText: 'text-[10px]',
+    headerName: 'py-2 px-2 min-w-[138px] text-[10px]',
+    headerDate: 'py-1.5 px-0.5 min-w-[32px] text-[10px]',
+    headerTotal: 'py-2 px-2 min-w-[42px] text-[10px]',
+    dayText: 'text-[8px]',
+    nameCell: 'py-1.5 px-2 text-[10px]',
+    dataCell: 'py-1 px-0.5',
+    timeText: 'text-[8px] leading-[1.1]',
+    totalCell: 'py-1.5 px-2 text-[10px]',
+  },
+  {
+    pct: 100,
+    tableText: 'text-[11px]',
+    headerName: 'py-2.5 px-2.5 min-w-[155px] text-[11px]',
+    headerDate: 'py-2 px-1 min-w-[38px] text-[11px]',
+    headerTotal: 'py-2.5 px-2.5 min-w-[48px] text-[11px]',
+    dayText: 'text-[9px]',
+    nameCell: 'py-2 px-2.5 text-[11px]',
+    dataCell: 'py-1.5 px-1',
+    timeText: 'text-[9px] leading-[1.15]',
+    totalCell: 'py-2 px-2.5 text-[11px]',
+  },
+  {
+    pct: 115,
+    tableText: 'text-xs',
+    headerName: 'py-2.5 px-3 min-w-[178px] text-xs',
+    headerDate: 'py-2 px-1.5 min-w-[45px] text-xs',
+    headerTotal: 'py-2.5 px-3 min-w-[54px] text-xs',
+    dayText: 'text-[10px]',
+    nameCell: 'py-2.5 px-3 text-xs',
+    dataCell: 'py-2 px-1.5',
+    timeText: 'text-[10px] leading-[1.15]',
+    totalCell: 'py-2.5 px-3 text-xs',
+  },
+  {
+    pct: 130,
+    tableText: 'text-[13px]',
+    headerName: 'py-3 px-3 min-w-[198px] text-[13px]',
+    headerDate: 'py-2.5 px-2 min-w-[52px] text-[13px]',
+    headerTotal: 'py-3 px-3 min-w-[60px] text-[13px]',
+    dayText: 'text-[11px]',
+    nameCell: 'py-3 px-3 text-[13px]',
+    dataCell: 'py-2.5 px-2',
+    timeText: 'text-[11px] leading-[1.2]',
+    totalCell: 'py-3 px-3 text-[13px]',
+  },
+  {
+    pct: 150,
+    tableText: 'text-sm',
+    headerName: 'py-3.5 px-3.5 min-w-[224px] text-sm',
+    headerDate: 'py-3 px-2 min-w-[62px] text-sm',
+    headerTotal: 'py-3.5 px-3.5 min-w-[68px] text-sm',
+    dayText: 'text-xs',
+    nameCell: 'py-3.5 px-3.5 text-sm',
+    dataCell: 'py-3 px-2',
+    timeText: 'text-xs leading-[1.2]',
+    totalCell: 'py-3.5 px-3.5 text-sm',
+  },
+];
+
+const DEFAULT_ZOOM_IDX = 3; // 100%
+
 export const AdminRekapAbsensi: React.FC<AdminRekapAbsensiProps> = ({
   schoolName,
   staffList,
@@ -84,6 +186,65 @@ export const AdminRekapAbsensi: React.FC<AdminRekapAbsensiProps> = ({
   const defaultPeriod = useMemo(() => getCurrentAttendancePeriod(), []);
   const [bulan, setBulan] = useState(defaultPeriod.bulan);
   const [tahun, setTahun] = useState(defaultPeriod.tahun);
+  const [zoomIdx, setZoomIdx] = useState<number>(() => {
+    try {
+      const raw = Number(window.localStorage.getItem('rekap_absensi_zoom_idx'));
+      if (Number.isInteger(raw) && raw >= 0 && raw < ZOOM_PRESETS.length) return raw;
+    } catch {
+      // Ignore storage errors
+    }
+    return DEFAULT_ZOOM_IDX;
+  });
+  const [freezeHeaders, setFreezeHeaders] = useState<boolean>(() => {
+    try {
+      const raw = window.localStorage.getItem('rekap_absensi_freeze');
+      if (raw === '0') return false;
+    } catch {
+      // Ignore storage errors
+    }
+    return true;
+  });
+  const [selectedCell, setSelectedCell] = useState<{ staffId: string; dateIdx: number | null } | null>(null);
+
+  const zoom = ZOOM_PRESETS[zoomIdx];
+
+  const updateZoomIdx = (nextIdx: number) => {
+    const clamped = Math.max(0, Math.min(ZOOM_PRESETS.length - 1, nextIdx));
+    setZoomIdx(clamped);
+    try {
+      window.localStorage.setItem('rekap_absensi_zoom_idx', String(clamped));
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const toggleFreezeHeaders = () => {
+    setFreezeHeaders((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('rekap_absensi_freeze', next ? '1' : '0');
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const handleCellClick = (staffId: string, dateIdx: number) => {
+    setSelectedCell((prev) =>
+      prev && prev.staffId === staffId && prev.dateIdx === dateIdx
+        ? null
+        : { staffId, dateIdx }
+    );
+  };
+
+  const handleRowNameClick = (staffId: string) => {
+    setSelectedCell((prev) =>
+      prev && prev.staffId === staffId && prev.dateIdx === null
+        ? null
+        : { staffId, dateIdx: null }
+    );
+  };
 
   const dates = useMemo(() => getAttendancePeriodDates(bulan, tahun), [bulan, tahun]);
   const periodDateSet = useMemo(() => new Set(dates), [dates]);
@@ -238,7 +399,10 @@ export const AdminRekapAbsensi: React.FC<AdminRekapAbsensiProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           <select
             value={bulan}
-            onChange={(e) => setBulan(Number(e.target.value))}
+            onChange={(e) => {
+              setBulan(Number(e.target.value));
+              setSelectedCell(null);
+            }}
             className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold"
           >
             {NAMA_BULAN.map((m, idx) => (
@@ -249,7 +413,10 @@ export const AdminRekapAbsensi: React.FC<AdminRekapAbsensiProps> = ({
           </select>
           <select
             value={tahun}
-            onChange={(e) => setTahun(Number(e.target.value))}
+            onChange={(e) => {
+              setTahun(Number(e.target.value));
+              setSelectedCell(null);
+            }}
             className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold"
           >
             {[now.year - 1, now.year, now.year + 1].map((y) => (
@@ -318,21 +485,139 @@ export const AdminRekapAbsensi: React.FC<AdminRekapAbsensiProps> = ({
         </div>
       </div>
 
-      <div className="overflow-x-auto border border-slate-200 rounded-2xl">
-        <table className="w-full text-[11px] text-center border-collapse">
-          <thead className="bg-[#093275] text-white">
+      {/* Table View Controls: Zoom In/Out, Freeze Header/Name, Selected Highlight Info */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-0.5">
+            <button
+              type="button"
+              onClick={() => updateZoomIdx(zoomIdx - 1)}
+              disabled={zoomIdx <= 0}
+              title="Perkecil tabel (Zoom Out)"
+              aria-label="Zoom out tabel"
+              className="p-1.5 rounded-lg text-[#1F2937] hover:bg-white dark:hover:bg-[#2B394E] disabled:opacity-35 disabled:hover:bg-transparent transition-colors"
+            >
+              <ZoomOut className="w-3.5 h-3.5" />
+            </button>
+            <span className="px-2 text-[11px] font-bold font-mono-tabular text-[#093275] min-w-[44px] text-center">
+              {zoom.pct}%
+            </span>
+            <button
+              type="button"
+              onClick={() => updateZoomIdx(zoomIdx + 1)}
+              disabled={zoomIdx >= ZOOM_PRESETS.length - 1}
+              title="Perbesar tabel (Zoom In)"
+              aria-label="Zoom in tabel"
+              className="p-1.5 rounded-lg text-[#1F2937] hover:bg-white dark:hover:bg-[#2B394E] disabled:opacity-35 disabled:hover:bg-transparent transition-colors"
+            >
+              <ZoomIn className="w-3.5 h-3.5" />
+            </button>
+            {zoomIdx !== DEFAULT_ZOOM_IDX && (
+              <button
+                type="button"
+                onClick={() => updateZoomIdx(DEFAULT_ZOOM_IDX)}
+                title="Reset ukuran ke 100%"
+                aria-label="Reset zoom ke 100%"
+                className="p-1.5 ml-0.5 rounded-lg text-[#6B7280] hover:bg-white dark:hover:bg-[#2B394E] hover:text-[#093275] transition-colors"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={toggleFreezeHeaders}
+            aria-pressed={freezeHeaders}
+            title="Bekukan baris judul tanggal dan kolom Nama Pegawai saat digulir"
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap ${
+              freezeHeaders
+                ? 'bg-sky-50 border-sky-300 text-sky-800 dark:bg-sky-900/40 dark:border-sky-500/60 dark:text-sky-200'
+                : 'bg-white border-slate-200 text-[#4B5563] hover:bg-slate-50'
+            }`}
+          >
+            <Pin className={`w-3.5 h-3.5 ${freezeHeaders ? 'fill-current' : ''}`} />
+            {freezeHeaders ? 'Judul & Nama Dibekukan' : 'Bekukan Judul & Nama'}
+          </button>
+        </div>
+
+        {selectedCell && (() => {
+          const selRow = rows.find((r) => r.staff.id === selectedCell.staffId);
+          if (!selRow) return null;
+          const selDate = selectedCell.dateIdx !== null ? dates[selectedCell.dateIdx] : null;
+          const selData = selectedCell.dateIdx !== null ? selRow.cells[selectedCell.dateIdx] : null;
+          return (
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-sky-100 border border-sky-300 text-sky-900 dark:bg-[#1E4068] dark:border-sky-400/50 dark:text-sky-100 text-[11px] font-medium max-w-full">
+              <span className="truncate">
+                Sorotan: <strong>{selRow.staff.namaLengkap}</strong>
+                {selDate && (
+                  <>
+                    {' · '}
+                    {formatTanggalID(selDate)}
+                    {selData && (
+                      <>
+                        {' '}
+                        (<strong>{selData.code}</strong>
+                        {(selData.code === 'H' || selData.code === 'T' || selData.code === 'HL')
+                          ? ` ${selData.checkIn}–${selData.checkOut}`
+                          : ''}
+                        )
+                      </>
+                    )}
+                  </>
+                )}
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedCell(null)}
+                title="Hapus highlight"
+                aria-label="Hapus highlight"
+                className="p-0.5 rounded-md hover:bg-sky-200 dark:hover:bg-sky-700/60 shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          );
+        })()}
+      </div>
+
+      <div
+        className={`relative border border-slate-200 rounded-2xl ${
+          freezeHeaders ? 'overflow-auto max-h-[68vh]' : 'overflow-x-auto'
+        }`}
+      >
+        <table className={`w-full text-center border-separate border-spacing-0 ${zoom.tableText}`}>
+          <thead className="text-white">
             <tr>
-              <th className="py-2.5 px-2.5 text-left sticky left-0 bg-[#093275] z-10 min-w-[150px]">Nama Pegawai</th>
-              {dates.map((d) => {
+              <th
+                className={`${zoom.headerName} text-left bg-[#093275] border-b border-r border-white/20 ${
+                  freezeHeaders
+                    ? 'sticky top-0 left-0 z-30 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.28)]'
+                    : ''
+                }`}
+              >
+                Nama Pegawai
+              </th>
+              {dates.map((d, idx) => {
                 const dayShort = getDayShortLabelID(d);
                 const isWeekend = dayShort === 'Sab' || dayShort === 'Min';
+                const isColSelected = selectedCell?.dateIdx === idx;
                 return (
-                  <th key={d} className="py-2 px-1 font-mono-tabular min-w-[36px] align-middle">
+                  <th
+                    key={d}
+                    className={`${zoom.headerDate} font-mono-tabular align-middle border-b border-r border-white/10 transition-colors ${
+                      isColSelected ? 'bg-sky-600' : 'bg-[#093275]'
+                    } ${freezeHeaders ? 'sticky top-0 z-20' : ''}`}
+                  >
                     <div className="flex flex-col items-center leading-tight">
                       <span>{d.slice(8, 10)}</span>
                       <span
-                        className={`text-[9px] font-sans font-semibold mt-0.5 ${
-                          isWeekend ? 'text-amber-300' : 'text-blue-200'
+                        className={`${zoom.dayText} font-sans font-semibold mt-0.5 ${
+                          isWeekend
+                            ? 'text-amber-300'
+                            : isColSelected
+                              ? 'text-white'
+                              : 'text-blue-200'
                         }`}
                       >
                         {dayShort}
@@ -341,38 +626,100 @@ export const AdminRekapAbsensi: React.FC<AdminRekapAbsensiProps> = ({
                   </th>
                 );
               })}
-              <th className="py-2.5 px-2.5 font-bold">Total</th>
+              <th
+                className={`${zoom.headerTotal} font-bold bg-[#093275] border-b border-white/10 ${
+                  freezeHeaders ? 'sticky top-0 z-20' : ''
+                }`}
+              >
+                Total
+              </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-200">
-            {rows.map((r) => (
-              <tr key={r.staff.id} className="hover:bg-slate-50">
-                <td className="py-2 px-2.5 text-left font-semibold text-[#1F2937] sticky left-0 bg-white border-r border-slate-200">
-                  {r.staff.namaLengkap}
-                </td>
-                {r.cells.map((cell, idx) => (
-                  <td key={idx} className={`py-1.5 px-1 font-mono-tabular align-top ${codeClass(cell.code)}`}>
-                    <div className="flex flex-col items-center leading-tight">
-                      <span>{cell.code}</span>
-                      {(cell.code === 'H' || cell.code === 'T' || cell.code === 'HL') && (
-                        <div className={`mt-0.5 text-[9px] font-normal leading-[1.15] ${timeTextClass(cell.code)}`}>
-                          <div>{cell.checkIn}</div>
-                          <div>{cell.checkOut}</div>
-                        </div>
-                      )}
-                    </div>
+          <tbody>
+            {rows.map((r) => {
+              const isRowSelected = selectedCell?.staffId === r.staff.id;
+              return (
+                <tr
+                  key={r.staff.id}
+                  className={`transition-colors ${
+                    isRowSelected
+                      ? 'bg-sky-100 dark:bg-[#1E4068]'
+                      : 'hover:bg-slate-50 dark:hover:bg-slate-700/30'
+                  }`}
+                >
+                  <td
+                    onClick={() => handleRowNameClick(r.staff.id)}
+                    title="Klik untuk menyorot baris pegawai"
+                    className={`${zoom.nameCell} text-left font-semibold border-b border-r border-slate-200 cursor-pointer select-none transition-colors ${
+                      freezeHeaders
+                        ? 'sticky left-0 z-10 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]'
+                        : ''
+                    } ${
+                      isRowSelected
+                        ? 'bg-sky-200 text-sky-950 dark:bg-[#24538A] dark:text-sky-50'
+                        : 'bg-white text-[#1F2937] hover:bg-sky-50 dark:hover:bg-[#324662]'
+                    }`}
+                  >
+                    {r.staff.namaLengkap}
                   </td>
-                ))}
-                <td className="py-2 px-2.5 font-bold font-mono-tabular text-[#093275]">{r.totalHadir}</td>
-              </tr>
-            ))}
+                  {r.cells.map((cell, idx) => {
+                    const isCellSelected = isRowSelected && selectedCell?.dateIdx === idx;
+                    const isColSelected = selectedCell?.dateIdx === idx;
+                    const cellBgClass = isCellSelected
+                      ? 'bg-sky-200 dark:bg-[#24538A] ring-2 ring-inset ring-sky-500 dark:ring-sky-300 font-bold'
+                      : isRowSelected
+                        ? 'bg-sky-100 dark:bg-[#1E4068] font-bold'
+                        : isColSelected
+                          ? 'bg-sky-50/75 dark:bg-sky-900/25'
+                          : '';
+                    const baseClass = codeClass(cell.code);
+                    // Preserve text semantic color while letting row/cell blue highlight override cell fill cleanly
+                    const textOnlyClass = baseClass
+                      .split(' ')
+                      .filter((cls) => !cls.startsWith('bg-'))
+                      .join(' ');
+                    return (
+                      <td
+                        key={idx}
+                        onClick={() => handleCellClick(r.staff.id, idx)}
+                        title={`${r.staff.namaLengkap} · ${formatTanggalID(dates[idx])} (${cell.code}) — Klik untuk highlight`}
+                        className={`${zoom.dataCell} font-mono-tabular align-top border-b border-r border-slate-100 dark:border-slate-600/35 cursor-pointer select-none transition-colors ${
+                          isRowSelected || isCellSelected || isColSelected
+                            ? `${cellBgClass} ${textOnlyClass}`
+                            : `${baseClass} hover:bg-sky-100/70 dark:hover:bg-sky-800/35`
+                        }`}
+                      >
+                        <div className="flex flex-col items-center leading-tight">
+                          <span>{cell.code}</span>
+                          {(cell.code === 'H' || cell.code === 'T' || cell.code === 'HL') && (
+                            <div className={`mt-0.5 ${zoom.timeText} font-normal ${timeTextClass(cell.code)}`}>
+                              <div>{cell.checkIn}</div>
+                              <div>{cell.checkOut}</div>
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                    );
+                  })}
+                  <td
+                    className={`${zoom.totalCell} font-bold font-mono-tabular border-b border-slate-200 ${
+                      isRowSelected
+                        ? 'bg-sky-100 text-sky-950 dark:bg-[#1E4068] dark:text-sky-100'
+                        : 'text-[#093275]'
+                    }`}
+                  >
+                    {r.totalHadir}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
 
       <p className="text-[11px] text-[#6B7280]">
         Kode: <strong>H</strong> = Hadir Tepat Waktu · <strong>T</strong> = Terlambat · <strong>HL</strong> = Masuk Hari Libur ·{' '}
-        <strong>I</strong> = Izin · <strong>C</strong> = Cuti · <strong>A</strong> = Alpa · <strong>-</strong> = Libur jadwal / Tanggal Penting libur
+        <strong>I</strong> = Izin · <strong>C</strong> = Cuti · <strong>A</strong> = Alpa · <strong>-</strong> = Libur jadwal / Tanggal Penting libur. Klik kotak absensi atau nama pegawai untuk menyorot baris.
       </p>
 
       <div className="pt-3 border-t border-slate-200 space-y-2">
