@@ -891,6 +891,7 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
         {menu === 'penggajian' && (
           <AdminPenggajian
             schoolName={school.namaSekolah}
+            schoolLogoUrl={school.logoHeaderUrl || school.logoLoginUrl}
             staffList={staffList}
             attendanceList={attendanceList}
             payrollList={payrollList}

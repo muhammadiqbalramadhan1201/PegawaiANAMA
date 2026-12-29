@@ -46,6 +46,7 @@ import type {
 
 interface AdminPenggajianProps {
   schoolName: string;
+  schoolLogoUrl?: string;
   staffList: StaffProfile[];
   attendanceList: AttendanceRecord[];
   payrollList: PayrollRecord[];
@@ -82,6 +83,7 @@ const NumInput: React.FC<{
 
 export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
   schoolName,
+  schoolLogoUrl,
   staffList,
   attendanceList,
   payrollList,
@@ -98,6 +100,7 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
   const [drafts, setDrafts] = useState<PayrollRecord[]>([]);
   const [saving, setSaving] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [syncTick, setSyncTick] = useState(0);
   const [pembayaranMode, setPembayaranMode] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -763,16 +766,23 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
           </button>
           <button
             type="button"
-            disabled={filteredDrafts.length === 0}
-            onClick={() =>
-              pembayaranMode
-                ? downloadPayrollPembayaranPdf(schoolName, bulan, tahun, filteredDrafts)
-                : downloadPayrollRecapPdf(schoolName, bulan, tahun, filteredDrafts)
-            }
+            disabled={filteredDrafts.length === 0 || downloadingPdf}
+            onClick={async () => {
+              setDownloadingPdf(true);
+              try {
+                if (pembayaranMode) {
+                  await downloadPayrollPembayaranPdf(schoolName, bulan, tahun, filteredDrafts, { schoolLogoUrl });
+                } else {
+                  await downloadPayrollRecapPdf(schoolName, bulan, tahun, filteredDrafts, { schoolLogoUrl });
+                }
+              } finally {
+                setDownloadingPdf(false);
+              }
+            }}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 disabled:opacity-50"
           >
-            <Download className="w-3.5 h-3.5" />
-            PDF
+            <Download className={`w-3.5 h-3.5 ${downloadingPdf ? 'animate-pulse' : ''}`} />
+            {downloadingPdf ? 'Membuat...' : 'PDF'}
           </button>
         </div>
       </div>

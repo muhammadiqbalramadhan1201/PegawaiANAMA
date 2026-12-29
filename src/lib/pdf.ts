@@ -744,13 +744,117 @@ export async function downloadSuratCutiPdf(
   doc.save(`Form_Cuti_${applicantName.replace(/\s+/g, '_')}_${cuti.tanggalMulai}.pdf`);
 }
 
-export function downloadPayrollRecapPdf(schoolName: string, bulan: number, tahun: number, rows: PayrollRecord[]) {
+export interface PayrollPdfOptions {
+  schoolLogoUrl?: string;
+}
+
+async function addPayrollHeaderWithLogo(
+  doc: jsPDF,
+  schoolName: string,
+  title: string,
+  totalEmployees: number,
+  totalMukafaah: number,
+  options?: PayrollPdfOptions
+) {
+  const pageW = doc.internal.pageSize.getWidth();
+  const headerH = 28;
+  doc.setFillColor(10, 58, 130);
+  doc.rect(0, 0, pageW, headerH, 'F');
+
+  let logoData: LoadedImageAsset | null = null;
+  if (options?.schoolLogoUrl) {
+    logoData = await fetchImageAsDataUrl(options.schoolLogoUrl);
+  }
+  if (!logoData) {
+    logoData = await fetchImageAsDataUrl('/pwa-192x192.png');
+  }
+
+  let textX = 12;
+  if (logoData) {
+    try {
+      const boxX = 10;
+      const boxY = 4.5;
+      const boxSize = 19;
+      doc.setFillColor(255, 255, 255);
+      doc.roundedRect(boxX, boxY, boxSize, boxSize, 2.5, 2.5, 'F');
+      const pad = 1.6;
+      const maxW = boxSize - pad * 2;
+      const maxH = boxSize - pad * 2;
+      const ratio = logoData.width > 0 && logoData.height > 0 ? logoData.width / logoData.height : 1;
+      let drawW = maxW;
+      let drawH = maxW / ratio;
+      if (drawH > maxH) {
+        drawH = maxH;
+        drawW = maxH * ratio;
+      }
+      const imgX = boxX + (boxSize - drawW) / 2;
+      const imgY = boxY + (boxSize - drawH) / 2;
+      doc.addImage(logoData.dataUrl, logoData.format, imgX, imgY, drawW, drawH);
+      textX = boxX + boxSize + 5;
+    } catch {
+      textX = 12;
+    }
+  }
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(13.5);
+  doc.setFont('helvetica', 'bold');
+  doc.text(schoolName || 'PegawaiMAN', textX, 11);
+
+  doc.setFontSize(9.8);
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(219, 234, 254);
+  doc.text(title, textX, 17.5);
+
+  doc.setFontSize(8);
+  doc.setTextColor(191, 219, 254);
+  doc.text(`Total ${totalEmployees} Pegawai`, textX, 22.8);
+
+  // Right-aligned Total Mukafaah summary box inside header
+  const boxW = 66;
+  const boxH = 17.5;
+  const sumX = pageW - 10 - boxW;
+  const sumY = 5.25;
+  doc.setFillColor(16, 75, 160);
+  doc.setDrawColor(96, 165, 250);
+  doc.setLineWidth(0.3);
+  doc.roundedRect(sumX, sumY, boxW, boxH, 2.2, 2.2, 'FD');
+
+  doc.setTextColor(191, 219, 254);
+  doc.setFontSize(7.2);
+  doc.setFont('helvetica', 'bold');
+  doc.text('TOTAL MUKAFAAH', pageW - 14, sumY + 5.6, { align: 'right' });
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(12.2);
+  doc.setFont('helvetica', 'bold');
+  doc.text(formatRupiah(totalMukafaah), pageW - 14, sumY + 12.4, { align: 'right' });
+
+  doc.setTextColor(31, 41, 55);
+}
+
+export async function downloadPayrollRecapPdf(
+  schoolName: string,
+  bulan: number,
+  tahun: number,
+  rows: PayrollRecord[],
+  options?: PayrollPdfOptions
+) {
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
   const bulanNama = NAMA_BULAN[bulan - 1] || '';
-  addHeader(doc, schoolName, `LAPORAN PENGGAJIAN — ${bulanNama.toUpperCase()} ${tahun}`, `Total ${rows.length} Pegawai`);
+  const totalMukafaah = rows.reduce((sum, r) => sum + (Number(r.totalMukafaah) || 0), 0);
+
+  await addPayrollHeaderWithLogo(
+    doc,
+    schoolName,
+    `LAPORAN PENGGAJIAN — ${bulanNama.toUpperCase()} ${tahun}`,
+    rows.length,
+    totalMukafaah,
+    options
+  );
 
   autoTable(doc, {
-    startY: 30,
+    startY: 34,
     head: [[
       'No', 'Nama', 'Pendidikan', 'Jabatan', 'H', 'TW', 'Gaji Pokok',
       'T. Hadir', 'T. Pend', 'T. Jabatan', 'Freelance',
@@ -782,18 +886,28 @@ export function downloadPayrollRecapPdf(schoolName: string, bulan: number, tahun
   doc.save(`Laporan_Penggajian_${bulanNama}_${tahun}.pdf`);
 }
 
-export function downloadPayrollPembayaranPdf(schoolName: string, bulan: number, tahun: number, rows: PayrollRecord[]) {
+export async function downloadPayrollPembayaranPdf(
+  schoolName: string,
+  bulan: number,
+  tahun: number,
+  rows: PayrollRecord[],
+  options?: PayrollPdfOptions
+) {
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
   const bulanNama = NAMA_BULAN[bulan - 1] || '';
-  addHeader(
+  const totalMukafaah = rows.reduce((sum, r) => sum + (Number(r.totalMukafaah) || 0), 0);
+
+  await addPayrollHeaderWithLogo(
     doc,
     schoolName,
     `DAFTAR PEMBAYARAN MUKAFAAH — ${bulanNama.toUpperCase()} ${tahun}`,
-    `Total ${rows.length} Pegawai`
+    rows.length,
+    totalMukafaah,
+    options
   );
 
   autoTable(doc, {
-    startY: 30,
+    startY: 34,
     head: [['Periode', 'Nama', 'Email', 'H', 'TW', 'Total gaji', 'Rekening']],
     body: rows.map((r) => {
       const periodeStr = r.periodeLabel.toLowerCase().startsWith('mukafaah')
