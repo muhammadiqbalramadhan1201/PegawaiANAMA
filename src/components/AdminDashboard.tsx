@@ -14,6 +14,7 @@ import {
   LogOut,
   Menu,
   PanelLeftClose,
+  PanelLeftOpen,
   PenTool,
   RefreshCw,
   ShieldAlert,
@@ -102,6 +103,24 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
   const [kinerjaInitialSubtab, setKinerjaInitialSubtab] = useState<KinerjaAdminSubtab>('akses_periode');
   const [kegiatanInitialTab, setKegiatanInitialTab] = useState<'kegiatan' | 'tanggal_penting'>('kegiatan');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('admin_sidebar_collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleSidebarCollapsed = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('admin_sidebar_collapsed', next ? '1' : '0');
+      } catch {
+        // Ignore storage errors (private mode / quota)
+      }
+      return next;
+    });
+  }, []);
   const { overlayCount, closeAllOverlays, setDashboardHandler, setStepBackHandler, goBack } =
     useBackNavigationContext();
   useRegisterBackOverlay(mobileMenuOpen, () => setMobileMenuOpen(false));
@@ -361,123 +380,204 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
     navigateMenu(key);
   };
 
-  const renderSidebarContent = (isMobileDrawer: boolean) => (
-    <>
-      <div className="px-4 pt-4 pb-3 border-b border-white/10 flex items-center justify-between gap-2.5 shrink-0">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center overflow-hidden shrink-0">
-            {school.logoHeaderUrl ? (
-              <img
-                src={school.logoHeaderUrl}
-                alt={school.namaSekolah}
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-contain bg-white p-0.5"
-              />
-            ) : (
-              <img
-                src="/pwa-192x192.png"
-                alt="PegawaiMAN"
-                className="w-full h-full object-cover"
-              />
+  const renderSidebarContent = (isMobileDrawer: boolean) => {
+    const collapsed = !isMobileDrawer && sidebarCollapsed;
+    return (
+      <>
+        <div
+          className={`pt-4 pb-3 border-b border-white/10 shrink-0 ${
+            collapsed
+              ? 'px-2 flex flex-col items-center gap-2.5'
+              : 'px-4 flex items-center justify-between gap-2.5'
+          }`}
+        >
+          <div className={`flex items-center min-w-0 ${collapsed ? 'justify-center' : 'gap-2.5'}`}>
+            <div
+              className="w-9 h-9 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center overflow-hidden shrink-0"
+              title={collapsed ? 'PegawaiMAN · Panel Administrator' : undefined}
+            >
+              {school.logoHeaderUrl ? (
+                <img
+                  src={school.logoHeaderUrl}
+                  alt={school.namaSekolah}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-contain bg-white p-0.5"
+                />
+              ) : (
+                <img
+                  src="/pwa-192x192.png"
+                  alt="PegawaiMAN"
+                  className="w-full h-full object-cover"
+                />
+              )}
+            </div>
+            {!collapsed && (
+              <div className="min-w-0">
+                <div className="text-sm font-bold tracking-tight text-white truncate">PegawaiMAN</div>
+                <div className="text-[11px] text-blue-200/90 truncate">Panel Administrator</div>
+              </div>
             )}
           </div>
-          <div className="min-w-0">
-            <div className="text-sm font-bold tracking-tight text-white truncate">PegawaiMAN</div>
-            <div className="text-[11px] text-blue-200/90 truncate">Panel Administrator</div>
-          </div>
+          {isMobileDrawer ? (
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+              title="Minimize menu"
+              aria-label="Minimize menu navigasi"
+              className="p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white min-w-[40px] min-h-[40px] flex items-center justify-center transition-colors shrink-0"
+            >
+              <PanelLeftClose className="w-4 h-4" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={toggleSidebarCollapsed}
+              title={collapsed ? 'Perluas menu' : 'Minimize menu'}
+              aria-label={collapsed ? 'Perluas menu navigasi' : 'Minimize menu navigasi'}
+              aria-expanded={!collapsed}
+              className={`rounded-xl bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors shrink-0 ${
+                collapsed ? 'w-10 h-9' : 'p-2 min-w-[36px] min-h-[36px]'
+              }`}
+            >
+              {collapsed ? (
+                <PanelLeftOpen className="w-4 h-4" />
+              ) : (
+                <PanelLeftClose className="w-4 h-4" />
+              )}
+            </button>
+          )}
         </div>
-        {isMobileDrawer && (
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(false)}
-            title="Minimize menu"
-            aria-label="Minimize menu navigasi"
-            className="p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white min-w-[40px] min-h-[40px] flex items-center justify-center transition-colors shrink-0"
-          >
-            <PanelLeftClose className="w-4 h-4" />
-          </button>
-        )}
-      </div>
 
-      <div className="flex-1 overflow-y-auto px-3 py-3 space-y-4 no-scrollbar">
-        <div className="px-2.5 text-[11px] font-bold uppercase tracking-wider text-blue-200/80">
-          Navigasi
-        </div>
-        {navGroups.map((group) => (
-          <div key={group.title} className="space-y-1">
-            <p className="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-blue-200/60">
-              {group.title}
-            </p>
-            <div className="space-y-0.5">
-              {group.items.map((item) => {
-                const Icon = item.icon;
-                const active = menu === item.key;
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => openAdminMenu(item.key)}
-                    className={`w-full min-h-[42px] px-3 py-2 rounded-xl text-[13px] font-semibold flex items-center justify-between gap-2.5 transition-colors whitespace-nowrap ${
-                      active
-                        ? 'bg-white/20 text-white shadow-sm'
-                        : 'text-blue-50/90 hover:bg-white/10 hover:text-white'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2.5 min-w-0">
-                      <Icon className="w-4 h-4 shrink-0 text-white" />
-                      <span className="truncate">{item.label}</span>
-                    </span>
-                    {item.badge !== undefined && item.badge > 0 && (
-                      <span className="px-1.5 py-0.5 rounded-full bg-red-500 text-white text-[10px] font-bold leading-none tabular-nums shrink-0">
-                        {item.badge}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+        <div
+          className={`flex-1 overflow-y-auto py-3 no-scrollbar ${
+            collapsed ? 'px-2 space-y-2.5' : 'px-3 space-y-4'
+          }`}
+        >
+          {!collapsed && (
+            <div className="px-2.5 text-[11px] font-bold uppercase tracking-wider text-blue-200/80">
+              Navigasi
             </div>
-          </div>
-        ))}
-      </div>
-
-      <div className="px-3 py-3 border-t border-white/10 bg-[#062152]/40 space-y-1.5 shrink-0">
-        <div className="px-2.5 py-1">
-          <div className="text-xs font-semibold text-white truncate">{adminStaff.namaLengkap}</div>
-          <div className="text-[10px] text-blue-200/80">Administrator</div>
+          )}
+          {navGroups.map((group, groupIdx) => (
+            <div
+              key={group.title}
+              className={
+                collapsed
+                  ? groupIdx > 0
+                    ? 'pt-2 border-t border-white/10 space-y-1'
+                    : 'space-y-1'
+                  : 'space-y-1'
+              }
+            >
+              {!collapsed && (
+                <p className="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-blue-200/60">
+                  {group.title}
+                </p>
+              )}
+              <div className="space-y-0.5">
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const active = menu === item.key;
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => openAdminMenu(item.key)}
+                      title={collapsed ? item.label : undefined}
+                      aria-label={item.label}
+                      aria-current={active ? 'page' : undefined}
+                      className={`relative w-full min-h-[42px] py-2 rounded-xl text-[13px] font-semibold flex items-center transition-colors whitespace-nowrap ${
+                        collapsed ? 'px-2 justify-center' : 'px-3 justify-between gap-2.5'
+                      } ${
+                        active
+                          ? 'bg-white/20 text-white shadow-sm'
+                          : 'text-blue-50/90 hover:bg-white/10 hover:text-white'
+                      }`}
+                    >
+                      <span className={`flex items-center min-w-0 ${collapsed ? 'justify-center' : 'gap-2.5'}`}>
+                        <Icon className="w-4 h-4 shrink-0 text-white" />
+                        {!collapsed && <span className="truncate">{item.label}</span>}
+                      </span>
+                      {item.badge !== undefined && item.badge > 0 && (
+                        collapsed ? (
+                          <span className="absolute top-1 right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-red-500 text-white text-[9px] font-bold leading-none flex items-center justify-center tabular-nums shadow">
+                            {item.badge > 99 ? '99+' : item.badge}
+                          </span>
+                        ) : (
+                          <span className="px-1.5 py-0.5 rounded-full bg-red-500 text-white text-[10px] font-bold leading-none tabular-nums shrink-0">
+                            {item.badge}
+                          </span>
+                        )
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </div>
-        <ThemeToggleButton variant="sidebar" />
-        {onSwitchToEmployeeView && (
+
+        <div
+          className={`py-3 border-t border-white/10 bg-[#062152]/40 space-y-1.5 shrink-0 ${
+            collapsed ? 'px-2' : 'px-3'
+          }`}
+        >
+          {!collapsed && (
+            <div className="px-2.5 py-1">
+              <div className="text-xs font-semibold text-white truncate">{adminStaff.namaLengkap}</div>
+              <div className="text-[10px] text-blue-200/80">Administrator</div>
+            </div>
+          )}
+          <ThemeToggleButton variant="sidebar" collapsed={collapsed} />
+          {onSwitchToEmployeeView && (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onSwitchToEmployeeView();
+              }}
+              title={collapsed ? 'Mode Pegawai' : undefined}
+              aria-label="Mode Pegawai"
+              className={`w-full min-h-[40px] py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold flex items-center transition-colors whitespace-nowrap ${
+                collapsed ? 'px-2 justify-center' : 'px-3 gap-2.5'
+              }`}
+            >
+              <UserCheck className="w-4 h-4 shrink-0" />
+              {!collapsed && <span>Mode Pegawai</span>}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
               setMobileMenuOpen(false);
-              onSwitchToEmployeeView();
+              void handleLogout();
             }}
-            className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold flex items-center gap-2.5 transition-colors whitespace-nowrap"
+            title={collapsed ? 'Logout' : undefined}
+            aria-label="Logout"
+            className={`w-full min-h-[40px] py-2 rounded-xl bg-red-600/80 hover:bg-red-600 text-white text-xs font-semibold flex items-center transition-colors whitespace-nowrap ${
+              collapsed ? 'px-2 justify-center' : 'px-3 gap-2.5'
+            }`}
           >
-            <UserCheck className="w-4 h-4 shrink-0" />
-            <span>Mode Pegawai</span>
+            <LogOut className="w-4 h-4 shrink-0" />
+            {!collapsed && <span>Logout</span>}
           </button>
-        )}
-        <button
-          type="button"
-          onClick={() => {
-            setMobileMenuOpen(false);
-            void handleLogout();
-          }}
-          className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-red-600/80 hover:bg-red-600 text-white text-xs font-semibold flex items-center gap-2.5 transition-colors whitespace-nowrap"
-        >
-          <LogOut className="w-4 h-4 shrink-0" />
-          <span>Logout</span>
-        </button>
-      </div>
-    </>
-  );
+        </div>
+      </>
+    );
+  };
 
   return (
-    <div className="min-h-dvh bg-app-pattern flex flex-col md:pl-60 lg:pl-64 short-landscape:pl-0 pb-8 print:bg-white print:pl-0 print:pb-0">
+    <div
+      className={`min-h-dvh bg-app-pattern flex flex-col short-landscape:pl-0 pb-8 transition-[padding] duration-200 ease-out print:bg-white print:pl-0 print:pb-0 ${
+        sidebarCollapsed ? 'md:pl-[72px]' : 'md:pl-60 lg:pl-64'
+      }`}
+    >
       {/* Desktop & Tablet Full-Height Frozen Edge-to-Edge Sidebar (auto-collapses on short phone landscape) */}
-      <aside className="print:hidden hidden md:flex short-landscape:hidden flex-col fixed inset-y-0 left-0 w-60 lg:w-64 z-40 bg-gradient-to-b from-[#0B3B82] via-[#093275] to-[#062152] text-white border-r border-white/10 shadow-[4px_0_24px_rgba(6,33,82,0.22)]">
+      <aside
+        className={`print:hidden hidden md:flex short-landscape:hidden flex-col fixed inset-y-0 left-0 z-40 bg-gradient-to-b from-[#0B3B82] via-[#093275] to-[#062152] text-white border-r border-white/10 shadow-[4px_0_24px_rgba(6,33,82,0.22)] transition-[width] duration-200 ease-out ${
+          sidebarCollapsed ? 'w-[72px]' : 'w-60 lg:w-64'
+        }`}
+      >
         {renderSidebarContent(false)}
       </aside>
 
@@ -503,7 +603,11 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
 
       {/* Top Corporate Brand Header */}
       <header className="print:hidden bg-gradient-to-br from-[#0B3B82] via-[#093275] to-[#062152] text-white shadow-[0_8px_24px_rgba(6,33,82,0.25)] sticky top-0 z-30">
-        <div className="max-w-7xl mx-auto px-4 py-3 short-landscape:py-2 flex items-center justify-between gap-2.5">
+        <div
+          className={`mx-auto px-4 py-3 short-landscape:py-2 flex items-center justify-between gap-2.5 ${
+            sidebarCollapsed ? 'max-w-[1600px]' : 'max-w-7xl'
+          }`}
+        >
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="md:hidden short-landscape:flex w-9 h-9 short-landscape:w-8 short-landscape:h-8 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center overflow-hidden shrink-0">
               {school.logoHeaderUrl ? (
@@ -569,7 +673,11 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
       </header>
 
       {/* Main Content */}
-      <div className="max-w-7xl w-full mx-auto px-4 py-4 flex-1 print:max-w-none print:p-0">
+      <div
+        className={`w-full mx-auto px-4 py-4 flex-1 print:max-w-none print:p-0 ${
+          sidebarCollapsed ? 'max-w-[1600px]' : 'max-w-7xl'
+        }`}
+      >
         <main className="w-full min-w-0 space-y-4 print:w-full print:p-0">
         {feedback && (
           <div

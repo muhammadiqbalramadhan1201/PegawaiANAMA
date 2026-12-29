@@ -4,11 +4,13 @@ import { useTheme } from '../hooks/useTheme';
 
 interface ThemeToggleButtonProps {
   variant?: 'header' | 'icon' | 'sidebar' | 'floating';
+  collapsed?: boolean;
   className?: string;
 }
 
 export const ThemeToggleButton: React.FC<ThemeToggleButtonProps> = ({
   variant = 'icon',
+  collapsed = false,
   className = '',
 }) => {
   const { isDark, toggleTheme } = useTheme();
@@ -24,10 +26,12 @@ export const ThemeToggleButton: React.FC<ThemeToggleButtonProps> = ({
         title={`Ganti ke ${label}`}
         aria-label={`Ganti ke ${label}`}
         aria-pressed={isDark}
-        className={`w-full min-h-[40px] px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold flex items-center gap-2.5 transition-colors whitespace-nowrap ${className}`}
+        className={`w-full min-h-[40px] ${
+          collapsed ? 'px-2 justify-center' : 'px-3 gap-2.5'
+        } py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold flex items-center transition-colors whitespace-nowrap ${className}`}
       >
         <Icon className="w-4 h-4 shrink-0" />
-        <span>{label}</span>
+        {!collapsed && <span>{label}</span>}
       </button>
     );
   }
