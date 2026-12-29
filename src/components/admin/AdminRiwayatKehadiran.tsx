@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   CalendarClock,
   CheckCircle2,
+  ChevronRight,
   Download,
   Edit3,
   Eye,
@@ -59,8 +61,11 @@ export const AdminRiwayatKehadiran: React.FC<AdminRiwayatKehadiranProps> = ({
   onRefresh,
   onFeedback,
 }) => {
-  const [selectedStaffId, setSelectedStaffId] = useState<string>('ALL');
-  const [search, setSearch] = useState('');
+  const [selectedStaffId, setSelectedStaffId] = useState<string | null>(null);
+  const [staffSearch, setStaffSearch] = useState('');
+  const [staffStatusFilter, setStaffStatusFilter] = useState<'ALL' | 'Aktif' | 'Nonaktif'>('ALL');
+
+  const [detailSearch, setDetailSearch] = useState('');
   const [riwayatTab, setRiwayatTab] = useState<'absensi' | 'perizinan'>('absensi');
   const [attTaFilter, setAttTaFilter] = useState<string>(getCurrentAcademicYear());
   const [attMonthFilter, setAttMonthFilter] = useState<number | 'ALL'>('ALL');
@@ -114,6 +119,21 @@ export const AdminRiwayatKehadiran: React.FC<AdminRiwayatKehadiranProps> = ({
   const [docPreview, setDocPreview] = useState<DokumentasiPreviewItem | null>(null);
   const [viewingPermitForm, setViewingPermitForm] = useState<SuratPerizinanTarget | null>(null);
 
+  const staffById = useMemo(() => {
+    const m = new Map<string, StaffProfile>();
+    for (const s of staffList) m.set(s.id, s);
+    return m;
+  }, [staffList]);
+
+  const selectedStaff = useMemo(
+    () => (selectedStaffId ? staffById.get(selectedStaffId) ?? null : null),
+    [selectedStaffId, staffById]
+  );
+
+  useRegisterBackOverlay(Boolean(selectedStaff), () => {
+    setSelectedStaffId(null);
+    setDetailSearch('');
+  });
   useRegisterBackOverlay(Boolean(viewingPermitForm), () => setViewingPermitForm(null));
   useRegisterBackOverlay(Boolean(editingAtt), () => setEditingAtt(null));
   useRegisterBackOverlay(Boolean(confirmDeleteAtt), () => setConfirmDeleteAtt(null));
@@ -122,104 +142,152 @@ export const AdminRiwayatKehadiran: React.FC<AdminRiwayatKehadiranProps> = ({
   useRegisterBackOverlay(Boolean(editingCuti), () => setEditingCuti(null));
   useRegisterBackOverlay(Boolean(confirmDeleteCuti), () => setConfirmDeleteCuti(null));
 
-  const sortedStaff = useMemo(
-    () => [...staffList].sort((a, b) => a.namaLengkap.localeCompare(b.namaLengkap)),
-    [staffList]
-  );
-
-  const staffById = useMemo(() => {
-    const m = new Map<string, StaffProfile>();
-    for (const s of staffList) m.set(s.id, s);
-    return m;
-  }, [staffList]);
-
-  const selectedStaff = useMemo(
-    () => (selectedStaffId === 'ALL' ? null : staffById.get(selectedStaffId) ?? null),
-    [selectedStaffId, staffById]
-  );
-
-  const q = search.trim().toLowerCase();
-
-  const { filteredAtt, periodDescription, totalTepat, totalTelat } = useMemo(() => {
+  const periodMeta = useMemo(() => {
     const [startYearStr, endYearStr] = attTaFilter.split('/');
     const startYear = Number(startYearStr) || getJakartaDateParts().year;
     const endYear = Number(endYearStr) || startYear + 1;
 
-    let minIso = `${startYear}-07-01`;
-    let maxIso = `${endYear}-06-30`;
-    let periodSet: Set<string> | null = null;
-    let desc = '';
-
     if (attMonthFilter === 'ALL') {
-      desc = `Tahun Ajaran ${attTaFilter} (Juli ${startYear} – Juni ${endYear})`;
-    } else {
-      const targetYear = attMonthFilter >= 7 ? startYear : endYear;
-      periodSet = new Set(getAttendancePeriodDates(attMonthFilter, targetYear));
-      const prevMonthName = NAMA_BULAN[attMonthFilter === 1 ? 11 : attMonthFilter - 2];
-      const currMonthName = NAMA_BULAN[attMonthFilter - 1];
-      desc = `Periode 26 ${prevMonthName} s/d 25 ${currMonthName} ${targetYear}`;
+      return {
+        minIso: `${startYear}-07-01`,
+        maxIso: `${endYear}-06-30`,
+        periodSet: null as Set<string> | null,
+        description: `Tahun Ajaran ${attTaFilter} (Juli ${startYear} – Juni ${endYear})`,
+      };
     }
 
-    const list = attendanceList
-      .filter((a) => {
-        if (selectedStaffId !== 'ALL' && a.staffId !== selectedStaffId) return false;
-        if (periodSet) {
-          if (!periodSet.has(a.tanggal)) return false;
-        } else {
-          if (a.tanggal < minIso || a.tanggal > maxIso) return false;
-        }
+    const targetYear = attMonthFilter >= 7 ? startYear : endYear;
+    const periodSet = new Set(getAttendancePeriodDates(attMonthFilter, targetYear));
+    const prevMonthName = NAMA_BULAN[attMonthFilter === 1 ? 11 : attMonthFilter - 2];
+    const currMonthName = NAMA_BULAN[attMonthFilter - 1];
+    return {
+      minIso: '',
+      maxIso: '',
+      periodSet,
+      description: `Periode 26 ${prevMonthName} s/d 25 ${currMonthName} ${targetYear}`,
+    };
+  }, [attTaFilter, attMonthFilter]);
+
+  const statsByStaff = useMemo(() => {
+    const map = new Map<
+      string,
+      { att: number; tw: number; telat: number; cuti: number; izin: number; pending: number }
+    >();
+    const ensure = (id: string) => {
+      let cur = map.get(id);
+      if (!cur) {
+        cur = { att: 0, tw: 0, telat: 0, cuti: 0, izin: 0, pending: 0 };
+        map.set(id, cur);
+      }
+      return cur;
+    };
+
+    for (const a of attendanceList) {
+      const inRange = periodMeta.periodSet
+        ? periodMeta.periodSet.has(a.tanggal)
+        : a.tanggal >= periodMeta.minIso && a.tanggal <= periodMeta.maxIso;
+      if (!inRange) continue;
+      const cur = ensure(a.staffId);
+      cur.att += 1;
+      if (a.statusMasuk === 'Tepat Waktu') cur.tw += 1;
+      else if (a.statusMasuk === 'Terlambat') cur.telat += 1;
+    }
+
+    for (const c of cutiList) {
+      const cur = ensure(c.staffId);
+      cur.cuti += 1;
+      if (c.statusKepalaUnit === 'DISETUJUI' && c.statusAdmin === 'MENUNGGU') cur.pending += 1;
+    }
+
+    for (const i of izinList) {
+      const cur = ensure(i.staffId);
+      cur.izin += 1;
+      if (i.status === 'MENUNGGU') cur.pending += 1;
+    }
+
+    return map;
+  }, [attendanceList, cutiList, izinList, periodMeta]);
+
+  const directoryRows = useMemo(() => {
+    const q = staffSearch.trim().toLowerCase();
+    return [...staffList]
+      .filter((s) => {
+        if (staffStatusFilter !== 'ALL' && s.statusPegawai !== staffStatusFilter) return false;
         if (q) {
-          const stName = (staffById.get(a.staffId)?.namaLengkap || a.staffNama || '').toLowerCase();
-          const hay = `${stName} ${a.lokasiMasukNama || ''} ${a.statusMasuk || ''} ${a.materiPengajaran || ''} ${a.alasanTerlambat || ''} ${a.alasanMasukLibur || ''}`.toLowerCase();
+          const hay = `${s.namaLengkap} ${s.jabatan} ${s.jenisPegawai}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
       })
-      .sort((a, b) => {
-        const cmp = b.tanggal.localeCompare(a.tanggal);
-        if (cmp !== 0) return cmp;
-        return (b.jamCheckIn || '').localeCompare(a.jamCheckIn || '');
-      });
+      .sort((a, b) => a.namaLengkap.localeCompare(b.namaLengkap))
+      .map((staff) => ({
+        staff,
+        stats: statsByStaff.get(staff.id) ?? {
+          att: 0,
+          tw: 0,
+          telat: 0,
+          cuti: 0,
+          izin: 0,
+          pending: 0,
+        },
+      }));
+  }, [staffList, staffSearch, staffStatusFilter, statsByStaff]);
+
+  const { filteredAtt, totalTepat, totalTelat } = useMemo(() => {
+    if (!selectedStaff) return { filteredAtt: [] as AttendanceRecord[], totalTepat: 0, totalTelat: 0 };
+    const q = detailSearch.trim().toLowerCase();
+    const list = attendanceList
+      .filter((a) => {
+        if (a.staffId !== selectedStaff.id) return false;
+        if (periodMeta.periodSet) {
+          if (!periodMeta.periodSet.has(a.tanggal)) return false;
+        } else {
+          if (a.tanggal < periodMeta.minIso || a.tanggal > periodMeta.maxIso) return false;
+        }
+        if (q) {
+          const hay = `${a.lokasiMasukNama || ''} ${a.statusMasuk || ''} ${a.materiPengajaran || ''} ${a.alasanTerlambat || ''} ${a.alasanMasukLibur || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
 
     return {
       filteredAtt: list,
-      periodDescription: desc,
       totalTepat: list.filter((a) => a.statusMasuk === 'Tepat Waktu').length,
       totalTelat: list.filter((a) => a.statusMasuk === 'Terlambat').length,
     };
-  }, [attendanceList, attTaFilter, attMonthFilter, selectedStaffId, q, staffById]);
+  }, [attendanceList, selectedStaff, periodMeta, detailSearch]);
 
-  const filteredCuti = useMemo(
-    () =>
-      cutiList
-        .filter((c) => {
-          if (selectedStaffId !== 'ALL' && c.staffId !== selectedStaffId) return false;
-          if (q) {
-            const stName = (staffById.get(c.staffId)?.namaLengkap || c.nama || '').toLowerCase();
-            const hay = `${stName} ${c.jenisCuti || ''} ${c.alasan || ''} ${c.penggantiNama || ''} ${c.statusAkhir || ''}`.toLowerCase();
-            if (!hay.includes(q)) return false;
-          }
-          return true;
-        })
-        .sort((a, b) => b.tanggalMulai.localeCompare(a.tanggalMulai)),
-    [cutiList, selectedStaffId, q, staffById]
-  );
+  const filteredCuti = useMemo(() => {
+    if (!selectedStaff) return [];
+    const q = detailSearch.trim().toLowerCase();
+    return cutiList
+      .filter((c) => {
+        if (c.staffId !== selectedStaff.id) return false;
+        if (q) {
+          const hay = `${c.jenisCuti || ''} ${c.alasan || ''} ${c.penggantiNama || ''} ${c.statusAkhir || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => b.tanggalMulai.localeCompare(a.tanggalMulai));
+  }, [cutiList, selectedStaff, detailSearch]);
 
-  const filteredIzin = useMemo(
-    () =>
-      izinList
-        .filter((i) => {
-          if (selectedStaffId !== 'ALL' && i.staffId !== selectedStaffId) return false;
-          if (q) {
-            const stName = (staffById.get(i.staffId)?.namaLengkap || i.nama || '').toLowerCase();
-            const hay = `${stName} ${i.jenisIzin || ''} ${i.alasan || ''} ${i.penggantiNama || ''} ${i.status || ''}`.toLowerCase();
-            if (!hay.includes(q)) return false;
-          }
-          return true;
-        })
-        .sort((a, b) => b.tanggal.localeCompare(a.tanggal)),
-    [izinList, selectedStaffId, q, staffById]
-  );
+  const filteredIzin = useMemo(() => {
+    if (!selectedStaff) return [];
+    const q = detailSearch.trim().toLowerCase();
+    return izinList
+      .filter((i) => {
+        if (i.staffId !== selectedStaff.id) return false;
+        if (q) {
+          const hay = `${i.jenisIzin || ''} ${i.alasan || ''} ${i.penggantiNama || ''} ${i.status || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
+  }, [izinList, selectedStaff, detailSearch]);
 
   const handleManualRefresh = async () => {
     setRefreshing(true);
@@ -230,21 +298,187 @@ export const AdminRiwayatKehadiran: React.FC<AdminRiwayatKehadiranProps> = ({
     }
   };
 
+  const openStaffDetail = (staffId: string, initialTab: 'absensi' | 'perizinan' = 'absensi') => {
+    setRiwayatTab(initialTab);
+    setDetailSearch('');
+    setSelectedStaffId(staffId);
+  };
+
+  if (!selectedStaff) {
+    return (
+      <div className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+          <div className="min-w-0">
+            <h2 className="text-base font-bold text-[#1F2937] flex items-center gap-2">
+              <CalendarClock className="w-4 h-4 text-[#093275] shrink-0" />
+              <span>Riwayat Kehadiran &amp; Perizinan</span>
+            </h2>
+            <p className="text-xs text-[#6B7280] mt-0.5">
+              Klik nama pegawai untuk membuka rincian riwayat absensi dan perizinan
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleManualRefresh()}
+            disabled={refreshing}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#1F2937] self-start sm:self-auto shrink-0"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
+        </div>
+
+        {/* Directory Filters */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <div className="sm:col-span-2 relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={staffSearch}
+              onChange={(e) => setStaffSearch(e.target.value)}
+              placeholder="Cari nama pegawai, jabatan, atau jenis pegawai..."
+              className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 text-xs"
+            />
+          </div>
+          <select
+            value={attTaFilter}
+            onChange={(e) => setAttTaFilter(e.target.value)}
+            className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold"
+          >
+            {getAcademicYearOptions().map((ta) => (
+              <option key={ta} value={ta}>
+                TA {ta}
+              </option>
+            ))}
+          </select>
+          <select
+            value={attMonthFilter}
+            onChange={(e) => setAttMonthFilter(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value))}
+            className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold"
+          >
+            <option value="ALL">Semua Bulan</option>
+            {NAMA_BULAN.map((m, idx) => (
+              <option key={m} value={idx + 1}>
+                {m}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <span className="font-semibold text-[#093275]">{periodMeta.description}</span>
+          <select
+            value={staffStatusFilter}
+            onChange={(e) => setStaffStatusFilter(e.target.value as 'ALL' | 'Aktif' | 'Nonaktif')}
+            className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-[11px] font-semibold"
+          >
+            <option value="ALL">Semua Status Pegawai</option>
+            <option value="Aktif">Aktif</option>
+            <option value="Nonaktif">Nonaktif</option>
+          </select>
+        </div>
+
+        {/* Employee Directory Table */}
+        <div className="overflow-x-auto border border-slate-200 rounded-2xl text-xs">
+          <table className="w-full text-left border-collapse">
+            <thead className="bg-[#093275] text-white">
+              <tr>
+                <th className="py-3 px-3.5 w-10 text-center">No</th>
+                <th className="py-3 px-3.5">Nama Pegawai</th>
+                <th className="py-3 px-3.5">Jabatan</th>
+                <th className="py-3 px-3.5 text-center">Absensi</th>
+                <th className="py-3 px-3.5 text-center">TW</th>
+                <th className="py-3 px-3.5 text-center">Telat</th>
+                <th className="py-3 px-3.5 text-center">Perizinan</th>
+                <th className="py-3 px-3.5 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {directoryRows.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="py-10 text-center text-[#6B7280]">
+                    Tidak ada pegawai yang sesuai pencarian.
+                  </td>
+                </tr>
+              ) : (
+                directoryRows.map(({ staff, stats }, idx) => (
+                  <tr
+                    key={staff.id}
+                    onClick={() => openStaffDetail(staff.id, 'absensi')}
+                    className="hover:bg-blue-50/50 cursor-pointer transition-colors"
+                  >
+                    <td className="py-3 px-3.5 text-center font-mono-tabular text-[#6B7280]">{idx + 1}</td>
+                    <td className="py-3 px-3.5">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-[#1F2937]">{staff.namaLengkap}</span>
+                        {stats.pending > 0 && (
+                          <span className="px-1.5 py-0.5 rounded-md bg-red-100 text-red-700 text-[10px] font-bold whitespace-nowrap">
+                            {stats.pending} menunggu
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[10px] text-[#6B7280]">{staff.jenisPegawai}</div>
+                    </td>
+                    <td className="py-3 px-3.5 text-[#374151]">{staff.jabatan}</td>
+                    <td className="py-3 px-3.5 text-center font-mono-tabular font-bold text-[#093275]">
+                      {stats.att}
+                    </td>
+                    <td className="py-3 px-3.5 text-center font-mono-tabular font-semibold text-emerald-700">
+                      {stats.tw}
+                    </td>
+                    <td className="py-3 px-3.5 text-center font-mono-tabular font-semibold text-amber-700">
+                      {stats.telat}
+                    </td>
+                    <td className="py-3 px-3.5 text-center font-mono-tabular font-semibold text-[#1F2937]">
+                      {stats.cuti + stats.izin}
+                    </td>
+                    <td className="py-3 px-3.5 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openStaffDetail(staff.id, 'absensi');
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[#093275] text-[11px] font-semibold transition-colors"
+                      >
+                        Buka
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-        <div className="min-w-0">
-          <h2 className="text-base font-bold text-[#1F2937] flex items-center gap-2">
-            <CalendarClock className="w-4 h-4 text-[#093275] shrink-0" />
-            <span>
-              Riwayat Kehadiran &amp; Perizinan
-              {selectedStaff ? ` — ${selectedStaff.namaLengkap}` : ''}
-            </span>
-          </h2>
-          <p className="text-xs text-[#6B7280] mt-0.5 tabular-nums">
-            {selectedStaff ? `${selectedStaff.jabatan} · ` : 'Semua pegawai · '}
-            {filteredAtt.length} absensi · {filteredCuti.length + filteredIzin.length} perizinan
-          </p>
+        <div className="flex items-start gap-2.5 min-w-0">
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedStaffId(null);
+              setDetailSearch('');
+            }}
+            className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#093275] text-xs font-semibold whitespace-nowrap shrink-0"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Kembali
+          </button>
+          <div className="min-w-0">
+            <h2 className="text-base font-bold text-[#1F2937] flex items-center gap-2 truncate">
+              <CalendarClock className="w-4 h-4 text-[#093275] shrink-0" />
+              <span className="truncate">Riwayat Kehadiran &amp; Perizinan — {selectedStaff.namaLengkap}</span>
+            </h2>
+            <p className="text-xs text-[#6B7280] mt-0.5 tabular-nums">
+              {selectedStaff.jabatan} · {filteredAtt.length} absensi · {filteredCuti.length + filteredIzin.length} perizinan
+            </p>
+          </div>
         </div>
         <button
           type="button"
@@ -255,42 +489,6 @@ export const AdminRiwayatKehadiran: React.FC<AdminRiwayatKehadiranProps> = ({
           <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
           Refresh
         </button>
-      </div>
-
-      {/* Staff Selector & Search */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-        <div>
-          <label className="block text-[10px] font-bold text-[#6B7280] uppercase mb-1">
-            Pilih Pegawai
-          </label>
-          <select
-            value={selectedStaffId}
-            onChange={(e) => setSelectedStaffId(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold"
-          >
-            <option value="ALL">Semua Pegawai ({staffList.length})</option>
-            {sortedStaff.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.namaLengkap} — {s.jabatan}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label className="block text-[10px] font-bold text-[#6B7280] uppercase mb-1">
-            Cari Catatan
-          </label>
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari nama pegawai, lokasi, alasan, atau status..."
-              className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 text-xs"
-            />
-          </div>
-        </div>
       </div>
 
       {/* Tabs */}
@@ -317,6 +515,17 @@ export const AdminRiwayatKehadiran: React.FC<AdminRiwayatKehadiranProps> = ({
         >
           Riwayat Perizinan ({filteredCuti.length + filteredIzin.length})
         </button>
+      </div>
+
+      <div className="relative">
+        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+        <input
+          type="text"
+          value={detailSearch}
+          onChange={(e) => setDetailSearch(e.target.value)}
+          placeholder="Cari lokasi, alasan, pengganti, atau status..."
+          className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 text-xs"
+        />
       </div>
 
       <div className="text-xs space-y-4">
@@ -370,17 +579,16 @@ export const AdminRiwayatKehadiran: React.FC<AdminRiwayatKehadiranProps> = ({
               </div>
             </div>
 
-            <p className="text-[11px] font-semibold text-[#093275]">{periodDescription}</p>
+            <p className="text-[11px] font-semibold text-[#093275]">{periodMeta.description}</p>
 
             {filteredAtt.length === 0 ? (
-              <p className="text-center text-[#6B7280] py-8">Belum ada catatan absensi pada filter yang dipilih.</p>
+              <p className="text-center text-[#6B7280] py-8">Belum ada catatan absensi pada periode yang dipilih.</p>
             ) : (
               <div className="overflow-x-auto border border-slate-200 rounded-2xl">
                 <table className="w-full text-left border-collapse">
                   <thead className="bg-[#093275] text-white">
                     <tr>
                       <th className="py-3 px-3.5">Tanggal</th>
-                      {selectedStaffId === 'ALL' && <th className="py-3 px-3.5">Pegawai</th>}
                       <th className="py-3 px-3.5">Masuk</th>
                       <th className="py-3 px-3.5">Pulang</th>
                       <th className="py-3 px-3.5">Lokasi</th>
@@ -389,96 +597,83 @@ export const AdminRiwayatKehadiran: React.FC<AdminRiwayatKehadiranProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filteredAtt.map((a) => {
-                      const st = staffById.get(a.staffId);
-                      return (
-                        <tr key={a.id} className="hover:bg-slate-50/80 transition-colors">
-                          <td className="py-3 px-3.5 font-mono-tabular font-semibold whitespace-nowrap">
-                            {formatTanggalID(a.tanggal)}
-                          </td>
-                          {selectedStaffId === 'ALL' && (
-                            <td className="py-3 px-3.5">
-                              <div className="font-semibold text-[#1F2937]">
-                                {st?.namaLengkap || a.staffNama || '-'}
-                              </div>
-                              {st?.jabatan && (
-                                <div className="text-[10px] text-[#6B7280]">{st.jabatan}</div>
-                              )}
-                            </td>
-                          )}
-                          <td className="py-3 px-3.5 font-mono-tabular">
-                            <div>{a.jamCheckIn || '-'}</div>
-                            <div className="text-[10px] text-[#6B7280] font-sans">{a.statusMasuk || '-'}</div>
-                            {a.alasanMasukLibur && (
-                              <div className="text-[10px] text-blue-700 mt-0.5 font-sans">
-                                Alasan: {a.alasanMasukLibur}
-                              </div>
-                            )}
-                            {a.alasanTerlambat && (
-                              <div className="text-[10px] text-amber-700 mt-0.5 font-sans">
-                                Alasan terlambat: {a.alasanTerlambat}
-                              </div>
-                            )}
-                          </td>
-                          <td className="py-3 px-3.5 font-mono-tabular">
-                            <div>{a.jamCheckOut || '-'}</div>
-                            {a.statusPulang && (
-                              <div className="text-[10px] text-[#6B7280] font-sans">{a.statusPulang}</div>
-                            )}
-                            {a.alasanPulangCepat && (
-                              <div className="text-[10px] text-rose-700 mt-0.5 font-sans">
-                                Alasan pulang cepat: {a.alasanPulangCepat}
-                              </div>
-                            )}
-                          </td>
-                          <td className="py-3 px-3.5">
-                            <div>{a.lokasiMasukNama || '-'}</div>
-                            {a.jarakMasukMeter > 0 && (
-                              <div className="text-[10px] text-[#6B7280] tabular-nums">{a.jarakMasukMeter}m</div>
-                            )}
-                          </td>
-                          <td className="py-3 px-3.5 whitespace-nowrap">
-                            <span
-                              className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
-                                a.statusHari
-                              )}`}
-                            >
-                              {a.statusHari}
-                            </span>
-                          </td>
-                          <td className="py-3 px-3.5 text-right">
-                            <div className="inline-flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingAtt(a);
-                                  setEditAttForm({
-                                    tanggal: a.tanggal,
-                                    jamCheckIn: a.jamCheckIn || '',
-                                    jamCheckOut: a.jamCheckOut || '',
-                                    statusMasuk: a.statusMasuk || 'Tepat Waktu',
-                                    statusPulang: a.statusPulang || '',
-                                    statusHari: a.statusHari || 'Sudah Check Out',
-                                    lokasiMasukNama: a.lokasiMasukNama || '',
-                                    materiPengajaran: a.materiPengajaran || '',
-                                  });
-                                }}
-                                className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#093275] hover:bg-blue-100 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
-                              >
-                                <Edit3 className="w-3 h-3" /> Edit
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteAtt(a)}
-                                className="px-2.5 py-1 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
-                              >
-                                <Trash2 className="w-3 h-3" /> Hapus
-                              </button>
+                    {filteredAtt.map((a) => (
+                      <tr key={a.id} className="hover:bg-slate-50/80 transition-colors">
+                        <td className="py-3 px-3.5 font-mono-tabular font-semibold whitespace-nowrap">
+                          {formatTanggalID(a.tanggal)}
+                        </td>
+                        <td className="py-3 px-3.5 font-mono-tabular">
+                          <div>{a.jamCheckIn || '-'}</div>
+                          <div className="text-[10px] text-[#6B7280] font-sans">{a.statusMasuk || '-'}</div>
+                          {a.alasanMasukLibur && (
+                            <div className="text-[10px] text-blue-700 mt-0.5 font-sans">
+                              Alasan: {a.alasanMasukLibur}
                             </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
+                          )}
+                          {a.alasanTerlambat && (
+                            <div className="text-[10px] text-amber-700 mt-0.5 font-sans">
+                              Alasan terlambat: {a.alasanTerlambat}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-3.5 font-mono-tabular">
+                          <div>{a.jamCheckOut || '-'}</div>
+                          {a.statusPulang && (
+                            <div className="text-[10px] text-[#6B7280] font-sans">{a.statusPulang}</div>
+                          )}
+                          {a.alasanPulangCepat && (
+                            <div className="text-[10px] text-rose-700 mt-0.5 font-sans">
+                              Alasan pulang cepat: {a.alasanPulangCepat}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-3.5">
+                          <div>{a.lokasiMasukNama || '-'}</div>
+                          {a.jarakMasukMeter > 0 && (
+                            <div className="text-[10px] text-[#6B7280] tabular-nums">{a.jarakMasukMeter}m</div>
+                          )}
+                        </td>
+                        <td className="py-3 px-3.5 whitespace-nowrap">
+                          <span
+                            className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
+                              a.statusHari
+                            )}`}
+                          >
+                            {a.statusHari}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3.5 text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingAtt(a);
+                                setEditAttForm({
+                                  tanggal: a.tanggal,
+                                  jamCheckIn: a.jamCheckIn || '',
+                                  jamCheckOut: a.jamCheckOut || '',
+                                  statusMasuk: a.statusMasuk || 'Tepat Waktu',
+                                  statusPulang: a.statusPulang || '',
+                                  statusHari: a.statusHari || 'Sudah Check Out',
+                                  lokasiMasukNama: a.lokasiMasukNama || '',
+                                  materiPengajaran: a.materiPengajaran || '',
+                                });
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#093275] hover:bg-blue-100 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                            >
+                              <Edit3 className="w-3 h-3" /> Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteAtt(a)}
+                              className="px-2.5 py-1 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                            >
+                              <Trash2 className="w-3 h-3" /> Hapus
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>
@@ -490,7 +685,7 @@ export const AdminRiwayatKehadiran: React.FC<AdminRiwayatKehadiranProps> = ({
               <h3 className="font-bold text-[#1F2937] mb-2">Pengajuan Cuti (2 Tahap Persetujuan)</h3>
               {filteredCuti.length === 0 ? (
                 <p className="text-center text-[#6B7280] bg-slate-50 py-6 rounded-2xl border border-slate-200">
-                  Belum ada pengajuan cuti pada filter yang dipilih.
+                  Belum ada pengajuan cuti.
                 </p>
               ) : (
                 <div className="overflow-x-auto border border-slate-200 rounded-2xl">
@@ -498,7 +693,6 @@ export const AdminRiwayatKehadiran: React.FC<AdminRiwayatKehadiranProps> = ({
                     <thead className="bg-[#093275] text-white">
                       <tr>
                         <th className="py-3 px-3.5">Tanggal</th>
-                        {selectedStaffId === 'ALL' && <th className="py-3 px-3.5">Pegawai</th>}
                         <th className="py-3 px-3.5">Jenis &amp; Alasan</th>
                         <th className="py-3 px-3.5">Pengganti</th>
                         <th className="py-3 px-3.5">Persetujuan</th>
@@ -509,7 +703,6 @@ export const AdminRiwayatKehadiran: React.FC<AdminRiwayatKehadiranProps> = ({
                     <tbody className="divide-y divide-slate-100">
                       {filteredCuti.map((c) => {
                         const waitingAdmin = c.statusKepalaUnit === 'DISETUJUI' && c.statusAdmin === 'MENUNGGU';
-                        const ownerStaff = staffById.get(c.staffId);
                         return (
                           <tr key={c.id} className="hover:bg-slate-50/80 transition-colors align-top">
                             <td className="py-3 px-3.5 font-mono-tabular whitespace-nowrap">
@@ -518,16 +711,6 @@ export const AdminRiwayatKehadiran: React.FC<AdminRiwayatKehadiranProps> = ({
                               </div>
                               <div className="text-[10px] text-[#6B7280] font-sans">{c.jumlahHari} hari</div>
                             </td>
-                            {selectedStaffId === 'ALL' && (
-                              <td className="py-3 px-3.5">
-                                <div className="font-semibold text-[#1F2937]">
-                                  {ownerStaff?.namaLengkap || c.nama}
-                                </div>
-                                {ownerStaff?.jabatan && (
-                                  <div className="text-[10px] text-[#6B7280]">{ownerStaff.jabatan}</div>
-                                )}
-                              </td>
-                            )}
                             <td className="py-3 px-3.5">
                               <div className="font-bold text-[#1F2937]">{c.jenisCuti}</div>
                               <div className="text-[11px] text-[#6B7280] mt-0.5">{c.alasan}</div>
@@ -627,7 +810,7 @@ export const AdminRiwayatKehadiran: React.FC<AdminRiwayatKehadiranProps> = ({
                                     <Paperclip className="w-3 h-3" /> Lampiran
                                   </button>
                                 )}
-                                {c.statusAkhir === 'DISETUJUI' && ownerStaff && (
+                                {c.statusAkhir === 'DISETUJUI' && (
                                   <button
                                     type="button"
                                     onClick={() =>
@@ -635,7 +818,7 @@ export const AdminRiwayatKehadiran: React.FC<AdminRiwayatKehadiranProps> = ({
                                         schoolName,
                                         c,
                                         staffList,
-                                        ownerStaff,
+                                        selectedStaff,
                                         { schoolLogoUrl: sanitizeSafeUrl(schoolLogoUrl) || undefined }
                                       )
                                     }
@@ -686,7 +869,7 @@ export const AdminRiwayatKehadiran: React.FC<AdminRiwayatKehadiranProps> = ({
               <h3 className="font-bold text-[#1F2937] mb-2">Pengajuan Izin Tidak Masuk</h3>
               {filteredIzin.length === 0 ? (
                 <p className="text-center text-[#6B7280] bg-slate-50 py-6 rounded-2xl border border-slate-200">
-                  Belum ada pengajuan izin pada filter yang dipilih.
+                  Belum ada pengajuan izin.
                 </p>
               ) : (
                 <div className="overflow-x-auto border border-slate-200 rounded-2xl">
@@ -694,7 +877,6 @@ export const AdminRiwayatKehadiran: React.FC<AdminRiwayatKehadiranProps> = ({
                     <thead className="bg-[#093275] text-white">
                       <tr>
                         <th className="py-3 px-3.5">Tanggal</th>
-                        {selectedStaffId === 'ALL' && <th className="py-3 px-3.5">Pegawai</th>}
                         <th className="py-3 px-3.5">Jenis &amp; Alasan</th>
                         <th className="py-3 px-3.5">Pengganti</th>
                         <th className="py-3 px-3.5">Status</th>
@@ -702,164 +884,151 @@ export const AdminRiwayatKehadiran: React.FC<AdminRiwayatKehadiranProps> = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {filteredIzin.map((i) => {
-                        const ownerStaff = staffById.get(i.staffId);
-                        return (
-                          <tr key={i.id} className="hover:bg-slate-50/80 transition-colors align-top">
-                            <td className="py-3 px-3.5 font-mono-tabular font-semibold whitespace-nowrap">
-                              {formatTanggalID(i.tanggal)}
-                            </td>
-                            {selectedStaffId === 'ALL' && (
-                              <td className="py-3 px-3.5">
-                                <div className="font-semibold text-[#1F2937]">
-                                  {ownerStaff?.namaLengkap || i.nama}
-                                </div>
-                                {ownerStaff?.jabatan && (
-                                  <div className="text-[10px] text-[#6B7280]">{ownerStaff.jabatan}</div>
-                                )}
-                              </td>
+                      {filteredIzin.map((i) => (
+                        <tr key={i.id} className="hover:bg-slate-50/80 transition-colors align-top">
+                          <td className="py-3 px-3.5 font-mono-tabular font-semibold whitespace-nowrap">
+                            {formatTanggalID(i.tanggal)}
+                          </td>
+                          <td className="py-3 px-3.5">
+                            <div className="font-bold text-[#1F2937]">{i.jenisIzin}</div>
+                            <div className="text-[11px] text-[#6B7280] mt-0.5">{i.alasan}</div>
+                          </td>
+                          <td className="py-3 px-3.5">
+                            <div className="font-semibold text-[#1F2937]">{i.penggantiNama || '-'}</div>
+                            {i.tugasDilimpahkan && (
+                              <div className="text-[10px] text-[#6B7280] mt-0.5">{i.tugasDilimpahkan}</div>
                             )}
-                            <td className="py-3 px-3.5">
-                              <div className="font-bold text-[#1F2937]">{i.jenisIzin}</div>
-                              <div className="text-[11px] text-[#6B7280] mt-0.5">{i.alasan}</div>
-                            </td>
-                            <td className="py-3 px-3.5">
-                              <div className="font-semibold text-[#1F2937]">{i.penggantiNama || '-'}</div>
-                              {i.tugasDilimpahkan && (
-                                <div className="text-[10px] text-[#6B7280] mt-0.5">{i.tugasDilimpahkan}</div>
-                              )}
-                            </td>
-                            <td className="py-3 px-3.5 whitespace-nowrap">
-                              <span
-                                className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
-                                  i.status
-                                )}`}
-                              >
-                                {i.status}
-                              </span>
-                              {i.catatanAdmin && (
-                                <div className="text-[10px] text-[#6B7280] mt-1 whitespace-normal">
-                                  {i.catatanAdmin}
-                                </div>
-                              )}
-                            </td>
-                            <td className="py-3 px-3.5 text-right">
-                              <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                                {i.status === 'MENUNGGU' && (
-                                  <>
-                                    <button
-                                      type="button"
-                                      disabled={reviewBusyId === i.id}
-                                      onClick={async () => {
-                                        setReviewBusyId(i.id);
-                                        try {
-                                          await reviewIzinRequest(i.id, 'DISETUJUI', '');
-                                          onFeedback('ok', `Izin ${i.nama} disetujui.`);
-                                          await onRefresh();
-                                        } catch (err) {
-                                          onFeedback(
-                                            'err',
-                                            err instanceof Error ? err.message : 'Gagal menyetujui izin.'
-                                          );
-                                        } finally {
-                                          setReviewBusyId(null);
-                                        }
-                                      }}
-                                      className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-50 whitespace-nowrap"
-                                    >
-                                      <CheckCircle2 className="w-3 h-3" /> Setujui
-                                    </button>
-                                    <button
-                                      type="button"
-                                      disabled={reviewBusyId === i.id}
-                                      onClick={async () => {
-                                        setReviewBusyId(i.id);
-                                        try {
-                                          await reviewIzinRequest(i.id, 'DITOLAK', '');
-                                          onFeedback('ok', `Izin ${i.nama} ditolak.`);
-                                          await onRefresh();
-                                        } catch (err) {
-                                          onFeedback(
-                                            'err',
-                                            err instanceof Error ? err.message : 'Gagal menolak izin.'
-                                          );
-                                        } finally {
-                                          setReviewBusyId(null);
-                                        }
-                                      }}
-                                      className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-50 whitespace-nowrap"
-                                    >
-                                      <XCircle className="w-3 h-3" /> Tolak
-                                    </button>
-                                  </>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => setViewingPermitForm({ kind: 'izin', data: i })}
-                                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[#1F2937] text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
-                                >
-                                  <Eye className="w-3 h-3" /> Lihat Form
-                                </button>
-                                {sanitizeSafeUrl(i.lampiranUrl) && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setDocPreview({
-                                        url: sanitizeSafeUrl(i.lampiranUrl)!,
-                                        title: `Lampiran Izin · ${i.nama}`,
-                                      })
-                                    }
-                                    className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#093275] hover:bg-blue-100 border border-blue-200 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
-                                  >
-                                    <Paperclip className="w-3 h-3" /> Lampiran Bukti
-                                  </button>
-                                )}
-                                {i.status === 'DISETUJUI' && ownerStaff && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      void downloadSuratIzinPdf(
-                                        schoolName,
-                                        i,
-                                        staffList,
-                                        ownerStaff,
-                                        { schoolLogoUrl: sanitizeSafeUrl(schoolLogoUrl) || undefined }
-                                      )
-                                    }
-                                    className="px-2.5 py-1 rounded-lg bg-[#093275] hover:bg-[#062152] text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
-                                  >
-                                    <Download className="w-3 h-3" /> Unduh PDF
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingIzin(i);
-                                    setEditIzinForm({
-                                      tanggal: i.tanggal,
-                                      jenisIzin: i.jenisIzin,
-                                      alasan: i.alasan,
-                                      tugasDilimpahkan: i.tugasDilimpahkan,
-                                      status: i.status,
-                                      catatanAdmin: i.catatanAdmin || '',
-                                    });
-                                  }}
-                                  className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#093275] hover:bg-blue-100 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
-                                >
-                                  <Edit3 className="w-3 h-3" /> Edit
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDeleteIzin(i)}
-                                  className="px-2.5 py-1 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
-                                >
-                                  <Trash2 className="w-3 h-3" /> Hapus
-                                </button>
+                          </td>
+                          <td className="py-3 px-3.5 whitespace-nowrap">
+                            <span
+                              className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
+                                i.status
+                              )}`}
+                            >
+                              {i.status}
+                            </span>
+                            {i.catatanAdmin && (
+                              <div className="text-[10px] text-[#6B7280] mt-1 whitespace-normal">
+                                {i.catatanAdmin}
                               </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
+                            )}
+                          </td>
+                          <td className="py-3 px-3.5 text-right">
+                            <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                              {i.status === 'MENUNGGU' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={reviewBusyId === i.id}
+                                    onClick={async () => {
+                                      setReviewBusyId(i.id);
+                                      try {
+                                        await reviewIzinRequest(i.id, 'DISETUJUI', '');
+                                        onFeedback('ok', `Izin ${i.nama} disetujui.`);
+                                        await onRefresh();
+                                      } catch (err) {
+                                        onFeedback(
+                                          'err',
+                                          err instanceof Error ? err.message : 'Gagal menyetujui izin.'
+                                        );
+                                      } finally {
+                                        setReviewBusyId(null);
+                                      }
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-50 whitespace-nowrap"
+                                  >
+                                    <CheckCircle2 className="w-3 h-3" /> Setujui
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={reviewBusyId === i.id}
+                                    onClick={async () => {
+                                      setReviewBusyId(i.id);
+                                      try {
+                                        await reviewIzinRequest(i.id, 'DITOLAK', '');
+                                        onFeedback('ok', `Izin ${i.nama} ditolak.`);
+                                        await onRefresh();
+                                      } catch (err) {
+                                        onFeedback(
+                                          'err',
+                                          err instanceof Error ? err.message : 'Gagal menolak izin.'
+                                        );
+                                      } finally {
+                                        setReviewBusyId(null);
+                                      }
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-50 whitespace-nowrap"
+                                  >
+                                    <XCircle className="w-3 h-3" /> Tolak
+                                  </button>
+                                </>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setViewingPermitForm({ kind: 'izin', data: i })}
+                                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[#1F2937] text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                              >
+                                <Eye className="w-3 h-3" /> Lihat Form
+                              </button>
+                              {sanitizeSafeUrl(i.lampiranUrl) && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDocPreview({
+                                      url: sanitizeSafeUrl(i.lampiranUrl)!,
+                                      title: `Lampiran Izin · ${i.nama}`,
+                                    })
+                                  }
+                                  className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#093275] hover:bg-blue-100 border border-blue-200 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                                >
+                                  <Paperclip className="w-3 h-3" /> Lampiran Bukti
+                                </button>
+                              )}
+                              {i.status === 'DISETUJUI' && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void downloadSuratIzinPdf(
+                                      schoolName,
+                                      i,
+                                      staffList,
+                                      selectedStaff,
+                                      { schoolLogoUrl: sanitizeSafeUrl(schoolLogoUrl) || undefined }
+                                    )
+                                  }
+                                  className="px-2.5 py-1 rounded-lg bg-[#093275] hover:bg-[#062152] text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                                >
+                                  <Download className="w-3 h-3" /> Unduh PDF
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingIzin(i);
+                                  setEditIzinForm({
+                                    tanggal: i.tanggal,
+                                    jenisIzin: i.jenisIzin,
+                                    alasan: i.alasan,
+                                    tugasDilimpahkan: i.tugasDilimpahkan,
+                                    status: i.status,
+                                    catatanAdmin: i.catatanAdmin || '',
+                                  });
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#093275] hover:bg-blue-100 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                              >
+                                <Edit3 className="w-3 h-3" /> Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteIzin(i)}
+                                className="px-2.5 py-1 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                              >
+                                <Trash2 className="w-3 h-3" /> Hapus
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
                     </tbody>
                   </table>
                 </div>
@@ -1433,11 +1602,7 @@ export const AdminRiwayatKehadiran: React.FC<AdminRiwayatKehadiranProps> = ({
         target={viewingPermitForm}
         school={{ namaSekolah: schoolName, logoHeaderUrl: schoolLogoUrl }}
         directory={staffList}
-        currentStaff={
-          viewingPermitForm
-            ? staffById.get(viewingPermitForm.data.staffId) ?? selectedStaff ?? undefined
-            : selectedStaff ?? undefined
-        }
+        currentStaff={selectedStaff}
         canDownload={true}
         onClose={() => setViewingPermitForm(null)}
       />
