@@ -902,8 +902,10 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
 
         {menu === 'riwayat_gaji' && (
           <AdminRiwayatGaji
+            school={school}
             staffList={staffList}
             payrollList={payrollList}
+            signatures={signatures}
             onRefresh={loadAllData}
           />
         )}

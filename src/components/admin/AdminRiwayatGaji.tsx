@@ -1,21 +1,27 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, ChevronRight, History, RefreshCw, Search } from 'lucide-react';
+import { ArrowLeft, ChevronRight, FileText, History, RefreshCw, Search } from 'lucide-react';
 import { useRegisterBackOverlay } from '../../hooks/useDashboardBackNavigation';
 import { formatRupiah, getStatusBadgeClass } from '../../lib/utils';
-import type { PayrollRecord, StaffProfile } from '../../types/app';
+import type { PayrollRecord, PayrollSignature, SchoolSettings, StaffProfile } from '../../types/app';
+import { SlipGajiModal } from '../SlipGajiModal';
 
 interface AdminRiwayatGajiProps {
+  school: SchoolSettings;
   staffList: StaffProfile[];
   payrollList: PayrollRecord[];
+  signatures?: PayrollSignature[];
   onRefresh?: () => Promise<void>;
 }
 
 export const AdminRiwayatGaji: React.FC<AdminRiwayatGajiProps> = ({
+  school,
   staffList,
   payrollList,
+  signatures = [],
   onRefresh,
 }) => {
   const [selectedStaffId, setSelectedStaffId] = useState<string | null>(null);
+  const [selectedSlip, setSelectedSlip] = useState<PayrollRecord | null>(null);
   const [staffSearch, setStaffSearch] = useState('');
   const [staffStatusFilter, setStaffStatusFilter] = useState<'ALL' | 'Aktif' | 'Nonaktif'>('ALL');
 
@@ -36,10 +42,19 @@ export const AdminRiwayatGaji: React.FC<AdminRiwayatGajiProps> = ({
     [selectedStaffId, staffById]
   );
 
+  useRegisterBackOverlay(Boolean(selectedSlip), () => setSelectedSlip(null));
   useRegisterBackOverlay(Boolean(selectedStaff), () => {
     setSelectedStaffId(null);
     setDetailSearch('');
   });
+
+  const sigByPayrollId = useMemo(() => {
+    const m = new Map<string, PayrollSignature>();
+    for (const sig of signatures) {
+      if (sig.payrollId) m.set(sig.payrollId, sig);
+    }
+    return m;
+  }, [signatures]);
 
   const payrollStatsByStaff = useMemo(() => {
     const map = new Map<
@@ -341,16 +356,35 @@ export const AdminRiwayatGaji: React.FC<AdminRiwayatGajiProps> = ({
                     </span>
                   </div>
                 </div>
-                <div className="text-left sm:text-right shrink-0">
-                  <div className="text-[11px] text-[#6B7280]">Total Mukafaah</div>
-                  <div className="text-base font-extrabold font-mono-tabular text-[#093275]">
-                    {formatRupiah(p.totalMukafaah)}
+                <div className="flex flex-col sm:items-end gap-2 shrink-0">
+                  <div className="text-left sm:text-right">
+                    <div className="text-[11px] text-[#6B7280]">Total Mukafaah</div>
+                    <div className="text-base font-extrabold font-mono-tabular text-[#093275]">
+                      {formatRupiah(p.totalMukafaah)}
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSlip(p)}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#093275] hover:bg-[#062152] text-white text-[11px] font-semibold whitespace-nowrap transition-colors"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    Lihat Slip Gaji
+                  </button>
                 </div>
               </div>
             ))
           )}
         </div>
+
+        <SlipGajiModal
+          payroll={selectedSlip}
+          school={school}
+          signature={selectedSlip ? sigByPayrollId.get(selectedSlip.id) || null : null}
+          employeeEmail={selectedSlip ? selectedSlip.email || selectedStaff.email || '' : ''}
+          employeePendidikan={selectedSlip ? selectedSlip.pendidikan || selectedStaff.pendidikanTerakhir || '' : ''}
+          onClose={() => setSelectedSlip(null)}
+        />
       </div>
     );
   }
