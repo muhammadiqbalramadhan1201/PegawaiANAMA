@@ -172,7 +172,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   const [kinerjaSubtabActive, setKinerjaSubtabActive] = useState<KinerjaEmployeeSubtab | null>(null);
   const [kinerjaInitialSubtab, setKinerjaInitialSubtab] = useState<KinerjaEmployeeSubtab | undefined>(undefined);
   const [kinerjaResetKey, setKinerjaResetKey] = useState(0);
-  const { overlayCount, closeAllOverlays, setDashboardHandler, setStepBackHandler, goBack } =
+  const { overlayCount, closeAllOverlays, setDashboardHandler, setStepBackHandler } =
     useBackNavigationContext();
   const [clock, setClock] = useState(() => getJakartaDateParts());
   const isFreelance = staff.jenisPegawai === 'Pegawai Freelance';
@@ -1971,43 +1971,26 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
           </div>
         )}
 
-        {/* In-App Back Bar (hidden inside Menu Kinerja subpages where "Kembali ke Menu Kinerja" is shown) */}
-        {tab !== 'awal' && !(tab === 'kinerja' && kinerjaSubtabActive !== null) && (() => {
-          const prevTab = tabHistory.length > 0 ? tabHistory[tabHistory.length - 1] : 'awal';
-          const backLabel =
-            prevTab === 'kinerja'
-              ? 'Kembali ke Menu Kinerja'
-              : prevTab !== 'awal'
-              ? 'Kembali'
-              : 'Kembali ke Dashboard';
-          return (
-            <div className="print:hidden flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={goBack}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-blue-50 text-[#093275] border border-slate-200 shadow-sm text-xs font-bold transition-colors"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span>{backLabel}</span>
-              </button>
-              <span className="text-[11px] font-semibold text-white bg-[#062152]/75 px-3 py-1 rounded-xl">
-                {tab === 'ttd'
-                  ? 'Menu Gaji'
-                  : tab === 'kegiatan'
-                  ? 'Daftar Kegiatan'
-                  : tab === 'kontrol_kerja'
-                  ? 'Kontrol Kerja'
-                  : tab === 'jurnal_mengajar'
-                  ? 'Jurnal Mengajar'
-                  : tab === 'kinerja'
-                  ? 'Menu Kinerja'
-                  : tab === 'riwayat'
-                  ? 'Riwayat & Perizinan'
-                  : 'Kepala Unit'}
-              </span>
-            </div>
-          );
-        })()}
+        {/* Page Title Label (hardware/gesture back handles returning to previous screen) */}
+        {tab !== 'awal' && !(tab === 'kinerja' && kinerjaSubtabActive !== null) && (
+          <div className="print:hidden flex items-center justify-start">
+            <span className="text-[11px] font-semibold text-white bg-[#062152]/80 px-3 py-1 rounded-xl">
+              {tab === 'ttd'
+                ? 'Menu Gaji'
+                : tab === 'kegiatan'
+                ? 'Daftar Kegiatan'
+                : tab === 'kontrol_kerja'
+                ? 'Kontrol Kerja'
+                : tab === 'jurnal_mengajar'
+                ? 'Jurnal Mengajar'
+                : tab === 'kinerja'
+                ? 'Menu Kinerja'
+                : tab === 'riwayat'
+                ? 'Riwayat & Perizinan'
+                : 'Kepala Unit'}
+            </span>
+          </div>
+        )}
 
         {/* TAB: AWAL */}
         {tab === 'awal' && (isFreelance ? (

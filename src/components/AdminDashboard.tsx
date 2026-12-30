@@ -725,7 +725,6 @@ const AdminDashboardContent: React.FC<AdminDashboardProps> = ({
 
         {menu === 'status_harian' && (
           <div className="space-y-4">
-            <PushNotificationButton staffId={adminStaff.id} variant="banner" onFeedback={handleFeedback} />
             {dashboardSummary?.adminStats && (
               <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">

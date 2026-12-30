@@ -1249,30 +1249,22 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       {/* Dedicated Page Header Bar when a Menu Kinerja subpage is open */}
       {!standaloneModule && subtab !== null && (
         <div className="print:hidden flex items-center justify-between gap-2 bg-white rounded-2xl border border-slate-200 px-3.5 py-2.5 shadow-sm">
+          {activeTabMeta ? (
+            <span className="text-xs font-bold text-[#093275] bg-blue-50 px-2.5 py-1 rounded-lg">
+              {activeTabMeta.label}
+            </span>
+          ) : (
+            <span />
+          )}
           <button
             type="button"
-            onClick={() => setSubtab(null)}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#093275] hover:underline"
+            onClick={() => void loadAllKinerja()}
+            disabled={loading}
+            title="Muat ulang data"
+            className="p-1.5 rounded-lg border border-slate-200 text-[#1F2937] hover:bg-slate-50"
           >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Kembali ke Menu Kinerja</span>
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           </button>
-          <div className="flex items-center gap-2">
-            {activeTabMeta && (
-              <span className="text-[11px] font-bold text-[#093275] bg-blue-50 px-2.5 py-1 rounded-lg">
-                {activeTabMeta.label}
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={() => void loadAllKinerja()}
-              disabled={loading}
-              title="Muat ulang data"
-              className="p-1.5 rounded-lg border border-slate-200 text-[#1F2937] hover:bg-slate-50"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            </button>
-          </div>
         </div>
       )}
 
