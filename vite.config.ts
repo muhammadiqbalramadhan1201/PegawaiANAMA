@@ -5,59 +5,23 @@ import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
-function findLatestMtimeMs(targetPath: string): number {
-  let latest = 0;
+function readSemVerVersion(): string {
   try {
-    const stat = fs.statSync(targetPath);
-    if (stat.isFile()) return stat.mtimeMs;
-    if (!stat.isDirectory()) return 0;
-    for (const entry of fs.readdirSync(targetPath, {withFileTypes: true})) {
-      if (
-        entry.name === 'node_modules' ||
-        entry.name === 'dist' ||
-        entry.name.startsWith('.') ||
-        entry.name === 'appVersion.ts'
-      ) {
-        continue;
-      }
-      const fullPath = path.join(targetPath, entry.name);
-      if (entry.isDirectory()) {
-        const sub = findLatestMtimeMs(fullPath);
-        if (sub > latest) latest = sub;
-      } else if (entry.isFile()) {
-        const fileMtime = fs.statSync(fullPath).mtimeMs;
-        if (fileMtime > latest) latest = fileMtime;
-      }
+    const pkgPath = path.resolve(import.meta.dirname, 'package.json');
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8')) as {version?: string};
+    const ver = String(pkg.version || '').trim();
+    if (/^\d+\.\d+\.\d+$/.test(ver)) {
+      return ver;
     }
   } catch {
-    return 0;
+    // Fallback below
   }
-  return latest;
-}
-
-function computeAutoAppVersion(): string {
-  const root = import.meta.dirname;
-  const maxMs = Math.max(
-    findLatestMtimeMs(path.resolve(root, 'src')),
-    findLatestMtimeMs(path.resolve(root, 'package.json')),
-  );
-  const d = new Date(maxMs > 0 ? maxMs : Date.now());
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Jakarta',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).formatToParts(d);
-  const pick = (type: string) => parts.find((p) => p.type === type)?.value || '00';
-  return `${pick('year')}.${pick('month')}.${pick('day')}.${pick('hour')}${pick('minute')}`;
+  return '5.0.0';
 }
 
 function syncBackendAutoAppVersion(version: string): void {
   const outPath = path.resolve(import.meta.dirname, 'src/backend/appVersion.ts');
-  const nextContent = `// Automatically updated by vite.config.ts during build. Zero Node.js imports for Cloudflare Workers compatibility.\nexport const AUTO_APP_VERSION = '${version}';\n\nexport function getAutoAppVersion(): string {\n  return AUTO_APP_VERSION;\n}\n`;
+  const nextContent = `// Automatically synced from package.json (SemVer MAJOR.MINOR.PATCH) by vite.config.ts.\n// Zero Node.js imports for Cloudflare Workers compatibility.\nexport const AUTO_APP_VERSION = '${version}';\n\nexport function getAutoAppVersion(): string {\n  return AUTO_APP_VERSION;\n}\n`;
   try {
     const prev = fs.existsSync(outPath) ? fs.readFileSync(outPath, 'utf-8') : '';
     if (prev !== nextContent) {
@@ -69,7 +33,7 @@ function syncBackendAutoAppVersion(version: string): void {
 }
 
 export default defineConfig(() => {
-  const autoAppVersion = computeAutoAppVersion();
+  const autoAppVersion = readSemVerVersion();
   syncBackendAutoAppVersion(autoAppVersion);
   return {
     define: {
