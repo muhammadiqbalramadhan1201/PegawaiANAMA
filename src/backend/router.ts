@@ -4031,8 +4031,27 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
 
   if (method === 'GET' && path === '/api/activity-actions') {
     const scope = url.searchParams.get('scope');
+    const activityIdParam = url.searchParams.get('activityId');
     if (isAdmin && scope === 'all') {
       const res = await db.prepare('SELECT * FROM activityActions').all<Record<string, unknown>>();
+      return jsonResponse(res.results as unknown as ActivityAction[]);
+    }
+    if (activityIdParam) {
+      const actId = sanitizeId(activityIdParam);
+      const actRow = await db.prepare('SELECT * FROM activities WHERE id = ? LIMIT 1').bind(actId).first<Record<string, unknown>>();
+      if (!actRow) return errorResponse('Kegiatan tidak ditemukan.', 404);
+      const activity = mapActivityRow(actRow);
+      const isParticipant =
+        isAdmin ||
+        activity.targetStaffIds.includes(currentStaff.id) ||
+        activity.targetStaffUids.includes(currentStaff.uid);
+      if (!isParticipant) {
+        return errorResponse('Anda tidak terdaftar sebagai peserta kegiatan ini.', 403);
+      }
+      const res = await db
+        .prepare('SELECT * FROM activityActions WHERE activityId = ?')
+        .bind(actId)
+        .all<Record<string, unknown>>();
       return jsonResponse(res.results as unknown as ActivityAction[]);
     }
     const res = await db

@@ -13,6 +13,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   ClipboardCheck,
   ClipboardList,
@@ -53,6 +54,7 @@ import {
   listBeritaAcara,
   listIzinKeluar,
   listKepalaUnitCuti,
+  listActivityActionsByActivity,
   listMyActivities,
   listMyActivityActions,
   listMyAttendance,
@@ -259,6 +261,15 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   const [activitySaran, setActivitySaran] = useState('');
   const [saranActivityTarget, setSaranActivityTarget] = useState<{ activity: Activity; saran: string } | null>(null);
   const [previewActivityPhoto, setPreviewActivityPhoto] = useState<{ url: string; title: string } | null>(null);
+  const [kegiatanPage, setKegiatanPage] = useState(1);
+  const [kuCutiFilter, setKuCutiFilter] = useState<'ALL' | 'MENUNGGU' | 'SELESAI'>('ALL');
+  const [inspectActivity, setInspectActivity] = useState<Activity | null>(null);
+  const [inspectActivityActions, setInspectActivityActions] = useState<ActivityAction[]>([]);
+  const [inspectActivityLoading, setInspectActivityLoading] = useState(false);
+  const [inspectActivityError, setInspectActivityError] = useState<string | null>(null);
+  const [inspectActivitySearch, setInspectActivitySearch] = useState('');
+  const [inspectActivitySigUrl, setInspectActivitySigUrl] = useState<string | null>(null);
+  const kegiatanSectionRef = useRef<HTMLElement | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   // Filters
@@ -373,6 +384,12 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   useRegisterBackOverlay(Boolean(previewActivityPhoto), () => {
     setPreviewActivityPhoto(null);
     setReturnToTanggalPenting(false);
+  });
+  useRegisterBackOverlay(Boolean(inspectActivitySigUrl), () => setInspectActivitySigUrl(null));
+  useRegisterBackOverlay(Boolean(inspectActivity), () => {
+    setInspectActivity(null);
+    setInspectActivitySearch('');
+    setInspectActivityError(null);
   });
   useRegisterBackOverlay(showCheckOutConfirm, () => setShowCheckOutConfirm(false));
   useRegisterBackOverlay(showForceCheckOutConfirm, () => setShowForceCheckOutConfirm(false));
@@ -1737,6 +1754,24 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     }
   };
 
+  const openActivityParticipants = async (act: Activity) => {
+    setInspectActivity(act);
+    setInspectActivitySearch('');
+    setInspectActivityError(null);
+    setInspectActivityActions([]);
+    setInspectActivityLoading(true);
+    try {
+      const rows = await listActivityActionsByActivity(act.id);
+      setInspectActivityActions(Array.isArray(rows) ? rows : []);
+    } catch (err) {
+      setInspectActivityError(
+        err instanceof Error ? err.message : 'Gagal memuat daftar peserta & tanda tangan kegiatan.'
+      );
+    } finally {
+      setInspectActivityLoading(false);
+    }
+  };
+
   const durationInfo = useMemo(
     () => computeDurationLabel(staff.tanggalMulaiBekerja, staff.tanggalAkhirKontrak),
     [staff.tanggalMulaiBekerja, staff.tanggalAkhirKontrak]
@@ -2818,174 +2853,263 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
           </div>
         )}
 
-        {/* TAB: KEGIATAN (Card Layout like Slip Gaji TTD, with Photo & Clickable Location Link) */}
-        {tab === 'kegiatan' && (
-          <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
-            <div>
-              <h2 className="text-base font-bold text-[#1F2937]">Daftar Kegiatan Pegawai</h2>
-              <p className="text-xs text-[#6B7280]">
-                Kegiatan yang ditujukan kepada Anda. Ketuk foto untuk memperbesar, buka tautan lokasi jika tersedia, lalu lakukan TTD kehadiran atau ajukan izin.
-              </p>
-            </div>
+        {/* TAB: KEGIATAN (Card Layout, 10 per page with pagination & Peserta & TTD) */}
+        {tab === 'kegiatan' && (() => {
+          const KEGIATAN_PER_PAGE = 10;
+          const totalKegiatan = myActivities.length;
+          const totalPages = Math.max(1, Math.ceil(totalKegiatan / KEGIATAN_PER_PAGE));
+          const safePage = Math.min(Math.max(1, kegiatanPage), totalPages);
+          const startIdx = (safePage - 1) * KEGIATAN_PER_PAGE;
+          const pagedActivities = myActivities.slice(startIdx, startIdx + KEGIATAN_PER_PAGE);
 
-            {myActivities.length === 0 ? (
-              <div className="p-8 text-center text-xs text-[#6B7280]">Belum ada kegiatan yang ditujukan kepada Anda.</div>
-            ) : (
-              <div className="space-y-3">
-                {myActivities.map((act) => {
-                  const action = activityActionMap.get(act.id);
-                  const statusLabel = action ? action.tipeAksi : 'BELUM';
-                  const parsedLoc = parseLocationWithLink(act.lokasi, act.lokasiUrl);
-                  const canSign = hasActivityStarted(act.tanggal, act.jamMulai, clock.isoDate, clock.hhmm);
-                  const signLockNote = !canSign && !action ? formatActivitySignLockedMessage(act.tanggal, act.jamMulai) : '';
-                  return (
-                    <div
-                      key={act.id}
-                      className="rounded-xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5"
-                    >
-                      <div className="flex items-start gap-3.5 min-w-0 flex-1">
-                        {act.fotoUrl ? (
-                          <button
-                            type="button"
-                            onClick={() => setPreviewActivityPhoto({ url: act.fotoUrl!, title: act.namaKegiatan })}
-                            className="w-20 h-20 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shrink-0 hover:ring-2 hover:ring-[#093275] transition-all"
-                            title="Ketuk untuk melihat foto kegiatan"
-                          >
-                            <img
-                              src={act.fotoUrl}
-                              alt={act.namaKegiatan}
-                              referrerPolicy="no-referrer"
-                              className="w-full h-full object-cover"
-                            />
-                          </button>
-                        ) : (
-                          <div className="w-20 h-20 rounded-xl border border-slate-200 bg-slate-50 flex flex-col items-center justify-center text-slate-400 shrink-0">
-                            <ImageIcon className="w-6 h-6" />
-                            <span className="text-[9px] mt-1 font-semibold">Kegiatan</span>
-                          </div>
-                        )}
+          const goToKegiatanPage = (nextPage: number) => {
+            const clamped = Math.min(Math.max(1, nextPage), totalPages);
+            setKegiatanPage(clamped);
+            kegiatanSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          };
 
-                        <div className="space-y-1 min-w-0 flex-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-bold text-sm text-[#1F2937]">{act.namaKegiatan}</span>
-                            <span
-                              className={`px-2 py-0.5 rounded-lg text-[11px] font-bold ${getStatusBadgeClass(
-                                statusLabel
-                              )}`}
-                            >
-                              {statusLabel}
-                            </span>
-                            {act.tampilDiTanggalPenting && (
-                              <span className="px-2 py-0.5 rounded-lg bg-blue-50 text-[#093275] border border-blue-200 text-[10px] font-bold">
-                                Tanggal Penting
-                              </span>
-                            )}
-                          </div>
+          const pageNumbers: number[] = [];
+          for (let p = 1; p <= totalPages; p += 1) pageNumbers.push(p);
 
-                          <p className="text-xs font-semibold text-[#093275] font-mono-tabular">
-                            {formatTanggalRentangHariID(act.tanggal, act.tanggalSelesai)} · {act.jamMulai}–{act.jamSelesai} WIB
-                          </p>
+          return (
+            <section
+              ref={kegiatanSectionRef}
+              className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4"
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold text-[#1F2937]">Daftar Kegiatan Pegawai</h2>
+                  <p className="text-xs text-[#6B7280]">
+                    Kegiatan yang ditujukan kepada Anda. Ketuk foto untuk memperbesar, lihat peserta &amp; TTD, lalu lakukan tanda tangan atau ajukan izin.
+                  </p>
+                </div>
+                {totalKegiatan > 0 && (
+                  <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100 text-[#1F2937] text-[11px] font-bold self-start sm:self-auto whitespace-nowrap tabular-nums">
+                    Total {totalKegiatan} kegiatan
+                  </span>
+                )}
+              </div>
 
-                          <div className="flex flex-wrap items-center gap-2 text-xs text-[#4B5563]">
-                            <MapPin className="w-3.5 h-3.5 text-[#093275] shrink-0" />
-                            {parsedLoc.label && parsedLoc.label !== parsedLoc.url && (
-                              <span>{parsedLoc.label}</span>
-                            )}
-                            {parsedLoc.url && (
-                              <a
-                                href={parsedLoc.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-[#093275] font-semibold text-[11px] hover:bg-blue-100"
+              {totalKegiatan === 0 ? (
+                <div className="p-8 text-center text-xs text-[#6B7280]">Belum ada kegiatan yang ditujukan kepada Anda.</div>
+              ) : (
+                <>
+                  <div className="space-y-3">
+                    {pagedActivities.map((act) => {
+                      const action = activityActionMap.get(act.id);
+                      const statusLabel = action ? action.tipeAksi : 'BELUM';
+                      const parsedLoc = parseLocationWithLink(act.lokasi, act.lokasiUrl);
+                      const canSign = hasActivityStarted(act.tanggal, act.jamMulai, clock.isoDate, clock.hhmm);
+                      const signLockNote = !canSign && !action ? formatActivitySignLockedMessage(act.tanggal, act.jamMulai) : '';
+                      const targetCount = act.targetStaffIds?.length || 0;
+                      return (
+                        <div
+                          key={act.id}
+                          className="rounded-xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5"
+                        >
+                          <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                            {act.fotoUrl ? (
+                              <button
+                                type="button"
+                                onClick={() => setPreviewActivityPhoto({ url: act.fotoUrl!, title: act.namaKegiatan })}
+                                className="w-20 h-20 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shrink-0 hover:ring-2 hover:ring-[#093275] transition-all"
+                                title="Ketuk untuk melihat foto kegiatan"
                               >
-                                <ExternalLink className="w-3 h-3" />
-                                Buka Lokasi
-                              </a>
+                                <img
+                                  src={act.fotoUrl}
+                                  alt={act.namaKegiatan}
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full object-cover"
+                                />
+                              </button>
+                            ) : (
+                              <div className="w-20 h-20 rounded-xl border border-slate-200 bg-slate-50 flex flex-col items-center justify-center text-slate-400 shrink-0">
+                                <ImageIcon className="w-6 h-6" />
+                                <span className="text-[9px] mt-1 font-semibold">Kegiatan</span>
+                              </div>
                             )}
-                          </div>
 
-                          {action && (
-                            <div className="space-y-1">
-                              <p className="text-[11px] text-[#6B7280]">
-                                Tercatat pada {action.actedAt}
-                                {action.alasanIzin ? ` · Alasan: ${action.alasanIzin}` : ''}
+                            <div className="space-y-1 min-w-0 flex-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-bold text-sm text-[#1F2937]">{act.namaKegiatan}</span>
+                                <span
+                                  className={`px-2 py-0.5 rounded-lg text-[11px] font-bold ${getStatusBadgeClass(
+                                    statusLabel
+                                  )}`}
+                                >
+                                  {statusLabel}
+                                </span>
+                                {act.tampilDiTanggalPenting && (
+                                  <span className="px-2 py-0.5 rounded-lg bg-blue-50 text-[#093275] border border-blue-200 text-[10px] font-bold">
+                                    Tanggal Penting
+                                  </span>
+                                )}
+                              </div>
+
+                              <p className="text-xs font-semibold text-[#093275] font-mono-tabular">
+                                {formatTanggalRentangHariID(act.tanggal, act.tanggalSelesai)} · {act.jamMulai}–{act.jamSelesai} WIB
                               </p>
-                              {action.saran && (
-                                <p className="text-[11px] text-[#374151] bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 break-words">
-                                  <strong>Saran Anda:</strong> {action.saran}
+
+                              <div className="flex flex-wrap items-center gap-2 text-xs text-[#4B5563]">
+                                <MapPin className="w-3.5 h-3.5 text-[#093275] shrink-0" />
+                                {parsedLoc.label && parsedLoc.label !== parsedLoc.url && (
+                                  <span>{parsedLoc.label}</span>
+                                )}
+                                {parsedLoc.url && (
+                                  <a
+                                    href={parsedLoc.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-[#093275] font-semibold text-[11px] hover:bg-blue-100"
+                                  >
+                                    <ExternalLink className="w-3 h-3" />
+                                    Buka Lokasi
+                                  </a>
+                                )}
+                                {targetCount > 0 && (
+                                  <span className="inline-flex items-center gap-1 text-[11px] text-[#6B7280] tabular-nums">
+                                    <Users className="w-3 h-3" />
+                                    {targetCount} peserta
+                                  </span>
+                                )}
+                              </div>
+
+                              {action && (
+                                <div className="space-y-1">
+                                  <p className="text-[11px] text-[#6B7280]">
+                                    Tercatat pada {action.actedAt}
+                                    {action.alasanIzin ? ` · Alasan: ${action.alasanIzin}` : ''}
+                                  </p>
+                                  {action.saran && (
+                                    <p className="text-[11px] text-[#374151] bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 break-words">
+                                      <strong>Saran Anda:</strong> {action.saran}
+                                    </p>
+                                  )}
+                                </div>
+                              )}
+                              {signLockNote && (
+                                <p className="text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1 inline-flex items-center gap-1.5">
+                                  <Lock className="w-3 h-3 shrink-0" />
+                                  <span>{signLockNote} (Izin tetap bisa diajukan sekarang)</span>
                                 </p>
                               )}
                             </div>
-                          )}
-                          {signLockNote && (
-                            <p className="text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1 inline-flex items-center gap-1.5">
-                              <Lock className="w-3 h-3 shrink-0" />
-                              <span>{signLockNote} (Izin tetap bisa diajukan sekarang)</span>
-                            </p>
-                          )}
-                        </div>
-                      </div>
+                          </div>
 
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        {act.fotoUrl && (
-                          <button
-                            type="button"
-                            onClick={() => setPreviewActivityPhoto({ url: act.fotoUrl!, title: act.namaKegiatan })}
-                            className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-[#1F2937] hover:bg-slate-50"
-                          >
-                            Lihat Foto
-                          </button>
-                        )}
-                        {!action ? (
-                          <>
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
                             <button
                               type="button"
-                              disabled={!canSign}
-                              title={signLockNote || 'Tanda tangan kehadiran kegiatan'}
-                              onClick={() => {
-                                if (!canSign) return;
-                                setActivitySaran('');
-                                setSigningActivity(act);
-                              }}
-                              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold ${
-                                canSign
-                                  ? 'bg-[#093275] text-white hover:bg-[#062152]'
-                                  : 'bg-slate-200 text-slate-500 cursor-not-allowed'
-                              }`}
+                              onClick={() => void openActivityParticipants(act)}
+                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-200 text-xs font-semibold text-[#093275]"
                             >
-                              {canSign ? <PenTool className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-                              {canSign ? 'Tanda Tangan' : 'TTD Belum Dibuka'}
+                              <Users className="w-3.5 h-3.5" />
+                              Peserta &amp; TTD
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setActivityIzinReason('');
-                                setActivitySaran('');
-                                setIzinActivityTarget(act);
-                              }}
-                              className="px-3.5 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-100"
-                            >
-                              Izin
-                            </button>
-                          </>
-                        ) : (
+                            {act.fotoUrl && (
+                              <button
+                                type="button"
+                                onClick={() => setPreviewActivityPhoto({ url: act.fotoUrl!, title: act.namaKegiatan })}
+                                className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-[#1F2937] hover:bg-slate-50"
+                              >
+                                Lihat Foto
+                              </button>
+                            )}
+                            {!action ? (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={!canSign}
+                                  title={signLockNote || 'Tanda tangan kehadiran kegiatan'}
+                                  onClick={() => {
+                                    if (!canSign) return;
+                                    setActivitySaran('');
+                                    setSigningActivity(act);
+                                  }}
+                                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold ${
+                                    canSign
+                                      ? 'bg-[#093275] text-white hover:bg-[#062152]'
+                                      : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                                  }`}
+                                >
+                                  {canSign ? <PenTool className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+                                  {canSign ? 'Tanda Tangan' : 'TTD Belum Dibuka'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActivityIzinReason('');
+                                    setActivitySaran('');
+                                    setIzinActivityTarget(act);
+                                  }}
+                                  className="px-3.5 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-100"
+                                >
+                                  Izin
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setSaranActivityTarget({ activity: act, saran: action.saran || '' })}
+                                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-blue-200 bg-blue-50/70 text-[#093275] text-xs font-semibold hover:bg-blue-100"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                                {action.saran ? 'Edit Saran' : 'Tulis Saran'}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Pagination Bar */}
+                  <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <p className="text-[11px] text-[#6B7280] tabular-nums">
+                      Menampilkan <strong>{startIdx + 1}–{Math.min(startIdx + KEGIATAN_PER_PAGE, totalKegiatan)}</strong> dari{' '}
+                      <strong>{totalKegiatan}</strong> kegiatan (Halaman {safePage} dari {totalPages})
+                    </p>
+                    {totalPages > 1 && (
+                      <div className="flex items-center gap-1 flex-wrap">
+                        <button
+                          type="button"
+                          disabled={safePage <= 1}
+                          onClick={() => goToKegiatanPage(safePage - 1)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-[#1F2937] hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          <ChevronLeft className="w-3.5 h-3.5" />
+                          Sebelumnya
+                        </button>
+                        {pageNumbers.map((num) => (
                           <button
+                            key={num}
                             type="button"
-                            onClick={() => setSaranActivityTarget({ activity: act, saran: action.saran || '' })}
-                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-blue-200 bg-blue-50/70 text-[#093275] text-xs font-semibold hover:bg-blue-100"
+                            onClick={() => goToKegiatanPage(num)}
+                            className={`min-w-[32px] h-8 px-2 rounded-lg text-xs font-bold tabular-nums border transition-colors ${
+                              num === safePage
+                                ? 'bg-[#093275] text-white border-[#093275]'
+                                : 'bg-white text-[#1F2937] border-slate-200 hover:bg-blue-50 hover:border-blue-200'
+                            }`}
                           >
-                            <Edit3 className="w-3.5 h-3.5" />
-                            {action.saran ? 'Edit Saran' : 'Tulis Saran'}
+                            {num}
                           </button>
-                        )}
+                        ))}
+                        <button
+                          type="button"
+                          disabled={safePage >= totalPages}
+                          onClick={() => goToKegiatanPage(safePage + 1)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-[#1F2937] hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          Berikutnya
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </button>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-        )}
+                    )}
+                  </div>
+                </>
+              )}
+            </section>
+          );
+        })()}
 
         {/* TAB: KINERJA / KONTROL KERJA / JURNAL MENGAJAR */}
         {(tab === 'kinerja' || tab === 'kontrol_kerja') && isFreelance && (
@@ -3060,201 +3184,311 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         )}
 
         {/* TAB: KEPALA UNIT (ACC Cuti + Verifikator KPI + Pelihat Data) */}
-        {tab === 'kepala_unit' && hasKepalaUnitAccess && (
-          <div className="space-y-4">
-            <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
-              <div>
-                <h2 className="text-base font-bold text-[#1F2937]">Menu Kepala Unit</h2>
-                <p className="text-xs text-[#6B7280]">
-                  Pusat persetujuan cuti, verifikasi/penilaian KPI, dan pemantauan kinerja pegawai sesuai penugasan Anda.
-                </p>
-              </div>
+        {tab === 'kepala_unit' && hasKepalaUnitAccess && (() => {
+          const pendingCutiItems = kepalaUnitQueue.filter(
+            (c) => c.statusKepalaUnit === 'MENUNGGU' && c.statusAkhir === 'MENUNGGU'
+          );
+          const doneCutiItems = kepalaUnitQueue.filter(
+            (c) => !(c.statusKepalaUnit === 'MENUNGGU' && c.statusAkhir === 'MENUNGGU')
+          );
+          const sortedKuCuti = [...kepalaUnitQueue].sort((a, b) => {
+            const aPending = a.statusKepalaUnit === 'MENUNGGU' && a.statusAkhir === 'MENUNGGU' ? 0 : 1;
+            const bPending = b.statusKepalaUnit === 'MENUNGGU' && b.statusAkhir === 'MENUNGGU' ? 0 : 1;
+            return aPending - bPending;
+          });
+          const filteredKuCuti =
+            kuCutiFilter === 'MENUNGGU'
+              ? pendingCutiItems
+              : kuCutiFilter === 'SELESAI'
+              ? doneCutiItems
+              : sortedKuCuti;
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                {kepalaUnitSections.map((sec) => {
-                  const active = effectiveKuSection === sec.key;
-                  return (
-                    <button
-                      key={sec.key}
-                      type="button"
-                      onClick={() => {
-                        if (sec.key === 'penilaian_kpi') {
-                          markNotificationsByMenus(['penilaian_kpi', 'kepala_unit']);
-                        }
-                        setKepalaUnitSection(sec.key);
-                      }}
-                      className={`relative flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border text-left transition-colors ${
-                        active
-                          ? 'bg-[#093275] text-white border-[#093275] shadow-sm'
-                          : 'bg-slate-50 text-[#1F2937] border-slate-200 hover:bg-slate-100'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <span className="block text-xs font-bold truncate">{sec.label}</span>
-                        <span
-                          className={`block text-[10px] truncate ${
-                            active ? 'text-blue-100/85' : 'text-[#6B7280]'
-                          }`}
-                        >
-                          {sec.subtitle}
-                        </span>
-                      </div>
-                      {sec.badge !== undefined && sec.badge > 0 && (
-                        <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center shrink-0 tabular-nums">
-                          {sec.badge}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            {effectiveKuSection === 'cuti' && staff.isKepalaUnit && (
-              <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
-                <div>
-                  <h3 className="text-base font-bold text-[#1F2937]">Persetujuan Cuti (Tahap 1)</h3>
-                  <p className="text-xs text-[#6B7280]">
-                    Pengajuan cuti pegawai yang menunggu persetujuan Anda ({staff.jabatan}) di Tahap 1 sebelum diteruskan ke Administrator (Tahap 2).
-                  </p>
+          return (
+            <div className="space-y-4">
+              <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-extrabold text-[#1F2937]">Menu Kepala Unit</h2>
+                    <p className="text-xs text-[#6B7280] mt-0.5">
+                      Pilih tugas di bawah ini sesuai penugasan Anda ({staff.jabatan}). Angka merah menandakan ada tugas yang menunggu tindakan Anda.
+                    </p>
+                  </div>
+                  {kepalaUnitBadgeTotal > 0 ? (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold self-start whitespace-nowrap">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      {kepalaUnitBadgeTotal} menunggu tindakan
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold self-start whitespace-nowrap">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      Tidak ada antrean mendesak
+                    </span>
+                  )}
                 </div>
 
-                {kepalaUnitQueue.length === 0 ? (
-                  <div className="p-8 text-center text-xs text-[#6B7280]">
-                    Belum ada pengajuan cuti yang ditujukan kepada Anda.
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {kepalaUnitQueue.map((c) => {
-                      const isReadyStage1 = c.statusKepalaUnit === 'MENUNGGU' && c.statusAkhir === 'MENUNGGU';
-                      return (
-                        <div key={c.id} className="rounded-xl border border-slate-200 p-4 space-y-3">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div>
-                              <p className="font-bold text-sm text-[#1F2937]">{c.nama}</p>
-                              <p className="text-xs text-[#6B7280]">
-                                {c.jenisCuti} · {formatTanggalID(c.tanggalMulai)} s/d {formatTanggalID(c.tanggalBerakhir)} (
-                                {c.jumlahHari} hari)
-                              </p>
-                            </div>
-                            <span
-                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${getStatusBadgeClass(
-                                c.statusKepalaUnit
-                              )}`}
-                            >
-                              Kepala Unit: {c.statusKepalaUnit}
-                            </span>
-                          </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {kepalaUnitSections.map((sec) => {
+                    const active = effectiveKuSection === sec.key;
+                    const Icon =
+                      sec.key === 'cuti' ? CalendarCheck : sec.key === 'penilaian_kpi' ? Award : Eye;
+                    const roleHint =
+                      sec.key === 'cuti'
+                        ? sec.badge && sec.badge > 0
+                          ? `${sec.badge} cuti perlu disetujui`
+                          : 'ACC pengajuan cuti Tahap 1'
+                        : sec.key === 'penilaian_kpi'
+                        ? sec.badge && sec.badge > 0
+                          ? `${sec.badge} KPI perlu dinilai`
+                          : 'Nilai capaian KPI binaan'
+                        : sec.subtitle;
+                    return (
+                      <button
+                        key={sec.key}
+                        type="button"
+                        onClick={() => {
+                          if (sec.key === 'penilaian_kpi') {
+                            markNotificationsByMenus(['penilaian_kpi', 'kepala_unit']);
+                          }
+                          setKepalaUnitSection(sec.key);
+                        }}
+                        className={`relative flex items-center gap-3 px-3.5 py-3 rounded-xl border text-left transition-all ${
+                          active
+                            ? 'bg-[#093275] text-white border-[#093275] shadow-sm'
+                            : 'bg-slate-50 text-[#1F2937] border-slate-200 hover:bg-blue-50/60 hover:border-blue-200'
+                        }`}
+                      >
+                        <span
+                          className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                            active ? 'bg-white/15 text-white' : 'bg-blue-100 text-[#093275]'
+                          }`}
+                        >
+                          <Icon className="w-4 h-4" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <span className="block text-xs font-bold truncate">{sec.label}</span>
+                          <span
+                            className={`block text-[11px] truncate ${
+                              active ? 'text-blue-100' : 'text-[#6B7280]'
+                            }`}
+                          >
+                            {roleHint}
+                          </span>
+                        </div>
+                        {sec.badge !== undefined && sec.badge > 0 && (
+                          <span className="min-w-[22px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center shrink-0 tabular-nums">
+                            {sec.badge}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
 
-                          <div className="text-xs text-[#1F2937] bg-slate-50 rounded-xl p-3 space-y-1">
-                            <p>
-                              <strong>Alasan:</strong> {c.alasan}
-                            </p>
-                            <p>
-                              <strong>Pengganti:</strong> {c.penggantiNama} ({c.penggantiJabatan || '-'}) —{' '}
-                              {c.tugasDilimpahkan}
-                            </p>
-                            <p>
-                              <strong>Tahap 2 (Admin):</strong> {c.statusAdmin}
-                              {c.catatanAdmin ? ` (${c.catatanAdmin})` : ''}
-                            </p>
-                            <div className="pt-1 flex flex-wrap items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setViewingPermitForm({
-                                    target: { kind: 'cuti', data: c },
-                                    canDownload:
-                                      c.statusAkhir === 'DISETUJUI' &&
-                                      c.statusAdmin === 'DISETUJUI' &&
-                                      c.statusKepalaUnit === 'DISETUJUI',
-                                  })
-                                }
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-[#1F2937] text-[11px] font-semibold hover:bg-slate-100"
+              {effectiveKuSection === 'cuti' && staff.isKepalaUnit && (
+                <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-base font-bold text-[#1F2937]">Persetujuan Cuti Pegawai (Tahap 1)</h3>
+                      <p className="text-xs text-[#6B7280] mt-0.5">
+                        Periksa alasan dan pengganti tugas. Jika Anda setujui, pengajuan otomatis diteruskan ke Administrator (Tahap 2).
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Filter Tabs */}
+                  {kepalaUnitQueue.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 pb-1">
+                      {[
+                        { key: 'ALL' as const, label: 'Semua', count: kepalaUnitQueue.length },
+                        { key: 'MENUNGGU' as const, label: 'Perlu Tindakan', count: pendingCutiItems.length },
+                        { key: 'SELESAI' as const, label: 'Sudah Diputuskan', count: doneCutiItems.length },
+                      ].map((f) => (
+                        <button
+                          key={f.key}
+                          type="button"
+                          onClick={() => setKuCutiFilter(f.key)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors tabular-nums ${
+                            kuCutiFilter === f.key
+                              ? 'bg-[#093275] text-white border-[#093275]'
+                              : 'bg-white text-[#374151] border-slate-200 hover:bg-slate-50'
+                          }`}
+                        >
+                          {f.label} ({f.count})
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {filteredKuCuti.length === 0 ? (
+                    <div className="p-8 text-center rounded-xl bg-slate-50 border border-slate-200 text-xs text-[#6B7280]">
+                      {kepalaUnitQueue.length === 0
+                        ? 'Belum ada pengajuan cuti yang ditujukan kepada Anda.'
+                        : kuCutiFilter === 'MENUNGGU'
+                        ? 'Semua pengajuan cuti sudah Anda putuskan.'
+                        : 'Belum ada riwayat keputusan cuti.'}
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {filteredKuCuti.map((c) => {
+                        const isReadyStage1 = c.statusKepalaUnit === 'MENUNGGU' && c.statusAkhir === 'MENUNGGU';
+                        return (
+                          <div
+                            key={c.id}
+                            className={`rounded-xl border p-4 space-y-3 ${
+                              isReadyStage1
+                                ? 'border-amber-300 bg-amber-50/20'
+                                : 'border-slate-200 bg-white'
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div>
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <p className="font-bold text-sm text-[#1F2937]">{c.nama}</p>
+                                  {isReadyStage1 && (
+                                    <span className="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold">
+                                      Perlu Keputusan Anda
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-xs font-medium text-[#093275] mt-0.5">
+                                  {c.jenisCuti} · {formatTanggalID(c.tanggalMulai)} s/d {formatTanggalID(c.tanggalBerakhir)} ({c.jumlahHari} hari)
+                                </p>
+                              </div>
+                              <span
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${getStatusBadgeClass(
+                                  c.statusAkhir
+                                )}`}
                               >
-                                <Eye className="w-3 h-3" />
-                                Lihat Form Cuti
-                              </button>
-                              {sanitizeSafeUrl(c.lampiranUrl) && (
+                                Status Akhir: {c.statusAkhir}
+                              </span>
+                            </div>
+
+                            {/* Visual 2-step approval flow */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200">
+                                <span className="font-semibold text-[#374151]">1. Kepala Unit (Anda)</span>
+                                <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${getStatusBadgeClass(c.statusKepalaUnit)}`}>
+                                  {c.statusKepalaUnit}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200">
+                                <span className="font-semibold text-[#374151]">2. Administrator</span>
+                                <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${getStatusBadgeClass(c.statusAdmin)}`}>
+                                  {c.statusAdmin}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="text-xs text-[#1F2937] bg-slate-50/80 border border-slate-100 rounded-xl p-3 space-y-1.5">
+                              <p>
+                                <strong className="text-[#4B5563]">Alasan Cuti:</strong> {c.alasan}
+                              </p>
+                              <p>
+                                <strong className="text-[#4B5563]">Pengganti Tugas:</strong> {c.penggantiNama} ({c.penggantiJabatan || '-'}) — {c.tugasDilimpahkan}
+                              </p>
+                              {c.catatanAdmin && (
+                                <p>
+                                  <strong className="text-[#4B5563]">Catatan Admin:</strong> {c.catatanAdmin}
+                                </p>
+                              )}
+                              <div className="pt-1 flex flex-wrap items-center gap-2">
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    setBaDocPreview({
-                                      url: sanitizeSafeUrl(c.lampiranUrl)!,
-                                      title: `Lampiran Cuti · ${c.nama}`,
+                                    setViewingPermitForm({
+                                      target: { kind: 'cuti', data: c },
+                                      canDownload:
+                                        c.statusAkhir === 'DISETUJUI' &&
+                                        c.statusAdmin === 'DISETUJUI' &&
+                                        c.statusKepalaUnit === 'DISETUJUI',
                                     })
                                   }
-                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-[#093275] text-[11px] font-semibold hover:bg-blue-50"
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-[#1F2937] text-[11px] font-semibold hover:bg-slate-100"
                                 >
-                                  <Paperclip className="w-3 h-3" />
-                                  Lihat Lampiran Cuti
+                                  <Eye className="w-3 h-3" />
+                                  Lihat Surat Cuti
                                 </button>
-                              )}
-                            </div>
-                          </div>
-
-                          {isReadyStage1 ? (
-                            <div className="space-y-2">
-                              <input
-                                type="text"
-                                placeholder="Catatan Kepala Unit (opsional)"
-                                value={kuNoteMap[c.id] || ''}
-                                onChange={(e) => setKuNoteMap((prev) => ({ ...prev, [c.id]: e.target.value }))}
-                                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                              />
-                              <div className="flex items-center gap-2 justify-end">
-                                <button
-                                  type="button"
-                                  disabled={submitting}
-                                  onClick={async () => {
-                                    setSubmitting(true);
-                                    try {
-                                      await reviewCutiStage2KepalaUnit(c.id, 'DITOLAK', kuNoteMap[c.id] || '');
-                                      setFeedback({ type: 'ok', text: 'Pengajuan cuti ditolak.' });
-                                      await loadAll();
-                                    } finally {
-                                      setSubmitting(false);
+                                {sanitizeSafeUrl(c.lampiranUrl) && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setBaDocPreview({
+                                        url: sanitizeSafeUrl(c.lampiranUrl)!,
+                                        title: `Lampiran Cuti · ${c.nama}`,
+                                      })
                                     }
-                                  }}
-                                  className="px-3.5 py-2 rounded-xl bg-red-600 text-white text-xs font-semibold hover:bg-red-700"
-                                >
-                                  Tolak
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={submitting}
-                                  onClick={async () => {
-                                    setSubmitting(true);
-                                    try {
-                                      await reviewCutiStage2KepalaUnit(c.id, 'DISETUJUI', kuNoteMap[c.id] || '');
-                                      setFeedback({
-                                        type: 'ok',
-                                        text: 'Tahap 1 disetujui dan diteruskan ke Administrator (Tahap 2).',
-                                      });
-                                      await loadAll();
-                                    } finally {
-                                      setSubmitting(false);
-                                    }
-                                  }}
-                                  className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
-                                >
-                                  Setujui
-                                </button>
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-blue-200 text-[#093275] text-[11px] font-semibold hover:bg-blue-50"
+                                  >
+                                    <Paperclip className="w-3 h-3" />
+                                    Lihat Lampiran
+                                  </button>
+                                )}
                               </div>
                             </div>
-                          ) : (
-                            <p className="text-[11px] text-[#6B7280]">
-                              Keputusan Kepala Unit: <strong>{c.statusKepalaUnit}</strong> ({c.kepalaUnitReviewedAt || '-'}) · Status
-                              Akhir: <strong>{c.statusAkhir}</strong>
-                            </p>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </section>
-            )}
+
+                            {isReadyStage1 ? (
+                              <div className="space-y-2 pt-1">
+                                <input
+                                  type="text"
+                                  placeholder="Tulis catatan Kepala Unit jika perlu (opsional)"
+                                  value={kuNoteMap[c.id] || ''}
+                                  onChange={(e) => setKuNoteMap((prev) => ({ ...prev, [c.id]: e.target.value }))}
+                                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                                />
+                                <div className="flex flex-wrap items-center gap-2 justify-end">
+                                  <button
+                                    type="button"
+                                    disabled={submitting}
+                                    onClick={async () => {
+                                      setSubmitting(true);
+                                      try {
+                                        await reviewCutiStage2KepalaUnit(c.id, 'DITOLAK', kuNoteMap[c.id] || '');
+                                        setFeedback({ type: 'ok', text: 'Pengajuan cuti ditolak.' });
+                                        await loadAll();
+                                      } finally {
+                                        setSubmitting(false);
+                                      }
+                                    }}
+                                    className="px-3.5 py-2 rounded-xl bg-red-600 text-white text-xs font-semibold hover:bg-red-700 disabled:opacity-60"
+                                  >
+                                    Tolak Pengajuan
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={submitting}
+                                    onClick={async () => {
+                                      setSubmitting(true);
+                                      try {
+                                        await reviewCutiStage2KepalaUnit(c.id, 'DISETUJUI', kuNoteMap[c.id] || '');
+                                        setFeedback({
+                                          type: 'ok',
+                                          text: 'Tahap 1 disetujui dan diteruskan ke Administrator (Tahap 2).',
+                                        });
+                                        await loadAll();
+                                      } finally {
+                                        setSubmitting(false);
+                                      }
+                                    }}
+                                    className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 disabled:opacity-60"
+                                  >
+                                    Setujui &amp; Lanjut ke Admin
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <p className="text-[11px] text-[#6B7280]">
+                                Diputuskan pada: <strong>{c.kepalaUnitReviewedAt || '-'}</strong>
+                                {c.catatanKepalaUnit ? ` · Catatan Anda: "${c.catatanKepalaUnit}"` : ''}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              )}
 
             {effectiveKuSection === 'penilaian_kpi' && isPenilaiKpi && (
               <KinerjaEmployeeView
@@ -3290,7 +3524,8 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               />
             )}
           </div>
-        )}
+          );
+        })()}
         {/* TAB: RIWAYAT KEHADIRAN & PERIZINAN (Dedicated Sub-View) */}
         {tab === 'riwayat' && (() => {
           const [startYearStr, endYearStr] = attAcademicYearFilter.split('/');
@@ -6983,6 +7218,198 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               alt={previewActivityPhoto.title}
               referrerPolicy="no-referrer"
               className="w-full max-h-[70dvh] object-contain rounded-xl border border-slate-200 bg-slate-50"
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Activity Participants & Signatures Modal (Employee View) */}
+      {inspectActivity && (() => {
+        const targetIdSet = new Set(inspectActivity.targetStaffIds || []);
+        const targetUidSet = new Set(inspectActivity.targetStaffUids || []);
+        const targetStaffObjs = directory
+          .filter((s) => targetIdSet.has(s.id) || (s.uid && targetUidSet.has(s.uid)))
+          .sort((a, b) => a.namaLengkap.localeCompare(b.namaLengkap, 'id'));
+        const ttdCount = targetStaffObjs.filter((s) =>
+          inspectActivityActions.some((a) => (a.staffId === s.id || (s.uid && a.staffUid === s.uid)) && a.tipeAksi === 'TTD')
+        ).length;
+        const izinCount = targetStaffObjs.filter((s) =>
+          inspectActivityActions.some((a) => (a.staffId === s.id || (s.uid && a.staffUid === s.uid)) && a.tipeAksi === 'IZIN')
+        ).length;
+        const belumCount = Math.max(0, targetStaffObjs.length - ttdCount - izinCount);
+        const searchQ = inspectActivitySearch.trim().toLowerCase();
+        const filteredParticipants = searchQ
+          ? targetStaffObjs.filter(
+              (s) =>
+                s.namaLengkap.toLowerCase().includes(searchQ) ||
+                String(s.jabatan || '').toLowerCase().includes(searchQ) ||
+                String(s.jenisPegawai || '').toLowerCase().includes(searchQ)
+            )
+          : targetStaffObjs;
+
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-4 overflow-y-auto"
+            onClick={() => {
+              setInspectActivity(null);
+              setInspectActivitySearch('');
+              setInspectActivityError(null);
+            }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-2xl max-w-2xl w-full max-h-[90dvh] flex flex-col overflow-hidden shadow-xl border border-slate-200"
+            >
+              <div className="px-4 py-3.5 bg-[#093275] text-white flex items-start justify-between gap-3 shrink-0">
+                <div className="min-w-0">
+                  <h3 className="font-bold text-sm sm:text-base truncate">
+                    Peserta &amp; TTD — {inspectActivity.namaKegiatan}
+                  </h3>
+                  <p className="text-[11px] text-blue-100 tabular-nums mt-0.5">
+                    {formatTanggalRentangHariID(inspectActivity.tanggal, inspectActivity.tanggalSelesai)} ·{' '}
+                    {inspectActivity.jamMulai}–{inspectActivity.jamSelesai} WIB
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInspectActivity(null);
+                    setInspectActivitySearch('');
+                    setInspectActivityError(null);
+                  }}
+                  className="p-1 rounded-lg hover:bg-white/15 shrink-0"
+                  aria-label="Tutup"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-4 space-y-3 overflow-y-auto flex-1">
+                <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono-tabular">
+                  <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-[#1F2937] font-semibold">
+                    Peserta: {targetStaffObjs.length}
+                  </span>
+                  <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold">
+                    TTD: {ttdCount}
+                  </span>
+                  <span className="px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-[#093275] font-bold">
+                    Izin: {izinCount}
+                  </span>
+                  <span className="px-2.5 py-1 rounded-lg bg-red-50 border border-red-200 text-red-600 font-bold">
+                    Belum: {belumCount}
+                  </span>
+                </div>
+
+                {targetStaffObjs.length > 5 && (
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={inspectActivitySearch}
+                      onChange={(e) => setInspectActivitySearch(e.target.value)}
+                      placeholder="Cari nama atau jabatan peserta..."
+                      className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-300 text-xs"
+                    />
+                  </div>
+                )}
+
+                {inspectActivityLoading ? (
+                  <div className="py-10 text-center text-xs text-[#6B7280]">Memuat daftar peserta &amp; TTD...</div>
+                ) : inspectActivityError ? (
+                  <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+                    {inspectActivityError}
+                  </div>
+                ) : filteredParticipants.length === 0 ? (
+                  <div className="py-8 text-center text-xs text-[#6B7280]">
+                    {targetStaffObjs.length === 0
+                      ? 'Belum ada data peserta pada kegiatan ini.'
+                      : 'Tidak ada peserta yang cocok dengan pencarian.'}
+                  </div>
+                ) : (
+                  <div className="space-y-2 text-xs">
+                    {filteredParticipants.map((s, idx) => {
+                      const act = inspectActivityActions.find(
+                        (a) => a.staffId === s.id || (s.uid && a.staffUid === s.uid)
+                      );
+                      const status = act ? act.tipeAksi : 'BELUM';
+                      const sigUrl =
+                        act?.tipeAksi === 'TTD' ? act.signatureDataUrl || act.signatureStoragePath || '' : '';
+                      return (
+                        <div
+                          key={s.id}
+                          className="p-3 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white"
+                        >
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <p className="font-bold text-[#1F2937]">
+                              {idx + 1}. {s.namaLengkap}
+                            </p>
+                            <p className="text-[11px] text-[#6B7280]">
+                              {s.jabatan || s.jenisPegawai}
+                              {act?.actedAt ? ` · ${act.actedAt}` : ''}
+                              {act?.alasanIzin ? ` · Alasan: ${act.alasanIzin}` : ''}
+                            </p>
+                            {act?.saran && (
+                              <p className="text-[11px] text-[#374151] bg-blue-50/70 border border-blue-200 rounded-lg px-2.5 py-1.5 mt-1 whitespace-pre-line break-words">
+                                <strong className="text-[#093275]">Saran: </strong>
+                                {act.saran}
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2.5 shrink-0">
+                            <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(status)}`}>
+                              {status}
+                            </span>
+                            {sigUrl ? (
+                              <button
+                                type="button"
+                                onClick={() => setInspectActivitySigUrl(sigUrl)}
+                                title="Perbesar tanda tangan"
+                                className="bg-white border border-slate-200 rounded-lg p-1 hover:ring-2 hover:ring-[#093275]"
+                              >
+                                <img
+                                  src={sigUrl}
+                                  alt={`TTD ${s.namaLengkap}`}
+                                  referrerPolicy="no-referrer"
+                                  className="h-10 w-24 object-contain"
+                                />
+                              </button>
+                            ) : (
+                              <span className="text-[11px] text-[#6B7280] w-24 text-center">
+                                {status === 'IZIN' ? 'Izin' : 'Belum TTD'}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {inspectActivitySigUrl && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4"
+          onClick={() => setInspectActivitySigUrl(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl p-4 max-w-sm w-full space-y-3 shadow-xl border border-slate-200"
+          >
+            <div className="flex justify-between items-center">
+              <strong className="text-sm text-[#1F2937]">Gambar Tanda Tangan</strong>
+              <button type="button" onClick={() => setInspectActivitySigUrl(null)}>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <img
+              src={inspectActivitySigUrl}
+              alt="Tanda tangan"
+              referrerPolicy="no-referrer"
+              className="w-full border border-slate-200 rounded-xl bg-white"
             />
           </div>
         </div>

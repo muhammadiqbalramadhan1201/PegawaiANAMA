@@ -5,6 +5,7 @@ import {
   Award,
   BookOpen,
   CheckCircle2,
+  ChevronRight,
   ClipboardCheck,
   Clock,
   Download,
@@ -1004,18 +1005,17 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Menu Kinerja Hub: Informasi & Keterangan Dashboard Card + 2-Column Menu Grid */}
+      {/* Menu Kinerja Hub: Clear Summary, Scannable Menu Cards & Readable Deadlines */}
       {!standaloneModule && subtab === null && (
         <div className="space-y-4">
-          {/* Card 1: Informasi & Keterangan Kinerja (Dashboard Info Box, not a button) */}
-          <section className="print:hidden bg-white rounded-[24px] shadow-[0_6px_24px_rgba(6,33,82,0.18)] p-4 sm:p-5 space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Info className="w-4 h-4 text-[#093275] shrink-0" />
-                <div>
-                  <h2 className="text-base font-extrabold text-[#111827]">Informasi &amp; Keterangan</h2>
-                  <p className="text-[11px] text-[#6B7280]">Ringkasan capaian, jadwal tenggat pengisian, dan pemberitahuan</p>
-                </div>
+          {/* Card 1: Ringkasan Status Singkat */}
+          <section className="print:hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-base font-extrabold text-[#111827]">Kinerja Pegawai</h2>
+                <p className="text-xs text-[#6B7280] mt-0.5">
+                  Pantau tugas kinerja Anda yang belum selesai, lalu pilih menu di bawah untuk mulai mengisi.
+                </p>
               </div>
               <button
                 type="button"
@@ -1029,161 +1029,220 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
             </div>
 
             {!dashboardSummary ? (
-              <div className="p-6 text-center text-xs text-[#6B7280]">
-                Memuat informasi dan keterangan kinerja...
+              <div className="p-5 text-center text-xs text-[#6B7280] bg-slate-50 rounded-xl border border-slate-100">
+                Memuat ringkasan kinerja Anda...
               </div>
             ) : (
-              <div className="space-y-4">
-                {/* Quick Summary Counters */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                  {access?.kontrolKerja && (
-                    <button
-                      type="button"
-                      onClick={() => (onOpenKontrolKerja ? onOpenKontrolKerja() : setSubtab('kontrol_kerja'))}
-                      className="relative p-3 rounded-2xl bg-[#F7F9FC] border border-slate-100 hover:border-[#093275] text-left transition-colors"
-                    >
-                      {dashboardSummary.mySummary.kontrolPendingToday > 0 && (
-                        <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow ring-2 ring-white tabular-nums">
-                          {dashboardSummary.mySummary.kontrolPendingToday}
-                        </span>
-                      )}
-                      <span className="text-[10px] font-semibold text-[#6B7280] block">Kontrol Kerja Hari Ini</span>
-                      <strong className="text-sm font-extrabold text-[#093275]">
-                        {dashboardSummary.mySummary.kontrolPendingToday > 0
-                          ? `${dashboardSummary.mySummary.kontrolPendingToday} Belum Diisi`
-                          : dashboardSummary.mySummary.kontrolTotalToday > 0
-                          ? 'Sudah Diisi Semua'
-                          : 'Tidak Ada'}
-                      </strong>
-                    </button>
-                  )}
-                  {access?.kpi && (
-                    <button
-                      type="button"
-                      onClick={() => openModuleSubtab('kpi')}
-                      className="relative p-3 rounded-2xl bg-[#F7F9FC] border border-slate-100 hover:border-[#093275] text-left transition-colors"
-                    >
-                      {openPeriodCounts.kpiPending > 0 && (
-                        <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow ring-2 ring-white tabular-nums">
-                          {openPeriodCounts.kpiPending}
-                        </span>
-                      )}
-                      <span className="text-[10px] font-semibold text-[#6B7280] block">KPI Terisi</span>
-                      <strong className="text-sm font-extrabold text-[#093275] font-mono-tabular">
-                        {dashboardSummary.mySummary.kpiFilled}/{dashboardSummary.mySummary.kpiTotal}
-                      </strong>
-                    </button>
-                  )}
-                  {(access?.programKerja || access?.lpj) && (
-                    <button
-                      type="button"
-                      onClick={() => openModuleSubtab(access?.programKerja ? 'program_kerja' : 'lpj')}
-                      className={`relative p-3 rounded-2xl bg-[#F7F9FC] border border-slate-100 hover:border-[#093275] text-left transition-colors ${
-                        access?.kontrolKerja && access?.kpi ? 'col-span-2 sm:col-span-1' : ''
-                      }`}
-                    >
-                      {openPeriodCounts.prokerPending + openPeriodCounts.lpjPending > 0 && (
-                        <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow ring-2 ring-white tabular-nums">
-                          {openPeriodCounts.prokerPending + openPeriodCounts.lpjPending}
-                        </span>
-                      )}
-                      <span className="text-[10px] font-semibold text-[#6B7280] block">Proker &amp; LPJ</span>
-                      <strong className="text-sm font-extrabold text-[#093275] font-mono-tabular">
-                        {dashboardSummary.mySummary.programCount} / {dashboardSummary.mySummary.lpjCount}
-                      </strong>
-                    </button>
-                  )}
-                </div>
-
-                {/* Jadwal & Batas Pengisian */}
-                <div className="space-y-2">
-                  <p className="text-xs font-bold text-[#1F2937]">Keterangan Jadwal &amp; Batas Pengisian</p>
-                  {dashboardSummary.periods.length === 0 ? (
-                    <div className="p-4 rounded-xl bg-[#F7F9FC] border border-slate-100 text-xs text-[#6B7280] text-center">
-                      Belum ada jadwal periode pengisian Kinerja yang aktif.
-                    </div>
-                  ) : (
-                    <div className="space-y-2">
-                      {dashboardSummary.periods.map((pr) => {
-                        const firstMod = pr.modul[0];
-                        const targetSubtab: KinerjaEmployeeSubtab =
-                          firstMod === 'program_kerja'
-                            ? 'program_kerja'
-                            : firstMod === 'lpj'
-                            ? 'lpj'
-                            : 'kpi';
-                        return (
-                          <div
-                            key={pr.id}
-                            className="p-3 rounded-xl border border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs"
-                          >
-                            <div>
-                              <span className="font-bold text-[#1F2937]">{pr.namaPeriode}</span>
-                              <span className="ml-2 text-[10px] uppercase font-bold text-[#093275]">
-                                ({pr.modul.join(', ').replace(/_/g, ' ')})
-                              </span>
-                              <p className="text-[11px] text-[#6B7280] mt-0.5">
-                                Dibuka {formatTanggalID(pr.tanggalMulai)} ({pr.jamMulai || '00:00'} WIB) s/d {formatTanggalID(pr.tanggalAkhir)} ({pr.batasWaktuJam || '23:59'} WIB)
-                                {pr.sisaHari !== undefined && pr.sisaHari >= 0 ? ` · Sisa ${pr.sisaHari} hari` : ''}
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(pr.computedStatus || 'Ditutup')}`}>
-                                {pr.computedStatus}
-                              </span>
-                              {(pr.computedStatus === 'Sedang Dibuka' || pr.computedStatus === 'Hampir Ditutup') &&
-                                visibleTabs.some((vt) => vt.key === targetSubtab) && (
-                                  <button
-                                    type="button"
-                                    onClick={() => openModuleSubtab(targetSubtab)}
-                                    className="px-2.5 py-1 rounded-lg bg-[#093275] text-white text-[11px] font-semibold hover:bg-[#062152]"
-                                  >
-                                    Buka
-                                  </button>
-                                )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                {access?.kontrolKerja && (
+                  <button
+                    type="button"
+                    onClick={() => (onOpenKontrolKerja ? onOpenKontrolKerja() : setSubtab('kontrol_kerja'))}
+                    className="p-3 rounded-xl bg-slate-50 border border-slate-200 hover:border-[#093275] hover:bg-blue-50/40 text-left transition-colors"
+                  >
+                    <span className="text-[11px] font-semibold text-[#6B7280] block">Kontrol Kerja</span>
+                    <strong className="text-sm font-extrabold text-[#093275] block mt-0.5">
+                      {dashboardSummary.mySummary.kontrolPendingToday > 0
+                        ? `${dashboardSummary.mySummary.kontrolPendingToday} belum diisi`
+                        : dashboardSummary.mySummary.kontrolTotalToday > 0
+                        ? 'Selesai hari ini'
+                        : 'Tidak ada tugas'}
+                    </strong>
+                    <span className="text-[10px] text-[#6B7280] block mt-0.5">Jadwal hari ini</span>
+                  </button>
+                )}
+                {access?.kpi && (
+                  <button
+                    type="button"
+                    onClick={() => openModuleSubtab('kpi')}
+                    className="p-3 rounded-xl bg-slate-50 border border-slate-200 hover:border-[#093275] hover:bg-blue-50/40 text-left transition-colors"
+                  >
+                    <span className="text-[11px] font-semibold text-[#6B7280] block">KPI Anda</span>
+                    <strong className="text-sm font-extrabold text-[#093275] tabular-nums block mt-0.5">
+                      {dashboardSummary.mySummary.kpiFilled} / {dashboardSummary.mySummary.kpiTotal} terisi
+                    </strong>
+                    <span className="text-[10px] text-[#6B7280] block mt-0.5">
+                      {openPeriodCounts.kpiPending > 0
+                        ? `${openPeriodCounts.kpiPending} perlu diisi`
+                        : 'Sudah lengkap'}
+                    </span>
+                  </button>
+                )}
+                {access?.programKerja && (
+                  <button
+                    type="button"
+                    onClick={() => openModuleSubtab('program_kerja')}
+                    className="p-3 rounded-xl bg-slate-50 border border-slate-200 hover:border-[#093275] hover:bg-blue-50/40 text-left transition-colors"
+                  >
+                    <span className="text-[11px] font-semibold text-[#6B7280] block">Program Kerja</span>
+                    <strong className="text-sm font-extrabold text-[#093275] tabular-nums block mt-0.5">
+                      {dashboardSummary.mySummary.programCount} program
+                    </strong>
+                    <span className="text-[10px] text-[#6B7280] block mt-0.5">
+                      {openPeriodCounts.prokerPending > 0
+                        ? `${openPeriodCounts.prokerPending} belum diajukan`
+                        : 'Rencana kerja Anda'}
+                    </span>
+                  </button>
+                )}
+                {access?.lpj && (
+                  <button
+                    type="button"
+                    onClick={() => openModuleSubtab('lpj')}
+                    className="p-3 rounded-xl bg-slate-50 border border-slate-200 hover:border-[#093275] hover:bg-blue-50/40 text-left transition-colors"
+                  >
+                    <span className="text-[11px] font-semibold text-[#6B7280] block">Laporan LPJ</span>
+                    <strong className="text-sm font-extrabold text-[#093275] tabular-nums block mt-0.5">
+                      {dashboardSummary.mySummary.lpjCount} laporan
+                    </strong>
+                    <span className="text-[10px] text-[#6B7280] block mt-0.5">
+                      {openPeriodCounts.lpjPending > 0
+                        ? `${openPeriodCounts.lpjPending} belum diajukan`
+                        : 'Pertanggungjawaban'}
+                    </span>
+                  </button>
+                )}
               </div>
             )}
           </section>
 
-          {/* Card 2: 2-Column Kinerja Menu Buttons */}
-          <section className="print:hidden bg-white rounded-[24px] shadow-[0_6px_24px_rgba(6,33,82,0.18)] p-4 sm:p-5 space-y-4">
+          {/* Card 2: Daftar Menu Kinerja (Scannable Cards with Plain Descriptions) */}
+          <section className="print:hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-3">
             <div>
-              <h2 className="text-base font-extrabold text-[#111827]">Menu Kinerja Pegawai</h2>
-              <p className="text-[11px] text-[#6B7280]">
-                Pilih menu kinerja di bawah ini untuk membuka halaman
-              </p>
+              <h3 className="text-sm font-extrabold text-[#111827]">Pilih Menu Kinerja</h3>
+              <p className="text-[11px] text-[#6B7280]">Ketuk salah satu menu untuk membuka halaman pengisian atau melihat laporan.</p>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {visibleTabs.map((t) => {
                 const Icon = t.icon;
+                const plainDesc =
+                  t.key === 'kpi'
+                    ? 'Isi realisasi & bukti capaian target kerja'
+                    : t.key === 'program_kerja'
+                    ? 'Susun rencana program kerja Anda'
+                    : t.key === 'lpj'
+                    ? 'Laporkan hasil pelaksanaan & dokumentasi'
+                    : t.key === 'rapot_kinerja'
+                    ? 'Lihat hasil evaluasi & nilai akhir kinerja'
+                    : t.key === 'berita_acara'
+                    ? 'Baca & tandatangani catatan resmi'
+                    : t.subtitle;
+                const iconTone =
+                  t.key === 'kpi'
+                    ? 'bg-blue-50 text-[#093275] border-blue-200'
+                    : t.key === 'program_kerja'
+                    ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                    : t.key === 'lpj'
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : t.key === 'rapot_kinerja'
+                    ? 'bg-amber-50 text-amber-700 border-amber-200'
+                    : 'bg-slate-100 text-slate-700 border-slate-200';
                 return (
                   <button
                     key={t.key}
                     type="button"
                     onClick={() => openModuleSubtab(t.key)}
-                    className="relative p-3 rounded-2xl bg-[#093275] hover:bg-[#062152] text-white text-left transition-colors min-h-[48px] shadow-sm"
+                    className="group relative flex items-center gap-3 p-3.5 rounded-xl bg-white border border-slate-200 hover:border-[#093275] hover:bg-blue-50/30 text-left transition-all"
                   >
-                    {t.badge !== undefined && t.badge > 0 && (
-                      <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow ring-2 ring-white tabular-nums">
-                        {t.badge}
-                      </span>
-                    )}
-                    <Icon className="w-4 h-4 text-blue-200 mb-1" />
-                    <span className="block text-xs font-bold leading-snug">{t.label}</span>
-                    <span className="block text-[10px] text-blue-100/80 mt-0.5 truncate">{t.subtitle}</span>
+                    <span className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${iconTone}`}>
+                      <Icon className="w-5 h-5" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-sm font-bold text-[#111827]">{t.label}</span>
+                        {t.badge !== undefined && t.badge > 0 ? (
+                          <span className="px-2 py-0.5 rounded-md bg-red-600 text-white text-[10px] font-bold tabular-nums">
+                            {t.badge} perlu tindakan
+                          </span>
+                        ) : (
+                          <span className="text-[10px] font-medium text-[#6B7280]">{t.subtitle}</span>
+                        )}
+                      </div>
+                      <span className="block text-[11px] text-[#6B7280] mt-0.5">{plainDesc}</span>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#093275] shrink-0" />
                   </button>
                 );
               })}
             </div>
           </section>
+
+          {/* Card 3: Jadwal & Batas Waktu Pengisian */}
+          {dashboardSummary && (
+            <section className="print:hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-3">
+              <div className="flex items-center gap-2">
+                <Info className="w-4 h-4 text-[#093275] shrink-0" />
+                <div>
+                  <h3 className="text-sm font-extrabold text-[#111827]">Jadwal &amp; Batas Pengisian</h3>
+                  <p className="text-[11px] text-[#6B7280]">Pastikan Anda mengisi sebelum batas waktu periode berakhir.</p>
+                </div>
+              </div>
+
+              {dashboardSummary.periods.length === 0 ? (
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-[#6B7280] text-center">
+                  Belum ada jadwal periode pengisian Kinerja yang dibuka saat ini.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {dashboardSummary.periods.map((pr) => {
+                    const firstMod = pr.modul[0];
+                    const targetSubtab: KinerjaEmployeeSubtab =
+                      firstMod === 'program_kerja'
+                        ? 'program_kerja'
+                        : firstMod === 'lpj'
+                        ? 'lpj'
+                        : 'kpi';
+                    const modulLabelMap: Record<string, string> = {
+                      kpi: 'KPI',
+                      program_kerja: 'Program Kerja',
+                      lpj: 'LPJ',
+                      rapot_kinerja: 'Rapot Kinerja',
+                      kontrol_kerja: 'Kontrol Kerja',
+                    };
+                    const readableModules = pr.modul
+                      .map((m) => modulLabelMap[m] || m.replace(/_/g, ' '))
+                      .join(', ');
+                    const isOpen = pr.computedStatus === 'Sedang Dibuka' || pr.computedStatus === 'Hampir Ditutup';
+                    return (
+                      <div
+                        key={pr.id}
+                        className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs"
+                      >
+                        <div className="space-y-0.5 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-[#1F2937]">{pr.namaPeriode}</span>
+                            <span className="px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-[#093275] text-[10px] font-semibold">
+                              Untuk: {readableModules}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-[#6B7280]">
+                            Buka: <strong>{formatTanggalID(pr.tanggalMulai)}</strong> ({pr.jamMulai || '00:00'} WIB) — Batas:{' '}
+                            <strong>{formatTanggalID(pr.tanggalAkhir)}</strong> ({pr.batasWaktuJam || '23:59'} WIB)
+                            {pr.sisaHari !== undefined && pr.sisaHari >= 0 ? ` · Sisa ${pr.sisaHari} hari lagi` : ''}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(pr.computedStatus || 'Ditutup')}`}>
+                            {pr.computedStatus}
+                          </span>
+                          {isOpen && visibleTabs.some((vt) => vt.key === targetSubtab) && (
+                            <button
+                              type="button"
+                              onClick={() => openModuleSubtab(targetSubtab)}
+                              className="px-3 py-1.5 rounded-lg bg-[#093275] text-white text-[11px] font-semibold hover:bg-[#062152]"
+                            >
+                              Isi Sekarang
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
         </div>
       )}
 
@@ -1871,8 +1930,8 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className="text-base font-bold text-[#1F2937]">Penilaian KPI Pegawai Binaan</h3>
-                <p className="text-xs text-[#6B7280]">
-                  Pilih nama pegawai di bawah untuk melihat daftar KPI dan memberikan penilaian.
+                <p className="text-xs text-[#6B7280] mt-0.5">
+                  Langkah: 1. Pilih nama pegawai → 2. Periksa realisasi &amp; bukti → 3. Beri skor penilaian.
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -2473,8 +2532,8 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                   <Eye className="w-4 h-4 text-[#093275]" />
                   Pelihat Data Kinerja Pegawai
                 </h3>
-                <p className="text-xs text-[#6B7280]">
-                  Anda diberi akses melihat (read-only) untuk memantau laporan pegawai pada modul yang diizinkan Admin.
+                <p className="text-xs text-[#6B7280] mt-0.5">
+                  Pilih jenis laporan di bawah ini untuk memantau kinerja pegawai (mode lihat saja, tidak mengubah data).
                 </p>
                 {pelihatTargetIds.length > 0 && (
                   <p className="text-[11px] font-semibold text-[#093275] mt-1">

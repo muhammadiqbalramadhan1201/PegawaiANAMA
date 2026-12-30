@@ -593,6 +593,10 @@ export async function listMyActivityActions(_uid: string): Promise<ActivityActio
   return apiGet('/api/activity-actions');
 }
 
+export async function listActivityActionsByActivity(activityId: string): Promise<ActivityAction[]> {
+  return apiGet(`/api/activity-actions?activityId=${encodeURIComponent(activityId)}`);
+}
+
 export async function submitActivityAction(params: {
   activityId: string;
   staffId?: string;
