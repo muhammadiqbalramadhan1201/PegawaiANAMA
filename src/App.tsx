@@ -140,9 +140,26 @@ function AppContent() {
 
   if (authLoading) {
     return (
-      <div className="min-h-dvh bg-app-pattern flex flex-col items-center justify-center p-6">
-        <div className="w-10 h-10 rounded-full border-4 border-white/30 border-t-white animate-spin mb-3" />
-        <p className="text-xs font-semibold text-white">Memuat PegawaiMAN...</p>
+      <div
+        className="min-h-dvh w-full bg-gradient-to-b from-[#F3F7FF] via-[#E8F1FD] to-[#E2ECFA] dark:from-[#162032] dark:via-[#1B273B] dark:to-[#111827] flex flex-col items-center justify-center p-6"
+        role="status"
+        aria-label="Memuat aplikasi"
+      >
+        <div className="flex flex-col items-center gap-5 animate-soft-fade">
+          <div className="w-16 h-16 rounded-2xl bg-white shadow-[0_10px_28px_rgba(9,50,117,0.12)] border border-white/90 overflow-hidden flex items-center justify-center">
+            <img
+              src={school.logoLoginUrl || '/pwa-192x192.png'}
+              alt={school.namaSekolah || "Ma'had An-Nama'"}
+              referrerPolicy="no-referrer"
+              className={
+                school.logoLoginUrl
+                  ? 'w-full h-full object-contain p-2 bg-white'
+                  : 'w-full h-full object-cover'
+              }
+            />
+          </div>
+          <div className="w-6 h-6 rounded-full border-[2.5px] border-[#093275]/15 border-t-[#093275] dark:border-sky-300/20 dark:border-t-sky-300 animate-spin" />
+        </div>
       </div>
     );
   }
