@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
+  ArrowRight,
   CheckCircle2,
   Eye,
   EyeOff,
@@ -12,6 +13,7 @@ import {
   ShieldCheck,
   User,
 } from 'lucide-react';
+import heroIllustration from '../assets/images/mahad_welcome_hero_v2_1798623435308.jpg';
 import {
   bootstrapFirstAdmin,
   confirmForgotPassword,
@@ -39,7 +41,7 @@ const FALLBACK_SCHOOL: SchoolSettings = {
   versiAplikasi: '4.2.0',
 };
 
-type AuthViewMode = 'login' | 'forgot_request' | 'forgot_confirm';
+type AuthViewMode = 'welcome' | 'login' | 'forgot_request' | 'forgot_confirm';
 
 export const LoginView: React.FC<LoginViewProps> = ({
   school,
@@ -49,7 +51,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
   onAuthSuccess,
 }) => {
   const safeSchool = school || FALLBACK_SCHOOL;
-  const [viewMode, setViewMode] = useState<AuthViewMode>('login');
+  const [viewMode, setViewMode] = useState<AuthViewMode>(
+    needsBootstrap || externalError ? 'login' : 'welcome'
+  );
 
   // Login & bootstrap state
   const [username, setUsername] = useState('');
@@ -233,6 +237,112 @@ export const LoginView: React.FC<LoginViewProps> = ({
   };
 
   const displayError = error || externalError || '';
+  const activeMode: AuthViewMode = needsBootstrap ? 'login' : viewMode;
+  const schoolName = safeSchool.namaSekolah || "Ma'had An-Nama'";
+  const logoSrc = safeSchool.logoLoginUrl || '/pwa-192x192.png';
+
+  if (activeMode === 'welcome' && !externalError) {
+    return (
+      <div className="relative min-h-dvh w-full bg-gradient-to-b from-[#EFF5FF] via-[#E4EEFC] to-[#DCE8FA] dark:from-[#162032] dark:via-[#1B273B] dark:to-[#111827] flex items-stretch lg:items-center justify-center lg:p-6 overflow-hidden">
+        <div className="fixed top-3.5 right-3.5 z-30">
+          <ThemeToggleButton variant="floating" />
+        </div>
+
+        {/* Unified responsive welcome container: full-bleed arc on mobile/tablet, polished split showcase on desktop */}
+        <div className="relative w-full min-h-dvh lg:min-h-[600px] lg:max-h-[88dvh] lg:max-w-[980px] flex flex-col lg:grid lg:grid-cols-12 bg-gradient-to-b from-[#F3F7FF] via-[#E8F1FD] to-[#E2ECFA] dark:from-[#1E293B] dark:via-[#1A2536] dark:to-[#162032] lg:rounded-[32px] lg:shadow-[0_24px_64px_rgba(6,33,82,0.18)] lg:overflow-hidden lg:border lg:border-white/70 dark:lg:border-slate-700/60">
+          {/* Top / Left Text Section */}
+          <div className="relative z-20 px-7 pt-9 pb-3 sm:px-10 sm:pt-12 lg:col-span-6 lg:px-12 lg:py-12 lg:flex lg:flex-col lg:justify-between">
+            <div>
+              {/* App Logo Icon */}
+              <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-white shadow-[0_8px_24px_rgba(9,50,117,0.12)] border border-white/90 overflow-hidden flex items-center justify-center mb-6 sm:mb-7">
+                <img
+                  src={logoSrc}
+                  alt={schoolName}
+                  referrerPolicy="no-referrer"
+                  className={
+                    safeSchool.logoLoginUrl
+                      ? 'w-full h-full object-contain p-1.5 bg-white'
+                      : 'w-full h-full object-cover'
+                  }
+                />
+              </div>
+
+              {/* Main Headline */}
+              <h1 className="text-[32px] sm:text-[38px] lg:text-[42px] font-extrabold leading-[1.12] tracking-[-0.025em] text-[#0B1B3B] dark:text-white">
+                <span className="block">Aplikasi Pegawai</span>
+                <span className="block text-[#1D4ED8] dark:text-sky-300 mt-0.5">
+                  Ma&apos;had An-Nama&apos;
+                </span>
+              </h1>
+
+              {/* Subtitle */}
+              <p className="mt-3.5 text-[14px] sm:text-[15px] text-slate-600 dark:text-slate-300 leading-relaxed max-w-[330px] font-medium">
+                Absensi, Slip Gaji, TTD Kegiatan, KPI, Kontrol kerja dll.
+              </p>
+            </div>
+
+            {/* Desktop CTA */}
+            <div className="hidden lg:block pt-8">
+              <button
+                type="button"
+                onClick={() => switchMode('login')}
+                className="w-full max-w-[300px] min-h-[54px] px-7 rounded-full bg-[#093275] hover:bg-[#062152] active:scale-[0.985] text-white text-[15px] font-bold flex items-center justify-center gap-2.5 shadow-[0_12px_28px_rgba(9,50,117,0.28)] transition-all cursor-pointer"
+              >
+                <span>Log In</span>
+                <ArrowRight className="w-4.5 h-4.5" />
+              </button>
+              <p className="mt-4 text-xs text-slate-500 dark:text-slate-400 font-medium">
+                Versi {safeSchool.versiAplikasi || '4.2.0'}
+              </p>
+            </div>
+          </div>
+
+          {/* Middle / Right Seamless 3D Illustration */}
+          <div className="relative flex-1 flex flex-col justify-end lg:col-span-6 lg:h-full overflow-hidden -mt-10 lg:mt-0">
+            <div className="relative w-full max-w-[540px] lg:max-w-none mx-auto aspect-[3/4] lg:aspect-auto lg:h-full">
+              <img
+                src={heroIllustration}
+                alt={`Ilustrasi Pegawai ${schoolName}`}
+                className="w-full h-full object-cover object-bottom lg:object-center select-none dark:brightness-90"
+              />
+              {/* Soft top fade so sky blends seamlessly into headline backdrop */}
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#EDF3FE] via-[#EDF3FE]/70 to-transparent dark:from-[#1B2638] dark:via-[#1B2638]/75 lg:hidden" />
+              {/* Soft left fade on desktop to blend cleanly into text column */}
+              <div className="pointer-events-none hidden lg:block absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-[#E8F1FD] to-transparent dark:from-[#1A2536]" />
+            </div>
+
+            {/* Mobile/Tablet sweeping white curved arc + Log In pill button */}
+            <div className="relative z-20 -mt-20 sm:-mt-24 lg:hidden">
+              <svg
+                viewBox="0 0 1440 110"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+                className="w-full h-11 sm:h-14 block -mb-px text-white dark:text-[#1E293B]"
+              >
+                <path
+                  d="M0,96 C380,8 1060,8 1440,96 L1440,112 L0,112 Z"
+                  fill="currentColor"
+                />
+              </svg>
+              <div className="bg-white dark:bg-[#1E293B] px-7 pt-3 pb-7 sm:pb-8 flex flex-col items-center">
+                <button
+                  type="button"
+                  onClick={() => switchMode('login')}
+                  className="w-full max-w-sm min-h-[54px] px-7 rounded-full bg-[#093275] hover:bg-[#062152] active:scale-[0.985] text-white text-[15px] font-bold flex items-center justify-center gap-2.5 shadow-[0_12px_28px_rgba(9,50,117,0.28)] transition-all cursor-pointer"
+                >
+                  <span>Log In</span>
+                  <ArrowRight className="w-4.5 h-4.5" />
+                </button>
+                <p className="mt-4 text-[11px] text-slate-400 dark:text-slate-400 font-medium text-center">
+                  Versi {safeSchool.versiAplikasi || '4.2.0'}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="relative min-h-dvh bg-app-pattern flex flex-col items-center justify-center p-4 short-landscape:p-2.5">
@@ -520,6 +630,16 @@ export const LoginView: React.FC<LoginViewProps> = ({
             </form>
           ) : (
             <form onSubmit={handleLogin} className="space-y-4">
+              {!needsBootstrap && (
+                <button
+                  type="button"
+                  onClick={() => switchMode('welcome')}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#093275] hover:underline -mt-1 cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  Kembali ke Beranda
+                </button>
+              )}
               <div>
                 <label className="block text-xs font-semibold text-[#1F2937] mb-1.5">Username</label>
                 <div className="relative">
