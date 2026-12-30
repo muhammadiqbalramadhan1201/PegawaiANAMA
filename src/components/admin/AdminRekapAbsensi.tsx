@@ -32,11 +32,14 @@ function formatCoordPair(lat?: number, lng?: number): string {
   return `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
 }
 
+const DEVICE_MODEL_FALLBACK_RE =
+  /\b(SM-[A-Z0-9]+|CPH\d{4}|RMX\d{4}|M\d{4}[A-Z0-9]+|2[1-9]\d{2}[A-Z0-9]{4,8}|V\d{4}[A-Z0-9]*|TECNO\s+[A-Z0-9-]+|Infinix\s+[A-Z0-9-]+|vivo\s+[A-Z0-9-]+|OPPO\s+[A-Z0-9-]+|Pixel\s+[0-9][A-Za-z0-9\s-]{0,12}|Redmi\s+[A-Za-z0-9\s+]{1,16}|POCO\s+[A-Za-z0-9\s+]{1,16}|itel\s+[A-Z0-9-]+|Realme\s+[A-Za-z0-9\s+]{1,14})\b/i;
+
 function formatDeviceText(raw?: string): string {
   const s = String(raw || '').trim();
   if (!s) return '-';
-  // Seeded CSV rows already hold short model names like "SM-A566B", "iPhone", "CPH2591"
-  if (s.length <= 40 && !s.includes('Mozilla/')) return s;
+  // Pre-formatted strings (seeded rows like "SM-A566B · IP: ..." or Client Hints like "SM-A566B (Android 14)")
+  if (s.length <= 80 && !s.includes('Mozilla/')) return s;
 
   // Extract readable model/OS from full browser User-Agent strings
   if (/iPhone/i.test(s)) {
@@ -50,11 +53,30 @@ function formatDeviceText(raw?: string): string {
   const androidBuildMatch = s.match(/Android\s+([\d.]+)?[^;)]*;\s*([^;)]+?)\s*(?:Build\/|\))/i);
   if (androidBuildMatch) {
     const ver = androidBuildMatch[1] ? `Android ${androidBuildMatch[1]}` : 'Android';
-    const model = androidBuildMatch[2]?.trim();
-    if (model && model !== 'K' && model.toLowerCase() !== 'wv') {
-      return `${model} (${ver})`;
+    const rawModel = androidBuildMatch[2]?.trim() || '';
+    const segments = rawModel
+      .split(';')
+      .map((part) => part.trim())
+      .filter(Boolean);
+    const candidate = [...segments]
+      .reverse()
+      .find((part) => part.length >= 2 && part !== 'K' && part.toLowerCase() !== 'wv' && !/^[a-z]{2}[-_][a-z]{2}$/i.test(part));
+    if (candidate) {
+      return `${candidate} (${ver})`;
+    }
+    const codeMatch = s.match(DEVICE_MODEL_FALLBACK_RE);
+    if (codeMatch && codeMatch[1]) {
+      return `${codeMatch[1].trim()} (${ver})`;
+    }
+    if (/Android\s+10;\s*K\b/i.test(s)) {
+      return `${ver} (Model disembunyikan browser)`;
     }
     return ver;
+  }
+  if (/Android/i.test(s)) {
+    const codeMatch = s.match(DEVICE_MODEL_FALLBACK_RE);
+    if (codeMatch && codeMatch[1]) return `${codeMatch[1].trim()} (Android)`;
+    return 'Android';
   }
   if (/Windows NT/i.test(s)) return 'Komputer Windows';
   if (/Macintosh|Mac OS X/i.test(s)) return 'Komputer Mac';

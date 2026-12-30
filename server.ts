@@ -85,6 +85,15 @@ async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
 
+  // Ask Chromium-based browsers (e.g. Android Chrome/Edge/Samsung) to include real model & OS version hints
+  app.use((_req, res, next) => {
+    res.setHeader(
+      'Accept-CH',
+      'Sec-CH-UA-Model, Sec-CH-UA-Platform-Version, Sec-CH-UA-Platform, Sec-CH-UA-Mobile'
+    );
+    next();
+  });
+
   app.all('/api/*', async (req: ExpressRequest, res: ExpressResponse) => {
     try {
       const protocol = req.protocol || 'http';

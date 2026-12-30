@@ -1524,7 +1524,30 @@ export async function handleKinerjaApiRequest(
     const bobot = Number(k.bobot || 0);
     if (bobot < 0 || bobot > 100) return errRes('Bobot KPI harus berada antara 0 sampai 100%.');
 
+    const renumberKpisForScope = async (targetSid: string, targetPeriode: string): Promise<void> => {
+      const scoped = await db
+        .prepare(
+          `SELECT id, nomorKpi FROM kpis
+           WHERE staffId = ? AND LOWER(TRIM(periodePenilaian)) = LOWER(TRIM(?))
+           ORDER BY CASE WHEN nomorKpi > 0 THEN nomorKpi ELSE 999999 END ASC, bobot DESC, namaKpi ASC, createdAt ASC`
+        )
+        .bind(targetSid, targetPeriode)
+        .all<{ id: string; nomorKpi: number }>();
+      const rows = scoped.results || [];
+      const updates: ReturnType<DbAdapter['prepare']>[] = [];
+      for (let i = 0; i < rows.length; i += 1) {
+        const expected = i + 1;
+        if (Number(rows[i].nomorKpi || 0) !== expected) {
+          updates.push(db.prepare('UPDATE kpis SET nomorKpi = ? WHERE id = ?').bind(expected, rows[i].id));
+        }
+      }
+      if (updates.length > 0) {
+        await db.batch(updates);
+      }
+    };
+
     const getNextNomorForStaffPeriod = async (targetSid: string, targetPeriode: string): Promise<number> => {
+      await renumberKpisForScope(targetSid, targetPeriode);
       const maxRow = await db
         .prepare('SELECT COALESCE(MAX(nomorKpi), 0) AS maxNum FROM kpis WHERE staffId = ? AND LOWER(TRIM(periodePenilaian)) = LOWER(TRIM(?))')
         .bind(targetSid, targetPeriode)
@@ -1622,6 +1645,10 @@ export async function handleKinerjaApiRequest(
         )
         .run();
 
+      if (existing && !sameScope) {
+        await renumberKpisForScope(existing.staffId, existing.periodePenilaian);
+      }
+
       if (k.statusAktif !== 'Tidak Aktif') {
         await dispatchNotificationEvent(db, env, {
           category: 'tugas_kinerja',
@@ -1642,7 +1669,32 @@ export async function handleKinerjaApiRequest(
   if (method === 'DELETE' && path.startsWith('/api/kinerja/kpis/')) {
     if (!isAdmin) return errRes('Akses khusus Administrator.', 403);
     const id = sanitizeId(path.slice('/api/kinerja/kpis/'.length));
+    const existing = await db
+      .prepare('SELECT staffId, periodePenilaian FROM kpis WHERE id = ? LIMIT 1')
+      .bind(id)
+      .first<{ staffId: string; periodePenilaian: string }>();
     await db.prepare('DELETE FROM kpis WHERE id = ?').bind(id).run();
+    if (existing) {
+      const remaining = await db
+        .prepare(
+          `SELECT id, nomorKpi FROM kpis
+           WHERE staffId = ? AND LOWER(TRIM(periodePenilaian)) = LOWER(TRIM(?))
+           ORDER BY CASE WHEN nomorKpi > 0 THEN nomorKpi ELSE 999999 END ASC, bobot DESC, namaKpi ASC, createdAt ASC`
+        )
+        .bind(existing.staffId, existing.periodePenilaian)
+        .all<{ id: string; nomorKpi: number }>();
+      const rows = remaining.results || [];
+      const updates: ReturnType<DbAdapter['prepare']>[] = [];
+      for (let i = 0; i < rows.length; i += 1) {
+        const expected = i + 1;
+        if (Number(rows[i].nomorKpi || 0) !== expected) {
+          updates.push(db.prepare('UPDATE kpis SET nomorKpi = ? WHERE id = ?').bind(expected, rows[i].id));
+        }
+      }
+      if (updates.length > 0) {
+        await db.batch(updates);
+      }
+    }
     return jsonRes({ ok: true });
   }
 

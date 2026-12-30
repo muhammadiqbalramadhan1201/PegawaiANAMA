@@ -77,6 +77,55 @@ import {
 
 const APP_PUBLIC_URL = 'pegawaiman.web.id';
 
+function stripHeaderQuotes(raw: string | null): string {
+  return String(raw || '').trim().replace(/^["']+|["']+$/g, '').trim();
+}
+
+function formatChPlatformVersion(raw: string): string {
+  const parts = raw.split('.').map((p) => p.trim());
+  const major = parts[0];
+  const minor = parts[1];
+  if (!major || major === '0' || !/^\d+$/.test(major)) return '';
+  if (minor && minor !== '0' && /^\d+$/.test(minor)) return `${major}.${minor}`;
+  return major;
+}
+
+function isWeakDeviceInfo(info: string): boolean {
+  const s = info.trim();
+  if (!s) return true;
+  if (/Android\s+10;\s*K\b/i.test(s)) return true;
+  if (/^Android(?:\s+[\d.]+)?(?:\s*\((?:Chrome|WebView|Edge|Opera|Firefox|Samsung Internet|Mi Browser|OPPO Browser|Vivo Browser)\))?$/i.test(s)) {
+    return true;
+  }
+  return false;
+}
+
+function resolveServerDeviceInfo(request: Request, rawClientDeviceInfo: unknown): string {
+  const clientInfo = String(rawClientDeviceInfo || '').trim().slice(0, 300);
+  const chModel = stripHeaderQuotes(request.headers.get('sec-ch-ua-model'));
+  const chPlatform = stripHeaderQuotes(request.headers.get('sec-ch-ua-platform'));
+  const chPlatformVer = formatChPlatformVersion(stripHeaderQuotes(request.headers.get('sec-ch-ua-platform-version')));
+
+  const usableChModel =
+    chModel && chModel.length >= 2 && chModel !== 'K' && chModel.toLowerCase() !== 'wv' ? chModel : '';
+
+  if (usableChModel && isWeakDeviceInfo(clientInfo)) {
+    const platLabel = /Android/i.test(chPlatform) || /Android/i.test(clientInfo)
+      ? chPlatformVer ? `Android ${chPlatformVer}` : 'Android'
+      : chPlatform ? (chPlatformVer ? `${chPlatform} ${chPlatformVer}` : chPlatform) : '';
+    return (platLabel ? `${usableChModel} (${platLabel})` : usableChModel).slice(0, 300);
+  }
+
+  // Upgrade a reduced "Android 10; K" UA or bare "Android 10" with real Sec-CH-UA-Platform-Version when model isn't exposed
+  if (chPlatformVer && (/Android/i.test(chPlatform) || /Android/i.test(clientInfo)) && isWeakDeviceInfo(clientInfo)) {
+    const browserHintMatch = clientInfo.match(/\((Chrome|WebView|Edge|Opera|Firefox|Samsung Internet|Mi Browser|OPPO Browser|Vivo Browser)\)/i);
+    const suffix = browserHintMatch ? ` (${browserHintMatch[1]})` : '';
+    return `Android ${chPlatformVer}${suffix}`.slice(0, 300);
+  }
+
+  return clientInfo;
+}
+
 export interface AppEnv extends VapidEnv {
   SESSION_SECRET?: string;
   PASSWORD_VAULT_SECRET?: string;
@@ -2340,7 +2389,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         materiPengajaran.slice(0, 400),
         isHoliday ? alasanMasukLibur : '',
         !isHoliday && lateMinutes > 0 ? alasanTerlambat : '',
-        String(body.deviceInfo || '').slice(0, 300),
+        resolveServerDeviceInfo(request, body.deviceInfo),
         suspiciousFlag,
         suspiciousReason,
         nowIso,
@@ -2391,7 +2440,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
   }
 
   if (method === 'POST' && path === '/api/attendance/check-out') {
-    const body = await readJson<{ lat?: number; lng?: number; accuracy?: number; alasanPulangCepat?: string }>(request);
+    const body = await readJson<{ lat?: number; lng?: number; accuracy?: number; deviceInfo?: string; alasanPulangCepat?: string }>(request);
     const lat = Number(body.lat);
     const lng = Number(body.lng);
     const accuracy = body.accuracy != null ? Number(body.accuracy) : null;
@@ -2475,12 +2524,17 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     }
 
     const nowIso = new Date().toISOString();
+    const resolvedOutDevice = resolveServerDeviceInfo(request, body.deviceInfo);
+    const nextDeviceInfo =
+      isWeakDeviceInfo(existing.deviceInfo || '') && resolvedOutDevice && !isWeakDeviceInfo(resolvedOutDevice)
+        ? resolvedOutDevice
+        : existing.deviceInfo || resolvedOutDevice;
     await db
       .prepare(
         `UPDATE attendance SET
           jamCheckOut = ?, statusPulang = ?, statusHari = 'Sudah Check Out',
           lokasiPulangId = ?, lokasiPulangNama = ?, jarakPulangMeter = ?, akurasiPulangMeter = ?,
-          latPulang = ?, lngPulang = ?, alasanPulangCepat = ?, updatedAt = ?
+          latPulang = ?, lngPulang = ?, alasanPulangCepat = ?, deviceInfo = ?, updatedAt = ?
          WHERE id = ?`
       )
       .bind(
@@ -2493,6 +2547,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         lat,
         lng,
         statusPulang === 'Pulang Cepat' ? alasanPulangCepat : '',
+        nextDeviceInfo.slice(0, 300),
         nowIso,
         existing.id
       )

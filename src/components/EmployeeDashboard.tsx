@@ -75,6 +75,7 @@ import {
   uploadStaffDocument,
   type DashboardSummaryResponse,
 } from '../lib/apiService';
+import { collectClientDeviceInfo } from '../lib/deviceInfo';
 import { downloadSlipGajiPdf } from '../lib/pdf';
 import {
   ATTENDANCE_LATE_TOLERANCE_MINUTES,
@@ -1280,12 +1281,12 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     setFeedback(null);
     setSubmitting(true);
     try {
-      const gps = await acquireGps();
+      const [gps, deviceInfo] = await Promise.all([acquireGps(), collectClientDeviceInfo()]);
       const res = await apiPost<{ ok: boolean; message: string }>('/api/attendance/check-in', {
         lat: gps.lat,
         lng: gps.lng,
         accuracy: gps.accuracy,
-        deviceInfo: navigator.userAgent.slice(0, 260),
+        deviceInfo,
         alasanMasukLibur: alasanMasukLibur?.trim() || undefined,
         alasanTerlambat: alasanTerlambat?.trim() || undefined,
       });
@@ -1303,12 +1304,12 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     setFeedback(null);
     setSubmitting(true);
     try {
-      const gps = await acquireGps();
+      const [gps, deviceInfo] = await Promise.all([acquireGps(), collectClientDeviceInfo()]);
       const res = await apiPost<{ ok: boolean; message: string }>('/api/attendance/check-out', {
         lat: gps.lat,
         lng: gps.lng,
         accuracy: gps.accuracy,
-        deviceInfo: navigator.userAgent.slice(0, 260),
+        deviceInfo,
         alasanPulangCepat: alasanPulangCepat?.trim() || undefined,
       });
       setFeedback({ type: 'ok', text: res.message });
