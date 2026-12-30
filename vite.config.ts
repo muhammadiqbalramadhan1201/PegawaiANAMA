@@ -5,8 +5,57 @@ import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
+function findLatestMtimeMs(targetPath: string): number {
+  let latest = 0;
+  try {
+    const stat = fs.statSync(targetPath);
+    if (stat.isFile()) return stat.mtimeMs;
+    if (!stat.isDirectory()) return 0;
+    for (const entry of fs.readdirSync(targetPath, {withFileTypes: true})) {
+      if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name.startsWith('.')) {
+        continue;
+      }
+      const fullPath = path.join(targetPath, entry.name);
+      if (entry.isDirectory()) {
+        const sub = findLatestMtimeMs(fullPath);
+        if (sub > latest) latest = sub;
+      } else if (entry.isFile()) {
+        const fileMtime = fs.statSync(fullPath).mtimeMs;
+        if (fileMtime > latest) latest = fileMtime;
+      }
+    }
+  } catch {
+    return 0;
+  }
+  return latest;
+}
+
+function computeAutoAppVersion(): string {
+  const root = import.meta.dirname;
+  const maxMs = Math.max(
+    findLatestMtimeMs(path.resolve(root, 'src')),
+    findLatestMtimeMs(path.resolve(root, 'package.json')),
+  );
+  const d = new Date(maxMs > 0 ? maxMs : Date.now());
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(d);
+  const pick = (type: string) => parts.find((p) => p.type === type)?.value || '00';
+  return `${pick('year')}.${pick('month')}.${pick('day')}.${pick('hour')}${pick('minute')}`;
+}
+
 export default defineConfig(() => {
+  const autoAppVersion = computeAutoAppVersion();
   return {
+    define: {
+      __APP_AUTO_VERSION__: JSON.stringify(autoAppVersion),
+    },
     plugins: [
       react(),
       tailwindcss(),

@@ -1,11 +1,11 @@
 import React, { useCallback, useState } from 'react';
-import { Bell, BellOff, BellRing, CheckCircle2, RefreshCw, Send, Share, Smartphone, X } from 'lucide-react';
+import { Bell, BellOff, BellRing, CheckCircle2, ChevronRight, RefreshCw, Send, Share, Smartphone, X } from 'lucide-react';
 import { useRegisterBackOverlay } from '../hooks/useDashboardBackNavigation';
 import { usePushNotifications } from '../hooks/usePushNotifications';
 
 interface PushNotificationButtonProps {
   staffId: string;
-  variant?: 'header' | 'banner';
+  variant?: 'header' | 'banner' | 'settings-row';
   className?: string;
   onFeedback?: (type: 'ok' | 'err', text: string) => void;
 }
@@ -18,7 +18,7 @@ export const PushNotificationButton: React.FC<PushNotificationButtonProps> = ({
 }) => {
   const handleForegroundPush = useCallback(
     (payload: { title?: string; body?: string }) => {
-      if (variant !== 'header') return;
+      if (variant === 'banner') return;
       const msg = payload.body
         ? `${payload.title || 'PegawaiMAN'}: ${payload.body}`
         : payload.title || 'Ada pemberitahuan baru.';
@@ -136,23 +136,73 @@ export const PushNotificationButton: React.FC<PushNotificationButtonProps> = ({
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setShowModal(true)}
-        title={isSubscribed ? 'Notifikasi HP Aktif — Ketuk untuk kelola / tes' : 'Aktifkan Notifikasi HP'}
-        className={`px-2.5 py-1.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-          isSubscribed
-            ? 'bg-emerald-500/20 hover:bg-emerald-500/30 border-emerald-300/40 text-emerald-100'
-            : 'bg-amber-400/20 hover:bg-amber-400/30 border-amber-300/45 text-amber-100'
-        } ${className}`.trim()}
-      >
-        {isSubscribed ? (
-          <Bell className="w-3.5 h-3.5 shrink-0" />
-        ) : (
-          <BellRing className="w-3.5 h-3.5 shrink-0" />
-        )}
-        <span>{isSubscribed ? 'Notif Aktif' : 'Notif HP'}</span>
-      </button>
+      {variant === 'settings-row' ? (
+        <button
+          type="button"
+          onClick={() => setShowModal(true)}
+          className={`w-full px-4 py-3.5 flex items-center gap-3.5 text-left hover:bg-slate-50 active:bg-slate-100 transition-colors cursor-pointer ${className}`.trim()}
+        >
+          <span
+            className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+              isSubscribed
+                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                : permission === 'denied'
+                ? 'bg-red-50 text-red-600 border border-red-200'
+                : 'bg-amber-50 text-amber-700 border border-amber-200'
+            }`}
+          >
+            {isSubscribed ? (
+              <Bell className="w-5 h-5" />
+            ) : permission === 'denied' ? (
+              <BellOff className="w-5 h-5" />
+            ) : (
+              <BellRing className="w-5 h-5" />
+            )}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-bold text-[#111827]">Notifikasi HP</p>
+            <p className="text-xs text-[#6B7280] truncate">
+              {isSubscribed
+                ? `Aktif${deviceCount > 0 ? ` · ${deviceCount} perangkat` : ' di perangkat ini'}`
+                : permission === 'denied'
+                ? 'Izin diblokir browser — ketuk untuk panduan'
+                : requiresIOSInstall
+                ? 'Pasang ke Layar Utama untuk aktifkan (iOS)'
+                : 'Belum aktif — ketuk untuk mengatur & tes'}
+            </p>
+          </div>
+          <span
+            className={`px-2 py-0.5 rounded-lg text-[10px] font-bold shrink-0 ${
+              isSubscribed
+                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                : permission === 'denied'
+                ? 'bg-red-50 text-red-700 border border-red-200'
+                : 'bg-amber-50 text-amber-800 border border-amber-200'
+            }`}
+          >
+            {isSubscribed ? 'Aktif' : permission === 'denied' ? 'Blokir' : 'Atur'}
+          </span>
+          <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setShowModal(true)}
+          title={isSubscribed ? 'Notifikasi HP Aktif — Ketuk untuk kelola / tes' : 'Aktifkan Notifikasi HP'}
+          className={`px-2.5 py-1.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+            isSubscribed
+              ? 'bg-emerald-500/20 hover:bg-emerald-500/30 border-emerald-300/40 text-emerald-100'
+              : 'bg-amber-400/20 hover:bg-amber-400/30 border-amber-300/45 text-amber-100'
+          } ${className}`.trim()}
+        >
+          {isSubscribed ? (
+            <Bell className="w-3.5 h-3.5 shrink-0" />
+          ) : (
+            <BellRing className="w-3.5 h-3.5 shrink-0" />
+          )}
+          <span>{isSubscribed ? 'Notif Aktif' : 'Notif HP'}</span>
+        </button>
+      )}
 
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 short-landscape:p-2 overflow-y-auto text-left">

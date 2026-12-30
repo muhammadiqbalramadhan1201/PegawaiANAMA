@@ -13,6 +13,7 @@ import {
   setAdminViewAsStaffId,
   type AuthSessionResponse,
 } from './lib/apiService';
+import { AUTO_APP_VERSION } from './lib/appVersion';
 import type { SchoolSettings, StaffProfile } from './types/app';
 
 const DEFAULT_SCHOOL: SchoolSettings = {
@@ -20,7 +21,7 @@ const DEFAULT_SCHOOL: SchoolSettings = {
   namaSekolah: "Ma'had An-Nama'",
   logoLoginUrl: '',
   logoHeaderUrl: '',
-  versiAplikasi: '4.2.0',
+  versiAplikasi: AUTO_APP_VERSION,
 };
 
 function AppContent() {

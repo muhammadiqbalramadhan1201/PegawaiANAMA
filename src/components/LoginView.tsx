@@ -22,6 +22,7 @@ import {
   requestForgotPassword,
   type AuthSessionResponse,
 } from '../lib/apiService';
+import { AUTO_APP_VERSION } from '../lib/appVersion';
 import { formatWhatsAppUrl } from '../lib/utils';
 import type { SchoolSettings } from '../types/app';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -41,7 +42,7 @@ const FALLBACK_SCHOOL: SchoolSettings = {
   namaSekolah: "Ma'had An-Nama'",
   logoLoginUrl: '',
   logoHeaderUrl: '',
-  versiAplikasi: '4.2.0',
+  versiAplikasi: AUTO_APP_VERSION,
 };
 
 type AuthViewMode = 'welcome' | 'login' | 'forgot_request' | 'forgot_confirm';
@@ -319,8 +320,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
             </h1>
 
             {/* Subtitle */}
-            <p className="mt-3 text-[13px] sm:text-[14.5px] text-slate-600 dark:text-slate-300 leading-[1.55] max-w-[360px] sm:max-w-[400px] lg:max-w-[420px] font-medium">
-              Absensi, Slip Gaji, TTD Kegiatan, KPI, Kontrol kerja, Tanggal libur, Tugas, Profil Pegawai, Perizinan, Cuti dll.
+            <p className="mt-3 text-[12.5px] sm:text-[14px] text-slate-600 dark:text-slate-300 leading-[1.55] max-w-[380px] sm:max-w-[430px] lg:max-w-[440px] font-medium">
+              Fitur aplikasi : Absensi, Slip Gaji, TTD Kegiatan, KPI, Kontrol kerja, Pengumuman Tanggal-Tanggal Penting, Berita Acara, Profil Pegawai, Surat Perjanjian Kerja, Perizinan, Cuti, Rapot Pegawai, dll.
             </p>
           </div>
 

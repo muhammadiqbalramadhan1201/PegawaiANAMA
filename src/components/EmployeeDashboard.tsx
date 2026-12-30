@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   Award,
   BookOpen,
+  Briefcase,
   Calendar,
   CalendarCheck,
   CalendarClock,
@@ -27,6 +28,7 @@ import {
   FileText,
   Home,
   Image as ImageIcon,
+  Info,
   KeyRound,
   ListTodo,
   Lock,
@@ -34,12 +36,15 @@ import {
   LogOut,
   MapPin,
   MessageCircle,
+  Moon,
   Paperclip,
   PenTool,
   RefreshCw,
   Search,
+  Sun,
   Trash2,
   User,
+  UserCog,
   Users,
   Wallet,
   X,
@@ -131,9 +136,10 @@ import { SignaturePadModal } from './SignaturePadModal';
 import { SlipGajiModal } from './SlipGajiModal';
 import { SuratPerizinanModal, type SuratPerizinanTarget } from './SuratPerizinanModal';
 import { KinerjaEmployeeView, type KinerjaEmployeeSubtab } from './kinerja/KinerjaEmployeeView';
+import { AUTO_APP_VERSION } from '../lib/appVersion';
+import { useTheme } from '../hooks/useTheme';
 import { PWAInstallButton } from './PWAInstallButton';
 import { PushNotificationButton } from './PushNotificationButton';
-import { ThemeToggleButton } from './ThemeToggleButton';
 import {
   BackNavigationProvider,
   useBackNavigationContext,
@@ -143,9 +149,11 @@ import {
 
 type EmpTab =
   | 'awal'
-  | 'ttd'
-  | 'kegiatan'
   | 'kinerja'
+  | 'manajemen'
+  | 'kegiatan'
+  | 'profil'
+  | 'ttd'
   | 'kontrol_kerja'
   | 'jurnal_mengajar'
   | 'kepala_unit'
@@ -176,6 +184,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     useBackNavigationContext();
   const [clock, setClock] = useState(() => getJakartaDateParts());
   const isFreelance = staff.jenisPegawai === 'Pegawai Freelance';
+  const { isDark, toggleTheme } = useTheme();
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [dismissedPhotoReminder, setDismissedPhotoReminder] = useState(false);
@@ -1827,7 +1836,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               {staff.jabatan || '-'} - Sisa Kontrak: {durationInfo.sisaKontrak}
             </p>
             <p className="text-xs short-landscape:text-[11px] font-medium text-blue-100/95 truncate">
-              {school.namaSekolah} (V.{school.versiAplikasi || '4.2.0'})
+              {school.namaSekolah} (V.{school.versiAplikasi || AUTO_APP_VERSION})
             </p>
 
             <div className="pt-3 short-landscape:pt-1 short-landscape:flex short-landscape:items-baseline short-landscape:gap-2.5">
@@ -1855,36 +1864,17 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
             )}
           </div>
 
-          {/* Right Profile Logo / Emblem Column (clickable to open own profile) */}
-          <div className="shrink-0 flex flex-col items-end justify-end gap-1.5 short-landscape:flex-row short-landscape:items-center short-landscape:gap-2">
-            <div className="flex flex-col items-stretch gap-1.5 w-[104px] sm:w-28 short-landscape:w-24 short-landscape:gap-1">
-              <PushNotificationButton
-                staffId={staff.id}
-                variant="header"
-                className="w-full justify-center"
-                onFeedback={(t, msg) => setFeedback({ type: t, text: msg })}
-              />
-              <PWAInstallButton variant="header" className="w-full" />
-              <ThemeToggleButton variant="header" className="w-full" />
-              <button
-                type="button"
-                onClick={() => void handleLogout()}
-                title="Keluar dari Akun"
-                className="w-full justify-center px-2.5 py-1.5 short-landscape:py-1 rounded-xl border bg-red-500/25 hover:bg-red-500/40 border-red-300/40 text-red-100 text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-              >
-                <LogOut className="w-3.5 h-3.5 shrink-0" />
-                <span>Keluar</span>
-              </button>
-            </div>
+          {/* Right Profile Avatar (moves theme, notif, install, password & logout into Profil tab) */}
+          <div className="shrink-0 flex items-center justify-end">
             <button
               type="button"
-              onClick={() => setShowProfileModal(true)}
+              onClick={() => navigateTab('profil')}
               title={
                 safeOwnPhotoUrl
-                  ? 'Buka Profil Saya'
-                  : 'Foto profil masih default. Ketuk untuk mengganti foto profil.'
+                  ? 'Buka Profil & Pengaturan'
+                  : 'Foto profil masih default. Ketuk untuk membuka Profil & Pengaturan.'
               }
-              className="group relative w-[104px] h-20 sm:w-28 sm:h-24 short-landscape:w-20 short-landscape:h-[72px] rounded-2xl bg-white/10 hover:bg-white/20 border border-white/25 backdrop-blur-sm flex flex-col items-center justify-center overflow-hidden shadow-inner transition-colors"
+              className="group relative w-[76px] h-[76px] sm:w-20 sm:h-20 short-landscape:w-16 short-landscape:h-16 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/25 backdrop-blur-sm flex flex-col items-center justify-center overflow-hidden shadow-inner transition-colors cursor-pointer"
             >
               {safeOwnPhotoUrl ? (
                 <img
@@ -1901,15 +1891,14 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                   className="w-full h-full object-contain bg-white/95 p-1.5"
                 />
               ) : (
-                <User className="w-10 h-10 text-blue-100/95" />
+                <User className="w-9 h-9 text-blue-100/95" />
               )}
               {!safeOwnPhotoUrl && (
-                <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full bg-amber-400 text-[#062152] text-[9px] font-extrabold shadow flex items-center gap-0.5">
+                <span className="absolute top-1 right-1 px-1.5 py-0.5 rounded-full bg-amber-400 text-[#062152] text-[9px] font-extrabold shadow flex items-center gap-0.5">
                   <AlertCircle className="w-2.5 h-2.5" />
-                  Foto
                 </span>
               )}
-              <span className="absolute bottom-1 inset-x-1 rounded-md bg-[#062152]/80 text-[10px] font-bold text-blue-100 py-0.5 text-center">
+              <span className="absolute bottom-1 inset-x-1 rounded-md bg-[#062152]/80 text-[9px] font-bold text-blue-100 py-0.5 text-center">
                 Profil
               </span>
             </button>
@@ -1976,7 +1965,11 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
           <div className="print:hidden flex items-center justify-start">
             <span className="text-[11px] font-semibold text-white bg-[#062152]/80 px-3 py-1 rounded-xl">
               {tab === 'ttd'
-                ? 'Menu Gaji'
+                ? 'TTD Slip Gaji'
+                : tab === 'manajemen'
+                ? 'Manajemen'
+                : tab === 'profil'
+                ? 'Profil & Pengaturan'
                 : tab === 'kegiatan'
                 ? 'Daftar Kegiatan'
                 : tab === 'kontrol_kerja'
@@ -3096,25 +3089,125 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
 
         {/* TAB: KINERJA / KONTROL KERJA / JURNAL MENGAJAR */}
         {(tab === 'kinerja' || tab === 'kontrol_kerja') && isFreelance && (
-          <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-8 text-center space-y-3">
-            <div className="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200 text-[#093275] mx-auto flex items-center justify-center">
-              <Lock className="w-6 h-6" />
-            </div>
-            <div className="space-y-1">
-              <h2 className="text-base font-bold text-[#1F2937]">Menu Kinerja Terkunci</h2>
-              <p className="text-xs text-[#6B7280]">
-                Akses menu Kinerja dan Kontrol Kerja dikunci khusus untuk Pegawai Tetap &amp; Kontrak.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => navigateTab('awal')}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-semibold transition-colors"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              Kembali ke Menu Awal
-            </button>
-          </section>
+          <div className="space-y-4">
+            <section className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-4 sm:p-5 space-y-3">
+              <div>
+                <h2 className="text-base font-extrabold text-[#111827]">Kinerja Pegawai</h2>
+                <p className="text-xs text-[#6B7280] mt-0.5">
+                  Akses KPI dan Rapot Kinerja khusus untuk Pegawai Tetap &amp; Kontrak. Anda tetap dapat membaca dan menandatangani Berita Acara di bawah ini.
+                </p>
+              </div>
+              <div className="rounded-2xl border border-slate-200 overflow-hidden divide-y divide-slate-100">
+                <div className="px-4 py-3.5 flex items-center gap-3.5 bg-slate-50/60 opacity-75">
+                  <span className="w-10 h-10 rounded-2xl bg-slate-100 border border-slate-200 text-slate-400 flex items-center justify-center shrink-0">
+                    <Lock className="w-5 h-5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold text-slate-600">KPI</p>
+                    <p className="text-xs text-[#6B7280]">Khusus Pegawai Tetap &amp; Kontrak</p>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-lg bg-slate-200/80 text-slate-600 text-[10px] font-bold shrink-0">
+                    Terkunci
+                  </span>
+                </div>
+                <div className="px-4 py-3.5 flex items-center gap-3.5 bg-slate-50/60 opacity-75">
+                  <span className="w-10 h-10 rounded-2xl bg-slate-100 border border-slate-200 text-slate-400 flex items-center justify-center shrink-0">
+                    <Award className="w-5 h-5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold text-slate-600">Rapot Kinerja</p>
+                    <p className="text-xs text-[#6B7280]">Khusus Pegawai Tetap &amp; Kontrak</p>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-lg bg-slate-200/80 text-slate-600 text-[10px] font-bold shrink-0">
+                    Terkunci
+                  </span>
+                </div>
+                <div className="px-4 py-3.5 flex items-center gap-3.5 bg-white">
+                  <span className="w-10 h-10 rounded-2xl bg-blue-50 border border-blue-200 text-[#093275] flex items-center justify-center shrink-0">
+                    <FileText className="w-5 h-5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold text-[#111827]">Berita Acara</p>
+                    <p className="text-xs text-[#6B7280]">
+                      {myBeritaAcara.length > 0
+                        ? `${myBeritaAcara.length} catatan resmi tersedia`
+                        : 'Belum ada berita acara'}
+                    </p>
+                  </div>
+                  {unsignedBeritaAcaraCount > 0 && (
+                    <span className="px-2 py-0.5 rounded-lg bg-red-600 text-white text-[10px] font-bold tabular-nums shrink-0">
+                      {unsignedBeritaAcaraCount} belum TTD
+                    </span>
+                  )}
+                </div>
+              </div>
+            </section>
+
+            {myBeritaAcara.length > 0 && (
+              <section className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-4 sm:p-5 space-y-3">
+                <h3 className="text-sm font-extrabold text-[#111827]">Daftar Berita Acara</h3>
+                <div className="space-y-2.5">
+                  {myBeritaAcara.map((ba) => {
+                    const safeDoc = normalizeSafeDocUrl(ba.berkasUrl);
+                    return (
+                      <div
+                        key={ba.id}
+                        className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <p className="text-sm font-bold text-[#111827]">{ba.kegiatan}</p>
+                            <span
+                              className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${
+                                ba.isSigned
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  : 'bg-amber-50 text-amber-800 border border-amber-200'
+                              }`}
+                            >
+                              {ba.isSigned ? 'Sudah TTD' : 'Belum TTD'}
+                            </span>
+                          </div>
+                          <p className="text-xs text-[#6B7280]">
+                            {formatTanggalID(ba.tanggal)}
+                            {ba.keterangan ? ` · ${ba.keterangan}` : ''}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {safeDoc && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setBaDocPreview({
+                                  title: `Berkas Berita Acara — ${ba.kegiatan} (${formatTanggalID(ba.tanggal)})`,
+                                  url: safeDoc,
+                                })
+                              }
+                              className="px-3 py-1.5 rounded-xl bg-white hover:bg-blue-50 border border-slate-200 text-[#093275] text-xs font-bold inline-flex items-center gap-1.5"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              Berkas
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setSigningBeritaAcara(ba)}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 ${
+                              ba.isSigned
+                                ? 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                                : 'bg-[#093275] hover:bg-[#062152] text-white'
+                            }`}
+                          >
+                            <PenTool className="w-3.5 h-3.5" />
+                            {ba.isSigned ? 'TTD Ulang' : 'Tandatangani'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+          </div>
         )}
 
         {((tab === 'kinerja' || tab === 'kontrol_kerja') && !isFreelance || tab === 'jurnal_mengajar') && (
@@ -4081,41 +4174,405 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
             </section>
           );
         })()}
+        {/* TAB: MANAJEMEN (Mendatar ke Bawah — Slip Gaji, Kepala Unit, Data Bawahan & Administrasi) */}
+        {tab === 'manajemen' && (
+          <div className="space-y-4">
+            {/* Group 1: Keuangan & Tanda Tangan */}
+            <section className="space-y-1.5">
+              <h3 className="px-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Keuangan &amp; Tanda Tangan
+              </h3>
+              <div className="bg-white rounded-[24px] shadow-sm border border-slate-200/80 overflow-hidden divide-y divide-slate-100">
+                <button
+                  type="button"
+                  onClick={openTtdTab}
+                  className="w-full px-4 py-3.5 flex items-center gap-3.5 text-left hover:bg-blue-50/40 active:bg-slate-50 transition-colors cursor-pointer"
+                >
+                  <span className="w-10 h-10 rounded-2xl bg-blue-50 text-[#093275] border border-blue-200 flex items-center justify-center shrink-0">
+                    <Wallet className="w-5 h-5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold text-[#111827]">TTD Slip Gaji</p>
+                    <p className="text-xs text-[#6B7280] truncate">
+                      Lihat rincian &amp; tandatangani slip mukafaah
+                    </p>
+                  </div>
+                  {gajiBadgeCount > 0 && (
+                    <span className="px-2 py-0.5 rounded-lg bg-red-600 text-white text-[10px] font-bold tabular-nums shrink-0">
+                      {gajiBadgeCount} belum TTD
+                    </span>
+                  )}
+                  <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                </button>
+              </div>
+            </section>
+
+            {/* Group 2: Kepala Unit & Pengawasan Tim */}
+            <section className="space-y-1.5">
+              <h3 className="px-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                {hasKepalaUnitAccess && !isFreelance ? 'Kepala Unit & Data Bawahan' : 'Data Kepegawaian'}
+              </h3>
+              <div className="bg-white rounded-[24px] shadow-sm border border-slate-200/80 overflow-hidden divide-y divide-slate-100">
+                {hasKepalaUnitAccess &&
+                  !isFreelance &&
+                  kepalaUnitSections.map((sec) => {
+                    const Icon =
+                      sec.key === 'cuti' ? CalendarCheck : sec.key === 'penilaian_kpi' ? Award : Eye;
+                    const tone =
+                      sec.key === 'cuti'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : sec.key === 'penilaian_kpi'
+                        ? 'bg-amber-50 text-amber-700 border-amber-200'
+                        : 'bg-indigo-50 text-indigo-700 border-indigo-200';
+                    const hint =
+                      sec.key === 'cuti'
+                        ? 'Setujui atau tolak pengajuan cuti pegawai'
+                        : sec.key === 'penilaian_kpi'
+                        ? 'Verifikasi & beri nilai capaian KPI binaan'
+                        : sec.subtitle || 'Pantau data kinerja tim';
+                    return (
+                      <button
+                        key={sec.key}
+                        type="button"
+                        onClick={() => {
+                          if (sec.key === 'penilaian_kpi') {
+                            markNotificationsByMenus(['penilaian_kpi', 'kepala_unit']);
+                          }
+                          setKepalaUnitSection(sec.key);
+                          navigateTab('kepala_unit');
+                        }}
+                        className="w-full px-4 py-3.5 flex items-center gap-3.5 text-left hover:bg-blue-50/40 active:bg-slate-50 transition-colors cursor-pointer"
+                      >
+                        <span className={`w-10 h-10 rounded-2xl border flex items-center justify-center shrink-0 ${tone}`}>
+                          <Icon className="w-5 h-5" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-bold text-[#111827]">{sec.label}</p>
+                          <p className="text-xs text-[#6B7280] truncate">{hint}</p>
+                        </div>
+                        {sec.badge !== undefined && sec.badge > 0 && (
+                          <span className="px-2 py-0.5 rounded-lg bg-red-600 text-white text-[10px] font-bold tabular-nums shrink-0">
+                            {sec.badge} menunggu
+                          </span>
+                        )}
+                        <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                      </button>
+                    );
+                  })}
+
+                <button
+                  type="button"
+                  onClick={openColleaguesModal}
+                  className="w-full px-4 py-3.5 flex items-center gap-3.5 text-left hover:bg-blue-50/40 active:bg-slate-50 transition-colors cursor-pointer"
+                >
+                  <span className="w-10 h-10 rounded-2xl bg-sky-50 text-sky-700 border border-sky-200 flex items-center justify-center shrink-0">
+                    <Users className="w-5 h-5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold text-[#111827]">
+                      {hasKepalaUnitAccess && !isFreelance ? 'Data Bawahan & Rekan Kerja' : 'Daftar Pegawai'}
+                    </p>
+                    <p className="text-xs text-[#6B7280] truncate">
+                      Lihat direktori, jabatan &amp; status kehadiran pegawai
+                    </p>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                </button>
+              </div>
+            </section>
+
+            {/* Group 3: Administrasi & Aktivitas Kerja */}
+            <section className="space-y-1.5">
+              <h3 className="px-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Administrasi &amp; Aktivitas
+              </h3>
+              <div className="bg-white rounded-[24px] shadow-sm border border-slate-200/80 overflow-hidden divide-y divide-slate-100">
+                {!isFreelance && (
+                  <button
+                    type="button"
+                    onClick={() => openRiwayatTab('absensi')}
+                    className="w-full px-4 py-3.5 flex items-center gap-3.5 text-left hover:bg-blue-50/40 active:bg-slate-50 transition-colors cursor-pointer"
+                  >
+                    <span className="w-10 h-10 rounded-2xl bg-violet-50 text-violet-700 border border-violet-200 flex items-center justify-center shrink-0">
+                      <Calendar className="w-5 h-5" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-bold text-[#111827]">Riwayat Absensi, Izin &amp; Cuti</p>
+                      <p className="text-xs text-[#6B7280] truncate">
+                        Cek kehadiran, ajukan izin &amp; pantau status cuti
+                      </p>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                  </button>
+                )}
+
+                {!isFreelance && (
+                  <button
+                    type="button"
+                    onClick={openKontrolKerjaTab}
+                    className="w-full px-4 py-3.5 flex items-center gap-3.5 text-left hover:bg-blue-50/40 active:bg-slate-50 transition-colors cursor-pointer"
+                  >
+                    <span className="w-10 h-10 rounded-2xl bg-teal-50 text-teal-700 border border-teal-200 flex items-center justify-center shrink-0">
+                      <ClipboardCheck className="w-5 h-5" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-bold text-[#111827]">Kontrol Kerja</p>
+                      <p className="text-xs text-[#6B7280] truncate">
+                        Checklist tugas harian &amp; pelaporan pekerjaan
+                      </p>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => navigateTab('jurnal_mengajar')}
+                  className="w-full px-4 py-3.5 flex items-center gap-3.5 text-left hover:bg-blue-50/40 active:bg-slate-50 transition-colors cursor-pointer"
+                >
+                  <span className="w-10 h-10 rounded-2xl bg-orange-50 text-orange-700 border border-orange-200 flex items-center justify-center shrink-0">
+                    <BookOpen className="w-5 h-5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold text-[#111827]">Jurnal Mengajar</p>
+                    <p className="text-xs text-[#6B7280] truncate">
+                      Catat kegiatan belajar mengajar harian Anda
+                    </p>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* TAB: PROFIL (Ala Pengaturan HP Android / Samsung One UI) */}
+        {tab === 'profil' && (
+          <div className="space-y-4">
+            {/* Profile Hero Card */}
+            <button
+              type="button"
+              onClick={() => setShowProfileModal(true)}
+              className="w-full bg-white rounded-[24px] shadow-sm border border-slate-200/80 p-4 flex items-center gap-4 text-left hover:bg-blue-50/30 active:bg-slate-50 transition-colors cursor-pointer"
+            >
+              <div className="relative w-16 h-16 rounded-2xl bg-slate-100 border border-slate-200 overflow-hidden flex items-center justify-center shrink-0">
+                {safeOwnPhotoUrl ? (
+                  <img
+                    src={safeOwnPhotoUrl}
+                    alt={staff.namaLengkap}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <User className="w-8 h-8 text-[#093275]/70" />
+                )}
+                {!safeOwnPhotoUrl && (
+                  <span className="absolute bottom-0.5 right-0.5 w-5 h-5 rounded-full bg-amber-400 text-[#062152] flex items-center justify-center shadow">
+                    <Camera className="w-3 h-3" />
+                  </span>
+                )}
+              </div>
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <p className="text-base font-extrabold text-[#111827] truncate">{staff.namaLengkap}</p>
+                <p className="text-xs font-semibold text-[#093275] truncate">{staff.jabatan || '-'}</p>
+                <p className="text-[11px] text-[#6B7280] truncate">
+                  {staff.jenisPegawai}
+                  {staff.niy ? ` · NIY ${staff.niy}` : ''}
+                </p>
+              </div>
+              <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" />
+            </button>
+
+            {/* Group: Tampilan & Perangkat */}
+            <section className="space-y-1.5">
+              <h3 className="px-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Tampilan &amp; Perangkat
+              </h3>
+              <div className="bg-white rounded-[24px] shadow-sm border border-slate-200/80 overflow-hidden divide-y divide-slate-100">
+                {/* Mode Gelap / Terang Switch Row */}
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isDark}
+                  onClick={toggleTheme}
+                  className="w-full px-4 py-3.5 flex items-center gap-3.5 text-left hover:bg-slate-50 active:bg-slate-100 transition-colors cursor-pointer"
+                >
+                  <span
+                    className={`w-10 h-10 rounded-2xl border flex items-center justify-center shrink-0 ${
+                      isDark
+                        ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                        : 'bg-amber-50 text-amber-600 border-amber-200'
+                    }`}
+                  >
+                    {isDark ? <Moon className="w-5 h-5" /> : <Sun className="w-5 h-5" />}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold text-[#111827]">Mode Gelap</p>
+                    <p className="text-xs text-[#6B7280]">
+                      {isDark ? 'Tampilan gelap aktif' : 'Tampilan terang aktif'}
+                    </p>
+                  </div>
+                  <span
+                    aria-hidden="true"
+                    className={`relative w-12 h-7 rounded-full transition-colors shrink-0 ${
+                      isDark ? 'bg-blue-500' : 'bg-slate-300'
+                    }`}
+                  >
+                    <span
+                      className={`keep-light absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow transition-transform duration-200 ${
+                        isDark ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </span>
+                </button>
+
+                {/* Notifikasi HP */}
+                <PushNotificationButton
+                  staffId={staff.id}
+                  variant="settings-row"
+                  onFeedback={(t, msg) => setFeedback({ type: t, text: msg })}
+                />
+
+                {/* Pasang Aplikasi (PWA) */}
+                <PWAInstallButton variant="settings-row" />
+              </div>
+            </section>
+
+            {/* Group: Akun & Keamanan */}
+            <section className="space-y-1.5">
+              <h3 className="px-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Akun &amp; Keamanan
+              </h3>
+              <div className="bg-white rounded-[24px] shadow-sm border border-slate-200/80 overflow-hidden divide-y divide-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setShowProfileModal(true)}
+                  className="w-full px-4 py-3.5 flex items-center gap-3.5 text-left hover:bg-slate-50 active:bg-slate-100 transition-colors cursor-pointer"
+                >
+                  <span className="w-10 h-10 rounded-2xl bg-blue-50 text-[#093275] border border-blue-200 flex items-center justify-center shrink-0">
+                    <UserCog className="w-5 h-5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold text-[#111827]">Profil Saya &amp; Dokumen</p>
+                    <p className="text-xs text-[#6B7280] truncate">
+                      Foto, No. WA, alamat, SPK &amp; pedoman kerja
+                    </p>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowChangePwd(true)}
+                  className="w-full px-4 py-3.5 flex items-center gap-3.5 text-left hover:bg-slate-50 active:bg-slate-100 transition-colors cursor-pointer"
+                >
+                  <span className="w-10 h-10 rounded-2xl bg-slate-100 text-slate-700 border border-slate-200 flex items-center justify-center shrink-0">
+                    <KeyRound className="w-5 h-5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold text-[#111827]">Ubah Kata Sandi</p>
+                    <p className="text-xs text-[#6B7280] truncate">
+                      Perbarui kata sandi masuk akun Anda
+                    </p>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                </button>
+              </div>
+            </section>
+
+            {/* Group: Tentang Aplikasi */}
+            <section className="space-y-1.5">
+              <h3 className="px-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Informasi Aplikasi
+              </h3>
+              <div className="bg-white rounded-[24px] shadow-sm border border-slate-200/80 overflow-hidden">
+                <div className="px-4 py-3.5 flex items-center gap-3.5">
+                  <span className="w-10 h-10 rounded-2xl bg-sky-50 text-sky-700 border border-sky-200 flex items-center justify-center shrink-0">
+                    <Info className="w-5 h-5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold text-[#111827]">Versi Aplikasi</p>
+                    <p className="text-xs text-[#6B7280]">Otomatis dari pembaruan sistem</p>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-[#093275] text-[11px] font-mono-tabular font-bold shrink-0">
+                    V.{school.versiAplikasi || AUTO_APP_VERSION}
+                  </span>
+                </div>
+              </div>
+            </section>
+
+            {/* Logout Row */}
+            <button
+              type="button"
+              onClick={() => void handleLogout()}
+              className="w-full bg-white hover:bg-red-50 active:bg-red-100/70 rounded-[24px] shadow-sm border border-red-200/90 px-4 py-3.5 flex items-center gap-3.5 text-left transition-colors cursor-pointer"
+            >
+              <span className="w-10 h-10 rounded-2xl bg-red-50 text-red-600 border border-red-200 flex items-center justify-center shrink-0">
+                <LogOut className="w-5 h-5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-bold text-red-700">Keluar dari Akun</p>
+                <p className="text-xs text-red-600/80">Akhiri sesi login di perangkat ini</p>
+              </div>
+              <ChevronRight className="w-4 h-4 text-red-400 shrink-0" />
+            </button>
+          </div>
+        )}
       </main>
 
-      {/* Bottom Floating Detached Navigation Bar (Blue Background, Icon-only, Raised Center Dome) */}
+      {/* Bottom Floating Detached Navigation Bar: Kinerja - Manajemen - Awal - Kegiatan - Profil */}
       {(() => {
         type NavItem = {
           id: EmpTab;
           label: string;
           icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
           badge: number;
-          locked?: boolean;
+          dot?: boolean;
+          isActive: boolean;
         };
+        const manajemenBadge =
+          gajiBadgeCount + (!isFreelance && hasKepalaUnitAccess ? kepalaUnitBadgeTotal : 0);
         const leftItems: NavItem[] = [
-          { id: 'ttd', label: 'Gaji', icon: Wallet, badge: gajiBadgeCount },
-          { id: 'kegiatan', label: 'Kegiatan', icon: ClipboardList, badge: activityBadgeCount },
+          {
+            id: 'kinerja',
+            label: 'Kinerja',
+            icon: Award,
+            badge: isFreelance ? unsignedBeritaAcaraCount : kinerjaBadgeCount,
+            isActive: tab === 'kinerja' || tab === 'kontrol_kerja',
+          },
+          {
+            id: 'manajemen',
+            label: 'Manajemen',
+            icon: Briefcase,
+            badge: manajemenBadge,
+            isActive:
+              tab === 'manajemen' ||
+              tab === 'ttd' ||
+              tab === 'kepala_unit' ||
+              tab === 'riwayat' ||
+              tab === 'jurnal_mengajar',
+          },
         ];
         const rightItems: NavItem[] = [
           {
-            id: 'kinerja',
-            label: isFreelance ? 'Kinerja Terkunci' : 'Kinerja',
-            icon: Award,
-            badge: kinerjaBadgeCount,
-            locked: isFreelance,
+            id: 'kegiatan',
+            label: 'Kegiatan',
+            icon: ClipboardList,
+            badge: activityBadgeCount,
+            isActive: tab === 'kegiatan',
+          },
+          {
+            id: 'profil',
+            label: 'Profil',
+            icon: User,
+            badge: 0,
+            dot: !safeOwnPhotoUrl,
+            isActive: tab === 'profil',
           },
         ];
-        if (hasKepalaUnitAccess && !isFreelance) {
-          rightItems.push({
-            id: 'kepala_unit',
-            label: 'Kepala Unit',
-            icon: FileCheck2,
-            badge: kepalaUnitBadgeTotal,
-          });
-        }
         const renderNavButton = (item: NavItem) => {
           const Icon = item.icon;
-          const active = tab === item.id;
+          const active = item.isActive;
           return (
             <button
               key={item.id}
@@ -4123,38 +4580,34 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               aria-label={item.label}
               title={item.label}
               onClick={() => {
-                if (item.locked) {
-                  setFeedback({ type: 'err', text: 'Menu Kinerja terkunci untuk Pegawai Freelance.' });
-                  return;
-                }
-                if (item.id === 'ttd') {
-                  openTtdTab();
-                } else if (item.id === 'kegiatan') {
+                if (item.id === 'kegiatan') {
                   openKegiatanTab();
                 } else if (item.id === 'kinerja') {
-                  openKinerjaFromAlert();
+                  if (isFreelance) {
+                    navigateTab('kinerja');
+                    scrollToTopInstant();
+                  } else {
+                    openKinerjaFromAlert();
+                  }
                 } else {
                   navigateTab(item.id);
+                  scrollToTopInstant();
                 }
               }}
-              className={`relative w-12 h-11 min-h-[44px] mx-auto flex items-center justify-center rounded-full transition-all duration-150 ${
-                item.locked
-                  ? 'text-blue-200/45 bg-white/5 cursor-not-allowed'
-                  : active
+              className={`relative w-12 h-11 min-h-[44px] mx-auto flex items-center justify-center rounded-full transition-all duration-150 cursor-pointer ${
+                active
                   ? 'bg-white text-[#093275] shadow-sm'
                   : 'text-blue-100/90 hover:bg-white/15 hover:text-white'
               }`}
             >
               <div className="relative flex items-center justify-center">
                 <Icon className="w-[22px] h-[22px] short-landscape:w-5 short-landscape:h-5" strokeWidth={active ? 2.4 : 1.9} />
-                {item.locked ? (
-                  <span className="absolute -top-1.5 -right-2 w-4 h-4 rounded-full bg-slate-700 text-amber-300 flex items-center justify-center shadow ring-2 ring-[#093275]">
-                    <Lock className="w-2.5 h-2.5" />
-                  </span>
-                ) : item.badge > 0 ? (
+                {item.badge > 0 ? (
                   <span className="absolute -top-2 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center shadow ring-2 ring-[#093275] tabular-nums">
                     {item.badge}
                   </span>
+                ) : item.dot ? (
+                  <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-[#093275]" />
                 ) : null}
               </div>
             </button>
@@ -4205,7 +4658,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                       aria-label="Awal"
                       title="Awal"
                       onClick={() => navigateTab('awal')}
-                      className={`relative -mt-4 short-landscape:-mt-3 w-[50px] h-[50px] short-landscape:w-[42px] short-landscape:h-[42px] rounded-full flex items-center justify-center transition-all duration-150 ${
+                      className={`relative -mt-4 short-landscape:-mt-3 w-[50px] h-[50px] short-landscape:w-[42px] short-landscape:h-[42px] rounded-full flex items-center justify-center transition-all duration-150 cursor-pointer ${
                         isAwalActive
                           ? 'bg-white text-[#093275] shadow-[0_6px_18px_rgba(0,0,0,0.28)] ring-4 ring-white/25 scale-105'
                           : 'bg-gradient-to-b from-[#2563EB] to-[#1D4ED8] text-white shadow-[0_6px_16px_rgba(37,99,235,0.45)] ring-4 ring-white/20 hover:brightness-110'
@@ -4218,11 +4671,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                     </button>
                   </div>
 
-                  <div
-                    className={`grid ${
-                      rightItems.length === 2 ? 'grid-cols-2' : 'grid-cols-1'
-                    } items-center gap-1`}
-                  >
+                  <div className="grid grid-cols-2 items-center gap-1">
                     {rightItems.map(renderNavButton)}
                   </div>
                 </div>

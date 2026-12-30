@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { Download, Share, Smartphone, X } from 'lucide-react';
+import { ChevronRight, Download, Share, Smartphone, X } from 'lucide-react';
 import { useRegisterBackOverlay } from '../hooks/useDashboardBackNavigation';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
 interface PWAInstallButtonProps {
-  variant?: 'header' | 'banner';
+  variant?: 'header' | 'banner' | 'settings-row';
   className?: string;
 }
 
@@ -30,7 +30,29 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 
   return (
     <>
-      {variant === 'banner' ? (
+      {variant === 'settings-row' ? (
+        <button
+          type="button"
+          onClick={handleAction}
+          className={`w-full px-4 py-3.5 flex items-center gap-3.5 text-left hover:bg-slate-50 active:bg-slate-100 transition-colors cursor-pointer ${className}`}
+        >
+          <span className="w-10 h-10 rounded-2xl bg-blue-50 text-[#093275] border border-blue-200 flex items-center justify-center shrink-0">
+            <Download className="w-5 h-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-bold text-[#111827]">
+              {isIOS ? 'Pasang Aplikasi (iOS)' : 'Unduh / Pasang Aplikasi'}
+            </p>
+            <p className="text-xs text-[#6B7280] truncate">
+              Simpan aplikasi ke layar utama HP
+            </p>
+          </div>
+          <span className="px-2 py-0.5 rounded-lg bg-blue-50 border border-blue-200 text-[#093275] text-[10px] font-bold shrink-0">
+            Unduh
+          </span>
+          <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+        </button>
+      ) : variant === 'banner' ? (
         <button
           type="button"
           onClick={handleAction}

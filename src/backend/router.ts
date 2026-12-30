@@ -15,6 +15,7 @@ import {
   verifyPermitShareToken,
 } from './auth';
 import type { DbAdapter } from './db';
+import { getAutoAppVersion } from './appVersion';
 import { ensureSchema } from './schema';
 import { handleKinerjaApiRequest } from './kinerjaRouter';
 import {
@@ -139,7 +140,7 @@ const DEFAULT_SCHOOL: SchoolSettings = {
   namaSekolah: "Ma'had An-Nama'",
   logoLoginUrl: '',
   logoHeaderUrl: '',
-  versiAplikasi: '4.2.0',
+  versiAplikasi: getAutoAppVersion(),
   runningText: '',
 };
 
@@ -652,7 +653,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       namaSekolah: rawSchool.namaSekolah,
       logoLoginUrl: rawSchool.logoLoginUrl,
       logoHeaderUrl: rawSchool.logoHeaderUrl,
-      versiAplikasi: rawSchool.versiAplikasi,
+      versiAplikasi: getAutoAppVersion(),
     };
     const adminRow = await db.prepare("SELECT COUNT(*) AS cnt FROM staff WHERE role = 'Admin'").first<{ cnt: number }>();
     const hasAdmin = Number(adminRow?.cnt || 0) > 0;
@@ -682,7 +683,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       namaSekolah: rawSchool.namaSekolah,
       logoLoginUrl: rawSchool.logoLoginUrl,
       logoHeaderUrl: rawSchool.logoHeaderUrl,
-      versiAplikasi: rawSchool.versiAplikasi,
+      versiAplikasi: getAutoAppVersion(),
     };
 
     const loadMinimalSigners = async (
@@ -4339,7 +4340,8 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
 
   // --- Settings, WhatsApp, Releases & Audit Logs ---
   if (method === 'GET' && path === '/api/settings/school') {
-    return jsonResponse(await getSettingDoc<SchoolSettings>(db, 'school', DEFAULT_SCHOOL));
+    const doc = await getSettingDoc<SchoolSettings>(db, 'school', DEFAULT_SCHOOL);
+    return jsonResponse({ ...doc, versiAplikasi: getAutoAppVersion() });
   }
 
   if (method === 'POST' && path === '/api/settings/school') {
@@ -4350,7 +4352,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       namaSekolah: String(body.namaSekolah || DEFAULT_SCHOOL.namaSekolah).slice(0, 120),
       logoLoginUrl: String(body.logoLoginUrl || '').slice(0, 500),
       logoHeaderUrl: String(body.logoHeaderUrl || '').slice(0, 500),
-      versiAplikasi: String(body.versiAplikasi || '4.2.0').slice(0, 20),
+      versiAplikasi: getAutoAppVersion(),
       runningText: String(body.runningText || '').slice(0, 500),
     };
     await db
@@ -4448,7 +4450,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     const curSchool = await getSettingDoc<SchoolSettings>(db, 'school', DEFAULT_SCHOOL);
     await db
       .prepare('INSERT OR REPLACE INTO settings (id, dataJson, updatedAt, updatedBy) VALUES (?, ?, ?, ?)')
-      .bind('school', JSON.stringify({ ...curSchool, versiAplikasi: versi }), nowIso, currentStaff.id)
+      .bind('school', JSON.stringify({ ...curSchool, versiAplikasi: getAutoAppVersion() }), nowIso, currentStaff.id)
       .run();
 
     return jsonResponse({ ok: true, id }, 201);

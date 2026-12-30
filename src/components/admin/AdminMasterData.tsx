@@ -20,6 +20,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import { AUTO_APP_VERSION } from '../../lib/appVersion';
 import {
   apiGet,
   fetchAdminBackup,
@@ -183,7 +184,7 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
   const [namaSekolah, setNamaSekolah] = useState(school.namaSekolah);
   const [logoLoginUrl, setLogoLoginUrl] = useState(school.logoLoginUrl);
   const [logoHeaderUrl, setLogoHeaderUrl] = useState(school.logoHeaderUrl);
-  const [versiAplikasi, setVersiAplikasi] = useState(school.versiAplikasi || '4.2.0');
+  const versiAplikasi = school.versiAplikasi || AUTO_APP_VERSION;
   const [runningText, setRunningText] = useState(school.runningText || '');
   const [waEnabled, setWaEnabled] = useState(waSettings.waEnabled);
   const [waAdminPhone, setWaAdminPhone] = useState(waSettings.waAdminPhone);
@@ -335,7 +336,6 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
     setNamaSekolah(school.namaSekolah);
     setLogoLoginUrl(school.logoLoginUrl);
     setLogoHeaderUrl(school.logoHeaderUrl);
-    setVersiAplikasi(school.versiAplikasi || '4.2.0');
     setRunningText(school.runningText || '');
   }, [school]);
 
@@ -389,7 +389,7 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
         namaSekolah: namaSekolah.trim() || 'Sekolah Islam Terpadu',
         logoLoginUrl: logoLoginUrl.trim(),
         logoHeaderUrl: logoHeaderUrl.trim(),
-        versiAplikasi: versiAplikasi.trim() || '4.2.0',
+        versiAplikasi,
         runningText: runningText.trim(),
       });
       await saveWhatsAppSettings({
@@ -796,13 +796,18 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#1F2937] mb-1">Versi Aplikasi Saat Ini</label>
-                <input
-                  type="text"
-                  value={versiAplikasi}
-                  onChange={(e) => setVersiAplikasi(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono-tabular"
-                />
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block text-xs font-semibold text-[#1F2937]">Versi Aplikasi Saat Ini</label>
+                  <span className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
+                    Otomatis
+                  </span>
+                </div>
+                <div className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-mono-tabular font-bold text-[#093275] flex items-center justify-between gap-2">
+                  <span>V.{versiAplikasi}</span>
+                  <span className="font-sans font-medium text-[11px] text-[#6B7280]">
+                    Diperbarui otomatis dari pembaruan aplikasi
+                  </span>
+                </div>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[#1F2937] mb-1">Running Text Pengumuman (Tampil di Header Pegawai)</label>

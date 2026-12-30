@@ -613,6 +613,25 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
         badge: badgeCount > 0 ? badgeCount : undefined,
       });
     }
+    if (access.rapotKinerja) {
+      const notifCount = notifIdsBySubtab.rapot_kinerja?.length || 0;
+      moduleTabs.push({
+        key: 'rapot_kinerja',
+        label: 'Rapot Kinerja',
+        subtitle: 'Evaluasi & rapot',
+        icon: Award,
+        badge: notifCount > 0 ? notifCount : undefined,
+      });
+    }
+    const unsignedBaCount = beritaAcaraList.filter((b) => !b.isSigned).length;
+
+    moduleTabs.push({
+      key: 'berita_acara',
+      label: 'Berita Acara',
+      subtitle: beritaAcaraList.length > 0 ? `${beritaAcaraList.length} catatan` : 'Catatan resmi',
+      icon: FileText,
+      badge: unsignedBaCount > 0 ? unsignedBaCount : undefined,
+    });
     if (access.programKerja) {
       const badgeCount = openPeriodCounts.prokerPending;
       moduleTabs.push({
@@ -633,25 +652,6 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
         badge: badgeCount > 0 ? badgeCount : undefined,
       });
     }
-    if (access.rapotKinerja) {
-      const notifCount = notifIdsBySubtab.rapot_kinerja?.length || 0;
-      moduleTabs.push({
-        key: 'rapot_kinerja',
-        label: 'Rapot Kinerja',
-        subtitle: 'Evaluasi & rapot',
-        icon: Award,
-        badge: notifCount > 0 ? notifCount : undefined,
-      });
-    }
-    const unsignedBaCount = beritaAcaraList.filter((b) => !b.isSigned).length;
-
-    moduleTabs.push({
-      key: 'berita_acara',
-      label: 'Berita Acara',
-      subtitle: beritaAcaraList.length > 0 ? `${beritaAcaraList.length} catatan` : 'Catatan resmi',
-      icon: FileText,
-      badge: unsignedBaCount > 0 ? unsignedBaCount : undefined,
-    });
 
     return moduleTabs;
   }, [
@@ -1113,7 +1113,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
               <p className="text-[11px] text-[#6B7280]">Ketuk salah satu menu untuk membuka halaman pengisian atau melihat laporan.</p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="rounded-2xl border border-slate-200 overflow-hidden divide-y divide-slate-100">
               {visibleTabs.map((t) => {
                 const Icon = t.icon;
                 const plainDesc =
@@ -1143,23 +1143,21 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                     key={t.key}
                     type="button"
                     onClick={() => openModuleSubtab(t.key)}
-                    className="group relative flex items-center gap-3 p-3.5 rounded-xl bg-white border border-slate-200 hover:border-[#093275] hover:bg-blue-50/30 text-left transition-all"
+                    className="group w-full flex items-center gap-3.5 px-4 py-3.5 bg-white hover:bg-blue-50/40 active:bg-slate-50 text-left transition-colors"
                   >
-                    <span className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${iconTone}`}>
+                    <span className={`w-10 h-10 rounded-2xl border flex items-center justify-center shrink-0 ${iconTone}`}>
                       <Icon className="w-5 h-5" />
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-sm font-bold text-[#111827]">{t.label}</span>
-                        {t.badge !== undefined && t.badge > 0 ? (
+                        {t.badge !== undefined && t.badge > 0 && (
                           <span className="px-2 py-0.5 rounded-md bg-red-600 text-white text-[10px] font-bold tabular-nums">
                             {t.badge} perlu tindakan
                           </span>
-                        ) : (
-                          <span className="text-[10px] font-medium text-[#6B7280]">{t.subtitle}</span>
                         )}
                       </div>
-                      <span className="block text-[11px] text-[#6B7280] mt-0.5">{plainDesc}</span>
+                      <span className="block text-xs text-[#6B7280] mt-0.5 truncate">{plainDesc}</span>
                     </div>
                     <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#093275] shrink-0" />
                   </button>
