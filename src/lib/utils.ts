@@ -754,10 +754,12 @@ export function compareKpiByNomor(
   a: { nomorKpi?: number; bobot?: number; namaKpi: string },
   b: { nomorKpi?: number; bobot?: number; namaKpi: string }
 ): number {
+  const bobotDiff = (Number(b.bobot) || 0) - (Number(a.bobot) || 0);
+  if (bobotDiff !== 0) return bobotDiff;
   const numA = Number(a.nomorKpi || 0) > 0 ? Number(a.nomorKpi) : 999999;
   const numB = Number(b.nomorKpi || 0) > 0 ? Number(b.nomorKpi) : 999999;
   if (numA !== numB) return numA - numB;
-  return (Number(b.bobot) || 0) - (Number(a.bobot) || 0) || a.namaKpi.localeCompare(b.namaKpi);
+  return a.namaKpi.localeCompare(b.namaKpi);
 }
 
 export function hasActivityStarted(

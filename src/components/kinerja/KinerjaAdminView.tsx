@@ -3864,7 +3864,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                               <td className="py-2.5 px-3 max-w-xs">
                                 <div className="font-bold text-[#1F2937]">{formatKpiLabel(k.namaKpi, k.nomorKpi || idx + 1)}</div>
                                 <div className="text-[11px] text-[#4B5563]">Sasaran: {k.sasaran}</div>
-                                <div className="text-[11px] text-[#6B7280]">Indikator: {k.indikator}</div>
+                                <div className="text-[11px] text-[#6B7280] whitespace-pre-line break-words">Indikator: {k.indikator}</div>
                                 {k.petunjukPengisian && (
                                   <div className="text-[11px] text-[#093275] mt-0.5">Catatan: {k.petunjukPengisian}</div>
                                 )}
@@ -4175,7 +4175,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                               </span>
                             </div>
                             <p className="text-[11px] text-[#4B5563] mt-0.5">Sasaran: {t.sasaran}</p>
-                            <p className="text-[11px] text-[#6B7280]">Indikator: {t.indikator}</p>
+                            <p className="text-[11px] text-[#6B7280] whitespace-pre-line break-words">Indikator: {t.indikator}</p>
                             {t.petunjukPengisian && (
                               <p className="text-[11px] text-[#093275] mt-0.5">Catatan: {t.petunjukPengisian}</p>
                             )}

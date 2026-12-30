@@ -1455,7 +1455,7 @@ export async function handleKinerjaApiRequest(
     const scope = url.searchParams.get('scope');
     if (isAdmin && scope === 'all') {
       const res = await db
-        .prepare('SELECT * FROM kpis ORDER BY periodePenilaian DESC, staffNama ASC, CASE WHEN nomorKpi > 0 THEN nomorKpi ELSE 999999 END ASC, bobot DESC, namaKpi ASC')
+        .prepare('SELECT * FROM kpis ORDER BY periodePenilaian DESC, staffNama ASC, bobot DESC, CASE WHEN nomorKpi > 0 THEN nomorKpi ELSE 999999 END ASC, namaKpi ASC')
         .all<Record<string, unknown>>();
       return jsonRes(res.results.map(mapKpiRow));
     }
@@ -1469,7 +1469,7 @@ export async function handleKinerjaApiRequest(
         targetIds = perm.targetStaffIds;
       }
       const res = await db
-        .prepare('SELECT * FROM kpis ORDER BY periodePenilaian DESC, staffNama ASC, CASE WHEN nomorKpi > 0 THEN nomorKpi ELSE 999999 END ASC, bobot DESC, namaKpi ASC')
+        .prepare('SELECT * FROM kpis ORDER BY periodePenilaian DESC, staffNama ASC, bobot DESC, CASE WHEN nomorKpi > 0 THEN nomorKpi ELSE 999999 END ASC, namaKpi ASC')
         .all<Record<string, unknown>>();
       const rows = res.results.map(mapKpiRow);
       if (targetIds.length === 0) return jsonRes(rows);
@@ -1479,7 +1479,7 @@ export async function handleKinerjaApiRequest(
     if (scope === 'penilai') {
       const [res, verifTargets] = await Promise.all([
         db
-          .prepare("SELECT * FROM kpis WHERE statusAktif = 'Aktif' AND staffId != ? ORDER BY staffNama ASC, CASE WHEN nomorKpi > 0 THEN nomorKpi ELSE 999999 END ASC, bobot DESC, namaKpi ASC")
+          .prepare("SELECT * FROM kpis WHERE statusAktif = 'Aktif' AND staffId != ? ORDER BY staffNama ASC, bobot DESC, CASE WHEN nomorKpi > 0 THEN nomorKpi ELSE 999999 END ASC, namaKpi ASC")
           .bind(currentStaff.id)
           .all<Record<string, unknown>>(),
         getVerifikatorTargetStaffIds(db, currentStaff.id),
@@ -1490,11 +1490,36 @@ export async function handleKinerjaApiRequest(
       return jsonRes(matched);
     }
     const res = await db
-      .prepare("SELECT * FROM kpis WHERE staffId = ? AND statusAktif = 'Aktif' ORDER BY periodePenilaian DESC, CASE WHEN nomorKpi > 0 THEN nomorKpi ELSE 999999 END ASC, bobot DESC, namaKpi ASC")
+      .prepare("SELECT * FROM kpis WHERE staffId = ? AND statusAktif = 'Aktif' ORDER BY periodePenilaian DESC, bobot DESC, CASE WHEN nomorKpi > 0 THEN nomorKpi ELSE 999999 END ASC, namaKpi ASC")
       .bind(currentStaff.id)
       .all<Record<string, unknown>>();
     return jsonRes(res.results.map(mapKpiRow));
   }
+
+  const renumberKpisForScope = async (targetSid: string, targetPeriode: string): Promise<Map<string, number>> => {
+    const scoped = await db
+      .prepare(
+        `SELECT id, nomorKpi FROM kpis
+         WHERE staffId = ? AND LOWER(TRIM(periodePenilaian)) = LOWER(TRIM(?))
+         ORDER BY bobot DESC, namaKpi ASC, createdAt ASC`
+      )
+      .bind(targetSid, targetPeriode)
+      .all<{ id: string; nomorKpi: number }>();
+    const rows = scoped.results || [];
+    const updates: ReturnType<DbAdapter['prepare']>[] = [];
+    const nomorById = new Map<string, number>();
+    for (let i = 0; i < rows.length; i += 1) {
+      const expected = i + 1;
+      nomorById.set(rows[i].id, expected);
+      if (Number(rows[i].nomorKpi || 0) !== expected) {
+        updates.push(db.prepare('UPDATE kpis SET nomorKpi = ? WHERE id = ?').bind(expected, rows[i].id));
+      }
+    }
+    if (updates.length > 0) {
+      await db.batch(updates);
+    }
+    return nomorById;
+  };
 
   if (method === 'POST' && path === '/api/kinerja/kpis') {
     if (!isAdmin) return errRes('Akses khusus Administrator.', 403);
@@ -1524,42 +1549,10 @@ export async function handleKinerjaApiRequest(
     const bobot = Number(k.bobot || 0);
     if (bobot < 0 || bobot > 100) return errRes('Bobot KPI harus berada antara 0 sampai 100%.');
 
-    const renumberKpisForScope = async (targetSid: string, targetPeriode: string): Promise<void> => {
-      const scoped = await db
-        .prepare(
-          `SELECT id, nomorKpi FROM kpis
-           WHERE staffId = ? AND LOWER(TRIM(periodePenilaian)) = LOWER(TRIM(?))
-           ORDER BY CASE WHEN nomorKpi > 0 THEN nomorKpi ELSE 999999 END ASC, bobot DESC, namaKpi ASC, createdAt ASC`
-        )
-        .bind(targetSid, targetPeriode)
-        .all<{ id: string; nomorKpi: number }>();
-      const rows = scoped.results || [];
-      const updates: ReturnType<DbAdapter['prepare']>[] = [];
-      for (let i = 0; i < rows.length; i += 1) {
-        const expected = i + 1;
-        if (Number(rows[i].nomorKpi || 0) !== expected) {
-          updates.push(db.prepare('UPDATE kpis SET nomorKpi = ? WHERE id = ?').bind(expected, rows[i].id));
-        }
-      }
-      if (updates.length > 0) {
-        await db.batch(updates);
-      }
-    };
-
-    const getNextNomorForStaffPeriod = async (targetSid: string, targetPeriode: string): Promise<number> => {
-      await renumberKpisForScope(targetSid, targetPeriode);
-      const maxRow = await db
-        .prepare('SELECT COALESCE(MAX(nomorKpi), 0) AS maxNum FROM kpis WHERE staffId = ? AND LOWER(TRIM(periodePenilaian)) = LOWER(TRIM(?))')
-        .bind(targetSid, targetPeriode)
-        .first<{ maxNum: number }>();
-      return Number(maxRow?.maxNum || 0) + 1;
-    };
-
     const id = sanitizeId(String(k.id || generateId('kpi')));
     const nowIso = new Date().toISOString();
 
     if (body.isNew) {
-      const nextNomor = await getNextNomorForStaffPeriod(staffId, periodePenilaian);
       await db
         .prepare(
           `INSERT INTO kpis (
@@ -1569,7 +1562,7 @@ export async function handleKinerjaApiRequest(
         )
         .bind(
           id,
-          nextNomor,
+          0,
           namaKpi.slice(0, 160),
           sasaran.slice(0, 300),
           indikator.slice(0, 300),
@@ -1590,10 +1583,13 @@ export async function handleKinerjaApiRequest(
         )
         .run();
 
+      const nomorMap = await renumberKpisForScope(staffId, periodePenilaian);
+      const assignedNomor = nomorMap.get(id) || 1;
+
       await dispatchNotificationEvent(db, env, {
         category: 'tugas_kinerja',
         staffIds: [staffId],
-        title: `KPI Baru: ${nextNomor}. ${namaKpi}`,
+        title: `KPI Baru: ${assignedNomor}. ${namaKpi}`,
         message: `Admin menetapkan KPI baru untuk periode ${periodePenilaian} (Bobot ${bobot}%).`,
         type: 'INFO',
         targetMenu: 'kpi',
@@ -1611,20 +1607,15 @@ export async function handleKinerjaApiRequest(
         existing &&
         existing.staffId === staffId &&
         String(existing.periodePenilaian || '').trim().toLowerCase() === periodePenilaian.trim().toLowerCase();
-      const nomorKpi =
-        sameScope && Number(existing?.nomorKpi || 0) > 0
-          ? Number(existing.nomorKpi)
-          : await getNextNomorForStaffPeriod(staffId, periodePenilaian);
       await db
         .prepare(
           `UPDATE kpis SET
-            nomorKpi = ?, namaKpi = ?, sasaran = ?, indikator = ?, targetNilai = ?, satuanTarget = ?, bobot = ?,
+            namaKpi = ?, sasaran = ?, indikator = ?, targetNilai = ?, satuanTarget = ?, bobot = ?,
             periodePenilaian = ?, periodId = ?, staffId = ?, staffNama = ?, penilaiId = ?, penilaiNama = ?,
             petunjukPengisian = ?, statusAktif = ?, nilaiTertimbang = ?, updatedAt = ?
            WHERE id = ?`
         )
         .bind(
-          nomorKpi,
           namaKpi.slice(0, 160),
           sasaran.slice(0, 300),
           indikator.slice(0, 300),
@@ -1645,6 +1636,8 @@ export async function handleKinerjaApiRequest(
         )
         .run();
 
+      const nomorMap = await renumberKpisForScope(staffId, periodePenilaian);
+      const assignedNomor = nomorMap.get(id) || Number(existing?.nomorKpi || 1);
       if (existing && !sameScope) {
         await renumberKpisForScope(existing.staffId, existing.periodePenilaian);
       }
@@ -1653,7 +1646,7 @@ export async function handleKinerjaApiRequest(
         await dispatchNotificationEvent(db, env, {
           category: 'tugas_kinerja',
           staffIds: [staffId],
-          title: `Pembaruan KPI: ${nomorKpi}. ${namaKpi}`,
+          title: `Pembaruan KPI: ${assignedNomor}. ${namaKpi}`,
           message: `Admin memperbarui indikator KPI periode ${periodePenilaian} (Target: ${targetNilai}, Bobot ${bobot}%).`,
           type: 'INFO',
           targetMenu: 'kpi',
@@ -1675,25 +1668,7 @@ export async function handleKinerjaApiRequest(
       .first<{ staffId: string; periodePenilaian: string }>();
     await db.prepare('DELETE FROM kpis WHERE id = ?').bind(id).run();
     if (existing) {
-      const remaining = await db
-        .prepare(
-          `SELECT id, nomorKpi FROM kpis
-           WHERE staffId = ? AND LOWER(TRIM(periodePenilaian)) = LOWER(TRIM(?))
-           ORDER BY CASE WHEN nomorKpi > 0 THEN nomorKpi ELSE 999999 END ASC, bobot DESC, namaKpi ASC, createdAt ASC`
-        )
-        .bind(existing.staffId, existing.periodePenilaian)
-        .all<{ id: string; nomorKpi: number }>();
-      const rows = remaining.results || [];
-      const updates: ReturnType<DbAdapter['prepare']>[] = [];
-      for (let i = 0; i < rows.length; i += 1) {
-        const expected = i + 1;
-        if (Number(rows[i].nomorKpi || 0) !== expected) {
-          updates.push(db.prepare('UPDATE kpis SET nomorKpi = ? WHERE id = ?').bind(expected, rows[i].id));
-        }
-      }
-      if (updates.length > 0) {
-        await db.batch(updates);
-      }
+      await renumberKpisForScope(existing.staffId, existing.periodePenilaian);
     }
     return jsonRes({ ok: true });
   }
@@ -2358,7 +2333,7 @@ export async function handleKinerjaApiRequest(
     const rapotId = sanitizeId(`${targetStaffId}_${jenisPeriode}_${periodeKey}`);
     const [evalRow, kpiRes, tplRes, kkLogRes, progRes, lpjRes, attRes, izinRes, cutiRes, accessRow, kpiModRow, actRes, actActionsRes] = await Promise.all([
       db.prepare('SELECT * FROM rapotEvaluations WHERE id = ? LIMIT 1').bind(rapotId).first<Record<string, unknown>>(),
-      db.prepare("SELECT * FROM kpis WHERE staffId = ? AND statusAktif = 'Aktif' ORDER BY CASE WHEN nomorKpi > 0 THEN nomorKpi ELSE 999999 END ASC, bobot DESC, namaKpi ASC").bind(targetStaffId).all<Record<string, unknown>>(),
+      db.prepare("SELECT * FROM kpis WHERE staffId = ? AND statusAktif = 'Aktif' ORDER BY bobot DESC, CASE WHEN nomorKpi > 0 THEN nomorKpi ELSE 999999 END ASC, namaKpi ASC").bind(targetStaffId).all<Record<string, unknown>>(),
       db.prepare("SELECT * FROM kontrolKerjaTemplates WHERE statusAktif = 'Aktif'").all<Record<string, unknown>>(),
       db.prepare('SELECT * FROM kontrolKerjaLogs WHERE staffId = ? AND tanggal >= ? AND tanggal <= ?').bind(targetStaffId, startDate, endDate).all<Record<string, unknown>>(),
       db.prepare('SELECT * FROM programKerja WHERE staffId = ? ORDER BY updatedAt DESC').bind(targetStaffId).all<Record<string, unknown>>(),

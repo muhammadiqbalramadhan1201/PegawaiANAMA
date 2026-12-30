@@ -1723,7 +1723,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                           </td>
                           <td className="py-3 px-3 max-w-xs">
                             <p className="font-semibold text-[#1F2937]">{k.sasaran}</p>
-                            <p className="text-[11px] text-[#6B7280]">{k.indikator}</p>
+                            <p className="text-[11px] text-[#6B7280] whitespace-pre-line break-words">{k.indikator}</p>
                           </td>
                           <td className="py-3 px-3 font-mono-tabular whitespace-nowrap">
                             {k.targetNilai} {k.satuanTarget}
@@ -2678,7 +2678,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                             <td className="py-2 px-3 max-w-xs">
                               <p className="font-bold text-[#1F2937]">{formatKpiLabel(k.namaKpi, k.nomorKpi)}</p>
                               <p className="text-[11px] text-[#4B5563]">{k.sasaran}</p>
-                              <p className="text-[11px] text-[#6B7280]">{k.indikator}</p>
+                              <p className="text-[11px] text-[#6B7280] whitespace-pre-line break-words">{k.indikator}</p>
                             </td>
                             <td className="py-2 px-3 font-mono-tabular whitespace-nowrap">
                               {k.targetNilai} {k.satuanTarget}
@@ -3392,7 +3392,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
                 <p className="font-bold text-sm text-[#093275]">{formatKpiLabel(kpiInputModal.kpi.namaKpi, kpiInputModal.kpi.nomorKpi)}</p>
                 <p><strong>Sasaran:</strong> {kpiInputModal.kpi.sasaran}</p>
-                <p><strong>Indikator:</strong> {kpiInputModal.kpi.indikator}</p>
+                <p className="whitespace-pre-line break-words"><strong>Indikator:</strong> {kpiInputModal.kpi.indikator}</p>
                 <p>
                   <strong>Target:</strong> {kpiInputModal.kpi.targetNilai} {kpiInputModal.kpi.satuanTarget} ·{' '}
                   <strong>Bobot:</strong> {kpiInputModal.kpi.bobot}%

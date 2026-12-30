@@ -827,7 +827,6 @@ export async function ensureSchema(db: DbAdapter): Promise<void> {
       .prepare(
         `SELECT id, staffId, periodePenilaian, nomorKpi FROM kpis
          ORDER BY staffId ASC, LOWER(TRIM(periodePenilaian)) ASC,
-           CASE WHEN nomorKpi > 0 THEN nomorKpi ELSE 999999 END ASC,
            bobot DESC, namaKpi ASC, createdAt ASC`
       )
       .all<{ id: string; staffId: string; periodePenilaian: string; nomorKpi: number }>();
