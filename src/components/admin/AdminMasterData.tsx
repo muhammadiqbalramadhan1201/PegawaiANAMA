@@ -186,6 +186,8 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
   const [logoHeaderUrl, setLogoHeaderUrl] = useState(school.logoHeaderUrl);
   const versiAplikasi = school.versiAplikasi || AUTO_APP_VERSION;
   const [runningText, setRunningText] = useState(school.runningText || '');
+  const [visi, setVisi] = useState(school.visi || '');
+  const [misi, setMisi] = useState(school.misi || '');
   const [waEnabled, setWaEnabled] = useState(waSettings.waEnabled);
   const [waAdminPhone, setWaAdminPhone] = useState(waSettings.waAdminPhone);
   const [waNotifyCuti, setWaNotifyCuti] = useState(waSettings.waNotifyCuti);
@@ -391,6 +393,8 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
         logoHeaderUrl: logoHeaderUrl.trim(),
         versiAplikasi,
         runningText: runningText.trim(),
+        visi: visi.trim(),
+        misi: misi.trim(),
       });
       await saveWhatsAppSettings({
         waEnabled,
@@ -816,6 +820,26 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
                   value={runningText}
                   onChange={(e) => setRunningText(e.target.value)}
                   placeholder="Misal: Pengumuman penting: Batas akhir pengisian kinerja tanggal 25."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#1F2937] mb-1">Visi Ma&apos;had / Lembaga (Tampil di Menu Profil Pegawai)</label>
+                <textarea
+                  rows={2}
+                  value={visi}
+                  onChange={(e) => setVisi(e.target.value)}
+                  placeholder="Tuliskan visi resmi Ma'had An-Nama'..."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#1F2937] mb-1">Misi Ma&apos;had / Lembaga (Pisahkan per baris)</label>
+                <textarea
+                  rows={3}
+                  value={misi}
+                  onChange={(e) => setMisi(e.target.value)}
+                  placeholder={"1. Misi pertama...\n2. Misi kedua...\n3. Misi ketiga..."}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
                 />
               </div>

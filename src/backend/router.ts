@@ -142,6 +142,8 @@ const DEFAULT_SCHOOL: SchoolSettings = {
   logoHeaderUrl: '',
   versiAplikasi: getAutoAppVersion(),
   runningText: '',
+  visi: '',
+  misi: '',
 };
 
 const DEFAULT_WA: WhatsAppSettings = {
@@ -4354,6 +4356,8 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       logoHeaderUrl: String(body.logoHeaderUrl || '').slice(0, 500),
       versiAplikasi: getAutoAppVersion(),
       runningText: String(body.runningText || '').slice(0, 500),
+      visi: String(body.visi || '').slice(0, 2000),
+      misi: String(body.misi || '').slice(0, 4000),
     };
     await db
       .prepare('INSERT OR REPLACE INTO settings (id, dataJson, updatedAt, updatedBy) VALUES (?, ?, ?, ?)')

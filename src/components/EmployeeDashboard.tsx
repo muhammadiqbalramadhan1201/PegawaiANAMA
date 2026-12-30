@@ -19,6 +19,7 @@ import {
   ClipboardCheck,
   ClipboardList,
   Clock,
+  Compass,
   Copy,
   Download,
   Edit3,
@@ -210,6 +211,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   // Modals & Interactive states
   const [showChangePwd, setShowChangePwd] = useState(Boolean(staff.mustChangePassword) && !isAdminPreview);
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showVisiMisiModal, setShowVisiMisiModal] = useState(false);
   const [showTugasModal, setShowTugasModal] = useState(false);
   const [showStatusFeedModal, setShowStatusFeedModal] = useState(false);
   const [showColleaguesModal, setShowColleaguesModal] = useState(false);
@@ -366,6 +368,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   });
   useRegisterBackOverlay(showTanggalPentingModal, () => setShowTanggalPentingModal(false));
   useRegisterBackOverlay(showProfileModal, () => setShowProfileModal(false));
+  useRegisterBackOverlay(showVisiMisiModal, () => setShowVisiMisiModal(false));
   useRegisterBackOverlay(showTugasModal, () => setShowTugasModal(false));
   useRegisterBackOverlay(showJournalModal, () => {
     setShowJournalModal(false);
@@ -971,6 +974,16 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     () => unreadNotifs.filter((n) => ['riwayat', 'absensi', 'perizinan'].includes(String(n.targetMenu || '').toLowerCase())),
     [unreadNotifs]
   );
+  const perizinanUnreadCount = useMemo(
+    () =>
+      riwayatUnreadNotifs.filter((n) => {
+        const tm = String(n.targetMenu || '').toLowerCase();
+        if (tm === 'perizinan') return true;
+        return Boolean(`${n.title} ${n.message}`.toLowerCase().match(/\b(izin|cuti|pelimpahan|acc)\b/));
+      }).length,
+    [riwayatUnreadNotifs]
+  );
+  const absensiUnreadCount = Math.max(0, riwayatUnreadNotifs.length - perizinanUnreadCount);
   const tgpUnreadNotifs = useMemo(
     () => unreadNotifs.filter((n) => String(n.targetMenu || '').toLowerCase() === 'tanggal_penting'),
     [unreadNotifs]
@@ -1072,7 +1085,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     : kepalaUnitSections[0]?.key || 'cuti';
 
   const kontrolPendingCount = dashboardSummary?.mySummary?.kontrolPendingToday || 0;
-  const kontrolBadgeCount = Math.max(kontrolPendingCount, kontrolUnreadNotifs.length);
+  const kontrolBadgeCount = kontrolPendingCount;
   const rapotUnreadCount = useMemo(
     () => kinerjaUnreadNotifs.filter((n) => String(n.targetMenu || '').toLowerCase() === 'rapot_kinerja').length,
     [kinerjaUnreadNotifs]
@@ -2696,20 +2709,6 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                     {myJournals.length > 0 ? `${myJournals.length} catatan mengajar` : 'Catatan KBM harian'}
                   </span>
                 </button>
-
-                {dashboardSummary?.mySummary?.izinKeluarAllowed && (
-                  <button
-                    type="button"
-                    onClick={() => void openIzinKeluarModal()}
-                    className="p-3 rounded-2xl bg-[#093275] hover:bg-[#062152] text-white text-left transition-colors min-h-[48px] shadow-sm"
-                  >
-                    <LogOut className="w-4 h-4 text-blue-200 mb-1" />
-                    <span className="block text-xs font-bold">Izin Keluar</span>
-                    <span className="block text-[10px] text-blue-100/80">
-                      {myIzinKeluar.length > 0 ? `${myIzinKeluar.length} laporan keluar` : "Laporan keluar Ma'had"}
-                    </span>
-                  </button>
-                )}
               </div>
             </section>
           </div>
@@ -2859,11 +2858,18 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                     Kegiatan yang ditujukan kepada Anda. Ketuk foto untuk memperbesar, lihat peserta &amp; TTD, lalu lakukan tanda tangan atau ajukan izin.
                   </p>
                 </div>
-                {totalKegiatan > 0 && (
-                  <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100 text-[#1F2937] text-[11px] font-bold self-start sm:self-auto whitespace-nowrap tabular-nums">
-                    Total {totalKegiatan} kegiatan
-                  </span>
-                )}
+                <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto">
+                  {pendingActivitiesCount > 0 && (
+                    <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-red-600 text-white text-[11px] font-bold whitespace-nowrap tabular-nums">
+                      {pendingActivitiesCount} belum TTD
+                    </span>
+                  )}
+                  {totalKegiatan > 0 && (
+                    <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100 text-[#1F2937] text-[11px] font-bold whitespace-nowrap tabular-nums">
+                      Total {totalKegiatan} kegiatan
+                    </span>
+                  )}
+                </div>
               </div>
 
               {totalKegiatan === 0 ? (
@@ -2909,11 +2915,13 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                               <div className="flex items-center gap-2 flex-wrap">
                                 <span className="font-bold text-sm text-[#1F2937]">{act.namaKegiatan}</span>
                                 <span
-                                  className={`px-2 py-0.5 rounded-lg text-[11px] font-bold ${getStatusBadgeClass(
-                                    statusLabel
-                                  )}`}
+                                  className={`px-2 py-0.5 rounded-lg text-[11px] font-bold ${
+                                    !action
+                                      ? 'bg-red-600 text-white'
+                                      : getStatusBadgeClass(statusLabel)
+                                  }`}
                                 >
-                                  {statusLabel}
+                                  {!action ? 'Belum TTD' : statusLabel}
                                 </span>
                                 {act.tampilDiTanggalPenting && (
                                   <span className="px-2 py-0.5 rounded-lg bg-blue-50 text-[#093275] border border-blue-200 text-[10px] font-bold">
@@ -3742,24 +3750,34 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 <button
                   type="button"
                   onClick={() => setRiwayatTab('absensi')}
-                  className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold transition-colors ${
+                  className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold transition-colors inline-flex items-center justify-center gap-1.5 ${
                     riwayatTab === 'absensi'
                       ? 'bg-[#093275] text-white shadow-sm'
                       : 'text-[#1F2937] hover:bg-white/70'
                   }`}
                 >
-                  Riwayat Absensi ({riwayatRows.length})
+                  <span>Riwayat Absensi ({riwayatRows.length})</span>
+                  {absensiUnreadCount > 0 && (
+                    <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-extrabold inline-flex items-center justify-center tabular-nums">
+                      {absensiUnreadCount}
+                    </span>
+                  )}
                 </button>
                 <button
                   type="button"
                   onClick={() => setRiwayatTab('perizinan')}
-                  className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold transition-colors ${
+                  className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold transition-colors inline-flex items-center justify-center gap-1.5 ${
                     riwayatTab === 'perizinan'
                       ? 'bg-[#093275] text-white shadow-sm'
                       : 'text-[#1F2937] hover:bg-white/70'
                   }`}
                 >
-                  Riwayat Perizinan ({myCuti.length + myIzin.length})
+                  <span>Riwayat Perizinan ({myCuti.length + myIzin.length})</span>
+                  {perizinanUnreadCount > 0 && (
+                    <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-extrabold inline-flex items-center justify-center tabular-nums">
+                      {perizinanUnreadCount}
+                    </span>
+                  )}
                 </button>
               </div>
 
@@ -4302,6 +4320,30 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                         Cek kehadiran, ajukan izin &amp; pantau status cuti
                       </p>
                     </div>
+                    {riwayatBadgeCount > 0 && (
+                      <span className="px-2 py-0.5 rounded-lg bg-red-600 text-white text-[10px] font-bold tabular-nums shrink-0">
+                        {riwayatBadgeCount} {perizinanUnreadCount > 0 ? 'baru' : 'info'}
+                      </span>
+                    )}
+                    <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                  </button>
+                )}
+
+                {!isFreelance && dashboardSummary?.mySummary?.izinKeluarAllowed && (
+                  <button
+                    type="button"
+                    onClick={() => void openIzinKeluarModal()}
+                    className="w-full px-4 py-3.5 flex items-center gap-3.5 text-left hover:bg-blue-50/40 active:bg-slate-50 transition-colors cursor-pointer"
+                  >
+                    <span className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center shrink-0">
+                      <LogOut className="w-5 h-5" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-bold text-[#111827]">Izin Keluar</p>
+                      <p className="text-xs text-[#6B7280] truncate">
+                        {myIzinKeluar.length > 0 ? `${myIzinKeluar.length} laporan keluar Ma'had` : "Laporan keluar sementara dari Ma'had"}
+                      </p>
+                    </div>
                     <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
                   </button>
                 )}
@@ -4321,6 +4363,11 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                         Checklist tugas harian &amp; pelaporan pekerjaan
                       </p>
                     </div>
+                    {kontrolBadgeCount > 0 && (
+                      <span className="px-2 py-0.5 rounded-lg bg-red-600 text-white text-[10px] font-bold tabular-nums shrink-0">
+                        {kontrolBadgeCount} belum diisi
+                      </span>
+                    )}
                     <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
                   </button>
                 )}
@@ -4485,7 +4532,23 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               <h3 className="px-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                 Informasi Aplikasi
               </h3>
-              <div className="bg-white rounded-[24px] shadow-sm border border-slate-200/80 overflow-hidden">
+              <div className="bg-white rounded-[24px] shadow-sm border border-slate-200/80 overflow-hidden divide-y divide-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setShowVisiMisiModal(true)}
+                  className="w-full px-4 py-3.5 flex items-center gap-3.5 text-left hover:bg-slate-50 active:bg-slate-100 transition-colors cursor-pointer"
+                >
+                  <span className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
+                    <Compass className="w-5 h-5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold text-[#111827]">Visi &amp; Misi</p>
+                    <p className="text-xs text-[#6B7280] truncate">
+                      Visi dan misi {school.namaSekolah || "Ma'had An-Nama'"}
+                    </p>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                </button>
                 <div className="px-4 py-3.5 flex items-center gap-3.5">
                   <span className="w-10 h-10 rounded-2xl bg-sky-50 text-sky-700 border border-sky-200 flex items-center justify-center shrink-0">
                     <Info className="w-5 h-5" />
@@ -4531,14 +4594,16 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
           isActive: boolean;
         };
         const manajemenBadge =
-          gajiBadgeCount + (!isFreelance && hasKepalaUnitAccess ? kepalaUnitBadgeTotal : 0);
+          gajiBadgeCount +
+          (!isFreelance ? kontrolBadgeCount + riwayatBadgeCount : 0) +
+          (!isFreelance && hasKepalaUnitAccess ? kepalaUnitBadgeTotal : 0);
         const leftItems: NavItem[] = [
           {
             id: 'kinerja',
             label: 'Kinerja',
             icon: Award,
             badge: isFreelance ? unsignedBeritaAcaraCount : kinerjaBadgeCount,
-            isActive: tab === 'kinerja' || tab === 'kontrol_kerja',
+            isActive: tab === 'kinerja',
           },
           {
             id: 'manajemen',
@@ -4548,6 +4613,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
             isActive:
               tab === 'manajemen' ||
               tab === 'ttd' ||
+              tab === 'kontrol_kerja' ||
               tab === 'kepala_unit' ||
               tab === 'riwayat' ||
               tab === 'jurnal_mengajar',
@@ -7905,6 +7971,90 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               referrerPolicy="no-referrer"
               className="w-full border border-slate-200 rounded-xl bg-white"
             />
+          </div>
+        </div>
+      )}
+
+      {/* Visi & Misi Modal */}
+      {showVisiMisiModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto"
+          onClick={() => setShowVisiMisiModal(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-[28px] shadow-xl border border-slate-200 w-full max-w-md max-h-[85vh] flex flex-col overflow-hidden animate-modal-rise"
+          >
+            <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+                  <Compass className="w-4 h-4" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="font-bold text-base leading-tight truncate">Visi &amp; Misi</h3>
+                  <p className="text-[11px] text-blue-100/90 truncate">
+                    {school.namaSekolah || "Ma'had An-Nama'"}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowVisiMisiModal(false)}
+                aria-label="Tutup Visi & Misi"
+                className="p-1.5 rounded-lg hover:bg-white/15 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-4">
+              <div className="rounded-2xl bg-blue-50/70 border border-blue-200 p-4 space-y-1.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#093275]">Visi</p>
+                {school.visi && school.visi.trim() ? (
+                  <p className="text-sm font-semibold text-[#111827] leading-relaxed whitespace-pre-line">
+                    {school.visi}
+                  </p>
+                ) : (
+                  <p className="text-sm font-semibold text-[#111827] leading-relaxed">
+                    Kokoh Aqidahnya, Tepat Ibadahnya, Mulia Akhlaknya.
+                  </p>
+                )}
+              </div>
+
+              <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-2">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#093275]">Misi</p>
+                {school.misi && school.misi.trim() ? (
+                  <ul className="space-y-2">
+                    {school.misi
+                      .split(/\r?\n/)
+                      .map((line) => line.trim())
+                      .filter(Boolean)
+                      .map((line, idx) => (
+                        <li key={idx} className="flex items-start gap-2.5 text-xs text-[#1F2937] leading-relaxed">
+                          <span className="w-5 h-5 rounded-full bg-[#093275] text-white text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                            {idx + 1}
+                          </span>
+                          <span>{line.replace(/^\d+[\.\)]\s*/, '')}</span>
+                        </li>
+                      ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-[#6B7280] leading-relaxed">
+                    Rincian misi resmi lembaga belum diatur oleh Administrator. Silakan hubungi Admin untuk memperbarui data Visi &amp; Misi di menu Master Data → Sekolah &amp; WA.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70">
+              <button
+                type="button"
+                onClick={() => setShowVisiMisiModal(false)}
+                className="w-full py-2.5 rounded-xl bg-[#093275] hover:bg-[#062152] text-white text-xs font-bold transition-colors cursor-pointer"
+              >
+                Tutup
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -377,6 +377,8 @@ export interface SchoolSettings {
   logoHeaderUrl: string;
   versiAplikasi: string;
   runningText?: string;
+  visi?: string;
+  misi?: string;
   updatedAt?: unknown;
   updatedBy?: string;
 }

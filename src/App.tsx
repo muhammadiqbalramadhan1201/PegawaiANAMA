@@ -22,6 +22,8 @@ const DEFAULT_SCHOOL: SchoolSettings = {
   logoLoginUrl: '',
   logoHeaderUrl: '',
   versiAplikasi: AUTO_APP_VERSION,
+  visi: '',
+  misi: '',
 };
 
 function AppContent() {

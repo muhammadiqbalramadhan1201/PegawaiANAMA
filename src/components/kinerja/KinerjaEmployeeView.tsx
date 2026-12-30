@@ -249,7 +249,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
   const [confirmDelete, setConfirmDelete] = useState<{ label: string; onConfirm: () => Promise<void> } | null>(null);
 
   // Filters
-  const [kkFilter, setKkFilter] = useState<'ALL' | 'PENDING' | 'DONE'>('ALL');
+  const [kkFilter, setKkFilter] = useState<'ALL' | 'PENDING' | 'DONE'>('PENDING');
   const [penilaiStaffFilter, setPenilaiStaffFilter] = useState('ALL');
   const [penilaiDetailStaffId, setPenilaiDetailStaffId] = useState<string | null>(null);
   const [prokerSearch, setProkerSearch] = useState('');
@@ -1008,14 +1008,12 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       {/* Menu Kinerja Hub: Clear Summary, Scannable Menu Cards & Readable Deadlines */}
       {!standaloneModule && subtab === null && (
         <div className="space-y-4">
-          {/* Card 1: Ringkasan Status Singkat */}
-          <section className="print:hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
+          {/* Daftar Menu Kinerja (Scannable Cards with Plain Descriptions) */}
+          <section className="print:hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-3">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h2 className="text-base font-extrabold text-[#111827]">Kinerja Pegawai</h2>
-                <p className="text-xs text-[#6B7280] mt-0.5">
-                  Pantau tugas kinerja Anda yang belum selesai, lalu pilih menu di bawah untuk mulai mengisi.
-                </p>
+                <h3 className="text-sm font-extrabold text-[#111827]">Pilih Menu Kinerja</h3>
+                <p className="text-[11px] text-[#6B7280]">Ketuk salah satu menu untuk membuka halaman pengisian atau melihat laporan.</p>
               </div>
               <button
                 type="button"
@@ -1026,91 +1024,6 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               </button>
-            </div>
-
-            {!dashboardSummary ? (
-              <div className="p-5 text-center text-xs text-[#6B7280] bg-slate-50 rounded-xl border border-slate-100">
-                Memuat ringkasan kinerja Anda...
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                {access?.kontrolKerja && (
-                  <button
-                    type="button"
-                    onClick={() => (onOpenKontrolKerja ? onOpenKontrolKerja() : setSubtab('kontrol_kerja'))}
-                    className="p-3 rounded-xl bg-slate-50 border border-slate-200 hover:border-[#093275] hover:bg-blue-50/40 text-left transition-colors"
-                  >
-                    <span className="text-[11px] font-semibold text-[#6B7280] block">Kontrol Kerja</span>
-                    <strong className="text-sm font-extrabold text-[#093275] block mt-0.5">
-                      {dashboardSummary.mySummary.kontrolPendingToday > 0
-                        ? `${dashboardSummary.mySummary.kontrolPendingToday} belum diisi`
-                        : dashboardSummary.mySummary.kontrolTotalToday > 0
-                        ? 'Selesai hari ini'
-                        : 'Tidak ada tugas'}
-                    </strong>
-                    <span className="text-[10px] text-[#6B7280] block mt-0.5">Jadwal hari ini</span>
-                  </button>
-                )}
-                {access?.kpi && (
-                  <button
-                    type="button"
-                    onClick={() => openModuleSubtab('kpi')}
-                    className="p-3 rounded-xl bg-slate-50 border border-slate-200 hover:border-[#093275] hover:bg-blue-50/40 text-left transition-colors"
-                  >
-                    <span className="text-[11px] font-semibold text-[#6B7280] block">KPI Anda</span>
-                    <strong className="text-sm font-extrabold text-[#093275] tabular-nums block mt-0.5">
-                      {dashboardSummary.mySummary.kpiFilled} / {dashboardSummary.mySummary.kpiTotal} terisi
-                    </strong>
-                    <span className="text-[10px] text-[#6B7280] block mt-0.5">
-                      {openPeriodCounts.kpiPending > 0
-                        ? `${openPeriodCounts.kpiPending} perlu diisi`
-                        : 'Sudah lengkap'}
-                    </span>
-                  </button>
-                )}
-                {access?.programKerja && (
-                  <button
-                    type="button"
-                    onClick={() => openModuleSubtab('program_kerja')}
-                    className="p-3 rounded-xl bg-slate-50 border border-slate-200 hover:border-[#093275] hover:bg-blue-50/40 text-left transition-colors"
-                  >
-                    <span className="text-[11px] font-semibold text-[#6B7280] block">Program Kerja</span>
-                    <strong className="text-sm font-extrabold text-[#093275] tabular-nums block mt-0.5">
-                      {dashboardSummary.mySummary.programCount} program
-                    </strong>
-                    <span className="text-[10px] text-[#6B7280] block mt-0.5">
-                      {openPeriodCounts.prokerPending > 0
-                        ? `${openPeriodCounts.prokerPending} belum diajukan`
-                        : 'Rencana kerja Anda'}
-                    </span>
-                  </button>
-                )}
-                {access?.lpj && (
-                  <button
-                    type="button"
-                    onClick={() => openModuleSubtab('lpj')}
-                    className="p-3 rounded-xl bg-slate-50 border border-slate-200 hover:border-[#093275] hover:bg-blue-50/40 text-left transition-colors"
-                  >
-                    <span className="text-[11px] font-semibold text-[#6B7280] block">Laporan LPJ</span>
-                    <strong className="text-sm font-extrabold text-[#093275] tabular-nums block mt-0.5">
-                      {dashboardSummary.mySummary.lpjCount} laporan
-                    </strong>
-                    <span className="text-[10px] text-[#6B7280] block mt-0.5">
-                      {openPeriodCounts.lpjPending > 0
-                        ? `${openPeriodCounts.lpjPending} belum diajukan`
-                        : 'Pertanggungjawaban'}
-                    </span>
-                  </button>
-                )}
-              </div>
-            )}
-          </section>
-
-          {/* Card 2: Daftar Menu Kinerja (Scannable Cards with Plain Descriptions) */}
-          <section className="print:hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-3">
-            <div>
-              <h3 className="text-sm font-extrabold text-[#111827]">Pilih Menu Kinerja</h3>
-              <p className="text-[11px] text-[#6B7280]">Ketuk salah satu menu untuk membuka halaman pengisian atau melihat laporan.</p>
             </div>
 
             <div className="rounded-2xl border border-slate-200 overflow-hidden divide-y divide-slate-100">
@@ -1196,7 +1109,6 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                       program_kerja: 'Program Kerja',
                       lpj: 'LPJ',
                       rapot_kinerja: 'Rapot Kinerja',
-                      kontrol_kerja: 'Kontrol Kerja',
                     };
                     const readableModules = pr.modul
                       .map((m) => modulLabelMap[m] || m.replace(/_/g, ' '))
@@ -1365,29 +1277,66 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       )}
 
       {/* 2. KONTROL KERJA */}
-      {effectiveSubtab === 'kontrol_kerja' && (
+      {effectiveSubtab === 'kontrol_kerja' && (() => {
+        const kkEntries = kontrolTemplates.map((tpl) => {
+          const periodKey = getKontrolPeriodKey(tpl.frekuensi, now.isoDate, tpl.hariPelaksanaan);
+          const scheduledToday = isKontrolScheduledForDate(tpl, now.isoDate, now.dayKey);
+          const log = kontrolLogs.find((l) => l.templateId === tpl.id && l.periodKey === periodKey) || null;
+          return { tpl, periodKey, scheduledToday, log };
+        });
+        const pendingActiveCount = kkEntries.filter(({ scheduledToday, log }) => scheduledToday && !log).length;
+        const doneCount = kkEntries.filter(({ log }) => Boolean(log)).length;
+        const filteredKkEntries = kkEntries.filter(({ log, scheduledToday }) => {
+          if (kkFilter === 'PENDING') return scheduledToday && !log;
+          if (kkFilter === 'DONE') return Boolean(log);
+          return true;
+        });
+
+        return (
         <section className="space-y-4">
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <h3 className="text-base font-bold text-[#1F2937]">Kontrol Kerja Rutin</h3>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-base font-bold text-[#1F2937]">Kontrol Kerja Rutin</h3>
+                  {pendingActiveCount > 0 && (
+                    <span className="px-2 py-0.5 rounded-lg bg-red-600 text-white text-[10px] font-bold tabular-nums">
+                      {pendingActiveCount} aktif belum diisi
+                    </span>
+                  )}
+                </div>
                 <p className="text-xs text-[#6B7280]">
-                  Laksanakan checklist tugas rutin yang ditugaskan kepada Anda sesuai jadwal dan batas waktu.
+                  Menampilkan kontrol kerja aktif yang harus diisi saat ini sesuai jadwal dan batas waktu.
                 </p>
               </div>
-              <div className="flex items-center gap-1.5">
-                {(['ALL', 'PENDING', 'DONE'] as const).map((f) => (
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {(['PENDING', 'DONE', 'ALL'] as const).map((f) => (
                   <button
                     key={f}
                     type="button"
                     onClick={() => setKkFilter(f)}
-                    className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border ${
+                    className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border inline-flex items-center gap-1.5 ${
                       kkFilter === f
                         ? 'bg-[#093275] text-white border-[#093275]'
                         : 'bg-slate-50 text-[#374151] border-slate-200'
                     }`}
                   >
-                    {f === 'ALL' ? 'Semua' : f === 'PENDING' ? 'Belum Diisi' : 'Sudah Diisi'}
+                    <span>
+                      {f === 'PENDING' ? 'Aktif' : f === 'DONE' ? 'Sudah Diisi' : 'Semua'}
+                    </span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] tabular-nums ${
+                        f === 'PENDING' && pendingActiveCount > 0
+                          ? kkFilter === f
+                            ? 'bg-red-500 text-white'
+                            : 'bg-red-600 text-white'
+                          : kkFilter === f
+                          ? 'bg-white/20 text-white'
+                          : 'bg-slate-200 text-slate-700'
+                      }`}
+                    >
+                      {f === 'PENDING' ? pendingActiveCount : f === 'DONE' ? doneCount : kkEntries.length}
+                    </span>
                   </button>
                 ))}
               </div>
@@ -1397,21 +1346,47 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
               <div className="p-8 text-center text-xs text-[#6B7280]">
                 Belum ada tugas Kontrol Kerja yang ditugaskan kepada Anda.
               </div>
+            ) : filteredKkEntries.length === 0 ? (
+              <div className="p-8 text-center space-y-2.5 rounded-2xl bg-slate-50 border border-slate-200">
+                <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto" />
+                <div className="space-y-0.5">
+                  <p className="text-sm font-bold text-[#111827]">
+                    {kkFilter === 'PENDING'
+                      ? 'Tidak ada kontrol kerja aktif yang perlu diisi saat ini'
+                      : kkFilter === 'DONE'
+                      ? 'Belum ada kontrol kerja yang diisi pada periode ini'
+                      : 'Belum ada kontrol kerja'}
+                  </p>
+                  <p className="text-xs text-[#6B7280]">
+                    {kkFilter === 'PENDING'
+                      ? 'Semua tugas yang terjadwal hari ini sudah terisi atau belum masuk jadwal pengisian.'
+                      : 'Silakan pilih tab lain untuk melihat daftar tugas.'}
+                  </p>
+                </div>
+                {kkFilter === 'PENDING' && (
+                  <div className="flex items-center justify-center gap-2 pt-1">
+                    {doneCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setKkFilter('DONE')}
+                        className="px-3 py-1.5 rounded-xl bg-[#093275] text-white text-xs font-semibold hover:bg-[#062152]"
+                      >
+                        Lihat Sudah Diisi ({doneCount})
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setKkFilter('ALL')}
+                      className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-[#1F2937] text-xs font-semibold hover:bg-slate-100"
+                    >
+                      Lihat Semua ({kkEntries.length})
+                    </button>
+                  </div>
+                )}
+              </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {kontrolTemplates
-                  .map((tpl) => {
-                    const periodKey = getKontrolPeriodKey(tpl.frekuensi, now.isoDate, tpl.hariPelaksanaan);
-                    const scheduledToday = isKontrolScheduledForDate(tpl, now.isoDate, now.dayKey);
-                    const log = kontrolLogs.find((l) => l.templateId === tpl.id && l.periodKey === periodKey) || null;
-                    return { tpl, periodKey, scheduledToday, log };
-                  })
-                  .filter(({ log, scheduledToday }) => {
-                    if (kkFilter === 'PENDING') return scheduledToday && !log;
-                    if (kkFilter === 'DONE') return Boolean(log);
-                    return true;
-                  })
-                  .map(({ tpl, periodKey, scheduledToday, log }) => {
+                {filteredKkEntries.map(({ tpl, periodKey, scheduledToday, log }) => {
                     const isSubmitted = Boolean(log);
                     const isDone = log?.status === 'Selesai';
                     const statusLabel = !log
@@ -1696,7 +1671,8 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
             )}
           </div>
         </section>
-      )}
+        );
+      })()}
 
       {/* 3. KPI SAYA */}
       {effectiveSubtab === 'kpi' && (
