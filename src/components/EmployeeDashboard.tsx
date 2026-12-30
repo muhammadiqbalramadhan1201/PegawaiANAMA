@@ -1864,7 +1864,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 className="w-full justify-center"
                 onFeedback={(t, msg) => setFeedback({ type: t, text: msg })}
               />
-              <PWAInstallButton variant="header" />
+              <PWAInstallButton variant="header" className="w-full" />
               <ThemeToggleButton variant="header" className="w-full" />
               <button
                 type="button"
@@ -4100,18 +4100,20 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         })()}
       </main>
 
-      {/* Bottom Floating Capsule Navigation Bar (Icons only, blue theme) */}
+      {/* Bottom Floating Capsule Navigation Bar (Elevated Center Awal Button) */}
       {(() => {
-        const navItems: Array<{
+        type NavItem = {
           id: EmpTab;
           label: string;
           icon: React.ComponentType<{ className?: string }>;
           badge: number;
           locked?: boolean;
-        }> = [
-          { id: 'awal', label: 'Awal', icon: Home, badge: 0 },
+        };
+        const leftItems: NavItem[] = [
           { id: 'ttd', label: 'Gaji', icon: Wallet, badge: gajiBadgeCount },
           { id: 'kegiatan', label: 'Kegiatan', icon: ClipboardList, badge: activityBadgeCount },
+        ];
+        const rightItems: NavItem[] = [
           {
             id: 'kinerja',
             label: isFreelance ? 'Kinerja Terkunci' : 'Kinerja',
@@ -4121,66 +4123,97 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
           },
         ];
         if (hasKepalaUnitAccess && !isFreelance) {
-          navItems.push({ id: 'kepala_unit', label: 'Kepala Unit', icon: FileCheck2, badge: kepalaUnitBadgeTotal });
+          rightItems.push({
+            id: 'kepala_unit',
+            label: 'Kepala Unit',
+            icon: FileCheck2,
+            badge: kepalaUnitBadgeTotal,
+          });
         }
+        const renderNavButton = (item: NavItem) => {
+          const Icon = item.icon;
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              aria-label={item.label}
+              title={item.label}
+              onClick={() => {
+                if (item.locked) {
+                  setFeedback({ type: 'err', text: 'Menu Kinerja terkunci untuk Pegawai Freelance.' });
+                  return;
+                }
+                if (item.id === 'ttd') {
+                  openTtdTab();
+                } else if (item.id === 'kegiatan') {
+                  openKegiatanTab();
+                } else if (item.id === 'kinerja') {
+                  openKinerjaFromAlert();
+                } else {
+                  navigateTab(item.id);
+                }
+              }}
+              className={`relative w-full h-11 min-h-[44px] flex items-center justify-center rounded-full transition-all duration-150 ${
+                item.locked
+                  ? 'text-blue-200/55 bg-white/5 cursor-not-allowed'
+                  : active
+                  ? 'bg-white text-[#093275] shadow-sm'
+                  : 'text-blue-100/90 hover:bg-white/15 hover:text-white'
+              }`}
+            >
+              <div className="relative flex items-center justify-center">
+                <Icon className="w-5 h-5" />
+                {item.locked ? (
+                  <span className="absolute -top-1.5 -right-2 w-4 h-4 rounded-full bg-slate-700 text-amber-300 flex items-center justify-center shadow ring-2 ring-[#093275]">
+                    <Lock className="w-2.5 h-2.5" />
+                  </span>
+                ) : item.badge > 0 ? (
+                  <span className="absolute -top-2 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center shadow ring-2 ring-[#093275] tabular-nums">
+                    {item.badge}
+                  </span>
+                ) : null}
+              </div>
+            </button>
+          );
+        };
+        const isAwalActive = tab === 'awal';
         return (
           <div className="print:hidden fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] short-landscape:bottom-[max(0.35rem,env(safe-area-inset-bottom))] left-3 right-3 z-40 pointer-events-none">
             <nav
               aria-label="Menu Utama Pegawai"
               className="pointer-events-auto max-w-md sm:max-w-lg landscape-wide:max-w-xl mx-auto bg-gradient-to-r from-[#0B3B82] via-[#093275] to-[#062152] text-white border border-[#1E4B94]/80 rounded-full px-2 py-1.5 short-landscape:py-1 shadow-[0_10px_28px_rgba(6,33,82,0.42)] backdrop-blur-md"
             >
-              <div
-                className={`grid ${
-                  navItems.length === 5 ? 'grid-cols-5' : 'grid-cols-4'
-                } items-center gap-1`}
-              >
-                {navItems.map((item) => {
-                  const Icon = item.icon;
-                  const active = tab === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      aria-label={item.label}
-                      title={item.label}
-                      onClick={() => {
-                        if (item.locked) {
-                          setFeedback({ type: 'err', text: 'Menu Kinerja terkunci untuk Pegawai Freelance.' });
-                          return;
-                        }
-                        if (item.id === 'ttd') {
-                          openTtdTab();
-                        } else if (item.id === 'kegiatan') {
-                          openKegiatanTab();
-                        } else if (item.id === 'kinerja') {
-                          openKinerjaFromAlert();
-                        } else {
-                          navigateTab(item.id);
-                        }
-                      }}
-                      className={`relative h-11 min-h-[44px] flex items-center justify-center rounded-full transition-all duration-150 ${
-                        item.locked
-                          ? 'text-blue-200/55 bg-white/5 cursor-not-allowed'
-                          : active
-                          ? 'bg-white text-[#093275] shadow-sm'
-                          : 'text-blue-100/90 hover:bg-white/15 hover:text-white'
-                      }`}
-                    >
-                      <div className="relative flex items-center justify-center">
-                        <Icon className="w-5 h-5" />
-                        {item.locked ? (
-                          <span className="absolute -top-1.5 -right-2 w-4 h-4 rounded-full bg-slate-700 text-amber-300 flex items-center justify-center shadow ring-2 ring-[#093275]">
-                            <Lock className="w-2.5 h-2.5" />
-                          </span>
-                        ) : item.badge > 0 ? (
-                          <span className="absolute -top-2 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center shadow ring-2 ring-[#093275] tabular-nums">
-                            {item.badge}
-                          </span>
-                        ) : null}
-                      </div>
-                    </button>
-                  );
-                })}
+              <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1">
+                <div className="grid grid-cols-2 items-center gap-1">
+                  {leftItems.map(renderNavButton)}
+                </div>
+
+                {/* Prominent Elevated Center Home ("Awal") Button */}
+                <div className="px-1.5 flex items-center justify-center">
+                  <button
+                    type="button"
+                    aria-label="Awal"
+                    title="Awal"
+                    onClick={() => navigateTab('awal')}
+                    className={`relative -mt-6 short-landscape:-mt-4 w-14 h-14 short-landscape:w-12 short-landscape:h-12 rounded-full flex flex-col items-center justify-center gap-0.5 ring-4 ring-white shadow-[0_8px_24px_rgba(6,33,82,0.48)] transition-all duration-150 ${
+                      isAwalActive
+                        ? 'bg-white text-[#093275] scale-105'
+                        : 'bg-gradient-to-b from-[#1D5EC7] to-[#093275] text-white hover:from-[#2563EB] hover:to-[#0B3B82]'
+                    }`}
+                  >
+                    <Home className="w-6 h-6 short-landscape:w-5 short-landscape:h-5" />
+                    <span className="text-[9px] font-extrabold leading-none tracking-tight">Awal</span>
+                  </button>
+                </div>
+
+                <div
+                  className={`grid ${
+                    rightItems.length === 2 ? 'grid-cols-2' : 'grid-cols-1'
+                  } items-center gap-1`}
+                >
+                  {rightItems.map(renderNavButton)}
+                </div>
               </div>
             </nav>
           </div>

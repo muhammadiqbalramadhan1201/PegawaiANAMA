@@ -5,10 +5,12 @@ import { usePWAInstall } from '../hooks/usePWAInstall';
 
 interface PWAInstallButtonProps {
   variant?: 'header' | 'banner';
+  className?: string;
 }
 
 export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   variant = 'header',
+  className = '',
 }) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
@@ -32,7 +34,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         <button
           type="button"
           onClick={handleAction}
-          className="w-full py-2.5 px-3.5 rounded-xl border border-[#093275]/25 bg-blue-50/80 hover:bg-blue-100/80 text-[#093275] text-xs font-bold flex items-center justify-center gap-2 transition-colors"
+          className={`w-full py-2.5 px-3.5 rounded-xl border border-[#093275]/25 bg-blue-50/80 hover:bg-blue-100/80 text-[#093275] text-xs font-bold flex items-center justify-center gap-2 transition-colors ${className}`}
         >
           <img
             src="/pwa-192x192.png"
@@ -46,11 +48,11 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         <button
           type="button"
           onClick={handleAction}
-          title="Install Aplikasi PegawaiMAN (PWA)"
-          className="px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+          title="Unduh / Install Aplikasi PegawaiMAN (PWA)"
+          className={`px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${className}`}
         >
           <Download className="w-3.5 h-3.5 shrink-0" />
-          <span className="hidden sm:inline">Install App</span>
+          <span>Unduh</span>
         </button>
       )}
 
