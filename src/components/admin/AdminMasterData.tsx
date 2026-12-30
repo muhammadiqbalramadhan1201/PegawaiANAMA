@@ -339,6 +339,8 @@ export const AdminMasterData: React.FC<AdminMasterDataProps> = ({
     setLogoLoginUrl(school.logoLoginUrl);
     setLogoHeaderUrl(school.logoHeaderUrl);
     setRunningText(school.runningText || '');
+    setVisi(school.visi || '');
+    setMisi(school.misi || '');
   }, [school]);
 
   useEffect(() => {

@@ -656,6 +656,9 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       logoLoginUrl: rawSchool.logoLoginUrl,
       logoHeaderUrl: rawSchool.logoHeaderUrl,
       versiAplikasi: getAutoAppVersion(),
+      runningText: String(rawSchool.runningText || ''),
+      visi: String(rawSchool.visi || ''),
+      misi: String(rawSchool.misi || ''),
     };
     const adminRow = await db.prepare("SELECT COUNT(*) AS cnt FROM staff WHERE role = 'Admin'").first<{ cnt: number }>();
     const hasAdmin = Number(adminRow?.cnt || 0) > 0;

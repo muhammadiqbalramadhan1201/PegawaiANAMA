@@ -124,6 +124,7 @@ function AppContent() {
       setImpersonatedStaff(null);
     }
     setViewMode('employee');
+    void refreshSchool();
   };
 
   const handleBackToAdmin = () => {
