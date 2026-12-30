@@ -64,8 +64,8 @@ export const PublicPermitView: React.FC<PublicPermitViewProps> = ({ token, onExi
   if (loading) {
     return (
       <div className="min-h-dvh bg-app-pattern flex flex-col items-center justify-center p-6">
-        <div className="w-10 h-10 rounded-full border-4 border-white/30 border-t-white animate-spin mb-3" />
-        <p className="text-xs font-semibold text-white">Memuat berkas perizinan resmi...</p>
+        <div className="w-8 h-8 rounded-full border-[3px] border-[#093275]/15 border-t-[#093275] dark:border-sky-300/20 dark:border-t-sky-300 animate-spin mb-3" />
+        <p className="text-xs font-semibold text-[#093275] dark:text-slate-200">Memuat berkas perizinan resmi...</p>
       </div>
     );
   }

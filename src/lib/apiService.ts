@@ -167,6 +167,7 @@ export async function getPublicSettings(): Promise<{
   needsBootstrap: boolean;
   hasAdmin: boolean;
   fonnteConfigured?: boolean;
+  adminWaPhone?: string;
 }> {
   return apiGet('/api/settings/public');
 }

@@ -22,6 +22,7 @@ import {
   requestForgotPassword,
   type AuthSessionResponse,
 } from '../lib/apiService';
+import { formatWhatsAppUrl } from '../lib/utils';
 import type { SchoolSettings } from '../types/app';
 import { PWAInstallButton } from './PWAInstallButton';
 import { ThemeToggleButton } from './ThemeToggleButton';
@@ -30,6 +31,7 @@ interface LoginViewProps {
   school?: SchoolSettings | null;
   needsBootstrap: boolean;
   fonnteConfigured?: boolean;
+  adminWaPhone?: string;
   externalError?: string | null;
   onAuthSuccess: (session: AuthSessionResponse) => void;
 }
@@ -48,6 +50,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   school,
   needsBootstrap,
   fonnteConfigured,
+  adminWaPhone,
   externalError,
   onAuthSuccess,
 }) => {
@@ -55,6 +58,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const [viewMode, setViewMode] = useState<AuthViewMode>(
     needsBootstrap || externalError ? 'login' : 'welcome'
   );
+  const [waHint, setWaHint] = useState(false);
 
   // Login & bootstrap state
   const [username, setUsername] = useState('');
@@ -253,6 +257,12 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const showAuthModal = activeMode !== 'welcome';
   const schoolName = safeSchool.namaSekolah || "Ma'had An-Nama'";
   const logoSrc = safeSchool.logoLoginUrl || '/pwa-192x192.png';
+  const baseWaUrl = formatWhatsAppUrl(adminWaPhone);
+  const adminWaHref = baseWaUrl
+    ? `${baseWaUrl}?text=${encodeURIComponent(
+        `Assalamu'alaikum Admin ${schoolName}, saya ingin bertanya terkait Aplikasi Pegawai.`
+      )}`
+    : '';
 
   const modalTitle = needsBootstrap
     ? 'Setup Administrator Awal'
@@ -316,17 +326,46 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
           {/* Desktop CTA */}
           <div className="hidden lg:block pt-8">
-            <button
-              type="button"
-              tabIndex={showAuthModal ? -1 : 0}
-              onClick={() => switchMode('login')}
-              className="w-full max-w-[300px] min-h-[54px] px-7 rounded-full bg-[#093275] hover:bg-[#062152] active:scale-[0.985] text-white text-[15px] font-bold flex items-center justify-center gap-2.5 shadow-[0_12px_28px_rgba(9,50,117,0.28)] transition-all cursor-pointer"
-            >
-              <span>Log In</span>
-              <ArrowRight className="w-4.5 h-4.5" />
-            </button>
-            <p className="mt-4 text-xs text-slate-500 dark:text-slate-400 font-medium">
-              Versi {safeSchool.versiAplikasi || '4.2.0'}
+            <div className="flex items-center gap-3 w-full max-w-[400px]">
+              <button
+                type="button"
+                tabIndex={showAuthModal ? -1 : 0}
+                onClick={() => switchMode('login')}
+                className="flex-1 min-w-0 min-h-[54px] px-6 rounded-full bg-[#093275] hover:bg-[#062152] active:scale-[0.985] text-white text-[15px] font-bold flex items-center justify-center gap-2 shadow-[0_12px_28px_rgba(9,50,117,0.28)] transition-all cursor-pointer"
+              >
+                <span>Log In</span>
+                <ArrowRight className="w-4.5 h-4.5 shrink-0" />
+              </button>
+              {adminWaHref ? (
+                <a
+                  href={adminWaHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  tabIndex={showAuthModal ? -1 : 0}
+                  className="shrink-0 min-h-[54px] px-5 rounded-full bg-white hover:bg-emerald-50 border border-emerald-200 dark:bg-slate-800 dark:hover:bg-slate-700/80 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-[14px] font-bold flex items-center justify-center gap-2 shadow-[0_6px_18px_rgba(16,185,129,0.12)] transition-all whitespace-nowrap"
+                >
+                  <MessageCircle className="w-4.5 h-4.5 shrink-0" />
+                  <span>Tanya Admin</span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  tabIndex={showAuthModal ? -1 : 0}
+                  onClick={() => setWaHint(true)}
+                  className="shrink-0 min-h-[54px] px-5 rounded-full bg-white hover:bg-emerald-50 border border-emerald-200 dark:bg-slate-800 dark:hover:bg-slate-700/80 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-[14px] font-bold flex items-center justify-center gap-2 shadow-[0_6px_18px_rgba(16,185,129,0.12)] transition-all whitespace-nowrap cursor-pointer"
+                >
+                  <MessageCircle className="w-4.5 h-4.5 shrink-0" />
+                  <span>Tanya Admin</span>
+                </button>
+              )}
+            </div>
+            {waHint && !adminWaHref && (
+              <p className="mt-2.5 text-xs text-amber-700 dark:text-amber-300 font-medium">
+                Nomor WhatsApp Admin belum diatur di Pengaturan Master Data.
+              </p>
+            )}
+            <p className="mt-4 text-xs text-slate-500 dark:text-slate-400 font-semibold tracking-[0.01em]">
+              Kokoh Aqidahnya, Tepat Ibadahnya, Mulia Akhlaknya
             </p>
           </div>
         </div>
@@ -358,18 +397,47 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 fill="currentColor"
               />
             </svg>
-            <div className="bg-white dark:bg-[#1E293B] px-7 pt-3 pb-7 sm:pb-8 flex flex-col items-center">
-              <button
-                type="button"
-                tabIndex={showAuthModal ? -1 : 0}
-                onClick={() => switchMode('login')}
-                className="w-full max-w-sm min-h-[54px] px-7 rounded-full bg-[#093275] hover:bg-[#062152] active:scale-[0.985] text-white text-[15px] font-bold flex items-center justify-center gap-2.5 shadow-[0_12px_28px_rgba(9,50,117,0.28)] transition-all cursor-pointer"
-              >
-                <span>Log In</span>
-                <ArrowRight className="w-4.5 h-4.5" />
-              </button>
-              <p className="mt-4 text-[11px] text-slate-400 dark:text-slate-400 font-medium text-center">
-                Versi {safeSchool.versiAplikasi || '4.2.0'}
+            <div className="bg-white dark:bg-[#1E293B] px-5 sm:px-7 pt-3 pb-7 sm:pb-8 flex flex-col items-center">
+              <div className="flex items-center gap-2.5 w-full max-w-sm">
+                <button
+                  type="button"
+                  tabIndex={showAuthModal ? -1 : 0}
+                  onClick={() => switchMode('login')}
+                  className="flex-1 min-w-0 min-h-[52px] px-4 rounded-full bg-[#093275] hover:bg-[#062152] active:scale-[0.985] text-white text-[14.5px] font-bold flex items-center justify-center gap-2 shadow-[0_12px_28px_rgba(9,50,117,0.26)] transition-all cursor-pointer"
+                >
+                  <span>Log In</span>
+                  <ArrowRight className="w-4.5 h-4.5 shrink-0" />
+                </button>
+                {adminWaHref ? (
+                  <a
+                    href={adminWaHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    tabIndex={showAuthModal ? -1 : 0}
+                    className="shrink-0 min-h-[52px] px-4 sm:px-5 rounded-full bg-white hover:bg-emerald-50 border border-emerald-200 dark:bg-slate-800 dark:hover:bg-slate-700/80 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-[13.5px] sm:text-[14px] font-bold flex items-center justify-center gap-1.5 shadow-[0_6px_18px_rgba(16,185,129,0.12)] transition-all whitespace-nowrap"
+                  >
+                    <MessageCircle className="w-4 h-4 shrink-0" />
+                    <span>Tanya Admin</span>
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    tabIndex={showAuthModal ? -1 : 0}
+                    onClick={() => setWaHint(true)}
+                    className="shrink-0 min-h-[52px] px-4 sm:px-5 rounded-full bg-white hover:bg-emerald-50 border border-emerald-200 dark:bg-slate-800 dark:hover:bg-slate-700/80 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-[13.5px] sm:text-[14px] font-bold flex items-center justify-center gap-1.5 shadow-[0_6px_18px_rgba(16,185,129,0.12)] transition-all whitespace-nowrap cursor-pointer"
+                  >
+                    <MessageCircle className="w-4 h-4 shrink-0" />
+                    <span>Tanya Admin</span>
+                  </button>
+                )}
+              </div>
+              {waHint && !adminWaHref && (
+                <p className="mt-2.5 text-[11px] text-amber-700 dark:text-amber-300 font-medium text-center">
+                  Nomor WhatsApp Admin belum diatur di Pengaturan Master Data.
+                </p>
+              )}
+              <p className="mt-4 text-[11.5px] text-slate-500 dark:text-slate-400 font-semibold text-center tracking-[0.01em]">
+                Kokoh Aqidahnya, Tepat Ibadahnya, Mulia Akhlaknya
               </p>
             </div>
           </div>

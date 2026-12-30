@@ -27,6 +27,7 @@ function AppContent() {
   const [school, setSchool] = useState<SchoolSettings>(DEFAULT_SCHOOL);
   const [needsBootstrap, setNeedsBootstrap] = useState(false);
   const [fonnteConfigured, setFonnteConfigured] = useState<boolean | undefined>(undefined);
+  const [adminWaPhone, setAdminWaPhone] = useState<string>('');
   const [authLoading, setAuthLoading] = useState(true);
   const [staff, setStaff] = useState<StaffProfile | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -49,6 +50,9 @@ function AppContent() {
       }
       if (typeof pub?.fonnteConfigured === 'boolean') {
         setFonnteConfigured(pub.fonnteConfigured);
+      }
+      if (typeof pub?.adminWaPhone === 'string') {
+        setAdminWaPhone(pub.adminWaPhone);
       }
     } catch {
       // Keep current school defaults if offline momentarily
@@ -170,6 +174,7 @@ function AppContent() {
         school={school}
         needsBootstrap={needsBootstrap}
         fonnteConfigured={fonnteConfigured}
+        adminWaPhone={adminWaPhone}
         externalError={authError}
         onAuthSuccess={handleAuthSuccess}
       />

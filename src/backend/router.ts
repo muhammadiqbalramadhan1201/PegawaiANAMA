@@ -658,11 +658,14 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     const hasAdmin = Number(adminRow?.cnt || 0) > 0;
     const hasEnvBootstrap = Boolean((env.ADMIN_BOOTSTRAP_PASSWORD || '').trim());
     const { token: fonnteToken } = await resolveFonnteToken(env, db);
+    const wa = await getSettingDoc<WhatsAppSettings>(db, 'whatsapp', DEFAULT_WA);
+    const adminPhones = await resolveAdminPhones(db, wa);
     return jsonResponse({
       school,
       needsBootstrap: !hasAdmin && !hasEnvBootstrap,
       hasAdmin,
       fonnteConfigured: Boolean(fonnteToken),
+      adminWaPhone: adminPhones[0] || '',
     });
   }
 

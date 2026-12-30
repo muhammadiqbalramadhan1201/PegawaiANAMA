@@ -8,14 +8,14 @@
   :root {
     --brand-primary: #093275;
     --brand-dark: #062152;
-    --page-bg: #7A7F85;
+    --page-bg: #EAF1FC;
     --card-bg: #FFFFFF;
     --text-primary: #1F2937;
     --text-secondary: #6B7280;
   }
 
   :root.dark {
-    --page-bg: #222D3D;
+    --page-bg: #162032;
     --card-bg: #2B394E;
     --text-primary: #F1F5F9;
     --text-secondary: #B4C2D6;
@@ -78,39 +78,26 @@
   animation: modalRiseIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Repeating subtle monochrome logo watermark background matching the reference mobile theme */
+/* Clean soft sky-blue background matching the welcome screen (light & dark mode) */
 .bg-app-pattern {
   position: relative;
   isolation: isolate;
-  background-color: #7A7F85;
+  background-color: #E8F1FD;
+  background-image: linear-gradient(180deg, #F3F7FF 0%, #E8F1FD 52%, #E2ECFA 100%);
   transition: background-color 160ms ease;
 }
 
 .bg-app-pattern::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: -1;
-  background-color: #8B9096;
-  opacity: 0.55;
-  -webkit-mask-image: url('/assets/aistudio/1796442754168_f7a6bb75.png');
-  mask-image: url('/assets/aistudio/1796442754168_f7a6bb75.png');
-  -webkit-mask-repeat: repeat;
-  mask-repeat: repeat;
-  -webkit-mask-size: 80px 80px;
-  mask-size: 80px 80px;
-  -webkit-mask-position: center top;
-  mask-position: center top;
+  content: none;
 }
 
 html.dark .bg-app-pattern {
-  background-color: #222D3D;
+  background-color: #162032;
+  background-image: linear-gradient(180deg, #162032 0%, #1B273B 55%, #111827 100%);
 }
 
 html.dark .bg-app-pattern::before {
-  background-color: #324157;
-  opacity: 0.45;
+  content: none;
 }
 
 /* ==========================================================================
