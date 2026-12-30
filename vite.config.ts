@@ -12,7 +12,12 @@ function findLatestMtimeMs(targetPath: string): number {
     if (stat.isFile()) return stat.mtimeMs;
     if (!stat.isDirectory()) return 0;
     for (const entry of fs.readdirSync(targetPath, {withFileTypes: true})) {
-      if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name.startsWith('.')) {
+      if (
+        entry.name === 'node_modules' ||
+        entry.name === 'dist' ||
+        entry.name.startsWith('.') ||
+        entry.name === 'appVersion.ts'
+      ) {
         continue;
       }
       const fullPath = path.join(targetPath, entry.name);
@@ -50,8 +55,22 @@ function computeAutoAppVersion(): string {
   return `${pick('year')}.${pick('month')}.${pick('day')}.${pick('hour')}${pick('minute')}`;
 }
 
+function syncBackendAutoAppVersion(version: string): void {
+  const outPath = path.resolve(import.meta.dirname, 'src/backend/appVersion.ts');
+  const nextContent = `// Automatically updated by vite.config.ts during build. Zero Node.js imports for Cloudflare Workers compatibility.\nexport const AUTO_APP_VERSION = '${version}';\n\nexport function getAutoAppVersion(): string {\n  return AUTO_APP_VERSION;\n}\n`;
+  try {
+    const prev = fs.existsSync(outPath) ? fs.readFileSync(outPath, 'utf-8') : '';
+    if (prev !== nextContent) {
+      fs.writeFileSync(outPath, nextContent, 'utf-8');
+    }
+  } catch {
+    // Ignore read-only filesystem errors
+  }
+}
+
 export default defineConfig(() => {
   const autoAppVersion = computeAutoAppVersion();
+  syncBackendAutoAppVersion(autoAppVersion);
   return {
     define: {
       __APP_AUTO_VERSION__: JSON.stringify(autoAppVersion),
