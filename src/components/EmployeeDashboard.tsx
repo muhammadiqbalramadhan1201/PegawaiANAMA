@@ -4100,7 +4100,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         })()}
       </main>
 
-      {/* Bottom Floating Detached Navigation Bar (Icon-only, Raised Center Dome) */}
+      {/* Bottom Floating Detached Navigation Bar (Blue Background, Icon-only, Raised Center Dome) */}
       {(() => {
         type NavItem = {
           id: EmpTab;
@@ -4156,20 +4156,20 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               }}
               className={`relative w-12 h-11 min-h-[44px] mx-auto flex items-center justify-center rounded-full transition-all duration-150 ${
                 item.locked
-                  ? 'text-slate-400 dark:text-slate-500 cursor-not-allowed'
+                  ? 'text-blue-200/45 bg-white/5 cursor-not-allowed'
                   : active
-                  ? 'bg-blue-50 dark:bg-sky-400/15 text-[#093275] dark:text-sky-300'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-white/10 hover:text-[#093275] dark:hover:text-white'
+                  ? 'bg-white text-[#093275] shadow-sm'
+                  : 'text-blue-100/90 hover:bg-white/15 hover:text-white'
               }`}
             >
               <div className="relative flex items-center justify-center">
                 <Icon className="w-[22px] h-[22px] short-landscape:w-5 short-landscape:h-5" strokeWidth={active ? 2.4 : 1.9} />
                 {item.locked ? (
-                  <span className="absolute -top-1.5 -right-2 w-4 h-4 rounded-full bg-slate-600 text-amber-300 flex items-center justify-center shadow ring-2 ring-white dark:ring-[#2B394E]">
+                  <span className="absolute -top-1.5 -right-2 w-4 h-4 rounded-full bg-slate-700 text-amber-300 flex items-center justify-center shadow ring-2 ring-[#093275]">
                     <Lock className="w-2.5 h-2.5" />
                   </span>
                 ) : item.badge > 0 ? (
-                  <span className="absolute -top-2 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center shadow ring-2 ring-white dark:ring-[#2B394E] tabular-nums">
+                  <span className="absolute -top-2 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center shadow ring-2 ring-[#093275] tabular-nums">
                     {item.badge}
                   </span>
                 ) : null}
@@ -4182,9 +4182,9 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
           <div className="print:hidden fixed bottom-[max(0.85rem,env(safe-area-inset-bottom))] short-landscape:bottom-[max(0.35rem,env(safe-area-inset-bottom))] left-4 right-4 z-40 pointer-events-none">
             <nav
               aria-label="Menu Utama Pegawai"
-              className="pointer-events-auto relative max-w-md sm:max-w-lg landscape-wide:max-w-xl mx-auto overflow-visible [filter:drop-shadow(0_10px_24px_rgba(6,33,82,0.22))]"
+              className="pointer-events-auto relative max-w-md sm:max-w-lg landscape-wide:max-w-xl mx-auto overflow-visible [filter:drop-shadow(0_10px_24px_rgba(6,33,82,0.42))]"
             >
-              {/* Smooth curved center dome seamlessly merged with floating pill */}
+              {/* Smooth curved center dome seamlessly merged with blue floating pill */}
               <svg
                 aria-hidden="true"
                 viewBox="0 0 132 22"
@@ -4192,22 +4192,22 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
               >
                 <path
                   d="M0,19 C26,19 36,2 66,2 C96,2 106,19 132,19 L132,24 L0,24 Z"
-                  className="fill-white dark:fill-[#2B394E]"
+                  className="fill-[#093275]"
                 />
                 <path
                   d="M0,19 C26,19 36,2 66,2 C96,2 106,19 132,19"
                   fill="none"
                   strokeWidth="1.2"
-                  className="stroke-slate-200/90 dark:stroke-slate-500/35"
+                  className="stroke-[#1E4B94]/80"
                 />
               </svg>
 
-              {/* Floating Pill Body */}
-              <div className="relative z-10 bg-white dark:bg-[#2B394E] border border-slate-200/90 dark:border-slate-500/35 rounded-[32px] h-[64px] short-landscape:h-[52px] px-3 sm:px-5 flex items-center">
+              {/* Floating Blue Pill Body */}
+              <div className="relative z-10 bg-[#093275] border border-[#1E4B94]/80 rounded-[32px] h-[64px] short-landscape:h-[52px] px-3 sm:px-5 flex items-center">
                 {/* Tiny seamless cover over the top border inside the dome span */}
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute left-1/2 -translate-x-1/2 -top-[1px] w-[124px] short-landscape:w-[108px] h-[4px] bg-white dark:bg-[#2B394E]"
+                  className="pointer-events-none absolute left-1/2 -translate-x-1/2 -top-[1px] w-[124px] short-landscape:w-[108px] h-[4px] bg-[#093275]"
                 />
 
                 <div className="relative z-10 w-full grid grid-cols-[1fr_auto_1fr] items-center gap-1">
@@ -4222,10 +4222,10 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                       aria-label="Awal"
                       title="Awal"
                       onClick={() => navigateTab('awal')}
-                      className={`relative -mt-4 short-landscape:-mt-3 w-[50px] h-[50px] short-landscape:w-[42px] short-landscape:h-[42px] rounded-full flex items-center justify-center text-white transition-all duration-150 ${
+                      className={`relative -mt-4 short-landscape:-mt-3 w-[50px] h-[50px] short-landscape:w-[42px] short-landscape:h-[42px] rounded-full flex items-center justify-center transition-all duration-150 ${
                         isAwalActive
-                          ? 'bg-gradient-to-b from-[#2563EB] via-[#1D4ED8] to-[#093275] shadow-[0_8px_20px_rgba(29,78,216,0.5)] ring-4 ring-blue-100/90 dark:ring-sky-400/25 scale-105'
-                          : 'bg-gradient-to-b from-[#1D5EC7] to-[#093275] shadow-[0_6px_16px_rgba(9,50,117,0.4)] hover:brightness-110'
+                          ? 'bg-white text-[#093275] shadow-[0_6px_18px_rgba(0,0,0,0.28)] ring-4 ring-white/25 scale-105'
+                          : 'bg-gradient-to-b from-[#2563EB] to-[#1D4ED8] text-white shadow-[0_6px_16px_rgba(37,99,235,0.45)] ring-4 ring-white/20 hover:brightness-110'
                       }`}
                     >
                       <Home
