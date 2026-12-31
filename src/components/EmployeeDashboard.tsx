@@ -259,6 +259,14 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   const [seenAttMap, setSeenAttMap] = useState<Record<string, string>>({});
   const [seenTgpKeys, setSeenTgpKeys] = useState<string[]>([]);
   const [seenActivityKeys, setSeenActivityKeys] = useState<string[]>([]);
+  const [seenStatusFeedKeys, setSeenStatusFeedKeys] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(`app_pegawai_seen_status_feed_${staff.id}`);
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
   const [showJournalModal, setShowJournalModal] = useState(false);
   const [editingJournal, setEditingJournal] = useState<TeachingJournal | null>(null);
   const [selectedPayrollSlip, setSelectedPayrollSlip] = useState<PayrollRecord | null>(null);
@@ -494,6 +502,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         pubAtt,
         baList,
         dashSum,
+        feedItems,
       ] = await Promise.all([
         listMyAttendance(staff.uid),
         listMyIzin(staff.uid),
@@ -507,6 +516,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         listAttendancePublicByDate(todayIso),
         listBeritaAcara(false).catch(() => [] as BeritaAcaraRecord[]),
         getDashboardSummary().catch(() => null),
+        getEmployeeActivityFeed().catch(() => null),
       ]);
 
       setMyAttendance(att);
@@ -521,6 +531,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
       setColleaguePublicAtt(pubAtt);
       setMyBeritaAcara(baList);
       setDashboardSummary(dashSum);
+      if (feedItems) setStatusFeedItems(feedItems);
 
       if (dashSum?.mySummary?.izinKeluarAllowed) {
         const izkList = await listIzinKeluar(false).catch(() => [] as IzinKeluarRecord[]);
@@ -569,6 +580,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
   const seenAttStorageKey = `app_pegawai_seen_att_${staff.id}_${todayIso}`;
   const seenTgpStorageKey = `app_pegawai_seen_tgp_${staff.id}`;
   const seenActStorageKey = `app_pegawai_seen_act_${staff.id}`;
+  const seenStatusFeedStorageKey = `app_pegawai_seen_status_feed_${staff.id}`;
 
   useEffect(() => {
     try {
@@ -597,11 +609,20 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     }
   }, [seenActStorageKey]);
 
+  useEffect(() => {
+    try {
+      const rawFeed = localStorage.getItem(seenStatusFeedStorageKey);
+      setSeenStatusFeedKeys(rawFeed ? (JSON.parse(rawFeed) as string[]) : []);
+    } catch {
+      setSeenStatusFeedKeys([]);
+    }
+  }, [seenStatusFeedStorageKey]);
+
   // Background refresh for colleague attendance, activities, payrolls & kinerja signals
   useEffect(() => {
     const refreshSignals = async () => {
       try {
-        const [pubAtt, dashSum, payrolls, sigs, acts, actActions, baList] = await Promise.all([
+        const [pubAtt, dashSum, payrolls, sigs, acts, actActions, baList, feedItems] = await Promise.all([
           listAttendancePublicByDate(todayIso),
           getDashboardSummary().catch(() => null),
           listMyPublishedPayrolls(staff.uid).catch(() => null),
@@ -609,6 +630,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
           listMyActivities(staff.uid).catch(() => null),
           listMyActivityActions(staff.uid).catch(() => null),
           listBeritaAcara(false).catch(() => null),
+          getEmployeeActivityFeed().catch(() => null),
         ]);
         setColleaguePublicAtt(pubAtt);
         if (dashSum) setDashboardSummary(dashSum);
@@ -617,6 +639,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         if (acts) setMyActivities(acts);
         if (actActions) setMyActivityActions(actActions);
         if (baList) setMyBeritaAcara(baList);
+        if (feedItems) setStatusFeedItems(feedItems);
       } catch {
         // silent background check
       }
@@ -681,19 +704,61 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     setShowColleaguesModal(true);
   };
 
+  const getStatusFeedSignature = useCallback(
+    (item: EmployeeActivityFeedItem) => `${item.id}:${item.badgeLabel}:${item.sortKey}`,
+    []
+  );
+
+  const yesterdayIso = useMemo(
+    () => new Date(Date.parse(`${todayIso}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10),
+    [todayIso]
+  );
+
+  const recentStatusFeedItems = useMemo(
+    () => statusFeedItems.filter((item) => item.isoDate === todayIso || item.isoDate === yesterdayIso),
+    [statusFeedItems, todayIso, yesterdayIso]
+  );
+
+  const markStatusFeedItemsSeen = useCallback(
+    (items: EmployeeActivityFeedItem[]) => {
+      const recentSigs = items
+        .filter((item) => item.isoDate === todayIso || item.isoDate === yesterdayIso)
+        .map(getStatusFeedSignature);
+      if (recentSigs.length === 0) return;
+      setSeenStatusFeedKeys((prev) => {
+        const merged = Array.from(new Set([...prev, ...recentSigs])).slice(-250);
+        try {
+          localStorage.setItem(seenStatusFeedStorageKey, JSON.stringify(merged));
+        } catch {
+          // ignore storage quota errors
+        }
+        return merged;
+      });
+    },
+    [todayIso, yesterdayIso, getStatusFeedSignature, seenStatusFeedStorageKey]
+  );
+
+  const hasUnreadStatusFeed = useMemo(() => {
+    if (recentStatusFeedItems.length === 0) return false;
+    const seenSet = new Set(seenStatusFeedKeys);
+    return recentStatusFeedItems.some((item) => !seenSet.has(getStatusFeedSignature(item)));
+  }, [recentStatusFeedItems, seenStatusFeedKeys, getStatusFeedSignature]);
+
   const openStatusFeedModal = useCallback(async () => {
     setSelectedColleagueProfile(null);
     setShowStatusFeedModal(true);
+    markStatusFeedItemsSeen(statusFeedItems);
     setStatusFeedLoading(true);
     try {
       const items = await getEmployeeActivityFeed();
       setStatusFeedItems(items);
+      markStatusFeedItemsSeen(items);
     } catch (err) {
       setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Gagal memuat status harian pegawai.' });
     } finally {
       setStatusFeedLoading(false);
     }
-  }, []);
+  }, [statusFeedItems, markStatusFeedItemsSeen]);
 
   const markNotificationsByMenus = useCallback(
     (menus: string[]) => {
@@ -2366,8 +2431,17 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                     type="button"
                     onClick={() => void openStatusFeedModal()}
                     title="Status Harian Aktivitas Pegawai"
-                    className="w-full min-h-[54px] sm:min-h-[58px] rounded-2xl bg-[#093275] hover:bg-[#062152] text-white px-1.5 py-1.5 sm:px-2.5 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 shadow-sm transition-colors text-center"
+                    className="relative w-full min-h-[54px] sm:min-h-[58px] rounded-2xl bg-[#093275] hover:bg-[#062152] text-white px-1.5 py-1.5 sm:px-2.5 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 shadow-sm transition-colors text-center"
                   >
+                    {hasUnreadStatusFeed && (
+                      <span
+                        aria-label="Ada notifikasi status baru"
+                        className="absolute top-1.5 right-1.5 flex h-2.5 w-2.5"
+                      >
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
+                        <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-500 ring-2 ring-[#093275]" />
+                      </span>
+                    )}
                     <ActivityIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-300 shrink-0" />
                     <span className="text-[9.5px] sm:text-[11px] font-bold leading-[1.1]">
                       Status
