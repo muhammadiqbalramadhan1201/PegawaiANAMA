@@ -81,6 +81,21 @@ const NumInput: React.FC<{
   />
 );
 
+function parseStartWorkMs(raw?: string): number {
+  const s = String(raw || '').trim();
+  if (!s) return Number.POSITIVE_INFINITY;
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (isoMatch) {
+    return Date.UTC(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3]));
+  }
+  const dmyMatch = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(s);
+  if (dmyMatch) {
+    return Date.UTC(Number(dmyMatch[3]), Number(dmyMatch[2]) - 1, Number(dmyMatch[1]));
+  }
+  const parsed = Date.parse(s);
+  return Number.isFinite(parsed) ? parsed : Number.POSITIVE_INFINITY;
+}
+
 export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
   schoolName,
   schoolLogoUrl,
@@ -491,12 +506,38 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
     });
   }, [drafts, searchQuery, statusFilter, jenisFilter]);
 
+  const staffById = useMemo(() => {
+    const map = new Map<string, StaffProfile>();
+    for (const s of staffList) {
+      map.set(s.id, s);
+    }
+    return map;
+  }, [staffList]);
+
+  const pembayaranDrafts = useMemo(() => {
+    return [...filteredDrafts].sort((a, b) => {
+      const staffA = staffById.get(a.staffId);
+      const staffB = staffById.get(b.staffId);
+      const jenisA = String(staffA?.jenisPegawai || a.waktuKerja || '').toLowerCase();
+      const jenisB = String(staffB?.jenisPegawai || b.waktuKerja || '').toLowerCase();
+      const isFreelanceA = jenisA.includes('freelance') ? 1 : 0;
+      const isFreelanceB = jenisB.includes('freelance') ? 1 : 0;
+      if (isFreelanceA !== isFreelanceB) return isFreelanceA - isFreelanceB;
+
+      const startA = parseStartWorkMs(staffA?.tanggalMulaiBekerja);
+      const startB = parseStartWorkMs(staffB?.tanggalMulaiBekerja);
+      if (startA !== startB) return startA - startB;
+
+      return String(a.nama || '').localeCompare(String(b.nama || ''), 'id');
+    });
+  }, [filteredDrafts, staffById]);
+
   const handleExportCsv = () => {
     if (pembayaranMode) {
       downloadCsvFile(
         `pembayaran_payroll_${tahun}_${String(bulan).padStart(2, '0')}.csv`,
         ['Periode', 'Nama', 'Email', 'H', 'TW', 'Total Gaji', 'Bank', 'No Rekening', 'Status'],
-        filteredDrafts.map((r) => [
+        pembayaranDrafts.map((r) => [
           r.periodeLabel,
           r.nama,
           r.email || '',
@@ -771,7 +812,7 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
               setDownloadingPdf(true);
               try {
                 if (pembayaranMode) {
-                  await downloadPayrollPembayaranPdf(schoolName, bulan, tahun, filteredDrafts, { schoolLogoUrl });
+                  await downloadPayrollPembayaranPdf(schoolName, bulan, tahun, pembayaranDrafts, { schoolLogoUrl });
                 } else {
                   await downloadPayrollRecapPdf(schoolName, bulan, tahun, filteredDrafts, { schoolLogoUrl });
                 }
@@ -862,7 +903,7 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredDrafts.map((r) => {
+              {pembayaranDrafts.map((r) => {
                 const periodeText = r.periodeLabel.toLowerCase().startsWith('mukafaah')
                   ? r.periodeLabel
                   : `Mukafaah ${r.periodeLabel}`;

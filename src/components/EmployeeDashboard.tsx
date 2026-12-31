@@ -2086,28 +2086,18 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                           key={item.key}
                           className="rounded-2xl border-2 border-amber-300 bg-amber-50 p-3.5 space-y-2.5 shadow-sm"
                         >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="flex items-start gap-2.5 min-w-0">
-                              <span className="w-8 h-8 rounded-xl bg-amber-200/90 text-amber-900 flex items-center justify-center shrink-0">
-                                <AlertTriangle className="w-4 h-4" />
-                              </span>
-                              <div className="min-w-0">
-                                <p className="text-xs font-extrabold text-amber-950 leading-snug">
-                                  PERINGATAN: Kirim Berkas {item.kindLabel} ke Grup WhatsApp Ma&apos;had An-Nama&apos;
-                                </p>
-                                <p className="text-[11px] text-amber-900 mt-0.5 leading-snug">
-                                  Pengajuan {item.kindLabel.toLowerCase()} ({item.jenis} · {item.titleDate}) sudah di-ACC. Segera kirimkan pesan &amp; link berkas berikut:
-                                </p>
-                              </div>
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            <span className="w-8 h-8 rounded-xl bg-amber-200/90 text-amber-900 flex items-center justify-center shrink-0">
+                              <AlertTriangle className="w-4 h-4" />
+                            </span>
+                            <div className="min-w-0">
+                              <p className="text-xs font-extrabold text-amber-950 leading-snug">
+                                PERINGATAN: Kirim Berkas {item.kindLabel} ke Grup WhatsApp Ma&apos;had An-Nama&apos;
+                              </p>
+                              <p className="text-[11px] text-amber-900 mt-0.5 leading-snug">
+                                Pengajuan {item.kindLabel.toLowerCase()} ({item.jenis} · {item.titleDate}) sudah di-ACC. Segera kirimkan pesan &amp; link berkas berikut:
+                              </p>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => toggleSentPermitKey(item.key, true)}
-                              title="Tandai sudah dikirim ke grup WhatsApp"
-                              className="px-2 py-1 rounded-lg border border-amber-300 bg-white/80 hover:bg-white text-[10px] font-bold text-amber-900 whitespace-nowrap shrink-0"
-                            >
-                              Sudah Dikirim
-                            </button>
                           </div>
 
                           <div className="rounded-xl border border-amber-200 bg-white px-3 py-2 text-[11px] text-[#1F2937] whitespace-pre-wrap break-all leading-relaxed font-medium select-all">
@@ -2157,6 +2147,15 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                             >
                               <FileText className="w-3.5 h-3.5" />
                               <span>Lihat Berkas</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => toggleSentPermitKey(item.key, true)}
+                              title="Tandai sudah dikirim ke grup WhatsApp"
+                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-sm transition-colors whitespace-nowrap"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                              <span>Sudah Dikirim</span>
                             </button>
                           </div>
                         </div>
