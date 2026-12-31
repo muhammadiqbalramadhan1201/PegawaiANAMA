@@ -2069,41 +2069,17 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                     };
                   });
 
-                const approvedAlerts = [...approvedIzinAlerts, ...approvedCutiAlerts].sort((a, b) =>
-                  a.sortDate.localeCompare(b.sortDate)
-                );
+                const approvedAlerts = [...approvedIzinAlerts, ...approvedCutiAlerts]
+                  .filter((item) => !sentPermitMap[item.key])
+                  .sort((a, b) => a.sortDate.localeCompare(b.sortDate));
 
                 if (approvedAlerts.length === 0) return null;
 
                 return (
                   <div className="space-y-2.5">
                     {approvedAlerts.map((item) => {
-                      const isCollapsed = Boolean(sentPermitMap[item.key]);
                       const waUrl = `https://wa.me/?text=${encodeURIComponent(item.message)}`;
                       const isCopied = copiedPermitKey === item.key;
-
-                      if (isCollapsed) {
-                        return (
-                          <div
-                            key={item.key}
-                            className="rounded-2xl border border-emerald-200 bg-emerald-50/80 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-emerald-950"
-                          >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                              <span className="font-bold truncate">
-                                Berkas {item.kindLabel} ({item.titleDate}) telah disetujui · Sudah ditandai terkirim
-                              </span>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => toggleSentPermitKey(item.key, false)}
-                              className="px-2.5 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-100 font-bold text-[11px] shrink-0"
-                            >
-                              Tampilkan
-                            </button>
-                          </div>
-                        );
-                      }
 
                       return (
                         <div
