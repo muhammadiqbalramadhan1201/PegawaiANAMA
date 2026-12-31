@@ -1,7 +1,8 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -14,6 +15,8 @@ import {
   DEFAULT_CHECKLIST_NEGATIF,
   DEFAULT_CHECKLIST_POSITIF,
   formatColumnRuleSummary,
+  getColumnCheckboxOptions,
+  getColumnSelectOptions,
   getDefaultRequiredForColumnType,
   KONTROL_TABLE_COLUMN_TYPE_OPTIONS,
   type KontrolCustomTableDef,
@@ -39,15 +42,19 @@ function getExcelColumnLetter(idx: number): string {
 interface KontrolTableBuilderProps {
   columns: KontrolTableColumn[];
   rows: KontrolTableRowDef[];
+  staffOptions?: string[];
   onChange: (nextColumns: KontrolTableColumn[], nextRows: KontrolTableRowDef[]) => void;
 }
 
 export const KontrolTableBuilder: React.FC<KontrolTableBuilderProps> = ({
   columns,
   rows,
+  staffOptions = [],
   onChange,
 }) => {
   const cellInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const [bulkSelectColId, setBulkSelectColId] = useState<string | null>(null);
+  const [bulkSelectText, setBulkSelectText] = useState('');
 
   const addColumn = () => {
     const newId = makeTableColumnId(columns.length + 1);
@@ -95,6 +102,16 @@ export const KontrolTableBuilder: React.FC<KontrolTableBuilderProps> = ({
       if (nextType === 'boolean') {
         updated.positifLabel = updated.positifLabel || DEFAULT_CHECKLIST_POSITIF;
         updated.negatifLabel = updated.negatifLabel || DEFAULT_CHECKLIST_NEGATIF;
+      } else if (nextType === 'checkbox') {
+        updated.checkboxOptions =
+          updated.checkboxOptions && updated.checkboxOptions.length > 0
+            ? updated.checkboxOptions
+            : [updated.checkboxLabel || ''];
+      } else if (nextType === 'select') {
+        updated.selectOptions =
+          updated.selectOptions && updated.selectOptions.length > 0
+            ? updated.selectOptions
+            : ['', ''];
       } else if (nextType === 'rating') {
         updated.maxScale = updated.maxScale || 5;
       } else if (nextType === 'linear') {
@@ -275,15 +292,186 @@ export const KontrolTableBuilder: React.FC<KontrolTableBuilderProps> = ({
                         />
                       )}
 
-                      {col.type === 'checkbox' && (
-                        <input
-                          type="text"
-                          value={col.checkboxLabel || ''}
-                          onChange={(e) => updateColumn(cIdx, { checkboxLabel: e.target.value })}
-                          placeholder="Label centang (mis. Selesai)"
-                          className="w-full px-2 py-1 rounded bg-white/95 text-[#1F2937] text-[10px] border border-blue-200"
-                        />
-                      )}
+                      {col.type === 'checkbox' && (() => {
+                        const cbOpts =
+                          col.checkboxOptions && col.checkboxOptions.length > 0
+                            ? col.checkboxOptions
+                            : [col.checkboxLabel || ''];
+                        const setCbOpts = (nextOpts: string[]) => {
+                          const normalized = nextOpts.length > 0 ? nextOpts : [''];
+                          updateColumn(cIdx, {
+                            checkboxOptions: normalized,
+                            checkboxLabel: normalized.length === 1 ? normalized[0] : col.checkboxLabel,
+                          });
+                        };
+                        return (
+                          <div className="space-y-1 bg-white/10 rounded p-1.5 text-[10px]">
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="text-blue-100 font-semibold">
+                                Kotak Centang ({cbOpts.length})
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setCbOpts([...cbOpts, ''])}
+                                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-500/80 hover:bg-emerald-500 text-white font-bold"
+                                title="Tambah kotak centang lagi di kolom ini"
+                              >
+                                <Plus className="w-2.5 h-2.5" />
+                                Pilihan
+                              </button>
+                            </div>
+                            <div className="space-y-1 max-h-28 overflow-y-auto pr-0.5">
+                              {cbOpts.map((opt, oIdx) => (
+                                <div key={oIdx} className="flex items-center gap-1">
+                                  <input
+                                    type="text"
+                                    value={opt}
+                                    onChange={(e) => {
+                                      const next = [...cbOpts];
+                                      next[oIdx] = e.target.value;
+                                      setCbOpts(next);
+                                    }}
+                                    placeholder={
+                                      cbOpts.length === 1
+                                        ? 'Label centang (mis. Selesai)'
+                                        : `Centang ${oIdx + 1}...`
+                                    }
+                                    className="flex-1 min-w-0 px-1.5 py-1 rounded bg-white text-[#1F2937] text-[10px]"
+                                  />
+                                  {cbOpts.length > 1 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setCbOpts(cbOpts.filter((_, i) => i !== oIdx))}
+                                      className="p-0.5 rounded text-rose-200 hover:bg-rose-500/30 shrink-0"
+                                      title="Hapus pilihan centang ini"
+                                    >
+                                      <X className="w-3 h-3" />
+                                    </button>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })()}
+
+                      {col.type === 'select' && (() => {
+                        const selOpts =
+                          col.selectOptions && col.selectOptions.length > 0 ? col.selectOptions : [''];
+                        const isBulkOpen = bulkSelectColId === col.id;
+                        return (
+                          <div className="space-y-1 bg-white/10 rounded p-1.5 text-[10px]">
+                            <div className="flex flex-wrap items-center justify-between gap-1">
+                              <span className="text-blue-100 font-semibold">
+                                Daftar Data ({selOpts.filter((s) => s.trim()).length})
+                              </span>
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => updateColumn(cIdx, { selectOptions: [...selOpts, ''] })}
+                                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-500/80 hover:bg-emerald-500 text-white font-bold"
+                                  title="Tambah item daftar data"
+                                >
+                                  <Plus className="w-2.5 h-2.5" />
+                                  Data
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (isBulkOpen) {
+                                      setBulkSelectColId(null);
+                                    } else {
+                                      setBulkSelectText(selOpts.filter((s) => s.trim()).join('\n'));
+                                      setBulkSelectColId(col.id);
+                                    }
+                                  }}
+                                  className="px-1.5 py-0.5 rounded bg-white/20 hover:bg-white/30 text-white font-semibold"
+                                  title="Paste banyak item sekaligus (1 baris = 1 pilihan)"
+                                >
+                                  {isBulkOpen ? 'Tutup' : 'Banyak'}
+                                </button>
+                                {staffOptions.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const existing = selOpts.map((s) => s.trim()).filter(Boolean);
+                                      const merged = Array.from(new Set([...existing, ...staffOptions]));
+                                      updateColumn(cIdx, { selectOptions: merged });
+                                    }}
+                                    className="px-1.5 py-0.5 rounded bg-amber-400/90 hover:bg-amber-400 text-[#1F2937] font-bold"
+                                    title="Tambahkan seluruh nama pegawai ke daftar pilihan"
+                                  >
+                                    +Pegawai
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                            {isBulkOpen ? (
+                              <div className="space-y-1">
+                                <textarea
+                                  rows={4}
+                                  value={bulkSelectText}
+                                  onChange={(e) => setBulkSelectText(e.target.value)}
+                                  placeholder={'Tulis 1 pilihan per baris\nContoh:\nKelas 7A\nKelas 7B\nLab Komputer'}
+                                  className="w-full px-1.5 py-1 rounded bg-white text-[#1F2937] text-[10px]"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const parsed = Array.from(
+                                      new Set(
+                                        bulkSelectText
+                                          .split(/\r?\n/)
+                                          .map((s) => s.trim())
+                                          .filter(Boolean)
+                                      )
+                                    );
+                                    updateColumn(cIdx, {
+                                      selectOptions: parsed.length > 0 ? parsed : [''],
+                                    });
+                                    setBulkSelectColId(null);
+                                  }}
+                                  className="w-full py-1 rounded bg-emerald-500 hover:bg-emerald-600 text-white font-bold"
+                                >
+                                  Terapkan Daftar ({bulkSelectText.split(/\r?\n/).filter((s) => s.trim()).length} item)
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="space-y-1 max-h-28 overflow-y-auto pr-0.5">
+                                {selOpts.map((opt, oIdx) => (
+                                  <div key={oIdx} className="flex items-center gap-1">
+                                    <input
+                                      type="text"
+                                      value={opt}
+                                      onChange={(e) => {
+                                        const next = [...selOpts];
+                                        next[oIdx] = e.target.value;
+                                        updateColumn(cIdx, { selectOptions: next });
+                                      }}
+                                      placeholder={`Data ${oIdx + 1}...`}
+                                      className="flex-1 min-w-0 px-1.5 py-1 rounded bg-white text-[#1F2937] text-[10px]"
+                                    />
+                                    {selOpts.length > 1 && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          updateColumn(cIdx, {
+                                            selectOptions: selOpts.filter((_, i) => i !== oIdx),
+                                          })
+                                        }
+                                        className="p-0.5 rounded text-rose-200 hover:bg-rose-500/30 shrink-0"
+                                        title="Hapus item daftar ini"
+                                      >
+                                        <X className="w-3 h-3" />
+                                      </button>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
 
                       {col.type === 'boolean' && (
                         <div className="grid grid-cols-2 gap-1">
@@ -442,12 +630,32 @@ export const KontrolTableBuilder: React.FC<KontrolTableBuilderProps> = ({
                         placeholder={`Isi ${col.label} baris ${rIdx + 1}...`}
                         className="w-full px-2 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-medium focus:border-[#093275] outline-none"
                       />
-                    ) : col.type === 'checkbox' ? (
-                      <div className="px-2 py-1.5 rounded-md border border-dashed border-slate-300 bg-slate-50/80 flex items-center justify-center gap-1.5 text-[11px] text-[#4B5563]">
-                        <span className="w-4 h-4 rounded border-2 border-[#093275] bg-white inline-block" />
-                        <span>{col.checkboxLabel || 'Kotak centang'}</span>
-                      </div>
-                    ) : col.type === 'boolean' ? (
+                    ) : col.type === 'checkbox' ? (() => {
+                      const cbOpts = getColumnCheckboxOptions(col);
+                      const labels = cbOpts.length > 0 ? cbOpts : ['Kotak centang'];
+                      return (
+                        <div className="px-2 py-1.5 rounded-md border border-dashed border-slate-300 bg-slate-50/80 flex flex-wrap items-center justify-center gap-1.5 text-[10px] text-[#4B5563]">
+                          {labels.map((lbl, lIdx) => (
+                            <span key={lIdx} className="inline-flex items-center gap-1 bg-white px-1.5 py-0.5 rounded border border-slate-200">
+                              <span className="w-3.5 h-3.5 rounded border-2 border-[#093275] bg-white inline-block shrink-0" />
+                              <span className="truncate max-w-[110px]">{lbl}</span>
+                            </span>
+                          ))}
+                        </div>
+                      );
+                    })() : col.type === 'select' ? (() => {
+                      const selOpts = getColumnSelectOptions(col);
+                      return (
+                        <div className="px-2 py-1.5 rounded-md border border-dashed border-slate-300 bg-slate-50/80 flex items-center justify-between gap-1 text-[10px] text-[#4B5563]">
+                          <span className="truncate font-medium">
+                            {selOpts.length > 0
+                              ? `Pilih (${selOpts.length}): ${selOpts.slice(0, 2).join(', ')}${selOpts.length > 2 ? '...' : ''}`
+                              : '-- Pilih Daftar Data --'}
+                          </span>
+                          <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        </div>
+                      );
+                    })() : col.type === 'boolean' ? (
                       <div className="px-2 py-1 rounded-md border border-dashed border-slate-300 bg-slate-50/80 flex items-center justify-center gap-1 text-[10px] font-semibold">
                         <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
                           {col.positifLabel || DEFAULT_CHECKLIST_POSITIF}
@@ -528,7 +736,7 @@ export const KontrolTableBuilder: React.FC<KontrolTableBuilderProps> = ({
         </table>
       </div>
       <p className="text-[11px] text-[#6B7280]">
-        Kolom <strong>No</strong> di kiri otomatis berurutan. Tambah atau hapus kolom dan baris sesuai kebutuhan, lalu atur tipe setiap kolom (Teks Tetap, Isian Teks, Kotak Centang, Rating, Skala Linear, Kuantitas Angka, Tanggal, Jam). Tekan <strong>Enter</strong> di kolom teks tetap untuk menambah baris baru.
+        Kolom <strong>No</strong> di kiri otomatis berurutan. Tambah atau hapus kolom dan baris sesuai kebutuhan, lalu atur tipe setiap kolom (Teks Tetap, Isian Teks, Kotak Centang bisa lebih dari 1, Pilihan Daftar Data, Rating, Skala Linear, Kuantitas Angka, Tanggal, Jam). Tekan <strong>Enter</strong> di kolom teks tetap untuk menambah baris baru.
       </p>
     </div>
   );
@@ -644,14 +852,94 @@ export const KontrolTableFiller: React.FC<KontrolTableFillerProps> = ({
                   }
 
                   if (col.type === 'checkbox') {
-                    const checked = val === true;
+                    const cbOpts = getColumnCheckboxOptions(col);
+                    if (cbOpts.length > 1) {
+                      const selectedList = Array.isArray(val)
+                        ? val.map((x) => String(x || ''))
+                        : val === true
+                        ? [cbOpts[0]]
+                        : [];
+                      const selectedSet = new Set(selectedList);
+                      if (readOnly) {
+                        const checkedItems = cbOpts.filter((o) => selectedSet.has(o));
+                        return (
+                          <td key={col.id} className="py-2 px-2.5 border border-slate-300">
+                            {checkedItems.length > 0 ? (
+                              <div className="flex flex-wrap gap-1 justify-center">
+                                {checkedItems.map((opt) => (
+                                  <span
+                                    key={opt}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[10px]"
+                                  >
+                                    <Check className="w-3 h-3" />
+                                    {opt}
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              <div className="text-center">
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200 font-semibold text-[11px]">
+                                  Belum
+                                </span>
+                              </div>
+                            )}
+                          </td>
+                        );
+                      }
+                      return (
+                        <td key={col.id} className="py-2 px-2.5 border border-slate-300">
+                          <div className="flex flex-col gap-1 min-w-[130px]">
+                            {cbOpts.map((opt) => {
+                              const isPicked = selectedSet.has(opt);
+                              return (
+                                <button
+                                  key={opt}
+                                  type="button"
+                                  onClick={() => {
+                                    const nextSet = new Set(selectedSet);
+                                    if (isPicked) nextSet.delete(opt);
+                                    else nextSet.add(opt);
+                                    onChange?.(
+                                      rIdx,
+                                      col.id,
+                                      cbOpts.filter((o) => nextSet.has(o))
+                                    );
+                                  }}
+                                  className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border font-bold text-[11px] text-left transition-colors ${
+                                    isPicked
+                                      ? 'bg-emerald-600 text-white border-emerald-600'
+                                      : 'bg-white text-[#374151] border-slate-300 hover:bg-blue-50'
+                                  }`}
+                                >
+                                  <span
+                                    className={`w-3.5 h-3.5 rounded flex items-center justify-center border shrink-0 ${
+                                      isPicked
+                                        ? 'bg-white text-emerald-600 border-white'
+                                        : 'border-slate-400 bg-white'
+                                    }`}
+                                  >
+                                    {isPicked && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                                  </span>
+                                  <span className="truncate">{opt}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </td>
+                      );
+                    }
+
+                    const singleLabel = cbOpts[0] || col.checkboxLabel || '';
+                    const checked =
+                      val === true ||
+                      (Array.isArray(val) && val.map((x) => String(x || '').trim()).filter(Boolean).length > 0);
                     if (readOnly) {
                       return (
                         <td key={col.id} className="py-2 px-3 border border-slate-300 text-center">
                           {checked ? (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[11px]">
                               <Check className="w-3 h-3" />
-                              {col.checkboxLabel || 'Tercentang'}
+                              {singleLabel || 'Tercentang'}
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200 font-semibold text-[11px]">
@@ -679,8 +967,44 @@ export const KontrolTableFiller: React.FC<KontrolTableFillerProps> = ({
                           >
                             {checked && <Check className="w-3 h-3 stroke-[3]" />}
                           </span>
-                          {col.checkboxLabel && <span>{col.checkboxLabel}</span>}
+                          {singleLabel && <span>{singleLabel}</span>}
                         </button>
+                      </td>
+                    );
+                  }
+
+                  if (col.type === 'select') {
+                    const opts = getColumnSelectOptions(col);
+                    const strVal = String(val ?? '').trim();
+                    if (readOnly) {
+                      return (
+                        <td key={col.id} className="py-2 px-3 border border-slate-300 text-center">
+                          {strVal ? (
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-blue-50 text-[#093275] border border-blue-200 font-bold text-[11px]">
+                              {strVal}
+                            </span>
+                          ) : (
+                            <span className="text-[#9CA3AF]">-</span>
+                          )}
+                        </td>
+                      );
+                    }
+                    const hasOrphanVal = Boolean(strVal) && !opts.includes(strVal);
+                    return (
+                      <td key={col.id} className="py-2 px-2 border border-slate-300">
+                        <select
+                          value={strVal}
+                          onChange={(e) => onChange?.(rIdx, col.id, e.target.value)}
+                          className="w-full min-w-[140px] px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-medium focus:border-[#093275] outline-none"
+                        >
+                          <option value="">{col.placeholder || '-- Pilih Daftar Data --'}</option>
+                          {hasOrphanVal && <option value={strVal}>{strVal}</option>}
+                          {opts.map((opt) => (
+                            <option key={opt} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                        </select>
                       </td>
                     );
                   }

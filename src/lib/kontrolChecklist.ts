@@ -8,6 +8,7 @@ export type KontrolTableColumnType =
   | 'text'
   | 'checkbox'
   | 'boolean'
+  | 'select'
   | 'rating'
   | 'linear'
   | 'quantity'
@@ -22,6 +23,8 @@ export interface KontrolTableColumn {
   positifLabel?: string;
   negatifLabel?: string;
   checkboxLabel?: string;
+  checkboxOptions?: string[];
+  selectOptions?: string[];
   minScale?: number;
   maxScale?: number;
   minLabel?: string;
@@ -31,7 +34,7 @@ export interface KontrolTableColumn {
   placeholder?: string;
 }
 
-export type KontrolTableCellValue = string | number | boolean | null;
+export type KontrolTableCellValue = string | string[] | number | boolean | null;
 
 export interface KontrolTableRowDef {
   id: string;
@@ -50,8 +53,9 @@ export const KONTROL_TABLE_COLUMN_TYPE_OPTIONS: Array<{
 }> = [
   { value: 'label', label: 'Teks Tetap (Diisi Admin)', shortLabel: 'Teks Tetap' },
   { value: 'text', label: 'Isian Teks (Diisi Pegawai)', shortLabel: 'Isian Teks' },
-  { value: 'checkbox', label: 'Ceklist Kotak Centang', shortLabel: 'Kotak Centang' },
+  { value: 'checkbox', label: 'Ceklist Kotak Centang (Bisa > 1)', shortLabel: 'Kotak Centang' },
   { value: 'boolean', label: 'Pilihan 2 Opsi (Ya / Tidak)', shortLabel: '2 Opsi' },
+  { value: 'select', label: 'Pilihan Daftar Data (Dropdown)', shortLabel: 'Daftar Data' },
   { value: 'rating', label: 'Rating (Bintang)', shortLabel: 'Rating' },
   { value: 'linear', label: 'Skala Linear (1–5 / 1–10)', shortLabel: 'Skala Linear' },
   { value: 'quantity', label: 'Kuantitas / Angka', shortLabel: 'Angka' },
@@ -86,12 +90,38 @@ const VALID_COLUMN_TYPES = new Set<KontrolTableColumnType>([
   'text',
   'checkbox',
   'boolean',
+  'select',
   'rating',
   'linear',
   'quantity',
   'date',
   'time',
 ]);
+
+function cleanOptionList(rawList: unknown, maxItems = 100, maxLen = 150): string[] {
+  if (!Array.isArray(rawList)) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const item of rawList) {
+    const val = String(item ?? '').trim().slice(0, maxLen);
+    if (!val || seen.has(val)) continue;
+    seen.add(val);
+    out.push(val);
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+
+export function getColumnCheckboxOptions(col: KontrolTableColumn): string[] {
+  const fromArr = cleanOptionList(col.checkboxOptions, 50, 120);
+  if (fromArr.length > 0) return fromArr;
+  const single = String(col.checkboxLabel || '').trim();
+  return single ? [single] : [];
+}
+
+export function getColumnSelectOptions(col: KontrolTableColumn): string[] {
+  return cleanOptionList(col.selectOptions, 200, 150);
+}
 
 export function makeTableColumnId(seed?: number): string {
   const rand = Math.random().toString(36).slice(2, 7);
@@ -125,7 +155,17 @@ export function sanitizeTableColumn(raw: Partial<KontrolTableColumn>, fallbackId
     col.positifLabel = String(raw.positifLabel || DEFAULT_CHECKLIST_POSITIF).trim() || DEFAULT_CHECKLIST_POSITIF;
     col.negatifLabel = String(raw.negatifLabel || DEFAULT_CHECKLIST_NEGATIF).trim() || DEFAULT_CHECKLIST_NEGATIF;
   } else if (type === 'checkbox') {
-    col.checkboxLabel = String(raw.checkboxLabel || '').trim();
+    const cleanOpts = cleanOptionList(raw.checkboxOptions, 50, 120);
+    const single = String(raw.checkboxLabel || '').trim();
+    if (cleanOpts.length > 0) {
+      col.checkboxOptions = cleanOpts;
+      col.checkboxLabel = cleanOpts.length === 1 ? cleanOpts[0] : single;
+    } else {
+      col.checkboxLabel = single;
+    }
+  } else if (type === 'select') {
+    col.selectOptions = cleanOptionList(raw.selectOptions, 200, 150);
+    col.placeholder = String(raw.placeholder || '').trim();
   } else if (type === 'rating') {
     const maxScale = Math.max(3, Math.min(10, Math.round(Number(raw.maxScale) || 5)));
     col.maxScale = maxScale;
@@ -193,7 +233,9 @@ export function serializeTableRowResponse(cells: Record<string, KontrolTableCell
   const clean: Record<string, KontrolTableCellValue> = {};
   for (const [k, v] of Object.entries(cells || {})) {
     if (v === undefined) continue;
-    if (typeof v === 'string') {
+    if (Array.isArray(v)) {
+      clean[k] = v.map((item) => String(item ?? '').trim().slice(0, 150)).filter(Boolean);
+    } else if (typeof v === 'string') {
       clean[k] = v.slice(0, 500);
     } else {
       clean[k] = v;
@@ -222,10 +264,19 @@ export function formatColumnRuleSummary(col: KontrolTableColumn): string {
       return 'Teks tetap (Admin)';
     case 'text':
       return 'Isian teks';
-    case 'checkbox':
-      return col.checkboxLabel ? `Centang (${col.checkboxLabel})` : 'Kotak centang';
+    case 'checkbox': {
+      const opts = getColumnCheckboxOptions(col);
+      if (opts.length > 1) {
+        return `Kotak centang (${opts.length} pilihan)`;
+      }
+      return opts[0] ? `Centang (${opts[0]})` : 'Kotak centang';
+    }
     case 'boolean':
       return `${col.positifLabel || DEFAULT_CHECKLIST_POSITIF} | ${col.negatifLabel || DEFAULT_CHECKLIST_NEGATIF}`;
+    case 'select': {
+      const opts = getColumnSelectOptions(col);
+      return opts.length > 0 ? `Daftar data (${opts.length} pilihan)` : 'Pilihan daftar data';
+    }
     case 'rating':
       return `Rating 1–${col.maxScale || 5} bintang`;
     case 'linear': {
@@ -256,7 +307,14 @@ export function formatTableCellSummary(
     return String(adminPresetText || '').trim() || '-';
   }
   if (col.type === 'checkbox') {
-    if (rawVal === true) return col.checkboxLabel ? `✓ ${col.checkboxLabel}` : '✓ Tercentang';
+    if (Array.isArray(rawVal)) {
+      const picked = rawVal.map((x) => String(x || '').trim()).filter(Boolean);
+      return picked.length > 0 ? picked.map((x) => `✓ ${x}`).join(', ') : 'Belum dicentang';
+    }
+    if (rawVal === true) {
+      const opts = getColumnCheckboxOptions(col);
+      return opts[0] ? `✓ ${opts[0]}` : '✓ Tercentang';
+    }
     return 'Belum dicentang';
   }
   if (col.type === 'boolean') {
@@ -571,7 +629,11 @@ export function computeKontrolCompletion(
       let rowRatioSum = 0;
       for (const col of activeCols) {
         const val = cells[col.id];
-        if (col.type === 'checkbox' || col.type === 'boolean') {
+        if (col.type === 'checkbox') {
+          const isChecked =
+            val === true || (Array.isArray(val) && val.map((x) => String(x || '').trim()).filter(Boolean).length > 0);
+          rowRatioSum += isChecked ? 1 : 0;
+        } else if (col.type === 'boolean') {
           rowRatioSum += val === true ? 1 : 0;
         } else if (col.type === 'rating') {
           const maxScale = col.maxScale || 5;

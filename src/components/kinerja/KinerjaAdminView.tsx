@@ -85,6 +85,7 @@ import {
   DEFAULT_CHECKLIST_NEGATIF,
   DEFAULT_CHECKLIST_POSITIF,
   extractInlineHttpUrl,
+  getColumnSelectOptions,
   getTemplateKpiIds,
   type KontrolChecklistMode,
   type KontrolSubItem,
@@ -496,6 +497,18 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
               })
             )
             .filter(Boolean);
+    if (tplModal.templateMode === 'table') {
+      const emptySelectCol = tplModal.tableColumns.find(
+        (col) => col.type === 'select' && getColumnSelectOptions(col).length === 0
+      );
+      if (emptySelectCol) {
+        onFeedback(
+          'err',
+          `Kolom "${emptySelectCol.label || 'Daftar Data'}" minimal harus memiliki 1 item pilihan daftar data.`
+        );
+        return;
+      }
+    }
     if (checklist.length === 0) {
       onFeedback(
         'err',
@@ -2831,6 +2844,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                   <KontrolTableBuilder
                     columns={tplModal.tableColumns}
                     rows={tplModal.tableRows}
+                    staffOptions={activeStaff.map((s) => s.namaLengkap).filter(Boolean).sort((a, b) => a.localeCompare(b, 'id'))}
                     onChange={(nextColumns, nextRows) =>
                       setTplModal({ ...tplModal, tableColumns: nextColumns, tableRows: nextRows })
                     }
