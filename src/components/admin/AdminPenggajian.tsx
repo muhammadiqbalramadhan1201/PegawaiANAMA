@@ -536,13 +536,11 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
     if (pembayaranMode) {
       downloadCsvFile(
         `pembayaran_payroll_${tahun}_${String(bulan).padStart(2, '0')}.csv`,
-        ['Periode', 'Nama', 'Email', 'H', 'TW', 'Total Gaji', 'Bank', 'No Rekening', 'Status'],
+        ['Periode', 'Nama', 'Email', 'Total Gaji', 'Bank', 'No Rekening', 'Status'],
         pembayaranDrafts.map((r) => [
           r.periodeLabel,
           r.nama,
           r.email || '',
-          r.jumlahHadir ?? 0,
-          r.jumlahTepatWaktu ?? 0,
           r.totalMukafaah,
           r.namaBank || '',
           r.noRekening || '',
@@ -896,8 +894,6 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
                 <th className="py-3 px-3">Periode</th>
                 <th className="py-3 px-3">Nama</th>
                 <th className="py-3 px-3">Email</th>
-                <th className="py-3 px-3 text-right">H</th>
-                <th className="py-3 px-3 text-right">TW</th>
                 <th className="py-3 px-3 text-right">Total gaji</th>
                 <th className="py-3 px-3">Rekening</th>
               </tr>
@@ -913,8 +909,6 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
                     <td className="py-2.5 px-3 font-medium text-[#1F2937]">{periodeText}</td>
                     <td className="py-2.5 px-3 font-bold text-[#1F2937]">{r.nama}</td>
                     <td className="py-2.5 px-3 text-[#6B7280]">{r.email || '-'}</td>
-                    <td className="py-2.5 px-3 text-right font-mono-tabular">{r.jumlahHadir ?? 0}</td>
-                    <td className="py-2.5 px-3 text-right font-mono-tabular">{r.jumlahTepatWaktu ?? 0}</td>
                     <td className="py-2.5 px-3 text-right font-bold font-mono-tabular text-[#093275]">
                       {formatRupiah(r.totalMukafaah)}
                     </td>
@@ -928,8 +922,6 @@ export const AdminPenggajian: React.FC<AdminPenggajianProps> = ({
                 <td colSpan={3} className="py-3 px-3">
                   TOTAL ({summaryTotals.totalPegawai} Pegawai)
                 </td>
-                <td className="py-3 px-3 text-right font-mono-tabular">{summaryTotals.totalH}</td>
-                <td className="py-3 px-3 text-right font-mono-tabular">{summaryTotals.totalTw}</td>
                 <td className="py-3 px-3 text-right font-mono-tabular text-[#093275]">
                   {formatRupiah(summaryTotals.totalMukafaah)}
                 </td>

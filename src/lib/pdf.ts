@@ -915,7 +915,7 @@ export async function downloadPayrollPembayaranPdf(
 
   autoTable(doc, {
     startY: 34,
-    head: [['Periode', 'Nama', 'Email', 'H', 'TW', 'Total gaji', 'Rekening']],
+    head: [['Periode', 'Nama', 'Email', 'Total gaji', 'Rekening']],
     body: rows.map((r) => {
       const periodeStr = r.periodeLabel.toLowerCase().startsWith('mukafaah')
         ? r.periodeLabel
@@ -925,8 +925,6 @@ export async function downloadPayrollPembayaranPdf(
         periodeStr,
         r.nama,
         r.email || '-',
-        String(r.jumlahHadir ?? 0),
-        String(r.jumlahTepatWaktu ?? 0),
         formatRupiah(r.totalMukafaah),
         rekeningStr,
       ];
@@ -934,9 +932,7 @@ export async function downloadPayrollPembayaranPdf(
     styles: { fontSize: 8.5, cellPadding: 2 },
     headStyles: { fillColor: [10, 58, 130], textColor: 255 },
     columnStyles: {
-      3: { halign: 'right' },
-      4: { halign: 'right' },
-      5: { halign: 'right', fontStyle: 'bold' },
+      3: { halign: 'right', fontStyle: 'bold' },
     },
     margin: { left: 10, right: 10 },
   });
