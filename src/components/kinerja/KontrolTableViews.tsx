@@ -469,6 +469,15 @@ export const KontrolTableBuilder: React.FC<KontrolTableBuilderProps> = ({
                                 ))}
                               </div>
                             )}
+                            <label className="inline-flex items-center gap-1.5 text-[10px] text-blue-100 cursor-pointer pt-0.5 border-t border-white/15 w-full">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(col.selectMultiple)}
+                                onChange={(e) => updateColumn(cIdx, { selectMultiple: e.target.checked })}
+                                className="accent-emerald-400"
+                              />
+                              <span>Boleh pilih lebih dari 1</span>
+                            </label>
                           </div>
                         );
                       })()}
@@ -649,7 +658,9 @@ export const KontrolTableBuilder: React.FC<KontrolTableBuilderProps> = ({
                         <div className="px-2 py-1.5 rounded-md border border-dashed border-slate-300 bg-slate-50/80 flex items-center justify-between gap-1 text-[10px] text-[#4B5563]">
                           <span className="truncate font-medium">
                             {selOpts.length > 0
-                              ? `Pilih (${selOpts.length}): ${selOpts.slice(0, 2).join(', ')}${selOpts.length > 2 ? '...' : ''}`
+                              ? `Pilih${col.selectMultiple ? ' >1' : ''} (${selOpts.length}): ${selOpts.slice(0, 2).join(', ')}${selOpts.length > 2 ? '...' : ''}`
+                              : col.selectMultiple
+                              ? '-- Pilih >1 Daftar Data --'
                               : '-- Pilih Daftar Data --'}
                           </span>
                           <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -806,6 +817,9 @@ export const KontrolTableFiller: React.FC<KontrolTableFillerProps> = ({
   readOnly = false,
   onChange,
 }) => {
+  const [openMultiSelectKey, setOpenMultiSelectKey] = useState<string | null>(null);
+  const [multiSelectSearch, setMultiSelectSearch] = useState('');
+
   return (
     <div className="border border-slate-300 rounded-xl overflow-x-auto bg-white">
       <table className="w-full min-w-[600px] border-collapse text-xs text-left">
@@ -975,7 +989,183 @@ export const KontrolTableFiller: React.FC<KontrolTableFillerProps> = ({
 
                   if (col.type === 'select') {
                     const opts = getColumnSelectOptions(col);
-                    const strVal = String(val ?? '').trim();
+                    if (col.selectMultiple) {
+                      const selectedList = Array.isArray(val)
+                        ? val.map((x) => String(x || '').trim()).filter(Boolean)
+                        : typeof val === 'string' && val.trim()
+                        ? [val.trim()]
+                        : [];
+                      const selectedSet = new Set(selectedList);
+                      const cellKey = `${rIdx}_${col.id}`;
+                      const isOpen = openMultiSelectKey === cellKey;
+                      const allChoices = Array.from(new Set([...opts, ...selectedList]));
+                      const q = isOpen ? multiSelectSearch.trim().toLowerCase() : '';
+                      const visibleChoices = q
+                        ? allChoices.filter((o) => o.toLowerCase().includes(q))
+                        : allChoices;
+
+                      if (readOnly) {
+                        return (
+                          <td key={col.id} className="py-2 px-2.5 border border-slate-300">
+                            {selectedList.length > 0 ? (
+                              <div className="flex flex-wrap gap-1 justify-center">
+                                {selectedList.map((item) => (
+                                  <span
+                                    key={item}
+                                    className="inline-flex items-center px-2 py-0.5 rounded-md bg-blue-50 text-[#093275] border border-blue-200 font-bold text-[10px]"
+                                  >
+                                    {item}
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              <div className="text-center text-[#9CA3AF]">-</div>
+                            )}
+                          </td>
+                        );
+                      }
+
+                      return (
+                        <td key={col.id} className="py-2 px-2 border border-slate-300 align-top">
+                          <div className="space-y-1.5 min-w-[165px]">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (isOpen) {
+                                  setOpenMultiSelectKey(null);
+                                  setMultiSelectSearch('');
+                                } else {
+                                  setOpenMultiSelectKey(cellKey);
+                                  setMultiSelectSearch('');
+                                }
+                              }}
+                              className={`w-full px-2 py-1.5 rounded-lg border bg-white text-[11px] font-medium flex items-center justify-between gap-1.5 text-left transition-colors ${
+                                isOpen
+                                  ? 'border-[#093275] ring-1 ring-[#093275]/20'
+                                  : 'border-slate-300 hover:border-[#093275]'
+                              }`}
+                            >
+                              <span className="truncate text-[#1F2937]">
+                                {selectedList.length > 0
+                                  ? `${selectedList.length} dipilih`
+                                  : col.placeholder || '-- Pilih Daftar Data --'}
+                              </span>
+                              <ChevronDown
+                                className={`w-3.5 h-3.5 text-slate-500 shrink-0 transition-transform ${
+                                  isOpen ? 'rotate-180 text-[#093275]' : ''
+                                }`}
+                              />
+                            </button>
+
+                            {selectedList.length > 0 && (
+                              <div className="flex flex-wrap gap-1">
+                                {selectedList.map((item) => (
+                                  <span
+                                    key={item}
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-blue-50 text-[#093275] border border-blue-200 text-[10px] font-bold"
+                                  >
+                                    <span className="truncate max-w-[130px]">{item}</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const next = selectedList.filter((x) => x !== item);
+                                        onChange?.(rIdx, col.id, next);
+                                      }}
+                                      className="text-[#093275]/70 hover:text-rose-600 shrink-0"
+                                      title={`Hapus ${item}`}
+                                    >
+                                      <X className="w-2.5 h-2.5" />
+                                    </button>
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+
+                            {isOpen && (
+                              <div className="rounded-lg border border-blue-200 bg-slate-50 p-1.5 space-y-1.5 shadow-sm">
+                                {allChoices.length > 5 && (
+                                  <input
+                                    type="text"
+                                    value={multiSelectSearch}
+                                    onChange={(e) => setMultiSelectSearch(e.target.value)}
+                                    placeholder="Cari pilihan..."
+                                    className="w-full px-2 py-1 rounded border border-slate-300 bg-white text-[10px] focus:border-[#093275] outline-none"
+                                  />
+                                )}
+                                <div className="max-h-36 overflow-y-auto space-y-1 pr-0.5">
+                                  {visibleChoices.length === 0 ? (
+                                    <p className="text-[10px] text-[#6B7280] text-center py-1">
+                                      Tidak ada pilihan yang cocok
+                                    </p>
+                                  ) : (
+                                    visibleChoices.map((opt) => {
+                                      const isPicked = selectedSet.has(opt);
+                                      return (
+                                        <button
+                                          key={opt}
+                                          type="button"
+                                          onClick={() => {
+                                            const nextSet = new Set(selectedSet);
+                                            if (isPicked) nextSet.delete(opt);
+                                            else nextSet.add(opt);
+                                            onChange?.(
+                                              rIdx,
+                                              col.id,
+                                              allChoices.filter((o) => nextSet.has(o))
+                                            );
+                                          }}
+                                          className={`w-full inline-flex items-center gap-1.5 px-2 py-1 rounded border text-[10px] font-semibold text-left transition-colors ${
+                                            isPicked
+                                              ? 'bg-[#093275] text-white border-[#093275]'
+                                              : 'bg-white text-[#374151] border-slate-200 hover:bg-blue-50'
+                                          }`}
+                                        >
+                                          <span
+                                            className={`w-3.5 h-3.5 rounded flex items-center justify-center border shrink-0 ${
+                                              isPicked
+                                                ? 'bg-white text-[#093275] border-white'
+                                                : 'border-slate-400 bg-white'
+                                            }`}
+                                          >
+                                            {isPicked && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                                          </span>
+                                          <span className="truncate">{opt}</span>
+                                        </button>
+                                      );
+                                    })
+                                  )}
+                                </div>
+                                <div className="flex items-center justify-between gap-1 pt-0.5 border-t border-slate-200">
+                                  {selectedList.length > 0 ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => onChange?.(rIdx, col.id, [])}
+                                      className="text-[10px] font-semibold text-rose-600 hover:underline px-1"
+                                    >
+                                      Kosongkan
+                                    </button>
+                                  ) : (
+                                    <span />
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenMultiSelectKey(null);
+                                      setMultiSelectSearch('');
+                                    }}
+                                    className="px-2 py-0.5 rounded bg-[#093275] text-white text-[10px] font-bold"
+                                  >
+                                    Selesai
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </td>
+                      );
+                    }
+
+                    const strVal = Array.isArray(val) ? String(val[0] ?? '').trim() : String(val ?? '').trim();
                     if (readOnly) {
                       return (
                         <td key={col.id} className="py-2 px-3 border border-slate-300 text-center">

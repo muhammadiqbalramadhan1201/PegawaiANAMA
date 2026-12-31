@@ -25,6 +25,7 @@ export interface KontrolTableColumn {
   checkboxLabel?: string;
   checkboxOptions?: string[];
   selectOptions?: string[];
+  selectMultiple?: boolean;
   minScale?: number;
   maxScale?: number;
   minLabel?: string;
@@ -165,6 +166,7 @@ export function sanitizeTableColumn(raw: Partial<KontrolTableColumn>, fallbackId
     }
   } else if (type === 'select') {
     col.selectOptions = cleanOptionList(raw.selectOptions, 200, 150);
+    if (raw.selectMultiple) col.selectMultiple = true;
     col.placeholder = String(raw.placeholder || '').trim();
   } else if (type === 'rating') {
     const maxScale = Math.max(3, Math.min(10, Math.round(Number(raw.maxScale) || 5)));
@@ -275,6 +277,9 @@ export function formatColumnRuleSummary(col: KontrolTableColumn): string {
       return `${col.positifLabel || DEFAULT_CHECKLIST_POSITIF} | ${col.negatifLabel || DEFAULT_CHECKLIST_NEGATIF}`;
     case 'select': {
       const opts = getColumnSelectOptions(col);
+      if (col.selectMultiple) {
+        return opts.length > 0 ? `Daftar data (${opts.length} pilihan, bisa > 1)` : 'Pilihan daftar data (bisa > 1)';
+      }
       return opts.length > 0 ? `Daftar data (${opts.length} pilihan)` : 'Pilihan daftar data';
     }
     case 'rating':
@@ -340,6 +345,13 @@ export function formatTableCellSummary(
     const maxQ = Number(col.maxQuantity || 0);
     const unit = col.satuan ? ` ${col.satuan}` : '';
     return maxQ > 0 ? `${n}/${maxQ}${unit}` : `${n}${unit}`;
+  }
+  if (col.type === 'select') {
+    if (Array.isArray(rawVal)) {
+      const picked = rawVal.map((x) => String(x || '').trim()).filter(Boolean);
+      return picked.length > 0 ? picked.join(', ') : '-';
+    }
+    return String(rawVal ?? '').trim() || '-';
   }
   const s = String(rawVal ?? '').trim();
   return s || '-';
@@ -654,6 +666,11 @@ export function computeKontrolCompletion(
           } else {
             rowRatioSum += 1;
           }
+        } else if (col.type === 'select') {
+          const hasPick = Array.isArray(val)
+            ? val.map((x) => String(x || '').trim()).filter(Boolean).length > 0
+            : String(val ?? '').trim() !== '';
+          rowRatioSum += hasPick ? 1 : 0;
         } else {
           rowRatioSum += String(val ?? '').trim() !== '' ? 1 : 0;
         }
