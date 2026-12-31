@@ -31,6 +31,7 @@ import {
 import {
   formatColumnRuleSummary,
   formatTableCellSummary,
+  getTemplateKpiIds,
   parseKontrolChecklistItem,
   parseKontrolTemplateChecklist,
   parseTableRowResponse,
@@ -2351,10 +2352,12 @@ export async function downloadKpiPegawaiPdf(params: {
   } else {
     const tplsByKpiId = new Map<string, string[]>();
     for (const tpl of params.kontrolTemplates || []) {
-      if (!tpl.kpiId) continue;
-      const arr = tplsByKpiId.get(tpl.kpiId) || [];
-      arr.push(tpl.nama);
-      tplsByKpiId.set(tpl.kpiId, arr);
+      const kpiIds = getTemplateKpiIds(tpl);
+      for (const kid of kpiIds) {
+        const arr = tplsByKpiId.get(kid) || [];
+        if (!arr.includes(tpl.nama)) arr.push(tpl.nama);
+        tplsByKpiId.set(kid, arr);
+      }
     }
 
     autoTable(doc, {
@@ -2514,6 +2517,7 @@ export async function downloadKontrolKerjaDetailPdf(params: {
   template: KontrolKerjaTemplate;
   staffList?: Array<{ id: string; namaLengkap: string; jabatan?: string; niy?: string }>;
   linkedKpi?: KpiRecord | null;
+  linkedKpis?: KpiRecord[];
   log?: KontrolKerjaLog | null;
   logsInMonth?: KontrolKerjaLog[];
   monthLabel?: string;
@@ -2526,18 +2530,67 @@ export async function downloadKontrolKerjaDetailPdf(params: {
   const tpl = params.template;
   const log = params.log || null;
 
-  const kpiName = params.linkedKpi?.namaKpi || tpl.kpiNama || '';
-  const kpiNomor = params.linkedKpi?.nomorKpi ?? tpl.kpiNomor;
-  const kpiLabel = kpiName ? formatKpiLabel(kpiName, kpiNomor) : 'Belum terhubung dengan KPI';
-  const kpiMetaParts = [
-    params.linkedKpi?.periodePenilaian || tpl.kpiPeriode ? `Periode ${params.linkedKpi?.periodePenilaian || tpl.kpiPeriode}` : '',
-    params.linkedKpi?.targetNilai || tpl.kpiTarget !== undefined
-      ? `Target ${params.linkedKpi ? params.linkedKpi.targetNilai : tpl.kpiTarget} ${params.linkedKpi?.satuanTarget || tpl.kpiSatuanTarget || ''}`.trim()
-      : '',
-    params.linkedKpi?.staffNama || tpl.kpiStaffNama ? `KPI Pegawai: ${params.linkedKpi?.staffNama || tpl.kpiStaffNama}` : '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  const extraKpis = params.linkedKpis || [];
+  const logMatchedKpi = log?.staffId
+    ? extraKpis.find((k) => k.staffId === log.staffId) ||
+      (params.linkedKpi?.staffId === log.staffId ? params.linkedKpi : null)
+    : null;
+  const logMatchedMeta = log?.staffId
+    ? (tpl.kpiMetaList || []).find((m) => m.staffId === log.staffId)
+    : undefined;
+
+  let kpiFieldValue = 'Belum terhubung dengan KPI';
+  if (log) {
+    const kpiName = logMatchedKpi?.namaKpi || logMatchedMeta?.namaKpi || params.linkedKpi?.namaKpi || tpl.kpiNama || '';
+    const kpiNomor = logMatchedKpi?.nomorKpi ?? logMatchedMeta?.nomorKpi ?? params.linkedKpi?.nomorKpi ?? tpl.kpiNomor;
+    const kpiLabel = kpiName ? formatKpiLabel(kpiName, kpiNomor) : '';
+    const kpiPeriode = logMatchedKpi?.periodePenilaian || logMatchedMeta?.periodePenilaian || params.linkedKpi?.periodePenilaian || tpl.kpiPeriode;
+    const kpiTarget = logMatchedKpi ? logMatchedKpi.targetNilai : logMatchedMeta ? logMatchedMeta.targetNilai : params.linkedKpi ? params.linkedKpi.targetNilai : tpl.kpiTarget;
+    const kpiSatuan = logMatchedKpi?.satuanTarget || logMatchedMeta?.satuanTarget || params.linkedKpi?.satuanTarget || tpl.kpiSatuanTarget || '';
+    const kpiStaffNama = logMatchedKpi?.staffNama || logMatchedMeta?.staffNama || params.linkedKpi?.staffNama || tpl.kpiStaffNama;
+    const kpiMetaParts = [
+      kpiPeriode ? `Periode ${kpiPeriode}` : '',
+      kpiTarget !== undefined ? `Target ${kpiTarget} ${kpiSatuan}`.trim() : '',
+      kpiStaffNama ? `KPI Pegawai: ${kpiStaffNama}` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    if (kpiLabel) {
+      kpiFieldValue = kpiMetaParts ? `${kpiLabel}\n(${kpiMetaParts})` : kpiLabel;
+    }
+  } else {
+    const kpiIds = getTemplateKpiIds(tpl);
+    const lines = kpiIds
+      .map((kid) => {
+        const live = extraKpis.find((k) => k.id === kid) || (params.linkedKpi?.id === kid ? params.linkedKpi : undefined);
+        const meta = (tpl.kpiMetaList || []).find((m) => m.id === kid);
+        const name = live?.namaKpi || meta?.namaKpi || (kid === tpl.kpiId ? tpl.kpiNama : '') || '';
+        if (!name) return '';
+        const nomor = live?.nomorKpi ?? meta?.nomorKpi ?? (kid === tpl.kpiId ? tpl.kpiNomor : undefined);
+        const lbl = formatKpiLabel(name, nomor);
+        const parts = [
+          live?.periodePenilaian || meta?.periodePenilaian || (kid === tpl.kpiId ? tpl.kpiPeriode : '')
+            ? `Periode ${live?.periodePenilaian || meta?.periodePenilaian || tpl.kpiPeriode}`
+            : '',
+          (live?.targetNilai ?? meta?.targetNilai ?? (kid === tpl.kpiId ? tpl.kpiTarget : undefined)) !== undefined
+            ? `Target ${live ? live.targetNilai : meta ? meta.targetNilai : tpl.kpiTarget} ${live?.satuanTarget || meta?.satuanTarget || tpl.kpiSatuanTarget || ''}`.trim()
+            : '',
+          live?.staffNama || meta?.staffNama || (kid === tpl.kpiId ? tpl.kpiStaffNama : '')
+            ? `KPI Pegawai: ${live?.staffNama || meta?.staffNama || tpl.kpiStaffNama}`
+            : '',
+        ]
+          .filter(Boolean)
+          .join(' · ');
+        return parts ? `${lbl} (${parts})` : lbl;
+      })
+      .filter(Boolean);
+    if (lines.length > 0) {
+      kpiFieldValue = lines.join('\n');
+    } else if (params.linkedKpi?.namaKpi || tpl.kpiNama) {
+      const kpiLabel = formatKpiLabel(params.linkedKpi?.namaKpi || tpl.kpiNama || '', params.linkedKpi?.nomorKpi ?? tpl.kpiNomor);
+      kpiFieldValue = kpiLabel;
+    }
+  }
 
   // Top Header Banner
   doc.setFillColor(9, 50, 117);
@@ -2563,7 +2616,7 @@ export async function downloadKontrolKerjaDetailPdf(params: {
   const metaBody: string[][] = [
     ['Nama Kontrol Kerja', tpl.nama],
     ['Jadwal & Jam', `${formatKontrolScheduleSummary(tpl)} · Pukul ${tpl.jamMulai}–${tpl.jamAkhir} WIB`],
-    ['Terhubung dengan KPI', kpiMetaParts ? `${kpiLabel}\n(${kpiMetaParts})` : kpiLabel],
+    ['Terhubung dengan KPI', kpiFieldValue],
     [
       'Ketentuan Form',
       `Status: ${tpl.statusAktif} · ${tpl.wajibCatatan ? 'Wajib Catatan' : 'Catatan Opsional'} · ${tpl.wajibDokumentasi ? 'Wajib Dokumentasi' : 'Dokumentasi Opsional'}`,
@@ -2832,7 +2885,7 @@ export async function downloadKontrolKerjaDetailPdf(params: {
 
 export async function downloadKontrolKerjaRekapPdf(params: {
   schoolName: string;
-  staff: { namaLengkap: string; jabatan?: string; jenisPegawai?: string; niy?: string };
+  staff: { id?: string; namaLengkap: string; jabatan?: string; jenisPegawai?: string; niy?: string };
   periodLabel: string;
   templates: KontrolKerjaTemplate[];
   logs: KontrolKerjaLog[];
@@ -2848,10 +2901,18 @@ export async function downloadKontrolKerjaRekapPdf(params: {
   const kpiById = new Map((params.kpis || []).map((k) => [k.id, k]));
   const tplById = new Map(params.templates.map((t) => [t.id, t]));
   const getTplKpiLabel = (tpl?: KontrolKerjaTemplate) => {
-    if (!tpl?.kpiId) return 'Belum terhubung KPI';
-    const linked = kpiById.get(tpl.kpiId);
-    const name = linked?.namaKpi || tpl.kpiNama || '';
-    const num = linked?.nomorKpi ?? tpl.kpiNomor;
+    const kpiIds = getTemplateKpiIds(tpl);
+    if (kpiIds.length === 0) return 'Belum terhubung KPI';
+    const linked =
+      kpiIds
+        .map((kid) => kpiById.get(kid))
+        .find((k) => k && (!params.staff.id || k.staffId === params.staff.id)) ||
+      kpiIds.map((kid) => kpiById.get(kid)).find(Boolean);
+    const meta = params.staff.id
+      ? (tpl?.kpiMetaList || []).find((m) => m.staffId === params.staff.id)
+      : undefined;
+    const name = linked?.namaKpi || meta?.namaKpi || tpl?.kpiNama || '';
+    const num = linked?.nomorKpi ?? meta?.nomorKpi ?? tpl?.kpiNomor;
     return name ? formatKpiLabel(name, num) : 'Belum terhubung KPI';
   };
 

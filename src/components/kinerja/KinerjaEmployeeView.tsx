@@ -100,6 +100,7 @@ import {
 import {
   extractInlineHttpUrl,
   formatTableCellSummary,
+  getTemplateKpiIds,
   type KontrolTableCellValue,
   parseKontrolChecklistItem,
   parseKontrolTemplateChecklist,
@@ -1414,7 +1415,10 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                       ? 'Selesai'
                       : 'Sudah Diisi';
                     const pct = log ? log.persentase : 0;
-                    const linkedKpi = tpl.kpiId ? myKpis.find((k) => k.id === tpl.kpiId) : null;
+                    const tplKpiIds = getTemplateKpiIds(tpl);
+                    const linkedKpi = tplKpiIds
+                      .map((kid) => myKpis.find((k) => k.id === kid))
+                      .find(Boolean) || null;
                     const linkedKpiNameRaw = linkedKpi?.namaKpi || tpl.kpiNama || '';
                     const linkedKpiName = linkedKpiNameRaw
                       ? formatKpiLabel(linkedKpiNameRaw, linkedKpi?.nomorKpi ?? tpl.kpiNomor)
@@ -1674,9 +1678,9 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                                   createdAt: l.createdAt,
                                   updatedAt: l.updatedAt,
                                 };
-                                const linkedKpi = effectiveTpl.kpiId
-                                  ? myKpis.find((k) => k.id === effectiveTpl.kpiId) || null
-                                  : null;
+                                const linkedKpi = getTemplateKpiIds(effectiveTpl)
+                                  .map((kid) => myKpis.find((k) => k.id === kid))
+                                  .find(Boolean) || null;
                                 void downloadKontrolKerjaDetailPdf({
                                   schoolName: school.namaSekolah,
                                   template: effectiveTpl,
@@ -2909,15 +2913,15 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
               )}
 
               {(() => {
-                const modalKpi = kkModal.template.kpiId
-                  ? myKpis.find((k) => k.id === kkModal.template.kpiId)
-                  : undefined;
+                const modalKpi = getTemplateKpiIds(kkModal.template)
+                  .map((kid) => myKpis.find((k) => k.id === kid))
+                  .find(Boolean);
                 const kpiNamaRaw = modalKpi?.namaKpi || kkModal.template.kpiNama;
                 const kpiNama = kpiNamaRaw ? formatKpiLabel(kpiNamaRaw, modalKpi?.nomorKpi ?? kkModal.template.kpiNomor) : '';
                 const kpiTarget = modalKpi ? modalKpi.targetNilai : kkModal.template.kpiTarget;
                 const kpiSatuan = modalKpi?.satuanTarget || kkModal.template.kpiSatuanTarget || '';
                 const kpiPeriode = modalKpi?.periodePenilaian || kkModal.template.kpiPeriode;
-                if (kkModal.template.kpiId && kpiNama) {
+                if ((modalKpi || kkModal.template.kpiId) && kpiNama) {
                   return (
                     <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-[#093275] flex items-start gap-2.5">
                       <Target className="w-4 h-4 shrink-0 mt-0.5 text-[#093275]" />
@@ -3406,9 +3410,9 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                     const existingLog =
                       kontrolLogs.find((l) => l.templateId === kkModal.template.id && l.periodKey === kkModal.periodKey) ||
                       null;
-                    const linkedKpi = kkModal.template.kpiId
-                      ? myKpis.find((k) => k.id === kkModal.template.kpiId) || null
-                      : null;
+                    const linkedKpi = getTemplateKpiIds(kkModal.template)
+                      .map((kid) => myKpis.find((k) => k.id === kid))
+                      .find(Boolean) || null;
                     void downloadKontrolKerjaDetailPdf({
                       schoolName: school.namaSekolah,
                       template: kkModal.template,
@@ -3635,7 +3639,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                         {staffItems.map((k, idx) => {
                           const safeDoc = normalizeSafeDocUrl(k.dokumentasiUrl);
                           const isSelf = k.staffId === staff.id;
-                          const linkedTpls = penilaiKontrolTemplates.filter((t) => t.kpiId === k.id);
+                          const linkedTpls = penilaiKontrolTemplates.filter((t) => getTemplateKpiIds(t).includes(k.id));
                           const linkedTplIds = new Set(linkedTpls.map((t) => t.id));
                           const linkedLogs = penilaiKontrolLogs.filter(
                             (l) => linkedTplIds.has(l.templateId) && l.staffId === k.staffId
@@ -3778,7 +3782,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
 
       {/* Penilai KPI Evaluate Modal */}
       {kpiEvalModal && (() => {
-        const linkedTpls = penilaiKontrolTemplates.filter((t) => t.kpiId === kpiEvalModal.kpi.id);
+        const linkedTpls = penilaiKontrolTemplates.filter((t) => getTemplateKpiIds(t).includes(kpiEvalModal.kpi.id));
         const linkedTplIds = new Set(linkedTpls.map((t) => t.id));
         const linkedLogs = penilaiKontrolLogs
           .filter((l) => linkedTplIds.has(l.templateId) && l.staffId === kpiEvalModal.kpi.staffId)
@@ -4061,7 +4065,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
 
       {/* Dedicated Linked Kontrol Kerja Detail Modal for Penilai KPI */}
       {kpiKontrolDetail && (() => {
-        const linkedTpls = penilaiKontrolTemplates.filter((t) => t.kpiId === kpiKontrolDetail.id);
+        const linkedTpls = penilaiKontrolTemplates.filter((t) => getTemplateKpiIds(t).includes(kpiKontrolDetail.id));
         const linkedTplIds = new Set(linkedTpls.map((t) => t.id));
         const linkedLogs = penilaiKontrolLogs
           .filter((l) => linkedTplIds.has(l.templateId) && l.staffId === kpiKontrolDetail.staffId)
@@ -4313,7 +4317,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       {/* Admin-Style Rekap Kontrol Kerja Modal for Kepala Unit / Penilai KPI (Read-Only: without Edit/Delete) */}
       {penilaiKkRekapModal && (() => {
         const targetKpi = penilaiKkRekapModal.kpi;
-        const linkedTpls = penilaiKontrolTemplates.filter((t) => t.kpiId === targetKpi.id);
+        const linkedTpls = penilaiKontrolTemplates.filter((t) => getTemplateKpiIds(t).includes(targetKpi.id));
         const linkedTplIds = new Set(linkedTpls.map((t) => t.id));
         const allStaffLogs = penilaiKontrolLogs
           .filter((l) => linkedTplIds.has(l.templateId) && l.staffId === targetKpi.staffId)

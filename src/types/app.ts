@@ -509,12 +509,23 @@ export interface KontrolKerjaTemplate {
   wajibCatatan: boolean;
   wajibDokumentasi: boolean;
   kpiId: string;
+  kpiIds?: string[];
   kpiNomor?: number;
   kpiNama?: string;
   kpiTarget?: number;
   kpiSatuanTarget?: string;
   kpiPeriode?: string;
   kpiStaffNama?: string;
+  kpiMetaList?: Array<{
+    id: string;
+    nomorKpi?: number;
+    namaKpi: string;
+    targetNilai?: number;
+    satuanTarget?: string;
+    periodePenilaian?: string;
+    staffId?: string;
+    staffNama?: string;
+  }>;
   programKerjaId: string;
   statusAktif: 'Aktif' | 'Tidak Aktif';
   createdAt?: string;

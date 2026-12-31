@@ -29,7 +29,7 @@ import type {
 } from '../types/app';
 import { createDefaultSchedule, formatTanggalID, generateId, getEffectiveStatusMasuk, normalizeSafeDocUrl, sanitizeId, sanitizeSafeUrl } from '../lib/utils';
 import { getKontrolPeriodKeyForTemplate, isKontrolScheduledForDate } from '../lib/kontrolSchedule';
-import { computeKontrolCompletion, parseKontrolTemplateChecklist } from '../lib/kontrolChecklist';
+import { computeKontrolCompletion, getTemplateKpiIds, parseKpiIdsValue, parseKontrolTemplateChecklist, serializeKpiIdsValue } from '../lib/kontrolChecklist';
 import type { VapidEnv } from './webPush';
 import {
   dispatchNotificationEvent,
@@ -185,6 +185,7 @@ function mapPeriodRow(row: Record<string, unknown>, staffId: string, nowInfo: { 
 }
 
 function mapTemplateRow(row: Record<string, unknown>): KontrolKerjaTemplate {
+  const kpiIds = parseKpiIdsValue(row.kpiId);
   return {
     id: String(row.id),
     nama: String(row.nama || ''),
@@ -199,7 +200,8 @@ function mapTemplateRow(row: Record<string, unknown>): KontrolKerjaTemplate {
     jamAkhir: String(row.jamAkhir || '21:00'),
     wajibCatatan: Boolean(row.wajibCatatan),
     wajibDokumentasi: Boolean(row.wajibDokumentasi),
-    kpiId: String(row.kpiId || ''),
+    kpiId: kpiIds[0] || '',
+    kpiIds,
     programKerjaId: String(row.programKerjaId || ''),
     statusAktif: row.statusAktif === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif',
     createdAt: String(row.createdAt || ''),
@@ -1002,34 +1004,63 @@ export async function handleKinerjaApiRequest(
     const scope = url.searchParams.get('scope');
     const [res, kpiMetaRes] = await Promise.all([
       db.prepare('SELECT * FROM kontrolKerjaTemplates ORDER BY createdAt DESC').all<Record<string, unknown>>(),
-      db.prepare('SELECT id, nomorKpi, namaKpi, targetNilai, satuanTarget, periodePenilaian, staffNama FROM kpis').all<Record<string, unknown>>(),
+      db.prepare('SELECT id, nomorKpi, namaKpi, targetNilai, satuanTarget, periodePenilaian, staffId, staffNama FROM kpis').all<Record<string, unknown>>(),
     ]);
-    const kpiMetaById = new Map<
-      string,
-      { nomorKpi?: number; namaKpi: string; targetNilai?: number; satuanTarget?: string; periodePenilaian?: string; staffNama?: string }
-    >();
+    type KpiMetaEntry = {
+      id: string;
+      nomorKpi?: number;
+      namaKpi: string;
+      targetNilai?: number;
+      satuanTarget?: string;
+      periodePenilaian?: string;
+      staffId?: string;
+      staffNama?: string;
+    };
+    const kpiMetaById = new Map<string, KpiMetaEntry>();
     for (const kr of kpiMetaRes.results) {
       const kid = String(kr.id || '');
       if (!kid) continue;
       kpiMetaById.set(kid, {
+        id: kid,
         nomorKpi: Number(kr.nomorKpi || 0),
         namaKpi: String(kr.namaKpi || ''),
         targetNilai: Number(kr.targetNilai || 0),
         satuanTarget: String(kr.satuanTarget || ''),
         periodePenilaian: String(kr.periodePenilaian || ''),
+        staffId: String(kr.staffId || ''),
         staffNama: String(kr.staffNama || ''),
       });
     }
-    const all = res.results.map((row) => {
-      const tpl = mapTemplateRow(row);
-      const km = tpl.kpiId ? kpiMetaById.get(tpl.kpiId) : undefined;
+    const applyPrimaryKpiMeta = (tpl: KontrolKerjaTemplate, km?: KpiMetaEntry) => {
       if (km) {
+        tpl.kpiId = km.id;
         tpl.kpiNomor = km.nomorKpi;
         tpl.kpiNama = km.namaKpi;
         tpl.kpiTarget = km.targetNilai;
         tpl.kpiSatuanTarget = km.satuanTarget;
         tpl.kpiPeriode = km.periodePenilaian;
         tpl.kpiStaffNama = km.staffNama;
+      } else {
+        tpl.kpiId = '';
+        tpl.kpiNomor = undefined;
+        tpl.kpiNama = undefined;
+        tpl.kpiTarget = undefined;
+        tpl.kpiSatuanTarget = undefined;
+        tpl.kpiPeriode = undefined;
+        tpl.kpiStaffNama = undefined;
+      }
+      return tpl;
+    };
+    const all = res.results.map((row) => {
+      const tpl = mapTemplateRow(row);
+      const kpiIds = getTemplateKpiIds(tpl);
+      tpl.kpiIds = kpiIds;
+      const metaList = kpiIds
+        .map((kid) => kpiMetaById.get(kid))
+        .filter((m): m is KpiMetaEntry => Boolean(m));
+      tpl.kpiMetaList = metaList;
+      if (metaList[0]) {
+        applyPrimaryKpiMeta(tpl, metaList[0]);
       }
       return tpl;
     });
@@ -1057,9 +1088,23 @@ export async function handleKinerjaApiRequest(
           .filter((k) => k.penilaiId === currentStaff.id || (verifTargets.has(k.staffId) && (!k.penilaiId || k.penilaiId === 'ADMIN')))
           .map((k) => k.id)
       );
-      return jsonRes(all.filter((t) => Boolean(t.kpiId) && penilaiKpiIds.has(t.kpiId)));
+      return jsonRes(
+        all
+          .filter((t) => getTemplateKpiIds(t).some((kid) => penilaiKpiIds.has(kid)))
+          .map((t) => {
+            const matchedMeta = (t.kpiMetaList || []).find((m) => penilaiKpiIds.has(m.id));
+            return matchedMeta ? applyPrimaryKpiMeta({ ...t }, matchedMeta) : t;
+          })
+      );
     }
-    return jsonRes(all.filter((t) => t.statusAktif === 'Aktif' && t.assignedStaffIds.includes(currentStaff.id)));
+    return jsonRes(
+      all
+        .filter((t) => t.statusAktif === 'Aktif' && t.assignedStaffIds.includes(currentStaff.id))
+        .map((t) => {
+          const staffMeta = (t.kpiMetaList || []).find((m) => m.staffId === currentStaff.id);
+          return applyPrimaryKpiMeta({ ...t }, staffMeta);
+        })
+    );
   }
 
   if (method === 'POST' && path === '/api/kinerja/kontrol-kerja/templates') {
@@ -1073,6 +1118,10 @@ export async function handleKinerjaApiRequest(
       return errRes('Nama kontrol kerja, daftar checklist, dan pegawai penanggung jawab wajib diisi.');
     }
     const id = sanitizeId(String(t.id || generateId('kkt')));
+    const rawKpiIds = Array.isArray(t.kpiIds)
+      ? t.kpiIds.map((x) => sanitizeId(String(x || ''))).filter(Boolean)
+      : parseKpiIdsValue(String(t.kpiId || '')).map((x) => sanitizeId(x)).filter(Boolean);
+    const storedKpiId = serializeKpiIdsValue(rawKpiIds);
     const nowIso = new Date().toISOString();
     if (body.isNew) {
       await db
@@ -1097,7 +1146,7 @@ export async function handleKinerjaApiRequest(
           String(t.jamAkhir || '21:00'),
           t.wajibCatatan ? 1 : 0,
           t.wajibDokumentasi ? 1 : 0,
-          String(t.kpiId || ''),
+          storedKpiId,
           String(t.programKerjaId || ''),
           t.statusAktif === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif',
           nowIso,
@@ -1127,7 +1176,7 @@ export async function handleKinerjaApiRequest(
           String(t.jamAkhir || '21:00'),
           t.wajibCatatan ? 1 : 0,
           t.wajibDokumentasi ? 1 : 0,
-          String(t.kpiId || ''),
+          storedKpiId,
           String(t.programKerjaId || ''),
           t.statusAktif === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif',
           nowIso,
@@ -1195,7 +1244,9 @@ export async function handleKinerjaApiRequest(
       const penilaiKpiIds = new Set(matchedKpis.map((k) => k.id));
       const penilaiStaffIds = new Set(matchedKpis.map((k) => k.staffId));
       const linkedTplIds = new Set(
-        tplAllRes.results.filter((t) => t.kpiId && penilaiKpiIds.has(String(t.kpiId))).map((t) => String(t.id))
+        tplAllRes.results
+          .filter((t) => parseKpiIdsValue(t.kpiId).some((kid) => penilaiKpiIds.has(kid)))
+          .map((t) => String(t.id))
       );
       return jsonRes(
         logAllRes.results

@@ -656,3 +656,36 @@ export function computeKontrolCompletion(
     allDone,
   };
 }
+
+export function parseKpiIdsValue(raw: unknown): string[] {
+  const str = String(raw || '').trim();
+  if (!str) return [];
+  if (str.startsWith('[')) {
+    try {
+      const arr = JSON.parse(str);
+      if (Array.isArray(arr)) {
+        return Array.from(new Set(arr.map((x) => String(x || '').trim()).filter(Boolean)));
+      }
+    } catch {
+      // fall through to single ID
+    }
+  }
+  return [str];
+}
+
+export function serializeKpiIdsValue(ids: string[]): string {
+  const unique = Array.from(new Set((ids || []).map((x) => String(x || '').trim()).filter(Boolean)));
+  if (unique.length === 0) return '';
+  if (unique.length === 1) return unique[0];
+  return JSON.stringify(unique);
+}
+
+export function getTemplateKpiIds(tpl?: { kpiId?: string; kpiIds?: string[] } | null): string[] {
+  if (!tpl) return [];
+  const fromArr = Array.isArray(tpl.kpiIds)
+    ? tpl.kpiIds.map((x) => String(x || '').trim()).filter(Boolean)
+    : [];
+  const fromSingle = parseKpiIdsValue(tpl.kpiId);
+  return Array.from(new Set([...fromArr, ...fromSingle]));
+}
+

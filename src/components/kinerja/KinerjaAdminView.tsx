@@ -85,6 +85,7 @@ import {
   DEFAULT_CHECKLIST_NEGATIF,
   DEFAULT_CHECKLIST_POSITIF,
   extractInlineHttpUrl,
+  getTemplateKpiIds,
   type KontrolChecklistMode,
   type KontrolSubItem,
   type KontrolTableCellValue,
@@ -240,6 +241,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
     wajibCatatan: boolean;
     wajibDokumentasi: boolean;
     kpiId: string;
+    kpiIdByStaff: Record<string, string>;
     programKerjaId: string;
     statusAktif: 'Aktif' | 'Tidak Aktif';
   } | null>(null);
@@ -349,6 +351,24 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   );
 
   const staffById = useMemo(() => new Map(staffList.map((s) => [s.id, s])), [staffList]);
+  const buildKpiIdByStaff = useCallback(
+    (tplOrIds: KontrolKerjaTemplate | string[]): Record<string, string> => {
+      const ids = Array.isArray(tplOrIds) ? tplOrIds : getTemplateKpiIds(tplOrIds);
+      const metaList = Array.isArray(tplOrIds) ? [] : tplOrIds.kpiMetaList || [];
+      const map: Record<string, string> = {};
+      for (const kid of ids) {
+        if (!kid) continue;
+        const foundKpi = kpis.find((k) => k.id === kid);
+        const metaStaffId = metaList.find((m) => m.id === kid)?.staffId;
+        const sid = foundKpi?.staffId || metaStaffId || '';
+        if (sid && !map[sid]) {
+          map[sid] = kid;
+        }
+      }
+      return map;
+    },
+    [kpis]
+  );
   const jabatanOptions = useMemo(() => Array.from(new Set(activeStaff.map((s) => s.jabatan).filter(Boolean))), [activeStaff]);
   const unitOptions = useMemo(() => Array.from(new Set(activeStaff.map((s) => s.jenisPegawai).filter(Boolean))), [activeStaff]);
 
@@ -507,6 +527,13 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
     }
     setSaving(true);
     try {
+      const effectiveKpiIds = Array.from(
+        new Set(
+          tplModal.assignedStaffIds
+            .map((sid) => tplModal.kpiIdByStaff[sid] || '')
+            .filter(Boolean)
+        )
+      );
       await saveKontrolTemplate(
         {
           id: tplModal.id,
@@ -522,7 +549,8 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
           jamAkhir: tplModal.jamAkhir,
           wajibCatatan: tplModal.wajibCatatan,
           wajibDokumentasi: tplModal.wajibDokumentasi,
-          kpiId: tplModal.kpiId,
+          kpiId: effectiveKpiIds[0] || '',
+          kpiIds: effectiveKpiIds,
           programKerjaId: tplModal.programKerjaId,
           statusAktif: tplModal.statusAktif,
         },
@@ -1199,6 +1227,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
             wajibCatatan: false,
             wajibDokumentasi: false,
             kpiId,
+            kpiIdByStaff: staffId && kpiId ? { [staffId]: kpiId } : {},
             programKerjaId: '',
             statusAktif: 'Aktif',
           });
@@ -1207,6 +1236,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
         const openEditTplModal = (tpl: KontrolKerjaTemplate) => {
           const parsedTpl = parseKontrolTemplateChecklist(tpl.checklist);
           const defTable = createDefaultKontrolTable();
+          const kpiIdByStaff = buildKpiIdByStaff(tpl);
           setTplModal({
             isNew: false,
             id: tpl.id,
@@ -1240,6 +1270,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
             wajibCatatan: tpl.wajibCatatan,
             wajibDokumentasi: tpl.wajibDokumentasi,
             kpiId: tpl.kpiId,
+            kpiIdByStaff,
             programKerjaId: tpl.programKerjaId,
             statusAktif: tpl.statusAktif,
           });
@@ -1382,7 +1413,10 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  const linkedKpi = t.kpiId ? kpis.find((k) => k.id === t.kpiId) || null : null;
+                  const linkedKpis = getTemplateKpiIds(t)
+                    .map((kid) => kpis.find((k) => k.id === kid))
+                    .filter((k): k is KpiRecord => Boolean(k));
+                  const linkedKpi = linkedKpis[0] || null;
                   const logsInMonth = kontrolLogs
                     .filter((l) => l.templateId === t.id && l.tanggal.startsWith(targetMonthPrefix))
                     .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
@@ -1391,6 +1425,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                     template: t,
                     staffList,
                     linkedKpi,
+                    linkedKpis,
                     logsInMonth,
                     monthLabel,
                   });
@@ -1528,7 +1563,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
 
                         const matchedTemplateIds = new Set<string>();
                         const kpiRows = row.kpis.map((k, kIdx) => {
-                          const linked = row.templates.filter((t) => t.kpiId === k.id);
+                          const linked = row.templates.filter((t) => getTemplateKpiIds(t).includes(k.id));
                           linked.forEach((t) => matchedTemplateIds.add(t.id));
                           return {
                             kpi: k,
@@ -3151,9 +3186,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                             if (e.target.checked) next.add(s.id);
                             else next.delete(s.id);
                             const nextAssigned = Array.from(next);
-                            const linkedKpi = tplModal.kpiId ? kpis.find((k) => k.id === tplModal.kpiId) : undefined;
-                            const nextKpiId =
-                              linkedKpi && !nextAssigned.includes(linkedKpi.staffId) ? '' : tplModal.kpiId;
+                            const nextKpiId = nextAssigned.map((sid) => tplModal.kpiIdByStaff[sid]).find(Boolean) || '';
                             setTplModal({ ...tplModal, assignedStaffIds: nextAssigned, kpiId: nextKpiId });
                           }}
                         />
@@ -3498,47 +3531,115 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                   <span className="font-semibold">Wajib tautan dokumentasi</span>
                 </label>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="space-y-2.5">
                 <div>
-                  <label className="block font-bold mb-1">Kaitkan dengan KPI (Opsional)</label>
-                  {(() => {
-                    const selectedStaffSet = new Set(tplModal.assignedStaffIds);
-                    const matchingKpis = kpis
-                      .filter((k) => selectedStaffSet.has(k.staffId))
-                      .sort(
-                        (a, b) =>
-                          a.staffNama.localeCompare(b.staffNama) ||
-                          compareKpiByNomor(a, b)
-                      );
-                    return (
-                      <select
-                        value={tplModal.kpiId}
-                        onChange={(e) => setTplModal({ ...tplModal, kpiId: e.target.value })}
-                        disabled={tplModal.assignedStaffIds.length === 0}
-                        className="w-full px-2.5 py-2 rounded-xl border border-slate-300 disabled:bg-slate-100 disabled:text-slate-500"
-                      >
-                        <option value="">
-                          {tplModal.assignedStaffIds.length === 0
-                            ? '-- Pilih Pegawai Penanggung Jawab dahulu --'
-                            : matchingKpis.length === 0
-                            ? '-- Belum ada KPI (Kontrol Kerja di Luar KPI) --'
-                            : '-- Di luar KPI (Tidak dikaitkan) --'}
-                        </option>
-                        {matchingKpis.map((k) => (
-                          <option key={k.id} value={k.id}>
-                            {formatKpiLabel(k.namaKpi, k.nomorKpi)} · {k.periodePenilaian} ({k.staffNama})
+                  <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
+                    <label className="block font-bold">
+                      {tplModal.assignedStaffIds.length > 1
+                        ? `Kaitkan dengan KPI per Penanggung Jawab (${tplModal.assignedStaffIds.length} Pegawai)`
+                        : 'Kaitkan dengan KPI (Opsional)'}
+                    </label>
+                    {tplModal.assignedStaffIds.length > 1 && (
+                      <span className="text-[10px] text-[#6B7280]">
+                        Pilih KPI untuk tiap penanggung jawab, atau biarkan di luar KPI
+                      </span>
+                    )}
+                  </div>
+                  {tplModal.assignedStaffIds.length === 0 ? (
+                    <select
+                      value=""
+                      disabled
+                      className="w-full px-2.5 py-2 rounded-xl border border-slate-300 disabled:bg-slate-100 disabled:text-slate-500"
+                    >
+                      <option value="">-- Pilih Pegawai Penanggung Jawab dahulu --</option>
+                    </select>
+                  ) : tplModal.assignedStaffIds.length === 1 ? (
+                    (() => {
+                      const sid = tplModal.assignedStaffIds[0];
+                      const staffKpis = kpis
+                        .filter((k) => k.staffId === sid)
+                        .sort(compareKpiByNomor);
+                      const val = tplModal.kpiIdByStaff[sid] || '';
+                      return (
+                        <select
+                          value={val}
+                          onChange={(e) => {
+                            const nextVal = e.target.value;
+                            const nextMap = { ...tplModal.kpiIdByStaff };
+                            if (nextVal) nextMap[sid] = nextVal;
+                            else delete nextMap[sid];
+                            setTplModal({ ...tplModal, kpiIdByStaff: nextMap, kpiId: nextVal });
+                          }}
+                          className="w-full px-2.5 py-2 rounded-xl border border-slate-300"
+                        >
+                          <option value="">
+                            {staffKpis.length === 0
+                              ? '-- Belum ada KPI (Kontrol Kerja di Luar KPI) --'
+                              : '-- Di luar KPI (Tidak dikaitkan) --'}
                           </option>
-                        ))}
-                      </select>
-                    );
-                  })()}
+                          {staffKpis.map((k) => (
+                            <option key={k.id} value={k.id}>
+                              {formatKpiLabel(k.namaKpi, k.nomorKpi)} · {k.periodePenilaian} ({k.staffNama})
+                            </option>
+                          ))}
+                        </select>
+                      );
+                    })()
+                  ) : (
+                    <div className="space-y-2 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
+                      {tplModal.assignedStaffIds.map((sid, idx) => {
+                        const st = staffById.get(sid);
+                        const staffKpis = kpis
+                          .filter((k) => k.staffId === sid)
+                          .sort(compareKpiByNomor);
+                        const val = tplModal.kpiIdByStaff[sid] || '';
+                        return (
+                          <div key={sid} className="bg-white rounded-lg border border-slate-200 p-2 space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-bold text-[11px] text-[#093275] truncate">
+                                {idx + 1}. {st?.namaLengkap || sid}
+                                {st?.jabatan ? ` · ${st.jabatan}` : ''}
+                              </span>
+                              <span className="text-[10px] text-[#6B7280] shrink-0">
+                                {staffKpis.length} KPI
+                              </span>
+                            </div>
+                            <select
+                              value={val}
+                              onChange={(e) => {
+                                const nextVal = e.target.value;
+                                const nextMap = { ...tplModal.kpiIdByStaff };
+                                if (nextVal) nextMap[sid] = nextVal;
+                                else delete nextMap[sid];
+                                const nextFirst =
+                                  tplModal.assignedStaffIds.map((id) => nextMap[id]).find(Boolean) || '';
+                                setTplModal({ ...tplModal, kpiIdByStaff: nextMap, kpiId: nextFirst });
+                              }}
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                            >
+                              <option value="">
+                                {staffKpis.length === 0
+                                  ? '-- Belum ada KPI (Kontrol Kerja di Luar KPI) --'
+                                  : '-- Di luar KPI (Tidak dikaitkan) --'}
+                              </option>
+                              {staffKpis.map((k) => (
+                                <option key={k.id} value={k.id}>
+                                  {formatKpiLabel(k.namaKpi, k.nomorKpi)} · {k.periodePenilaian}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="block font-bold mb-1">Status</label>
                   <select
                     value={tplModal.statusAktif}
                     onChange={(e) => setTplModal({ ...tplModal, statusAktif: e.target.value as 'Aktif' | 'Tidak Aktif' })}
-                    className="w-full px-2.5 py-2 rounded-xl border border-slate-300"
+                    className="w-full sm:w-48 px-2.5 py-2 rounded-xl border border-slate-300"
                   >
                     <option value="Aktif">Aktif</option>
                     <option value="Tidak Aktif">Tidak Aktif</option>
@@ -3732,7 +3833,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
 
       {/* KPI Evaluation Modal */}
       {kpiEvalModal && (() => {
-        const linkedTpls = kontrolTemplates.filter((t) => t.kpiId === kpiEvalModal.kpi.id);
+        const linkedTpls = kontrolTemplates.filter((t) => getTemplateKpiIds(t).includes(kpiEvalModal.kpi.id));
         const linkedTplIds = new Set(linkedTpls.map((t) => t.id));
         const linkedLogs = kontrolLogs
           .filter((l) => linkedTplIds.has(l.templateId) && l.staffId === kpiEvalModal.kpi.staffId)
@@ -4772,35 +4873,65 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
               </div>
 
               {(() => {
-                const linkedKpi = kkTemplateDetail.kpiId
-                  ? kpis.find((k) => k.id === kkTemplateDetail.kpiId)
-                  : undefined;
-                const kpiNamaRaw = linkedKpi?.namaKpi || kkTemplateDetail.kpiNama;
-                const kpiNomor = linkedKpi?.nomorKpi ?? kkTemplateDetail.kpiNomor;
-                const kpiNama = kpiNamaRaw ? formatKpiLabel(kpiNamaRaw, kpiNomor) : '';
-                const kpiTarget = linkedKpi ? linkedKpi.targetNilai : kkTemplateDetail.kpiTarget;
-                const kpiSatuan = linkedKpi?.satuanTarget || kkTemplateDetail.kpiSatuanTarget || '';
-                const kpiPeriode = linkedKpi?.periodePenilaian || kkTemplateDetail.kpiPeriode;
-                const kpiStaffNama = linkedKpi?.staffNama || kkTemplateDetail.kpiStaffNama;
-                if (kkTemplateDetail.kpiId && kpiNama) {
+                const kpiIds = getTemplateKpiIds(kkTemplateDetail);
+                const linkedItems = kpiIds
+                  .map((kid) => {
+                    const liveKpi = kpis.find((k) => k.id === kid);
+                    const metaKpi = kkTemplateDetail.kpiMetaList?.find((m) => m.id === kid);
+                    const namaRaw =
+                      liveKpi?.namaKpi ||
+                      metaKpi?.namaKpi ||
+                      (kid === kkTemplateDetail.kpiId ? kkTemplateDetail.kpiNama : '');
+                    if (!namaRaw) return null;
+                    const nomor =
+                      liveKpi?.nomorKpi ??
+                      metaKpi?.nomorKpi ??
+                      (kid === kkTemplateDetail.kpiId ? kkTemplateDetail.kpiNomor : undefined);
+                    const target =
+                      liveKpi?.targetNilai ??
+                      metaKpi?.targetNilai ??
+                      (kid === kkTemplateDetail.kpiId ? kkTemplateDetail.kpiTarget : undefined);
+                    const satuan =
+                      liveKpi?.satuanTarget ||
+                      metaKpi?.satuanTarget ||
+                      (kid === kkTemplateDetail.kpiId ? kkTemplateDetail.kpiSatuanTarget : '') ||
+                      '';
+                    const periode =
+                      liveKpi?.periodePenilaian ||
+                      metaKpi?.periodePenilaian ||
+                      (kid === kkTemplateDetail.kpiId ? kkTemplateDetail.kpiPeriode : '');
+                    const staffNama =
+                      liveKpi?.staffNama ||
+                      metaKpi?.staffNama ||
+                      (kid === kkTemplateDetail.kpiId ? kkTemplateDetail.kpiStaffNama : '');
+                    return {
+                      id: kid,
+                      label: formatKpiLabel(namaRaw, nomor),
+                      meta: [
+                        periode ? `Periode ${periode}` : '',
+                        target !== undefined && target !== null ? `Target ${target}${satuan ? ` ${satuan}` : ''}` : '',
+                        staffNama ? `KPI Pegawai: ${staffNama}` : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · '),
+                    };
+                  })
+                  .filter((x): x is { id: string; label: string; meta: string } => Boolean(x));
+
+                if (linkedItems.length > 0) {
                   return (
                     <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-[#093275] flex items-start gap-2.5">
                       <Target className="w-4 h-4 shrink-0 mt-0.5 text-[#093275]" />
-                      <div className="space-y-0.5">
+                      <div className="space-y-1.5 flex-1 min-w-0">
                         <p className="font-semibold text-xs">
-                          Terhubung dengan KPI: <strong className="font-bold">{kpiNama}</strong>
+                          Terhubung dengan KPI{linkedItems.length > 1 ? ` (${linkedItems.length} KPI)` : ''}:
                         </p>
-                        <p className="text-[11px] text-[#1E4B94]">
-                          {[
-                            kpiPeriode ? `Periode ${kpiPeriode}` : '',
-                            kpiTarget !== undefined && kpiTarget !== null
-                              ? `Target ${kpiTarget}${kpiSatuan ? ` ${kpiSatuan}` : ''}`
-                              : '',
-                            kpiStaffNama ? `KPI Pegawai: ${kpiStaffNama}` : '',
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </p>
+                        {linkedItems.map((item) => (
+                          <div key={item.id} className="space-y-0.5">
+                            <p className="font-bold text-xs">{item.label}</p>
+                            {item.meta && <p className="text-[11px] text-[#1E4B94]">{item.meta}</p>}
+                          </div>
+                        ))}
                       </div>
                     </div>
                   );
@@ -4980,6 +5111,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                       wajibCatatan: tpl.wajibCatatan,
                       wajibDokumentasi: tpl.wajibDokumentasi,
                       kpiId: tpl.kpiId,
+                      kpiIdByStaff: buildKpiIdByStaff(tpl),
                       programKerjaId: tpl.programKerjaId,
                       statusAktif: tpl.statusAktif,
                     });
@@ -5047,6 +5179,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                       wajibCatatan: tpl.wajibCatatan,
                       wajibDokumentasi: tpl.wajibDokumentasi,
                       kpiId: tpl.kpiId,
+                      kpiIdByStaff: buildKpiIdByStaff(tpl),
                       programKerjaId: tpl.programKerjaId,
                       statusAktif: tpl.statusAktif,
                     });
@@ -5063,7 +5196,10 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                     const tpl = kkTemplateDetail;
                     const targetMonthPrefix = `${filterKkYear}-${String(filterKkMonth).padStart(2, '0')}`;
                     const monthLabel = `${NAMA_BULAN[filterKkMonth - 1] || filterKkMonth} ${filterKkYear}`;
-                    const linkedKpi = tpl.kpiId ? kpis.find((k) => k.id === tpl.kpiId) || null : null;
+                    const linkedKpis = getTemplateKpiIds(tpl)
+                      .map((kid) => kpis.find((k) => k.id === kid))
+                      .filter((k): k is KpiRecord => Boolean(k));
+                    const linkedKpi = linkedKpis[0] || null;
                     const logsInMonth = kontrolLogs
                       .filter((l) => l.templateId === tpl.id && l.tanggal.startsWith(targetMonthPrefix))
                       .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
@@ -5072,6 +5208,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                       template: tpl,
                       staffList,
                       linkedKpi,
+                      linkedKpis,
                       logsInMonth,
                       monthLabel,
                     });
@@ -5339,9 +5476,12 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                           <span className={`text-[10px] block ${active ? 'text-blue-100' : 'text-[#6B7280]'}`}>
                             {formatKontrolScheduleSummary(t)} · {t.jamMulai}–{t.jamAkhir} WIB
                           </span>
-                          {t.kpiId && (kpis.find((k) => k.id === t.kpiId)?.namaKpi || t.kpiNama) && (() => {
-                            const linkedKpi = kpis.find((k) => k.id === t.kpiId);
-                            const kLabel = formatKpiLabel(linkedKpi?.namaKpi || t.kpiNama, linkedKpi?.nomorKpi ?? t.kpiNomor);
+                          {(() => {
+                            const staffLinkedKpi = getTemplateKpiIds(t)
+                              .map((kid) => kpis.find((k) => k.id === kid && k.staffId === kkDetailStaffId))
+                              .find(Boolean);
+                            if (!staffLinkedKpi) return null;
+                            const kLabel = formatKpiLabel(staffLinkedKpi.namaKpi, staffLinkedKpi.nomorKpi);
                             return (
                               <span className={`text-[10px] block mt-0.5 font-semibold ${active ? 'text-blue-100' : 'text-[#093275]'}`}>
                                 Terhubung KPI: {kLabel}
