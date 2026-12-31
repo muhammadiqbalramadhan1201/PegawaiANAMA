@@ -1564,13 +1564,15 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                     <tbody className="divide-y divide-slate-200">
                       {groupedKkStaff.map((row, idx) => {
                         const isExpanded = expandedKkStaffIds.has(row.staffId);
-                        const completedCount = row.logs.filter(
+                        const submittedLogs = row.logs.filter((l) => l.status !== 'Draft');
+                        const completedCount = submittedLogs.filter(
                           (l) => l.status === 'Selesai' || l.status === 'Sudah Diisi'
                         ).length;
                         const avgPct =
-                          row.logs.length > 0
+                          submittedLogs.length > 0
                             ? Math.round(
-                                row.logs.reduce((acc, l) => acc + (Number(l.persentase) || 0), 0) / row.logs.length
+                                submittedLogs.reduce((acc, l) => acc + (Number(l.persentase) || 0), 0) /
+                                  submittedLogs.length
                               )
                             : 0;
 
@@ -1627,15 +1629,27 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                                 </div>
                               </td>
                               <td className="py-2.5 px-3 border-r border-slate-100">
-                                {row.logs.length === 0 ? (
-                                  <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-600">
-                                    Belum ada pengisian
-                                  </span>
+                                {submittedLogs.length === 0 ? (
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-600">
+                                      Belum ada pengisian
+                                    </span>
+                                    {row.logs.length > 0 && (
+                                      <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                                        {row.logs.length} draft
+                                      </span>
+                                    )}
+                                  </div>
                                 ) : (
                                   <div className="flex flex-wrap items-center gap-1.5">
                                     <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                      {row.logs.length} pengisian ({completedCount} selesai)
+                                      {submittedLogs.length} pengisian ({completedCount} selesai)
                                     </span>
+                                    {row.logs.length > submittedLogs.length && (
+                                      <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                                        {row.logs.length - submittedLogs.length} draft
+                                      </span>
+                                    )}
                                     <span className="text-[11px] font-bold text-[#093275] font-mono-tabular">
                                       Rata-rata {avgPct}%
                                     </span>
@@ -5275,12 +5289,13 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
             ? staffTpls.find((t) => t.id === kkDetailSelectedTplId)
             : undefined;
 
-        const completedCount = filteredStaffLogs.filter((l) => l.status === 'Selesai' || l.status === 'Sudah Diisi').length;
+        const submittedStaffLogs = filteredStaffLogs.filter((l) => l.status !== 'Draft');
+        const completedCount = submittedStaffLogs.filter((l) => l.status === 'Selesai' || l.status === 'Sudah Diisi').length;
         const avgPct =
-          filteredStaffLogs.length > 0
+          submittedStaffLogs.length > 0
             ? Math.round(
-                filteredStaffLogs.reduce((acc, l) => acc + (Number(l.persentase) || 0), 0) /
-                  filteredStaffLogs.length
+                submittedStaffLogs.reduce((acc, l) => acc + (Number(l.persentase) || 0), 0) /
+                  submittedStaffLogs.length
               )
             : 0;
 
@@ -5438,7 +5453,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
                     <span className="text-[#6B7280] block">Jumlah Pengisian ({monthLabel})</span>
-                    <strong className="text-base text-[#093275] tabular-nums">{filteredStaffLogs.length} Kali</strong>
+                    <strong className="text-base text-[#093275] tabular-nums">{submittedStaffLogs.length} Kali</strong>
                   </div>
                   <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
                     <span className="text-emerald-800 block">Status Selesai / Sudah Diisi</span>

@@ -2960,10 +2960,11 @@ export async function downloadKontrolKerjaRekapPdf(params: {
   });
 
   y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || y + 16) + 4;
-  const completedCount = params.logs.filter((l) => l.status === 'Selesai' || l.status === 'Sudah Diisi').length;
+  const submittedLogs = params.logs.filter((l) => l.status !== 'Draft');
+  const completedCount = submittedLogs.filter((l) => l.status === 'Selesai' || l.status === 'Sudah Diisi').length;
   const avgPct =
-    params.logs.length > 0
-      ? Math.round(params.logs.reduce((acc, l) => acc + (Number(l.persentase) || 0), 0) / params.logs.length)
+    submittedLogs.length > 0
+      ? Math.round(submittedLogs.reduce((acc, l) => acc + (Number(l.persentase) || 0), 0) / submittedLogs.length)
       : 0;
 
   const gap = 3;
@@ -2977,7 +2978,7 @@ export async function downloadKontrolKerjaRekapPdf(params: {
     text: [number, number, number];
   }> = [
     { label: 'JUMLAH TUGAS KONTROL', value: `${params.templates.length} Form`, bg: [248, 250, 252], border: [203, 213, 225], text: [31, 41, 55] },
-    { label: 'TOTAL PENGISIAN', value: `${params.logs.length} Kali (${completedCount} Selesai)`, bg: [236, 253, 245], border: [167, 243, 208], text: [4, 120, 87] },
+    { label: 'TOTAL PENGISIAN', value: `${submittedLogs.length} Kali (${completedCount} Selesai)`, bg: [236, 253, 245], border: [167, 243, 208], text: [4, 120, 87] },
     { label: 'RATA-RATA KETERCAPAIAN', value: `${avgPct}%`, bg: [239, 246, 255], border: [191, 219, 254], text: [9, 50, 117] },
   ];
 

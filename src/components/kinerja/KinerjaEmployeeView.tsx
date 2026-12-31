@@ -20,6 +20,7 @@ import {
   PenTool,
   Plus,
   RefreshCw,
+  Save,
   Search,
   Send,
   Target,
@@ -278,6 +279,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
     catatan: string;
     dokumentasiUrl: string;
     locked: boolean;
+    isDraft?: boolean;
     submittedAt?: string;
   } | null>(null);
 
@@ -814,10 +816,11 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
   };
 
   // --- Action Handlers ---
-  const handleSaveKontrolKerja = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const [kkSaveMode, setKkSaveMode] = useState<'draft' | 'submit' | null>(null);
+  const handleSaveKontrolKerja = async (mode: 'draft' | 'submit') => {
     if (!kkModal || kkModal.locked) return;
     setSaving(true);
+    setKkSaveMode(mode);
     try {
       const parsedModalTpl = parseKontrolTemplateChecklist(kkModal.template.checklist);
       const finalItemNotes =
@@ -835,17 +838,26 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
         subItemChecks: kkModal.subItemChecks,
         catatan: kkModal.catatan,
         dokumentasiUrl: kkModal.dokumentasiUrl,
+        mode,
       });
-      onFeedback(
-        'ok',
-        `Kontrol Kerja "${kkModal.template.nama}" tersimpan (${res.persentase}% · ${res.status}${res.isTerlambat ? ' · Terlambat' : ''}).`
-      );
+      if (mode === 'draft') {
+        onFeedback(
+          'ok',
+          `Draft Kontrol Kerja "${kkModal.template.nama}" tersimpan (${res.persentase}%). Pengisian masih bisa dilanjutkan nanti.`
+        );
+      } else {
+        onFeedback(
+          'ok',
+          `Kontrol Kerja "${kkModal.template.nama}" berhasil dikirim (${res.persentase}% · ${res.status}${res.isTerlambat ? ' · Terlambat' : ''}) dan sekarang ditutup.`
+        );
+      }
       setKkModal(null);
       await notifyChanged();
     } catch (err) {
       onFeedback('err', err instanceof Error ? err.message : 'Gagal menyimpan Kontrol Kerja.');
     } finally {
       setSaving(false);
+      setKkSaveMode(null);
     }
   };
 
@@ -1302,11 +1314,13 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
           const log = kontrolLogs.find((l) => l.templateId === tpl.id && l.periodKey === periodKey) || null;
           return { tpl, periodKey, scheduledToday, log };
         });
-        const pendingActiveCount = kkEntries.filter(({ scheduledToday, log }) => scheduledToday && !log).length;
-        const doneCount = kkEntries.filter(({ log }) => Boolean(log)).length;
+        const pendingActiveCount = kkEntries.filter(
+          ({ scheduledToday, log }) => scheduledToday && (!log || log.status === 'Draft')
+        ).length;
+        const doneCount = kkEntries.filter(({ log }) => Boolean(log && log.status !== 'Draft')).length;
         const filteredKkEntries = kkEntries.filter(({ log, scheduledToday }) => {
-          if (kkFilter === 'PENDING') return scheduledToday && !log;
-          if (kkFilter === 'DONE') return Boolean(log);
+          if (kkFilter === 'PENDING') return scheduledToday && (!log || log.status === 'Draft');
+          if (kkFilter === 'DONE') return Boolean(log && log.status !== 'Draft');
           return true;
         });
 
@@ -1405,12 +1419,15 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {filteredKkEntries.map(({ tpl, periodKey, scheduledToday, log }) => {
-                    const isSubmitted = Boolean(log);
+                    const isDraft = log?.status === 'Draft';
+                    const isSubmitted = Boolean(log && !isDraft);
                     const isDone = log?.status === 'Selesai';
                     const statusLabel = !log
                       ? scheduledToday
                         ? 'Belum Diisi'
                         : 'Di Luar Jadwal'
+                      : isDraft
+                      ? 'Draft'
                       : isDone
                       ? 'Selesai'
                       : 'Sudah Diisi';
@@ -1431,6 +1448,8 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                         className={`rounded-2xl border p-4 space-y-3 ${
                           isSubmitted
                             ? 'border-emerald-200 bg-emerald-50/40'
+                            : isDraft
+                            ? 'border-amber-300 bg-amber-50/40'
                             : scheduledToday
                             ? 'border-slate-200 bg-white'
                             : 'border-slate-200 bg-slate-50/70'
@@ -1490,13 +1509,15 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                           </div>
                           <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
                             <div
-                              className={`h-full transition-all ${isSubmitted ? 'bg-emerald-600' : 'bg-[#093275]'}`}
+                              className={`h-full transition-all ${
+                                isSubmitted ? 'bg-emerald-600' : isDraft ? 'bg-amber-500' : 'bg-[#093275]'
+                              }`}
                               style={{ width: `${pct}%` }}
                             />
                           </div>
                         </div>
 
-                        {log?.isTerlambat && (
+                        {log?.isTerlambat && isSubmitted && (
                           <p className="text-[11px] text-amber-700 font-semibold inline-flex items-center gap-1">
                             <Clock className="w-3.5 h-3.5" /> Disubmit melewati jam batas ({tpl.jamAkhir} WIB)
                           </p>
@@ -1514,7 +1535,9 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                                 ? tpl.checklist.map((_, i) => Boolean(log.checkedItems[i]))
                                 : tpl.checklist.map(() => false),
                               itemSelections: log
-                                ? tpl.checklist.map((_, i) => (log.checkedItems[i] ? 'yes' : 'no'))
+                                ? tpl.checklist.map((_, i) =>
+                                    log.checkedItems[i] ? 'yes' : isDraft ? null : 'no'
+                                  )
                                 : tpl.checklist.map(() => null),
                               itemValues: log
                                 ? tpl.checklist.map((raw, i) => {
@@ -1541,22 +1564,30 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                               }),
                               catatan: log?.catatan || '',
                               dokumentasiUrl: log?.dokumentasiUrl || '',
-                              locked: Boolean(log),
+                              locked: isSubmitted,
+                              isDraft,
                               submittedAt: log?.submittedAt,
                             });
                           }}
                           className={`w-full py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 ${
-                            log
+                            isSubmitted
                               ? 'bg-slate-100 hover:bg-slate-200 text-[#1F2937] border border-slate-300'
+                              : isDraft
+                              ? 'bg-amber-600 hover:bg-amber-700 text-white'
                               : !scheduledToday
                               ? 'bg-slate-100 text-slate-500 border border-slate-200 cursor-not-allowed'
                               : 'bg-[#093275] hover:bg-[#062152] text-white'
                           }`}
                         >
-                          {log ? (
+                          {isSubmitted ? (
                             <>
                               <Lock className="w-3.5 h-3.5 text-emerald-700" />
                               Sudah Diisi (Lihat Detail)
+                            </>
+                          ) : isDraft ? (
+                            <>
+                              <Edit3 className="w-3.5 h-3.5" />
+                              Lanjutkan Pengisian (Draft)
                             </>
                           ) : !scheduledToday ? (
                             'Tidak Dijadwalkan Hari Ini'
@@ -2899,14 +2930,26 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <form onSubmit={handleSaveKontrolKerja} className="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs">
-              {kkModal.locked && (
+            <form onSubmit={(e) => e.preventDefault()} className="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs">
+              {kkModal.locked ? (
                 <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 flex items-start gap-2">
                   <Lock className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
                   <div>
-                    <p className="font-bold">Kontrol Kerja Sudah Diisi &amp; Terkunci</p>
+                    <p className="font-bold">Kontrol Kerja Sudah Dikirim &amp; Ditutup</p>
                     <p className="text-[11px]">
-                      Data yang sudah dikirim{kkModal.submittedAt ? ` (${kkModal.submittedAt})` : ''} tidak dapat diedit lagi.
+                      Data yang sudah dikirim{kkModal.submittedAt ? ` (${kkModal.submittedAt})` : ''} sudah selesai dan tidak dapat diedit lagi.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-[#093275] flex items-start gap-2">
+                  <Info className="w-4 h-4 shrink-0 mt-0.5 text-[#093275]" />
+                  <div>
+                    <p className="font-bold">
+                      {kkModal.isDraft ? 'Draft Tersimpan (Bisa Dilanjutkan)' : 'Pengisian Dapat Dicicil'}
+                    </p>
+                    <p className="text-[11px]">
+                      Tekan <strong>Simpan</strong> untuk menyimpan sementara sebagai draft agar bisa diisi lagi nanti, atau tekan <strong>Kirim</strong> jika pengisian sudah selesai dan siap ditutup.
                     </p>
                   </div>
                 </div>
@@ -3426,22 +3469,35 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                   <Download className="w-3.5 h-3.5" />
                   Download PDF
                 </button>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {kkModal.locked ? (
                     <button type="button" onClick={() => setKkModal(null)} className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold hover:bg-[#062152]">
                       Tutup
                     </button>
                   ) : (
                     <>
-                      <button type="button" onClick={() => setKkModal(null)} className="px-4 py-2 rounded-xl border border-slate-200 font-semibold">
+                      <button type="button" onClick={() => setKkModal(null)} className="px-3.5 py-2 rounded-xl border border-slate-200 font-semibold hover:bg-slate-50">
                         Batal
                       </button>
                       <button
-                        type="submit"
+                        type="button"
                         disabled={saving || uploadingDoc}
-                        className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold hover:bg-[#062152]"
+                        onClick={() => void handleSaveKontrolKerja('draft')}
+                        title="Simpan sementara sebagai draft agar bisa dilanjutkan nanti"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#093275] bg-white text-[#093275] font-bold hover:bg-blue-50 disabled:opacity-50"
                       >
-                        {saving ? 'Menyimpan...' : isTableTpl ? 'Simpan Tabel Kontrol' : 'Simpan Checklist'}
+                        <Save className="w-3.5 h-3.5" />
+                        {saving && kkSaveMode === 'draft' ? 'Menyimpan...' : 'Simpan'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={saving || uploadingDoc}
+                        onClick={() => void handleSaveKontrolKerja('submit')}
+                        title="Kirim final, selesaikan dan tutup pengisian (tidak bisa diedit lagi)"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#093275] text-white font-bold hover:bg-[#062152] disabled:opacity-50"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        {saving && kkSaveMode === 'submit' ? 'Mengirim...' : 'Kirim'}
                       </button>
                     </>
                   )}

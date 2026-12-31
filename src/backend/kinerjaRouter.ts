@@ -211,6 +211,15 @@ function mapTemplateRow(row: Record<string, unknown>): KontrolKerjaTemplate {
 }
 
 function mapLogRow(row: Record<string, unknown>): KontrolKerjaLog {
+  const rawStatus = String(row.status || '');
+  const status: KontrolKerjaLog['status'] =
+    rawStatus === 'Selesai'
+      ? 'Selesai'
+      : rawStatus === 'Draft'
+      ? 'Draft'
+      : rawStatus === 'Belum Selesai'
+      ? 'Belum Selesai'
+      : 'Sudah Diisi';
   return {
     id: String(row.id),
     templateId: String(row.templateId || ''),
@@ -227,7 +236,7 @@ function mapLogRow(row: Record<string, unknown>): KontrolKerjaLog {
     persentase: Number(row.persentase || 0),
     catatan: String(row.catatan || ''),
     dokumentasiUrl: String(row.dokumentasiUrl || ''),
-    status: row.status === 'Selesai' ? 'Selesai' : 'Sudah Diisi',
+    status,
     isTerlambat: Boolean(row.isTerlambat),
     submittedAt: String(row.submittedAt || ''),
     createdAt: String(row.createdAt || ''),
@@ -1226,7 +1235,7 @@ export async function handleKinerjaApiRequest(
         targetIds = perm.targetStaffIds;
       }
       const res = await db.prepare('SELECT * FROM kontrolKerjaLogs ORDER BY tanggal DESC, updatedAt DESC').all<Record<string, unknown>>();
-      const rows = res.results.map(mapLogRow);
+      const rows = res.results.map(mapLogRow).filter((l) => l.status !== 'Draft');
       if (targetIds.length === 0) return jsonRes(rows);
       const allowedSet = new Set(targetIds);
       return jsonRes(rows.filter((l) => allowedSet.has(l.staffId)));
@@ -1251,7 +1260,7 @@ export async function handleKinerjaApiRequest(
       return jsonRes(
         logAllRes.results
           .map(mapLogRow)
-          .filter((l) => linkedTplIds.has(l.templateId) && penilaiStaffIds.has(l.staffId))
+          .filter((l) => l.status !== 'Draft' && linkedTplIds.has(l.templateId) && penilaiStaffIds.has(l.staffId))
       );
     }
     const res = await db
@@ -1271,6 +1280,7 @@ export async function handleKinerjaApiRequest(
       subItemChecks?: boolean[][];
       catatan?: string;
       dokumentasiUrl?: string;
+      mode?: 'draft' | 'submit';
     }>(request);
 
     const templateId = sanitizeId(String(body.templateId || ''));
@@ -1285,11 +1295,15 @@ export async function handleKinerjaApiRequest(
       return errRes('Kontrol Kerja ini tidak ditugaskan kepada Anda.', 403);
     }
 
+    const saveMode: 'draft' | 'submit' = body.mode === 'draft' ? 'draft' : 'submit';
     const periodKey = String(body.periodKey || nowInfo.isoDate).slice(0, 30);
     const logId = sanitizeId(`${templateId}_${currentStaff.id}_${periodKey}`);
-    const existingLog = await db.prepare('SELECT id FROM kontrolKerjaLogs WHERE id = ? LIMIT 1').bind(logId).first<{ id: string }>();
-    if (existingLog) {
-      return errRes('Kontrol Kerja untuk periode ini sudah diisi dan tidak dapat diedit lagi.', 403);
+    const existingLog = await db
+      .prepare('SELECT id, status FROM kontrolKerjaLogs WHERE id = ? LIMIT 1')
+      .bind(logId)
+      .first<{ id: string; status: string }>();
+    if (existingLog && existingLog.status !== 'Draft') {
+      return errRes('Kontrol Kerja untuk periode ini sudah dikirim dan tidak dapat diedit lagi.', 403);
     }
 
     const rawChecked = Array.isArray(body.checkedItems) ? body.checkedItems : [];
@@ -1311,59 +1325,95 @@ export async function handleKinerjaApiRequest(
       return errRes('Tautan dokumentasi harus menggunakan URL http/https yang valid.');
     }
 
-    if (allDone && tpl.wajibCatatan && !catatan) {
-      return errRes('Catatan wajib diisi sebelum menyelesaikan Kontrol Kerja ini.');
-    }
-    if (allDone && tpl.wajibDokumentasi && !safeDocUrl) {
-      return errRes('Tautan dokumentasi wajib dilampirkan untuk Kontrol Kerja ini.');
+    if (saveMode === 'submit') {
+      if (allDone && tpl.wajibCatatan && !catatan) {
+        return errRes('Catatan wajib diisi sebelum mengirim Kontrol Kerja ini.');
+      }
+      if (allDone && tpl.wajibDokumentasi && !safeDocUrl) {
+        return errRes('Tautan dokumentasi wajib dilampirkan untuk mengirim Kontrol Kerja ini.');
+      }
     }
 
-    const isTerlambat = tpl.jamAkhir && nowInfo.hhmm > tpl.jamAkhir ? 1 : 0;
-    const status = allDone ? 'Selesai' : 'Sudah Diisi';
-    const submittedAt = `${nowInfo.formattedDate} ${nowInfo.hhmm}`;
+    const isTerlambat = saveMode === 'submit' && tpl.jamAkhir && nowInfo.hhmm > tpl.jamAkhir ? 1 : 0;
+    const status: KontrolKerjaLog['status'] =
+      saveMode === 'draft' ? 'Draft' : allDone ? 'Selesai' : 'Sudah Diisi';
+    const submittedAt = saveMode === 'submit' ? `${nowInfo.formattedDate} ${nowInfo.hhmm}` : '';
     const nowIso = new Date().toISOString();
 
-    await db
-      .prepare(
-        `INSERT INTO kontrolKerjaLogs (
-          id, templateId, staffId, staffNama, tanggal, periodKey, checkedItemsJson, itemValuesJson,
-          itemNotesJson, subItemChecksJson,
-          totalItems, completedItems, persentase, catatan, dokumentasiUrl, status,
-          isTerlambat, submittedAt, createdAt, updatedAt
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .bind(
-        logId,
-        templateId,
-        currentStaff.id,
-        currentStaff.namaLengkap,
-        nowInfo.isoDate,
-        periodKey,
-        JSON.stringify(checkedItems),
-        JSON.stringify(itemValues),
-        JSON.stringify(itemNotes),
-        JSON.stringify(subItemChecks),
-        totalItems,
-        completedItems,
-        persentase,
-        catatan,
-        safeDocUrl,
-        status,
-        isTerlambat,
-        submittedAt,
-        nowIso,
-        nowIso
-      )
-      .run();
+    if (existingLog) {
+      await db
+        .prepare(
+          `UPDATE kontrolKerjaLogs SET
+            tanggal = ?, checkedItemsJson = ?, itemValuesJson = ?, itemNotesJson = ?, subItemChecksJson = ?,
+            totalItems = ?, completedItems = ?, persentase = ?, catatan = ?, dokumentasiUrl = ?,
+            status = ?, isTerlambat = ?, submittedAt = ?, updatedAt = ?
+           WHERE id = ? AND staffId = ?`
+        )
+        .bind(
+          nowInfo.isoDate,
+          JSON.stringify(checkedItems),
+          JSON.stringify(itemValues),
+          JSON.stringify(itemNotes),
+          JSON.stringify(subItemChecks),
+          totalItems,
+          completedItems,
+          persentase,
+          catatan,
+          safeDocUrl,
+          status,
+          isTerlambat,
+          submittedAt,
+          nowIso,
+          logId,
+          currentStaff.id
+        )
+        .run();
+    } else {
+      await db
+        .prepare(
+          `INSERT INTO kontrolKerjaLogs (
+            id, templateId, staffId, staffNama, tanggal, periodKey, checkedItemsJson, itemValuesJson,
+            itemNotesJson, subItemChecksJson,
+            totalItems, completedItems, persentase, catatan, dokumentasiUrl, status,
+            isTerlambat, submittedAt, createdAt, updatedAt
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          logId,
+          templateId,
+          currentStaff.id,
+          currentStaff.namaLengkap,
+          nowInfo.isoDate,
+          periodKey,
+          JSON.stringify(checkedItems),
+          JSON.stringify(itemValues),
+          JSON.stringify(itemNotes),
+          JSON.stringify(subItemChecks),
+          totalItems,
+          completedItems,
+          persentase,
+          catatan,
+          safeDocUrl,
+          status,
+          isTerlambat,
+          submittedAt,
+          nowIso,
+          nowIso
+        )
+        .run();
+    }
 
     await addKinerjaHistory(db, {
       entityType: 'kontrol_kerja',
       entityId: logId,
       staffId: currentStaff.id,
       actor: currentStaff,
-      action: 'SUBMIT',
+      action: saveMode === 'draft' ? 'DRAFT' : 'SUBMIT',
       toStatus: status,
-      note: `${tpl.nama}: ${completedItems}/${totalItems} selesai (${persentase}%)${isTerlambat ? ' [Terlambat]' : ''}`,
+      note:
+        saveMode === 'draft'
+          ? `${tpl.nama}: Draft disimpan (${completedItems}/${totalItems}, ${persentase}%)`
+          : `${tpl.nama}: ${completedItems}/${totalItems} selesai (${persentase}%)${isTerlambat ? ' [Terlambat]' : ''}`,
     });
 
     return jsonRes({ ok: true, id: logId, persentase, status, isTerlambat: Boolean(isTerlambat) });
@@ -1388,7 +1438,7 @@ export async function handleKinerjaApiRequest(
       catatan?: string;
       dokumentasiUrl?: string;
       isTerlambat?: boolean;
-      status?: 'Selesai' | 'Sudah Diisi' | 'Belum Selesai';
+      status?: 'Draft' | 'Selesai' | 'Sudah Diisi' | 'Belum Selesai';
     }>(request);
 
     const tanggal = /^\d{4}-\d{2}-\d{2}$/.test(String(body.tanggal || ''))
@@ -1418,7 +1468,10 @@ export async function handleKinerjaApiRequest(
       return row.slice(0, 50).map(Boolean);
     });
     const status =
-      body.status === 'Selesai' || body.status === 'Sudah Diisi' || body.status === 'Belum Selesai'
+      body.status === 'Draft' ||
+      body.status === 'Selesai' ||
+      body.status === 'Sudah Diisi' ||
+      body.status === 'Belum Selesai'
         ? body.status
         : allDone
         ? 'Selesai'
@@ -2454,7 +2507,7 @@ export async function handleKinerjaApiRequest(
     const kpiNilaiAkhir = Number(kpis.reduce((acc, k) => acc + (Number(k.nilaiTertimbang) || 0), 0).toFixed(2));
 
     const assignedTemplates = tplRes.results.map(mapTemplateRow).filter((t) => t.assignedStaffIds.includes(targetStaffId));
-    const kkLogs = kkLogRes.results.map(mapLogRow);
+    const kkLogs = kkLogRes.results.map(mapLogRow).filter((l) => l.status !== 'Draft');
     const selesaiCount = kkLogs.filter((l) => l.status === 'Selesai' || l.status === 'Sudah Diisi').length;
     const terlambatCount = kkLogs.filter((l) => l.isTerlambat).length;
     const totalTugas = Math.max(assignedTemplates.length, kkLogs.length);
@@ -3254,7 +3307,12 @@ export async function handleKinerjaApiRequest(
     const myPeriods = periods.filter((p) => p.targetStaffIds.length === 0 || p.targetStaffIds.includes(currentStaff.id));
     const allTemplates = tplRes.results.map(mapTemplateRow);
     const allLogs = logRes.results.map(mapLogRow);
-    const logKeysSet = new Set(allLogs.map((l) => `${l.templateId}_${l.staffId}_${l.periodKey}`));
+    const logKeysSet = new Set(
+      allLogs.filter((l) => l.status !== 'Draft').map((l) => `${l.templateId}_${l.staffId}_${l.periodKey}`)
+    );
+    const draftKeysSet = new Set(
+      allLogs.filter((l) => l.status === 'Draft').map((l) => `${l.templateId}_${l.staffId}_${l.periodKey}`)
+    );
 
     const access = accessRow ? mapAccessRow(accessRow) : defaultAccessForStaff(currentStaff.id);
     const isFreelanceStaff = currentStaff.jenisPegawai === 'Pegawai Freelance';
@@ -3318,11 +3376,15 @@ export async function handleKinerjaApiRequest(
     }> = [];
 
     for (const t of myPendingKontrol) {
+      const pKey = getKontrolPeriodKeyForTemplate(t.frekuensi, nowInfo.isoDate, t.hariPelaksanaan);
+      const isDraft = draftKeysSet.has(`${t.id}_${currentStaff.id}_${pKey}`);
       pendingTasks.push({
         id: `kk_${t.id}`,
         modul: 'kontrol_kerja',
         title: t.nama,
-        subtitle: `Kontrol Kerja (${t.frekuensi}) · Belum diisi`,
+        subtitle: isDraft
+          ? `Kontrol Kerja (${t.frekuensi}) · Draft (belum dikirim)`
+          : `Kontrol Kerja (${t.frekuensi}) · Belum diisi`,
         deadlineLabel: t.jamAkhir ? `${t.jamMulai || '07:00'}–${t.jamAkhir} WIB` : undefined,
         recordId: t.id,
         targetMenu: 'kontrol_kerja',

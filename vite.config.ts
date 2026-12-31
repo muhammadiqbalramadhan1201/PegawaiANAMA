@@ -16,7 +16,7 @@ function readSemVerVersion(): string {
   } catch {
     // Fallback below
   }
-  return '5.3.2';
+  return '5.4.0';
 }
 
 function syncBackendAutoAppVersion(version: string): void {

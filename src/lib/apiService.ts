@@ -793,6 +793,7 @@ export async function submitKontrolLog(params: {
   subItemChecks?: boolean[][];
   catatan: string;
   dokumentasiUrl: string;
+  mode?: 'draft' | 'submit';
 }): Promise<{ id: string; persentase: number; status: string; isTerlambat: boolean }> {
   return apiPost('/api/kinerja/kontrol-kerja/logs', params);
 }
@@ -808,7 +809,7 @@ export async function updateKontrolLog(
     catatan: string;
     dokumentasiUrl: string;
     isTerlambat?: boolean;
-    status?: 'Selesai' | 'Sudah Diisi' | 'Belum Selesai';
+    status?: 'Draft' | 'Selesai' | 'Sudah Diisi' | 'Belum Selesai';
   }
 ): Promise<void> {
   await apiPut(`/api/kinerja/kontrol-kerja/logs/${encodeURIComponent(id)}`, params);
