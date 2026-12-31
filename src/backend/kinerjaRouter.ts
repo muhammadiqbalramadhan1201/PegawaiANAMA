@@ -29,7 +29,7 @@ import type {
 } from '../types/app';
 import { createDefaultSchedule, formatTanggalID, generateId, getEffectiveStatusMasuk, normalizeSafeDocUrl, sanitizeId, sanitizeSafeUrl } from '../lib/utils';
 import { getKontrolPeriodKeyForTemplate, isKontrolScheduledForDate } from '../lib/kontrolSchedule';
-import { computeKontrolCompletion } from '../lib/kontrolChecklist';
+import { computeKontrolCompletion, parseKontrolTemplateChecklist } from '../lib/kontrolChecklist';
 import type { VapidEnv } from './webPush';
 import {
   dispatchNotificationEvent,
@@ -1136,11 +1136,12 @@ export async function handleKinerjaApiRequest(
         .run();
     }
     if (t.statusAktif !== 'Tidak Aktif' && assignedStaffIds.length > 0) {
+      const parsedTplMeta = parseKontrolTemplateChecklist(checklist);
       await dispatchNotificationEvent(db, env, {
         category: 'tugas_kinerja',
         staffIds: assignedStaffIds,
         title: `${body.isNew ? 'Kontrol Kerja Baru' : 'Pembaruan Kontrol Kerja'}: ${nama}`,
-        message: `Frekuensi ${t.frekuensi || 'Harian'} (${String(t.jamMulai || '07:00')}–${String(t.jamAkhir || '21:00')} WIB) · ${checklist.length} item tugas.`,
+        message: `Frekuensi ${t.frekuensi || 'Harian'} (${String(t.jamMulai || '07:00')}–${String(t.jamAkhir || '21:00')} WIB) · ${checklist.length} ${parsedTplMeta.templateMode === 'table' ? 'baris tabel' : 'item tugas'}.`,
         type: 'INFO',
         targetMenu: 'kontrol_kerja',
         tag: `kontrol-tpl-${id}`,
@@ -1242,11 +1243,13 @@ export async function handleKinerjaApiRequest(
 
     const rawChecked = Array.isArray(body.checkedItems) ? body.checkedItems : [];
     const rawValues = Array.isArray(body.itemValues) ? body.itemValues : [];
-    const completion = computeKontrolCompletion(tpl.checklist, rawChecked, rawValues);
-    const { checkedItems, itemValues, totalItems, completedItems, persentase, allDone } = completion;
-    const itemNotes = Array.from({ length: totalItems }, (_, i) =>
-      String(Array.isArray(body.itemNotes) ? body.itemNotes[i] || '' : '').trim().slice(0, 400)
+    const isTableMode = parseKontrolTemplateChecklist(tpl.checklist).templateMode === 'table';
+    const noteLimit = isTableMode ? 4000 : 400;
+    const itemNotes = Array.from({ length: tpl.checklist.length }, (_, i) =>
+      String(Array.isArray(body.itemNotes) ? body.itemNotes[i] || '' : '').trim().slice(0, noteLimit)
     );
+    const completion = computeKontrolCompletion(tpl.checklist, rawChecked, rawValues, itemNotes);
+    const { checkedItems, itemValues, totalItems, completedItems, persentase, allDone } = completion;
     const subItemChecks = Array.from({ length: totalItems }, (_, i) => {
       const row = Array.isArray(body.subItemChecks) && Array.isArray(body.subItemChecks[i]) ? body.subItemChecks[i] : [];
       return row.slice(0, 50).map(Boolean);
@@ -1348,12 +1351,14 @@ export async function handleKinerjaApiRequest(
           { length: Math.max(existingLog.totalItems, existingLog.checkedItems.length) },
           (_, i) => `Kegiatan ${i + 1}`
         );
-    const completion = computeKontrolCompletion(fallbackChecklist, rawChecked, rawValues);
-    const { checkedItems, itemValues, totalItems, completedItems, persentase, allDone } = completion;
+    const isTableMode = parseKontrolTemplateChecklist(fallbackChecklist).templateMode === 'table';
+    const noteLimit = isTableMode ? 4000 : 400;
     const rawNotes = Array.isArray(body.itemNotes) ? body.itemNotes : (existingLog.itemNotes || []);
-    const itemNotes = Array.from({ length: totalItems }, (_, i) =>
-      String(rawNotes[i] || '').trim().slice(0, 400)
+    const itemNotes = Array.from({ length: fallbackChecklist.length }, (_, i) =>
+      String(rawNotes[i] || '').trim().slice(0, noteLimit)
     );
+    const completion = computeKontrolCompletion(fallbackChecklist, rawChecked, rawValues, itemNotes);
+    const { checkedItems, itemValues, totalItems, completedItems, persentase, allDone } = completion;
     const rawSubChecks = Array.isArray(body.subItemChecks)
       ? body.subItemChecks
       : (existingLog.subItemChecks || []);

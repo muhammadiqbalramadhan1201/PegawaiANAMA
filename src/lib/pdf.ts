@@ -28,7 +28,13 @@ import {
   NAMA_BULAN,
   parseLocationWithLink,
 } from './utils';
-import { parseKontrolChecklistItem } from './kontrolChecklist';
+import {
+  formatColumnRuleSummary,
+  formatTableCellSummary,
+  parseKontrolChecklistItem,
+  parseKontrolTemplateChecklist,
+  parseTableRowResponse,
+} from './kontrolChecklist';
 import { formatKontrolScheduleSummary } from './kontrolSchedule';
 
 function addHeader(doc: jsPDF, schoolName: string, title: string, subtitle?: string) {
@@ -2598,18 +2604,77 @@ export async function downloadKontrolKerjaDetailPdf(params: {
   });
 
   y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || y + 35) + 6;
+  const parsedDetailTpl = parseKontrolTemplateChecklist(tpl.checklist);
+  const isTableTpl = parsedDetailTpl.templateMode === 'table' && Boolean(parsedDetailTpl.table);
+
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
   doc.setTextColor(9, 50, 117);
   doc.text(
-    log
+    isTableTpl
+      ? log
+        ? `TABEL KONTROL KERJA & HASIL PENGISIAN (${tpl.checklist.length} BARIS)`
+        : `DESAIN TABEL KONTROL KERJA (${parsedDetailTpl.table!.columns.length} KOLOM · ${tpl.checklist.length} BARIS)`
+      : log
       ? `DAFTAR KEGIATAN, HASIL CHECKLIST & CATATAN (${tpl.checklist.length} ITEM)`
       : `DAFTAR LENGKAP KEGIATAN, SUB-RINCIAN & CHECKLIST (${tpl.checklist.length} ITEM)`,
     marginX,
     y
   );
 
-  if (log) {
+  if (isTableTpl && parsedDetailTpl.table) {
+    const tbl = parsedDetailTpl.table;
+    if (log) {
+      autoTable(doc, {
+        startY: y + 2.5,
+        margin: { left: marginX, right: marginX, bottom: 18 },
+        head: [['No', ...tbl.columns.map((c) => c.label)]],
+        body: tbl.rows.map((r, rIdx) => {
+          const rowRes = parseTableRowResponse(log.itemNotes?.[rIdx]);
+          return [
+            String(rIdx + 1),
+            ...tbl.columns.map((c) => formatTableCellSummary(c, rowRes[c.id], r.cells[c.id])),
+          ];
+        }),
+        theme: 'grid',
+        styles: {
+          fontSize: 7.4,
+          cellPadding: 2,
+          textColor: [17, 24, 39],
+          lineColor: [203, 213, 225],
+          lineWidth: 0.22,
+          valign: 'top',
+        },
+        headStyles: { fillColor: [9, 50, 117], textColor: 255, fontStyle: 'bold' },
+        alternateRowStyles: { fillColor: [248, 250, 252] },
+        columnStyles: { 0: { cellWidth: 10, halign: 'center' } },
+      });
+    } else {
+      autoTable(doc, {
+        startY: y + 2.5,
+        margin: { left: marginX, right: marginX, bottom: 18 },
+        head: [['No', ...tbl.columns.map((c) => `${c.label}\n(${formatColumnRuleSummary(c)})`)]],
+        body: tbl.rows.map((r, rIdx) => [
+          String(rIdx + 1),
+          ...tbl.columns.map((c) =>
+            c.type === 'label' ? r.cells[c.id] || '-' : `[${formatColumnRuleSummary(c)}]`
+          ),
+        ]),
+        theme: 'grid',
+        styles: {
+          fontSize: 7.4,
+          cellPadding: 2,
+          textColor: [17, 24, 39],
+          lineColor: [203, 213, 225],
+          lineWidth: 0.22,
+          valign: 'top',
+        },
+        headStyles: { fillColor: [9, 50, 117], textColor: 255, fontStyle: 'bold' },
+        alternateRowStyles: { fillColor: [248, 250, 252] },
+        columnStyles: { 0: { cellWidth: 10, halign: 'center' } },
+      });
+    }
+  } else if (log) {
     autoTable(doc, {
       startY: y + 2.5,
       margin: { left: marginX, right: marginX, bottom: 18 },
@@ -2663,6 +2728,9 @@ export async function downloadKontrolKerjaDetailPdf(params: {
         2: { cellWidth: contentW - 128 },
       },
     });
+  }
+
+  if (!log) {
 
     // Assigned Staff List
     const staffById = new Map((params.staffList || []).map((s) => [s.id, s]));
@@ -2956,43 +3024,83 @@ export async function downloadKontrolKerjaRekapPdf(params: {
       doc.text(doc.splitTextToSize(logMeta, contentW - 6)[0] || logMeta, marginX + 3, y + 9.5);
 
       const checklistSource = tpl?.checklist || l.checkedItems.map((_, idx) => `Kegiatan ${idx + 1}`);
-      autoTable(doc, {
-        startY: y + 13.5,
-        margin: { left: marginX, right: marginX, bottom: 18 },
-        head: [['No', 'Kegiatan & Sub-Rincian', 'Hasil Checklist', 'Catatan Item']],
-        body: checklistSource.map((raw, idx) => {
-          const row = formatChecklistResultForLog(raw, l, idx);
-          return [String(idx + 1), row.titleAndSubs, row.resultText, row.noteText];
-        }),
-        foot: [
-          [
-            {
-              content: `Catatan Umum: ${l.catatan || '-'}${l.dokumentasiUrl ? `\nDokumentasi: ${l.dokumentasiUrl}` : ''}`,
-              colSpan: 4,
-              styles: { fontStyle: 'normal', textColor: [31, 41, 55] },
-            },
+      const parsedLogTpl = parseKontrolTemplateChecklist(checklistSource);
+      if (parsedLogTpl.templateMode === 'table' && parsedLogTpl.table) {
+        const tbl = parsedLogTpl.table;
+        autoTable(doc, {
+          startY: y + 13.5,
+          margin: { left: marginX, right: marginX, bottom: 18 },
+          head: [['No', ...tbl.columns.map((c) => c.label)]],
+          body: tbl.rows.map((r, rIdx) => {
+            const rowRes = parseTableRowResponse(l.itemNotes?.[rIdx]);
+            return [
+              String(rIdx + 1),
+              ...tbl.columns.map((c) => formatTableCellSummary(c, rowRes[c.id], r.cells[c.id])),
+            ];
+          }),
+          foot: [
+            [
+              {
+                content: `Catatan Umum: ${l.catatan || '-'}${l.dokumentasiUrl ? `\nDokumentasi: ${l.dokumentasiUrl}` : ''}`,
+                colSpan: tbl.columns.length + 1,
+                styles: { fontStyle: 'normal', textColor: [31, 41, 55] },
+              },
+            ],
           ],
-        ],
-        showFoot: 'lastPage',
-        theme: 'grid',
-        styles: {
-          fontSize: 7.2,
-          cellPadding: 1.8,
-          textColor: [17, 24, 39],
-          lineColor: [203, 213, 225],
-          lineWidth: 0.2,
-          valign: 'top',
-        },
-        headStyles: { fillColor: [30, 75, 148], textColor: 255, fontStyle: 'bold' },
-        footStyles: { fillColor: [248, 250, 252] },
-        alternateRowStyles: { fillColor: [248, 250, 252] },
-        columnStyles: {
-          0: { cellWidth: 9, halign: 'center' },
-          1: { cellWidth: 88 },
-          2: { cellWidth: 34, halign: 'center', fontStyle: 'bold' },
-          3: { cellWidth: contentW - 131 },
-        },
-      });
+          showFoot: 'lastPage',
+          theme: 'grid',
+          styles: {
+            fontSize: 7.2,
+            cellPadding: 1.8,
+            textColor: [17, 24, 39],
+            lineColor: [203, 213, 225],
+            lineWidth: 0.2,
+            valign: 'top',
+          },
+          headStyles: { fillColor: [30, 75, 148], textColor: 255, fontStyle: 'bold' },
+          footStyles: { fillColor: [248, 250, 252] },
+          alternateRowStyles: { fillColor: [248, 250, 252] },
+          columnStyles: { 0: { cellWidth: 9, halign: 'center' } },
+        });
+      } else {
+        autoTable(doc, {
+          startY: y + 13.5,
+          margin: { left: marginX, right: marginX, bottom: 18 },
+          head: [['No', 'Kegiatan & Sub-Rincian', 'Hasil Checklist', 'Catatan Item']],
+          body: checklistSource.map((raw, idx) => {
+            const row = formatChecklistResultForLog(raw, l, idx);
+            return [String(idx + 1), row.titleAndSubs, row.resultText, row.noteText];
+          }),
+          foot: [
+            [
+              {
+                content: `Catatan Umum: ${l.catatan || '-'}${l.dokumentasiUrl ? `\nDokumentasi: ${l.dokumentasiUrl}` : ''}`,
+                colSpan: 4,
+                styles: { fontStyle: 'normal', textColor: [31, 41, 55] },
+              },
+            ],
+          ],
+          showFoot: 'lastPage',
+          theme: 'grid',
+          styles: {
+            fontSize: 7.2,
+            cellPadding: 1.8,
+            textColor: [17, 24, 39],
+            lineColor: [203, 213, 225],
+            lineWidth: 0.2,
+            valign: 'top',
+          },
+          headStyles: { fillColor: [30, 75, 148], textColor: 255, fontStyle: 'bold' },
+          footStyles: { fillColor: [248, 250, 252] },
+          alternateRowStyles: { fillColor: [248, 250, 252] },
+          columnStyles: {
+            0: { cellWidth: 9, halign: 'center' },
+            1: { cellWidth: 88 },
+            2: { cellWidth: 34, halign: 'center', fontStyle: 'bold' },
+            3: { cellWidth: contentW - 131 },
+          },
+        });
+      }
 
       y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || y + 30) + 5;
     }

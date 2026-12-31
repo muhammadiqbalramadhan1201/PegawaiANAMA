@@ -97,7 +97,16 @@ import {
   isKontrolScheduledForDate,
   isPeriodWritable,
 } from './KinerjaPeriodUtils';
-import { extractInlineHttpUrl, parseKontrolChecklistItem } from '../../lib/kontrolChecklist';
+import {
+  extractInlineHttpUrl,
+  formatTableCellSummary,
+  type KontrolTableCellValue,
+  parseKontrolChecklistItem,
+  parseKontrolTemplateChecklist,
+  parseTableRowResponse,
+  serializeTableRowResponse,
+} from '../../lib/kontrolChecklist';
+import { KontrolTableFiller } from './KontrolTableViews';
 import { KinerjaRapotView } from './KinerjaRapotView';
 import { DokumentasiModal, type DokumentasiPreviewItem } from '../DokumentasiModal';
 import { SignaturePadModal } from '../SignaturePadModal';
@@ -263,6 +272,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
     itemSelections: Array<'yes' | 'no' | null>;
     itemValues: Array<number | null>;
     itemNotes: string[];
+    tableResponses: Array<Record<string, KontrolTableCellValue>>;
     subItemChecks: boolean[][];
     catatan: string;
     dokumentasiUrl: string;
@@ -808,12 +818,19 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
     if (!kkModal || kkModal.locked) return;
     setSaving(true);
     try {
+      const parsedModalTpl = parseKontrolTemplateChecklist(kkModal.template.checklist);
+      const finalItemNotes =
+        parsedModalTpl.templateMode === 'table' && parsedModalTpl.table
+          ? parsedModalTpl.table.rows.map((_, rIdx) =>
+              serializeTableRowResponse(kkModal.tableResponses[rIdx] || {})
+            )
+          : kkModal.itemNotes;
       const res = await submitKontrolLog({
         templateId: kkModal.template.id,
         periodKey: kkModal.periodKey,
         checkedItems: kkModal.checkedItems,
         itemValues: kkModal.itemValues,
-        itemNotes: kkModal.itemNotes,
+        itemNotes: finalItemNotes,
         subItemChecks: kkModal.subItemChecks,
         catatan: kkModal.catatan,
         dokumentasiUrl: kkModal.dokumentasiUrl,
@@ -1457,7 +1474,13 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                         <div className="space-y-1">
                           <div className="flex justify-between text-[11px] font-semibold">
                             <span>
-                              Checklist: {log ? `${log.completedItems}/${log.totalItems}` : `0/${tpl.checklist.length}`} item
+                              {parseKontrolTemplateChecklist(tpl.checklist).templateMode === 'table'
+                                ? 'Tabel Kontrol'
+                                : 'Checklist'}
+                              : {log ? `${log.completedItems}/${log.totalItems}` : `0/${tpl.checklist.length}`}{' '}
+                              {parseKontrolTemplateChecklist(tpl.checklist).templateMode === 'table'
+                                ? 'baris'
+                                : 'item'}
                             </span>
                             <span className="font-mono-tabular">{pct}%</span>
                           </div>
@@ -1478,7 +1501,8 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                         <button
                           type="button"
                           disabled={!log && !scheduledToday}
-                          onClick={() =>
+                          onClick={() => {
+                            const parsedCardTpl = parseKontrolTemplateChecklist(tpl.checklist);
                             setKkModal({
                               template: tpl,
                               periodKey,
@@ -1501,6 +1525,12 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                                   })
                                 : tpl.checklist.map(() => null),
                               itemNotes: tpl.checklist.map((_, i) => log?.itemNotes?.[i] || ''),
+                              tableResponses:
+                                parsedCardTpl.templateMode === 'table' && parsedCardTpl.table
+                                  ? parsedCardTpl.table.rows.map((_, i) =>
+                                      log ? parseTableRowResponse(log.itemNotes?.[i]) : {}
+                                    )
+                                  : [],
                               subItemChecks: tpl.checklist.map((raw, i) => {
                                 const parsed = parseKontrolChecklistItem(raw);
                                 return parsed.subItems.map((_, si) => Boolean(log?.subItemChecks?.[i]?.[si]));
@@ -1509,8 +1539,8 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                               dokumentasiUrl: log?.dokumentasiUrl || '',
                               locked: Boolean(log),
                               submittedAt: log?.submittedAt,
-                            })
-                          }
+                            });
+                          }}
                           className={`w-full py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 ${
                             log
                               ? 'bg-slate-100 hover:bg-slate-200 text-[#1F2937] border border-slate-300'
@@ -2834,9 +2864,16 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
       {/* --- MODALS --- */}
 
       {/* Kontrol Kerja Execution Modal */}
-      {kkModal && (
+      {kkModal && (() => {
+        const kkParsedTpl = parseKontrolTemplateChecklist(kkModal.template.checklist);
+        const isTableTpl = kkParsedTpl.templateMode === 'table' && Boolean(kkParsedTpl.table);
+        return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 sm:p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+          <div
+            className={`bg-white rounded-2xl shadow-xl border border-slate-200 w-full ${
+              isTableTpl ? 'max-w-5xl' : 'max-w-4xl'
+            } max-h-[90vh] flex flex-col overflow-hidden`}
+          >
             <div className="bg-gradient-to-r from-[#093275] to-[#062152] text-white px-5 py-4 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <button
@@ -2919,7 +2956,24 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
               )}
 
               <div className="space-y-2">
-                <p className="font-bold text-[#1F2937]">Daftar Kegiatan, Checklist &amp; Catatan:</p>
+                <p className="font-bold text-[#1F2937]">
+                  {isTableTpl ? 'Tabel Kontrol Kerja:' : 'Daftar Kegiatan, Checklist & Catatan:'}
+                </p>
+                {isTableTpl && kkParsedTpl.table ? (
+                  <KontrolTableFiller
+                    table={kkParsedTpl.table}
+                    responses={kkModal.tableResponses}
+                    readOnly={kkModal.locked}
+                    onChange={(rIdx, colId, value) => {
+                      if (kkModal.locked) return;
+                      const nextResp = kkParsedTpl.table!.rows.map((_, idx) => ({
+                        ...(kkModal.tableResponses[idx] || {}),
+                      }));
+                      nextResp[rIdx] = { ...(nextResp[rIdx] || {}), [colId]: value };
+                      setKkModal({ ...kkModal, tableResponses: nextResp });
+                    }}
+                  />
+                ) : (
                 <div className="border border-slate-300 rounded-xl overflow-x-auto">
                   <table className="w-full min-w-[660px] border-collapse text-xs text-left">
                     <thead className="bg-[#093275] text-white">
@@ -3246,6 +3300,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                     </tbody>
                   </table>
                 </div>
+                )}
               </div>
 
               <div>
@@ -3382,7 +3437,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                         disabled={saving || uploadingDoc}
                         className="px-4 py-2 rounded-xl bg-[#093275] text-white font-bold hover:bg-[#062152]"
                       >
-                        {saving ? 'Menyimpan...' : 'Simpan Checklist'}
+                        {saving ? 'Menyimpan...' : isTableTpl ? 'Simpan Tabel Kontrol' : 'Simpan Checklist'}
                       </button>
                     </>
                   )}
@@ -3391,7 +3446,8 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
             </form>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* KPI Realisasi Input Modal */}
       {kpiInputModal && (
@@ -3858,6 +3914,38 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                                         )}
                                       </div>
                                     </div>
+                                    {(() => {
+                                      const parsedInlineTpl = parseKontrolTemplateChecklist(t.checklist);
+                                      if (parsedInlineTpl.templateMode === 'table' && parsedInlineTpl.table) {
+                                        const tbl = parsedInlineTpl.table;
+                                        return (
+                                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                                            {tbl.rows.map((r, rIdx) => {
+                                              const rowRes = parseTableRowResponse(l.itemNotes?.[rIdx]);
+                                              const firstLabelCol = tbl.columns.find((c) => c.type === 'label') || tbl.columns[0];
+                                              const rowTitle = firstLabelCol
+                                                ? r.cells[firstLabelCol.id] || `Baris ${rIdx + 1}`
+                                                : `Baris ${rIdx + 1}`;
+                                              const answerCols = tbl.columns.filter((c) => c.id !== firstLabelCol?.id);
+                                              const answerSummary = answerCols
+                                                .map((c) => formatTableCellSummary(c, rowRes[c.id], r.cells[c.id]))
+                                                .join(' · ');
+                                              return (
+                                                <div
+                                                  key={r.id}
+                                                  className="flex items-center justify-between gap-2 px-2 py-1 rounded bg-white border border-slate-100 text-[10px]"
+                                                >
+                                                  <span className="text-[#374151] truncate">{rIdx + 1}. {rowTitle}</span>
+                                                  <span className="shrink-0 font-bold text-[#093275] truncate max-w-[140px]">
+                                                    {answerSummary || '-'}
+                                                  </span>
+                                                </div>
+                                              );
+                                            })}
+                                          </div>
+                                        );
+                                      }
+                                      return (
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
                                       {t.checklist.map((raw, idx) => {
                                         const parsed = parseKontrolChecklistItem(raw);
@@ -3894,6 +3982,8 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                                         );
                                       })}
                                     </div>
+                                      );
+                                    })()}
                                     {l.catatan && <p className="text-[10px] text-[#4B5563]">Catatan: {l.catatan}</p>}
                                   </div>
                                 );
@@ -4263,6 +4353,16 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
             : null;
 
         const renderLogChecklistDetail = (log: KontrolKerjaLog, tpl?: KontrolKerjaTemplate) => {
+          const parsedTpl = parseKontrolTemplateChecklist(tpl?.checklist || []);
+          if (parsedTpl.templateMode === 'table' && parsedTpl.table) {
+            return (
+              <KontrolTableFiller
+                table={parsedTpl.table}
+                responses={parsedTpl.table.rows.map((_, idx) => parseTableRowResponse(log.itemNotes?.[idx]))}
+                readOnly
+              />
+            );
+          }
           const items = tpl?.checklist || log.checkedItems.map((_, idx) => `Kegiatan ${idx + 1}`);
           return (
             <div className="border border-slate-300 rounded-xl overflow-x-auto bg-white">

@@ -81,14 +81,29 @@ import {
   parseKontrolScheduleTokens,
 } from '../../lib/kontrolSchedule';
 import {
+  createDefaultKontrolTable,
   DEFAULT_CHECKLIST_NEGATIF,
   DEFAULT_CHECKLIST_POSITIF,
   extractInlineHttpUrl,
   type KontrolChecklistMode,
   type KontrolSubItem,
+  type KontrolTableCellValue,
+  type KontrolTableColumn,
+  type KontrolTableRowDef,
+  type KontrolTemplateMode,
+  makeTableRowId,
   parseKontrolChecklistItem,
+  parseKontrolTemplateChecklist,
+  parseTableRowResponse,
   serializeKontrolChecklistItem,
+  serializeKontrolTable,
+  serializeTableRowResponse,
 } from '../../lib/kontrolChecklist';
+import {
+  KontrolTableBuilder,
+  KontrolTableFiller,
+  KontrolTableTemplatePreview,
+} from './KontrolTableViews';
 import type {
   BeritaAcaraRecord,
   DayKey,
@@ -202,6 +217,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
     id?: string;
     nama: string;
     deskripsi: string;
+    templateMode: KontrolTemplateMode;
     checklistRows: Array<{
       mode: KontrolChecklistMode;
       kegiatan: string;
@@ -212,6 +228,8 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
       linkUrl: string;
       subItems: KontrolSubItem[];
     }>;
+    tableColumns: KontrolTableColumn[];
+    tableRows: KontrolTableRowDef[];
     assignedStaffIds: string[];
     frekuensi: KontrolKerjaFrekuensi;
     hariPelaksanaan: string[];
@@ -273,6 +291,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
     checkedItems: boolean[];
     itemValues: Array<number | null>;
     itemNotes: string[];
+    tableResponses?: Array<Record<string, KontrolTableCellValue>>;
     subItemChecks: boolean[][];
     catatan: string;
     dokumentasiUrl: string;
@@ -445,17 +464,25 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
   const handleSaveTemplateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!tplModal) return;
-    const checklist = tplModal.checklistRows
-      .map((row) =>
-        serializeKontrolChecklistItem({
-          ...row,
-          linkUrl: '',
-          subItems: (row.subItems || []).map((s) => ({ ...s, linkUrl: '' })),
-        })
-      )
-      .filter(Boolean);
+    const checklist =
+      tplModal.templateMode === 'table'
+        ? serializeKontrolTable({ columns: tplModal.tableColumns, rows: tplModal.tableRows })
+        : tplModal.checklistRows
+            .map((row) =>
+              serializeKontrolChecklistItem({
+                ...row,
+                linkUrl: '',
+                subItems: (row.subItems || []).map((s) => ({ ...s, linkUrl: '' })),
+              })
+            )
+            .filter(Boolean);
     if (checklist.length === 0) {
-      onFeedback('err', 'Minimal isi satu baris kegiatan pada daftar checklist.');
+      onFeedback(
+        'err',
+        tplModal.templateMode === 'table'
+          ? 'Minimal isi satu kolom dan satu baris pada tabel Kontrol Kerja.'
+          : 'Minimal isi satu baris kegiatan pada daftar checklist.'
+      );
       return;
     }
     const parsedSched = parseKontrolScheduleTokens(tplModal.hariPelaksanaan);
@@ -1142,10 +1169,12 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
       {/* SUBTAB 3: KONTROL KERJA (Gabungan Pengaturan & Rekap Pelaksanaan per Pegawai Non-Freelance) */}
       {subtab === 'kontrol_kerja' && (() => {
         const openNewTplModalForStaff = (staffId: string, kpiId = '') => {
+          const defTable = createDefaultKontrolTable();
           setTplModal({
             isNew: true,
             nama: '',
             deskripsi: '',
+            templateMode: 'standard',
             checklistRows: [
               {
                 mode: 'boolean',
@@ -1158,6 +1187,8 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                 subItems: [],
               },
             ],
+            tableColumns: defTable.columns,
+            tableRows: defTable.rows,
             assignedStaffIds: staffId ? [staffId] : [],
             frekuensi: 'Harian',
             hariPelaksanaan: [],
@@ -1174,14 +1205,17 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
         };
 
         const openEditTplModal = (tpl: KontrolKerjaTemplate) => {
+          const parsedTpl = parseKontrolTemplateChecklist(tpl.checklist);
+          const defTable = createDefaultKontrolTable();
           setTplModal({
             isNew: false,
             id: tpl.id,
             nama: tpl.nama,
             deskripsi: tpl.deskripsi,
+            templateMode: parsedTpl.templateMode,
             checklistRows:
-              tpl.checklist.length > 0
-                ? tpl.checklist.map(parseKontrolChecklistItem)
+              parsedTpl.templateMode === 'standard' && parsedTpl.standardItems.length > 0
+                ? parsedTpl.standardItems
                 : [
                     {
                       mode: 'boolean',
@@ -1194,6 +1228,8 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                       subItems: [],
                     },
                   ],
+            tableColumns: parsedTpl.table?.columns || defTable.columns,
+            tableRows: parsedTpl.table?.rows || defTable.rows,
             assignedStaffIds: tpl.assignedStaffIds,
             frekuensi: tpl.frekuensi,
             hariPelaksanaan: tpl.hariPelaksanaan,
@@ -1338,7 +1374,8 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                 </span>
               </div>
               <p className="text-[10px] text-[#4B5563] mt-0.5">
-                {formatKontrolScheduleSummary(t)} · {t.jamMulai}–{t.jamAkhir} WIB · {t.checklist.length} item
+                {formatKontrolScheduleSummary(t)} · {t.jamMulai}–{t.jamAkhir} WIB · {t.checklist.length}{' '}
+                {parseKontrolTemplateChecklist(t.checklist).templateMode === 'table' ? 'baris tabel' : 'item'}
               </p>
             </button>
             <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
@@ -2664,7 +2701,11 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
       {/* Kontrol Kerja Template Modal */}
       {tplModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
+          <div
+            className={`bg-white rounded-2xl shadow-xl border border-slate-200 w-full ${
+              tplModal.templateMode === 'table' ? 'max-w-5xl' : 'max-w-3xl'
+            } max-h-[90vh] flex flex-col overflow-hidden transition-all`}
+          >
             <div className="bg-[#093275] text-white px-5 py-3.5 flex items-center justify-between">
               <h3 className="font-bold text-sm">{tplModal.isNew ? 'Buat Kontrol Kerja Baru' : 'Edit Kontrol Kerja'}</h3>
               <button type="button" onClick={() => setTplModal(null)}><X className="w-5 h-5" /></button>
@@ -2690,6 +2731,77 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                   className="w-full px-3 py-2 rounded-xl border border-slate-300"
                 />
               </div>
+
+              {/* Pemilih Mode Form Kontrol Kerja */}
+              <div className="space-y-1.5">
+                <label className="block font-bold">Model Form Isian Kontrol Kerja *</label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTplModal({ ...tplModal, templateMode: 'standard' })}
+                    className={`p-2.5 rounded-xl border text-left transition-colors ${
+                      tplModal.templateMode === 'standard'
+                        ? 'bg-blue-50 border-[#093275] ring-1 ring-[#093275]'
+                        : 'bg-white border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    <p className="font-bold text-[#093275] text-xs">Daftar Kegiatan &amp; Jenis</p>
+                    <p className="text-[10px] text-[#6B7280] mt-0.5">
+                      Format checklist kegiatan standar, sub-rincian, atau kuantitas maks.
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      let nextCols = tplModal.tableColumns;
+                      let nextRows = tplModal.tableRows;
+                      const firstLabelCol = nextCols.find((c) => c.type === 'label') || nextCols[0];
+                      const tableIsBlank = nextRows.every((r) =>
+                        Object.values(r.cells || {}).every((v) => !String(v || '').trim())
+                      );
+                      const filledStandard = tplModal.checklistRows.filter((r) => r.kegiatan.trim());
+                      if (tableIsBlank && firstLabelCol && filledStandard.length > 0) {
+                        nextRows = filledStandard.map((r, rIdx) => ({
+                          id: makeTableRowId(rIdx + 1),
+                          cells: { [firstLabelCol.id]: r.kegiatan.trim() },
+                        }));
+                      }
+                      setTplModal({
+                        ...tplModal,
+                        templateMode: 'table',
+                        tableColumns: nextCols,
+                        tableRows: nextRows,
+                      });
+                    }}
+                    className={`p-2.5 rounded-xl border text-left transition-colors ${
+                      tplModal.templateMode === 'table'
+                        ? 'bg-blue-50 border-[#093275] ring-1 ring-[#093275]'
+                        : 'bg-white border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-[#093275]" />
+                      <p className="font-bold text-[#093275] text-xs">Mode Tabel Sendiri (Seperti Excel)</p>
+                    </div>
+                    <p className="text-[10px] text-[#6B7280] mt-0.5">
+                      Kolom &amp; baris bebas ditambah/dikurangi, nomor kiri otomatis, tipe isian fleksibel (teks, centang, rating, skala, angka, dsb).
+                    </p>
+                  </button>
+                </div>
+              </div>
+
+              {tplModal.templateMode === 'table' ? (
+                <div className="space-y-2">
+                  <label className="block font-bold">Desain Tabel Kontrol Kerja (Mode Excel) *</label>
+                  <KontrolTableBuilder
+                    columns={tplModal.tableColumns}
+                    rows={tplModal.tableRows}
+                    onChange={(nextColumns, nextRows) =>
+                      setTplModal({ ...tplModal, tableColumns: nextColumns, tableRows: nextRows })
+                    }
+                  />
+                </div>
+              ) : (
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="block font-bold">Daftar Kegiatan &amp; Jenis Isian (Checklist / Kuantitas) *</label>
@@ -3021,6 +3133,7 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                   Anda bisa menambahkan <strong>Sub-Rincian</strong> (mis. Lantai 1, Dapur, Teras) dan <strong>Link Google Drive</strong> agar langsung tampil di aplikasi.
                 </p>
               </div>
+              )}
               <div>
                 <label className="block font-bold mb-1">Pegawai Penanggung Jawab *</label>
                 <div className="max-h-32 overflow-y-auto border border-slate-200 rounded-xl p-2 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
@@ -4709,83 +4822,100 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
               )}
 
               <div>
-                <p className="font-bold text-[#093275] mb-1.5">
-                  Daftar Lengkap Kegiatan &amp; Checklist ({kkTemplateDetail.checklist.length} item):
-                </p>
-                <div className="overflow-x-auto border border-slate-300 rounded-xl">
-                  <table className="w-full border-collapse text-xs text-left">
-                    <thead className="bg-[#093275] text-white">
-                      <tr>
-                        <th className="py-2 px-3 w-12 text-center border border-[#1E4B94]">No</th>
-                        <th className="py-2 px-3 border border-[#1E4B94]">Kegiatan</th>
-                        <th className="py-2 px-3 border border-[#1E4B94]">Checklist</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {kkTemplateDetail.checklist.map((raw, idx) => {
-                        const parsed = parseKontrolChecklistItem(raw);
-                        const itemUrl = parsed.linkUrl || extractInlineHttpUrl(parsed.kegiatan);
-                        return (
-                          <tr key={idx} className={`${idx % 2 === 0 ? 'bg-white' : 'bg-slate-100'} hover:bg-blue-50/40 align-top`}>
-                            <td className="py-2 px-3 text-center font-mono-tabular text-[#4B5563] border border-slate-300">{idx + 1}</td>
-                            <td className="py-2 px-3 font-semibold text-[#1F2937] border border-slate-300 space-y-1.5">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span>{parsed.kegiatan}</span>
-                                {itemUrl && (
-                                  <button
-                                    type="button"
-                                    onClick={() => setDocPreview({ url: itemUrl, title: parsed.kegiatan })}
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-[#093275] text-[10px] font-bold hover:bg-blue-100"
-                                  >
-                                    <Eye className="w-3 h-3" /> Preview Link
-                                  </button>
-                                )}
-                              </div>
-                              {parsed.subItems.length > 0 && (
-                                <div className="grid grid-cols-1 gap-1 pt-0.5">
-                                  {parsed.subItems.map((sub, sIdx) => {
-                                    const sUrl = sub.linkUrl || extractInlineHttpUrl(sub.label);
-                                    return (
-                                      <div key={sIdx} className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-medium flex items-center justify-between gap-2">
-                                        <span>{sub.label}</span>
-                                        {sUrl && (
-                                          <button
-                                            type="button"
-                                            onClick={() => setDocPreview({ url: sUrl, title: `${parsed.kegiatan} — ${sub.label}` })}
-                                            className="inline-flex items-center gap-1 text-[#093275] text-[10px] font-bold hover:underline shrink-0"
-                                          >
-                                            <Eye className="w-3 h-3" /> Preview
-                                          </button>
-                                        )}
+                {(() => {
+                  const parsedDetail = parseKontrolTemplateChecklist(kkTemplateDetail.checklist);
+                  if (parsedDetail.templateMode === 'table' && parsedDetail.table) {
+                    return (
+                      <>
+                        <p className="font-bold text-[#093275] mb-1.5">
+                          Tabel Kontrol Kerja Mode Excel ({parsedDetail.table.columns.length} kolom · {parsedDetail.table.rows.length} baris):
+                        </p>
+                        <KontrolTableTemplatePreview table={parsedDetail.table} />
+                      </>
+                    );
+                  }
+                  return (
+                    <>
+                      <p className="font-bold text-[#093275] mb-1.5">
+                        Daftar Lengkap Kegiatan &amp; Checklist ({kkTemplateDetail.checklist.length} item):
+                      </p>
+                      <div className="overflow-x-auto border border-slate-300 rounded-xl">
+                        <table className="w-full border-collapse text-xs text-left">
+                          <thead className="bg-[#093275] text-white">
+                            <tr>
+                              <th className="py-2 px-3 w-12 text-center border border-[#1E4B94]">No</th>
+                              <th className="py-2 px-3 border border-[#1E4B94]">Kegiatan</th>
+                              <th className="py-2 px-3 border border-[#1E4B94]">Checklist</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {kkTemplateDetail.checklist.map((raw, idx) => {
+                              const parsed = parseKontrolChecklistItem(raw);
+                              const itemUrl = parsed.linkUrl || extractInlineHttpUrl(parsed.kegiatan);
+                              return (
+                                <tr key={idx} className={`${idx % 2 === 0 ? 'bg-white' : 'bg-slate-100'} hover:bg-blue-50/40 align-top`}>
+                                  <td className="py-2 px-3 text-center font-mono-tabular text-[#4B5563] border border-slate-300">{idx + 1}</td>
+                                  <td className="py-2 px-3 font-semibold text-[#1F2937] border border-slate-300 space-y-1.5">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span>{parsed.kegiatan}</span>
+                                      {itemUrl && (
+                                        <button
+                                          type="button"
+                                          onClick={() => setDocPreview({ url: itemUrl, title: parsed.kegiatan })}
+                                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-[#093275] text-[10px] font-bold hover:bg-blue-100"
+                                        >
+                                          <Eye className="w-3 h-3" /> Preview Link
+                                        </button>
+                                      )}
+                                    </div>
+                                    {parsed.subItems.length > 0 && (
+                                      <div className="grid grid-cols-1 gap-1 pt-0.5">
+                                        {parsed.subItems.map((sub, sIdx) => {
+                                          const sUrl = sub.linkUrl || extractInlineHttpUrl(sub.label);
+                                          return (
+                                            <div key={sIdx} className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-medium flex items-center justify-between gap-2">
+                                              <span>{sub.label}</span>
+                                              {sUrl && (
+                                                <button
+                                                  type="button"
+                                                  onClick={() => setDocPreview({ url: sUrl, title: `${parsed.kegiatan} — ${sub.label}` })}
+                                                  className="inline-flex items-center gap-1 text-[#093275] text-[10px] font-bold hover:underline shrink-0"
+                                                >
+                                                  <Eye className="w-3 h-3" /> Preview
+                                                </button>
+                                              )}
+                                            </div>
+                                          );
+                                        })}
                                       </div>
-                                    );
-                                  })}
-                                </div>
-                              )}
-                            </td>
-                            <td className="py-2 px-3 border border-slate-300">
-                              {parsed.mode === 'quantity' ? (
-                                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-blue-50 text-[#093275] border border-blue-200 text-[11px] font-bold">
-                                  Kuantitas: 0 s/d {parsed.maxQuantity}{parsed.satuan ? ` ${parsed.satuan}` : ''}
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold">
-                                  <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                    {parsed.positifLabel}
-                                  </span>
-                                  <span className="text-slate-400">|</span>
-                                  <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">
-                                    {parsed.negatifLabel}
-                                  </span>
-                                </span>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                                    )}
+                                  </td>
+                                  <td className="py-2 px-3 border border-slate-300">
+                                    {parsed.mode === 'quantity' ? (
+                                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-blue-50 text-[#093275] border border-blue-200 text-[11px] font-bold">
+                                        Kuantitas: 0 s/d {parsed.maxQuantity}{parsed.satuan ? ` ${parsed.satuan}` : ''}
+                                      </span>
+                                    ) : (
+                                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold">
+                                        <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                          {parsed.positifLabel}
+                                        </span>
+                                        <span className="text-slate-400">|</span>
+                                        <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">
+                                          {parsed.negatifLabel}
+                                        </span>
+                                      </span>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
 
               <div>
@@ -4814,15 +4944,18 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                   type="button"
                   onClick={() => {
                     const tpl = kkTemplateDetail;
+                    const parsedTpl = parseKontrolTemplateChecklist(tpl.checklist);
+                    const defTable = createDefaultKontrolTable();
                     setKkTemplateDetail(null);
                     setTplModal({
                       isNew: false,
                       id: tpl.id,
                       nama: tpl.nama,
                       deskripsi: tpl.deskripsi,
+                      templateMode: parsedTpl.templateMode,
                       checklistRows:
-                        tpl.checklist.length > 0
-                          ? tpl.checklist.map(parseKontrolChecklistItem)
+                        parsedTpl.templateMode === 'standard' && parsedTpl.standardItems.length > 0
+                          ? parsedTpl.standardItems
                           : [
                               {
                                 mode: 'boolean',
@@ -4835,6 +4968,8 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                                 subItems: [],
                               },
                             ],
+                      tableColumns: parsedTpl.table?.columns || defTable.columns,
+                      tableRows: parsedTpl.table?.rows || defTable.rows,
                       assignedStaffIds: tpl.assignedStaffIds,
                       frekuensi: tpl.frekuensi,
                       hariPelaksanaan: tpl.hariPelaksanaan,
@@ -4877,14 +5012,17 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                   type="button"
                   onClick={() => {
                     const tpl = kkTemplateDetail;
+                    const parsedTpl = parseKontrolTemplateChecklist(tpl.checklist);
+                    const defTable = createDefaultKontrolTable();
                     setKkTemplateDetail(null);
                     setTplModal({
                       isNew: true,
                       nama: `${tpl.nama} (Salinan)`.slice(0, 140),
                       deskripsi: tpl.deskripsi,
+                      templateMode: parsedTpl.templateMode,
                       checklistRows:
-                        tpl.checklist.length > 0
-                          ? tpl.checklist.map(parseKontrolChecklistItem)
+                        parsedTpl.templateMode === 'standard' && parsedTpl.standardItems.length > 0
+                          ? parsedTpl.standardItems
                           : [
                               {
                                 mode: 'boolean',
@@ -4897,6 +5035,8 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                                 subItems: [],
                               },
                             ],
+                      tableColumns: parsedTpl.table?.columns || defTable.columns,
+                      tableRows: parsedTpl.table?.rows || defTable.rows,
                       assignedStaffIds: [...tpl.assignedStaffIds],
                       frekuensi: tpl.frekuensi,
                       hariPelaksanaan: [...tpl.hariPelaksanaan],
@@ -4994,6 +5134,16 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
             : 0;
 
         const renderLogChecklistDetail = (log: KontrolKerjaLog, tpl?: KontrolKerjaTemplate) => {
+          const parsedTpl = parseKontrolTemplateChecklist(tpl?.checklist || []);
+          if (parsedTpl.templateMode === 'table' && parsedTpl.table) {
+            return (
+              <KontrolTableFiller
+                table={parsedTpl.table}
+                responses={parsedTpl.table.rows.map((_, idx) => parseTableRowResponse(log.itemNotes?.[idx]))}
+                readOnly
+              />
+            );
+          }
           const items = tpl?.checklist || log.checkedItems.map((_, idx) => `Kegiatan ${idx + 1}`);
           return (
             <div className="border border-slate-300 rounded-xl overflow-x-auto bg-white">
@@ -5269,7 +5419,8 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                               )}
                               <button
                                 type="button"
-                                onClick={() =>
+                                onClick={() => {
+                                  const parsedTpl = parseKontrolTemplateChecklist(tpl?.checklist || []);
                                   setKkLogEditModal({
                                     log: l,
                                     tpl,
@@ -5277,6 +5428,10 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                                     checkedItems: [...l.checkedItems],
                                     itemValues: [...(l.itemValues || l.checkedItems.map(() => null))],
                                     itemNotes: l.checkedItems.map((_, i) => l.itemNotes?.[i] || ''),
+                                    tableResponses:
+                                      parsedTpl.templateMode === 'table' && parsedTpl.table
+                                        ? parsedTpl.table.rows.map((_, i) => parseTableRowResponse(l.itemNotes?.[i]))
+                                        : undefined,
                                     subItemChecks: (tpl?.checklist || l.checkedItems.map(() => '')).map((raw, i) => {
                                       const parsed = parseKontrolChecklistItem(raw);
                                       return parsed.subItems.map((_, si) => Boolean(l.subItemChecks?.[i]?.[si]));
@@ -5284,8 +5439,8 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                                     catatan: l.catatan || '',
                                     dokumentasiUrl: l.dokumentasiUrl || '',
                                     isTerlambat: Boolean(l.isTerlambat),
-                                  })
-                                }
+                                  });
+                                }}
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-[#374151] font-semibold text-[11px]"
                                 title="Edit isian kontrol kerja"
                               >
@@ -5387,11 +5542,20 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                     e.preventDefault();
                     setSaving(true);
                     try {
+                      const editParsedTpl = parseKontrolTemplateChecklist(kkLogEditModal.tpl?.checklist || []);
+                      const finalItemNotes =
+                        editParsedTpl.templateMode === 'table' &&
+                        editParsedTpl.table &&
+                        kkLogEditModal.tableResponses
+                          ? editParsedTpl.table.rows.map((_, rIdx) =>
+                              serializeTableRowResponse(kkLogEditModal.tableResponses?.[rIdx] || {})
+                            )
+                          : kkLogEditModal.itemNotes;
                       await updateKontrolLog(kkLogEditModal.log.id, {
                         tanggal: kkLogEditModal.tanggal,
                         checkedItems: kkLogEditModal.checkedItems,
                         itemValues: kkLogEditModal.itemValues,
-                        itemNotes: kkLogEditModal.itemNotes,
+                        itemNotes: finalItemNotes,
                         subItemChecks: kkLogEditModal.subItemChecks,
                         catatan: kkLogEditModal.catatan,
                         dokumentasiUrl: kkLogEditModal.dokumentasiUrl,
@@ -5431,6 +5595,27 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                     </div>
                   </div>
 
+                  {(() => {
+                    const editParsedTpl = parseKontrolTemplateChecklist(kkLogEditModal.tpl?.checklist || []);
+                    if (editParsedTpl.templateMode === 'table' && editParsedTpl.table) {
+                      const currentResponses =
+                        kkLogEditModal.tableResponses ||
+                        editParsedTpl.table.rows.map((_, i) => parseTableRowResponse(kkLogEditModal.itemNotes?.[i]));
+                      return (
+                        <KontrolTableFiller
+                          table={editParsedTpl.table}
+                          responses={currentResponses}
+                          onChange={(rIdx, colId, value) => {
+                            const nextResp = editParsedTpl.table!.rows.map((_, idx) => ({
+                              ...(currentResponses[idx] || {}),
+                            }));
+                            nextResp[rIdx] = { ...(nextResp[rIdx] || {}), [colId]: value };
+                            setKkLogEditModal({ ...kkLogEditModal, tableResponses: nextResp });
+                          }}
+                        />
+                      );
+                    }
+                    return (
                   <div className="border border-slate-300 rounded-xl overflow-x-auto">
                     <table className="w-full min-w-[600px] border-collapse text-[11px] text-left">
                       <thead className="bg-slate-200 text-[#1F2937]">
@@ -5603,6 +5788,8 @@ export const KinerjaAdminView: React.FC<KinerjaAdminViewProps> = ({
                       </tbody>
                     </table>
                   </div>
+                    );
+                  })()}
 
                   <div>
                     <label className="block font-bold mb-1">Catatan Pelaksanaan secara umum.</label>
