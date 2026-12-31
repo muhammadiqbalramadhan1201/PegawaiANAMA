@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowLeft, Download, X } from 'lucide-react';
 import { downloadSlipGajiPdf } from '../lib/pdf';
-import { formatRibuan, sanitizeSafeUrl } from '../lib/utils';
+import { formatRibuan, getPayrollCutoffPeriodLabel, sanitizeSafeUrl } from '../lib/utils';
 import type { PayrollRecord, PayrollSignature, SchoolSettings } from '../types/app';
 
 interface SlipGajiModalProps {
@@ -60,6 +60,7 @@ export const SlipGajiModal: React.FC<SlipGajiModalProps> = ({
   const resolvedRekening = payroll.namaBank
     ? `${payroll.namaBank} ${payroll.noRekening || ''}`.trim()
     : payroll.noRekening || '-';
+  const cutoffLabel = getPayrollCutoffPeriodLabel(payroll.bulan, payroll.tahun, payroll.periodeLabel);
 
   const kehadiranFormula =
     payroll.tarifKehadiran > 0
@@ -151,6 +152,11 @@ export const SlipGajiModal: React.FC<SlipGajiModalProps> = ({
                 <p className="text-xs sm:text-sm font-semibold italic text-[#4B5563] mt-0.5 truncate">
                   Bulan {payroll.periodeLabel}
                 </p>
+                {cutoffLabel && (
+                  <p className="text-[11px] sm:text-xs font-medium text-[#6B7280] mt-0.5">
+                    {cutoffLabel}
+                  </p>
+                )}
               </div>
               <div className="w-12 sm:w-16 shrink-0 hidden sm:block" aria-hidden="true" />
             </div>

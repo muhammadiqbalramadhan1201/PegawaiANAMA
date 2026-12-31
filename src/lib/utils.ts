@@ -166,6 +166,29 @@ export function getAttendancePeriodDates(bulan: number, tahun: number): string[]
   return dates;
 }
 
+export function getPayrollCutoffPeriodLabel(
+  bulan?: number,
+  tahun?: number,
+  periodeLabel?: string
+): string {
+  let b = Number(bulan);
+  let y = Number(tahun);
+  if (!Number.isInteger(b) || b < 1 || b > 12 || !Number.isInteger(y) || y < 1900) {
+    const raw = String(periodeLabel || '').trim();
+    const yearMatch = /\b(19\d{2}|20\d{2}|21\d{2})\b/.exec(raw);
+    if (yearMatch) y = Number(yearMatch[1]);
+    const lower = raw.toLowerCase();
+    const idx = NAMA_BULAN.findIndex((m) => lower.includes(m.toLowerCase()));
+    if (idx >= 0) b = idx + 1;
+  }
+  if (!Number.isInteger(b) || b < 1 || b > 12 || !Number.isInteger(y) || y < 1900) {
+    return '';
+  }
+  const prevMonth = b === 1 ? 12 : b - 1;
+  const prevYear = b === 1 ? y - 1 : y;
+  return `Periode Cut Off: 26 ${NAMA_BULAN[prevMonth - 1]} ${prevYear} s/d 25 ${NAMA_BULAN[b - 1]} ${y}`;
+}
+
 export function getCurrentAttendancePeriod(date = new Date()): { bulan: number; tahun: number } {
   const now = getJakartaDateParts(date);
   if (now.day >= 26) {

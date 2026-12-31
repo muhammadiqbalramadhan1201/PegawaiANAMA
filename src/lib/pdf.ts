@@ -25,6 +25,7 @@ import {
   formatTanggalRentangID,
   getDayShortLabelID,
   getJakartaDateParts,
+  getPayrollCutoffPeriodLabel,
   NAMA_BULAN,
   parseLocationWithLink,
 } from './utils';
@@ -1063,22 +1064,32 @@ export async function downloadSlipGajiPdf(
     }
   }
 
+  const cutoffLabel = getPayrollCutoffPeriodLabel(payroll.bulan, payroll.tahun, payroll.periodeLabel);
+
   doc.setTextColor(9, 50, 117);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(20);
-  doc.text('SLIP GAJI', pageW / 2, 19, { align: 'center' });
+  doc.text('SLIP GAJI', pageW / 2, 18.5, { align: 'center' });
 
   doc.setTextColor(75, 85, 99);
   doc.setFont('helvetica', 'bolditalic');
   doc.setFontSize(11);
-  doc.text(`Bulan ${payroll.periodeLabel}`, pageW / 2, 25.5, { align: 'center' });
+  doc.text(`Bulan ${payroll.periodeLabel}`, pageW / 2, 24.5, { align: 'center' });
 
+  if (cutoffLabel) {
+    doc.setTextColor(107, 114, 128);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.text(cutoffLabel, pageW / 2, 29.2, { align: 'center' });
+  }
+
+  const headerLineY = cutoffLabel ? 33 : 30;
   doc.setDrawColor(219, 234, 254);
   doc.setLineWidth(0.6);
-  doc.line(marginX, 30, pageW - marginX, 30);
+  doc.line(marginX, headerLineY, pageW - marginX, headerLineY);
 
   // Box 1: Identitas & Kehadiran
-  let y = 34;
+  let y = headerLineY + 4;
   const box1H = 33;
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(203, 213, 225);

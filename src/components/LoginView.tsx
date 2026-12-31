@@ -257,6 +257,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const activeMode: AuthViewMode = needsBootstrap ? 'login' : viewMode;
   const showAuthModal = activeMode !== 'welcome';
   const schoolName = safeSchool.namaSekolah || "Ma'had An-Nama'";
+  const appVersion = safeSchool.versiAplikasi || AUTO_APP_VERSION;
   const logoSrc = safeSchool.logoLoginUrl || '/pwa-192x192.png';
   const baseWaUrl = formatWhatsAppUrl(adminWaPhone);
   const adminWaHref = baseWaUrl
@@ -368,6 +369,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
             <p className="mt-4 text-xs text-slate-500 dark:text-slate-400 font-semibold tracking-[0.01em]">
               Kokoh Aqidahnya, Tepat Ibadahnya, Mulia Akhlaknya
             </p>
+            <p className="mt-1 text-[11px] text-slate-400 dark:text-slate-500 font-semibold font-mono-tabular">
+              Versi Aplikasi V.{appVersion}
+            </p>
           </div>
         </div>
 
@@ -439,6 +443,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
               )}
               <p className="mt-4 text-[11.5px] text-slate-500 dark:text-slate-400 font-semibold text-center tracking-[0.01em]">
                 Kokoh Aqidahnya, Tepat Ibadahnya, Mulia Akhlaknya
+              </p>
+              <p className="mt-1 text-[11px] text-slate-400 dark:text-slate-500 font-semibold text-center font-mono-tabular">
+                Versi Aplikasi V.{appVersion}
               </p>
             </div>
           </div>
@@ -810,6 +817,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
               <p className="text-[11px] text-[#6B7280] text-center leading-relaxed pt-1">
                 Akun login didaftarkan oleh Administrator. Gunakan <strong>Lupa Password?</strong> jika lupa kata sandi.
+              </p>
+              <p className="text-[11px] text-slate-400 text-center font-semibold font-mono-tabular">
+                Versi Aplikasi V.{appVersion}
               </p>
             </form>
           )}
