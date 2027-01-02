@@ -181,9 +181,21 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+    const indexPath = path.join(distPath, 'index.html');
+    const defaultOrigin = 'https://pegawaiman.web.id';
+    app.use(express.static(distPath, { index: false }));
+    app.get('*', (req, res) => {
+      try {
+        const rawHost = req.get('host') || 'localhost:3000';
+        const isLocal = rawHost.startsWith('localhost') || rawHost.startsWith('127.0.0.1');
+        const proto = isLocal ? req.protocol || 'http' : 'https';
+        const targetOrigin = `${proto}://${rawHost}`;
+        const html = fs.readFileSync(indexPath, 'utf-8');
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.send(targetOrigin === defaultOrigin ? html : html.replaceAll(defaultOrigin, targetOrigin));
+      } catch {
+        res.sendFile(indexPath);
+      }
     });
   }
 

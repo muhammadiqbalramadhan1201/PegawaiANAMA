@@ -10,6 +10,14 @@ interface WorkerEnv extends AppEnv {
   };
 }
 
+const DEFAULT_PUBLIC_ORIGIN = 'https://pegawaiman.web.id';
+
+function resolveRequestOrigin(url: URL): string {
+  const isLocal = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+  const proto = isLocal ? url.protocol : 'https:';
+  return `${proto}//${url.host}`;
+}
+
 export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     const url = new URL(request.url);
@@ -30,7 +38,28 @@ export default {
       return handleApiRequest(request, env.DB, env);
     }
 
-    return env.ASSETS.fetch(request);
+    const assetRes = await env.ASSETS.fetch(request);
+    if (request.method === 'GET' || request.method === 'HEAD') {
+      const contentType = assetRes.headers.get('Content-Type') || '';
+      if (contentType.includes('text/html')) {
+        const targetOrigin = resolveRequestOrigin(url);
+        if (targetOrigin !== DEFAULT_PUBLIC_ORIGIN) {
+          const headers = new Headers(assetRes.headers);
+          headers.delete('Content-Length');
+          headers.delete('ETag');
+          if (request.method === 'HEAD') {
+            return new Response(null, { status: assetRes.status, headers });
+          }
+          const html = await assetRes.text();
+          return new Response(html.replaceAll(DEFAULT_PUBLIC_ORIGIN, targetOrigin), {
+            status: assetRes.status,
+            headers,
+          });
+        }
+      }
+    }
+
+    return assetRes;
   },
 
   async scheduled(_event: unknown, env: WorkerEnv, ctx: { waitUntil: (promise: Promise<unknown>) => void }) {

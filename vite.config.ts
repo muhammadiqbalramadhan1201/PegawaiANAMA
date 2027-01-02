@@ -16,7 +16,7 @@ function readSemVerVersion(): string {
   } catch {
     // Fallback below
   }
-  return '5.4.7';
+  return '5.4.8';
 }
 
 function syncBackendAutoAppVersion(version: string): void {
@@ -94,7 +94,7 @@ export default defineConfig(() => {
             'assets/aistudio/Paste_*',
             'assets/aistudio/icon-192__*',
           ],
-          navigateFallbackDenylist: [/^\/api\//, /\.pptx$/i],
+          navigateFallbackDenylist: [/^\/api\//, /\.(?:pptx|jpg|jpeg|png|webp|svg|ico)$/i],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
