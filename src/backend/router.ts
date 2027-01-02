@@ -1988,8 +1988,8 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
     const [staffRes, attRes, izinRes, cutiRes, actRes, actActionsRes, sigRes, payRes, jrnRes] = await Promise.all([
       db.prepare('SELECT id, namaLengkap, jabatan, fotoProfilUrl, jadwalKerjaJson FROM staff').all<Record<string, unknown>>(),
       db.prepare('SELECT * FROM attendance ORDER BY tanggal DESC, jamCheckIn DESC LIMIT 120').all<Record<string, unknown>>(),
-      db.prepare('SELECT * FROM izinRequests ORDER BY tanggal DESC, createdAt DESC LIMIT 80').all<Record<string, unknown>>(),
-      db.prepare('SELECT * FROM cutiRequests ORDER BY tanggalMulai DESC, createdAt DESC LIMIT 80').all<Record<string, unknown>>(),
+      db.prepare('SELECT * FROM izinRequests ORDER BY tanggal DESC, createdAt DESC LIMIT 150').all<Record<string, unknown>>(),
+      db.prepare('SELECT * FROM cutiRequests ORDER BY tanggalBerakhir DESC, createdAt DESC LIMIT 150').all<Record<string, unknown>>(),
       db.prepare('SELECT * FROM activities ORDER BY tanggal DESC LIMIT 80').all<Record<string, unknown>>(),
       db.prepare('SELECT * FROM activityActions ORDER BY actedAt DESC LIMIT 120').all<Record<string, unknown>>(),
       db.prepare('SELECT id, payrollId, staffId, nama, periodeLabel, signedAt, createdAt FROM payrollSignatures ORDER BY createdAt DESC LIMIT 120').all<Record<string, unknown>>(),
@@ -2110,6 +2110,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         detailText: `${String(iz.jenisIzin || 'Izin')} tanggal ${formatTanggalID(tanggal)} · Pengganti: ${String(iz.penggantiNama || '-')}`,
         badgeLabel: status === 'MENUNGGU' ? 'MENUNGGU ACC' : `IZIN ${status}`,
         isoDate: ts.isoDate,
+        activeUntilIsoDate: status !== 'DITOLAK' && tanggal ? tanggal : undefined,
         timeLabel: ts.timeLabel,
         sortKey: ts.sortKey,
         iconKind: 'izin',
@@ -2146,6 +2147,7 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
         detailText: `${String(ct.jenisCuti || 'Cuti')} (${Number(ct.jumlahHari || 0)} hari: ${formatTanggalID(mulai)} s/d ${formatTanggalID(akhir)})`,
         badgeLabel: statusAkhir === 'MENUNGGU' ? 'CUTI MENUNGGU' : `CUTI ${statusAkhir}`,
         isoDate: ts.isoDate,
+        activeUntilIsoDate: statusAkhir !== 'DITOLAK' && (akhir || mulai) ? akhir || mulai : undefined,
         timeLabel: ts.timeLabel,
         sortKey: ts.sortKey,
         iconKind: 'cuti',
@@ -2253,7 +2255,10 @@ export async function handleApiRequest(request: Request, db: DbAdapter, env: App
       .toISOString()
       .slice(0, 10);
     const recentFeed = feed.filter(
-      (item) => item.isoDate === todayIso || item.isoDate === yesterdayIso
+      (item) =>
+        item.isoDate === todayIso ||
+        item.isoDate === yesterdayIso ||
+        Boolean(item.activeUntilIsoDate && item.activeUntilIsoDate >= todayIso)
     );
     recentFeed.sort((a, b) => b.sortKey - a.sortKey);
     return jsonResponse(recentFeed.slice(0, 250));

@@ -4,7 +4,7 @@ export function getClientAutoAppVersion(): string {
   if (typeof __APP_AUTO_VERSION__ === 'string' && /^\d+\.\d+\.\d+$/.test(__APP_AUTO_VERSION__.trim())) {
     return __APP_AUTO_VERSION__.trim();
   }
-  return '5.4.6';
+  return '5.4.7';
 }
 
 export const AUTO_APP_VERSION = getClientAutoAppVersion();

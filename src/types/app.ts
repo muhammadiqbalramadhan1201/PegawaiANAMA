@@ -871,6 +871,7 @@ export interface EmployeeActivityFeedItem {
   detailText: string;
   badgeLabel: string;
   isoDate: string;
+  activeUntilIsoDate?: string;
   timeLabel: string;
   sortKey: number;
   iconKind: 'checkin' | 'checkout' | 'izin' | 'cuti' | 'ttd_kegiatan' | 'ttd_mukafaah' | 'jurnal';

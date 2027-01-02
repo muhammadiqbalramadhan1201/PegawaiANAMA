@@ -714,16 +714,22 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
     [todayIso]
   );
 
+  const isFeedItemVisible = useCallback(
+    (item: EmployeeActivityFeedItem) =>
+      item.isoDate === todayIso ||
+      item.isoDate === yesterdayIso ||
+      Boolean(item.activeUntilIsoDate && item.activeUntilIsoDate >= todayIso),
+    [todayIso, yesterdayIso]
+  );
+
   const recentStatusFeedItems = useMemo(
-    () => statusFeedItems.filter((item) => item.isoDate === todayIso || item.isoDate === yesterdayIso),
-    [statusFeedItems, todayIso, yesterdayIso]
+    () => statusFeedItems.filter(isFeedItemVisible),
+    [statusFeedItems, isFeedItemVisible]
   );
 
   const markStatusFeedItemsSeen = useCallback(
     (items: EmployeeActivityFeedItem[]) => {
-      const recentSigs = items
-        .filter((item) => item.isoDate === todayIso || item.isoDate === yesterdayIso)
-        .map(getStatusFeedSignature);
+      const recentSigs = items.filter(isFeedItemVisible).map(getStatusFeedSignature);
       if (recentSigs.length === 0) return;
       setSeenStatusFeedKeys((prev) => {
         const merged = Array.from(new Set([...prev, ...recentSigs])).slice(-250);
@@ -735,7 +741,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
         return merged;
       });
     },
-    [todayIso, yesterdayIso, getStatusFeedSignature, seenStatusFeedStorageKey]
+    [isFeedItemVisible, getStatusFeedSignature, seenStatusFeedStorageKey]
   );
 
   const hasUnreadStatusFeed = useMemo(() => {
@@ -5350,16 +5356,39 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
           .toISOString()
           .slice(0, 10);
         const recentFeedItems = statusFeedItems.filter(
-          (item) => item.isoDate === todayIso || item.isoDate === yesterdayIso
+          (item) =>
+            item.isoDate === todayIso ||
+            item.isoDate === yesterdayIso ||
+            Boolean(item.activeUntilIsoDate && item.activeUntilIsoDate >= todayIso)
         );
-        const groups: Array<{ isoDate: string; items: EmployeeActivityFeedItem[] }> = [];
-        for (const item of recentFeedItems) {
-          const last = groups[groups.length - 1];
-          if (!last || last.isoDate !== item.isoDate) {
-            groups.push({ isoDate: item.isoDate, items: [item] });
-          } else {
-            last.items.push(item);
-          }
+        const groups: Array<{ key: string; label: string; isPinnedPermit?: boolean; items: EmployeeActivityFeedItem[] }> = [];
+        const todayItems = recentFeedItems.filter((item) => item.isoDate === todayIso);
+        const yesterdayItems = recentFeedItems.filter((item) => item.isoDate === yesterdayIso);
+        const activePermitItems = recentFeedItems
+          .filter(
+            (item) =>
+              item.isoDate !== todayIso &&
+              item.isoDate !== yesterdayIso &&
+              Boolean(item.activeUntilIsoDate && item.activeUntilIsoDate >= todayIso)
+          )
+          .sort((a, b) => String(a.activeUntilIsoDate || '').localeCompare(String(b.activeUntilIsoDate || '')));
+        if (todayItems.length > 0) {
+          groups.push({ key: todayIso, label: `Hari Ini · ${formatTanggalHariID(todayIso)}`, items: todayItems });
+        }
+        if (activePermitItems.length > 0) {
+          groups.push({
+            key: 'active_permits',
+            label: 'Izin / Cuti Aktif & Terjadwal',
+            isPinnedPermit: true,
+            items: activePermitItems,
+          });
+        }
+        if (yesterdayItems.length > 0) {
+          groups.push({
+            key: yesterdayIso,
+            label: `Kemarin · ${formatTanggalHariID(yesterdayIso)}`,
+            items: yesterdayItems,
+          });
         }
 
         const renderFeedIcon = (kind: EmployeeActivityFeedItem['iconKind']) => {
@@ -5452,7 +5481,7 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                     <div className="min-w-0">
                       <h3 className="font-bold text-sm sm:text-base truncate">Status Harian Aktivitas Pegawai</h3>
                       <p className="text-[11px] text-blue-100 truncate">
-                        Hari ini &amp; kemarin (maks. 2 hari) · Ketuk foto atau nama untuk biodata
+                        Hari ini, kemarin &amp; izin/cuti aktif · Ketuk foto atau nama untuk biodata
                       </p>
                     </div>
                   )}
@@ -5619,18 +5648,35 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                 })() : statusFeedLoading && statusFeedItems.length === 0 ? (
                   <div className="py-10 text-center text-[#6B7280]">Memuat status aktivitas pegawai...</div>
                 ) : groups.length === 0 ? (
-                  <div className="py-10 text-center text-[#6B7280]">Belum ada log aktivitas pegawai hari ini atau kemarin.</div>
+                  <div className="py-10 text-center text-[#6B7280]">
+                    Belum ada log aktivitas pegawai hari ini, kemarin, atau izin/cuti aktif.
+                  </div>
                 ) : (
                   groups.map((group) => (
-                    <div key={group.isoDate} className="rounded-2xl border border-slate-200 overflow-hidden bg-white">
-                      <div className="bg-[#F7F9FC] border-b border-slate-200 px-4 py-2.5 flex items-center justify-between text-xs">
-                        <span className="font-bold text-[#093275] flex items-center gap-1.5">
-                          <Clock className="w-3.5 h-3.5" />
-                          {group.isoDate === todayIso
-                            ? `Hari Ini · ${formatTanggalHariID(group.isoDate)}`
-                            : group.isoDate === yesterdayIso
-                            ? `Kemarin · ${formatTanggalHariID(group.isoDate)}`
-                            : formatTanggalHariID(group.isoDate)}
+                    <div
+                      key={group.key}
+                      className={`rounded-2xl border overflow-hidden bg-white ${
+                        group.isPinnedPermit ? 'border-amber-200' : 'border-slate-200'
+                      }`}
+                    >
+                      <div
+                        className={`border-b px-4 py-2.5 flex items-center justify-between text-xs ${
+                          group.isPinnedPermit
+                            ? 'bg-amber-50 border-amber-200'
+                            : 'bg-[#F7F9FC] border-slate-200'
+                        }`}
+                      >
+                        <span
+                          className={`font-bold flex items-center gap-1.5 ${
+                            group.isPinnedPermit ? 'text-amber-900' : 'text-[#093275]'
+                          }`}
+                        >
+                          {group.isPinnedPermit ? (
+                            <CalendarCheck className="w-3.5 h-3.5" />
+                          ) : (
+                            <Clock className="w-3.5 h-3.5" />
+                          )}
+                          {group.label}
                         </span>
                         <span className="text-[11px] font-semibold text-[#6B7280] tabular-nums">
                           {group.items.length} aktivitas
@@ -5782,9 +5828,15 @@ const EmployeeDashboardContent: React.FC<EmployeeDashboardProps> = ({
                                 </div>
 
                                 <div className="flex flex-col items-end gap-1 shrink-0 text-right">
-                                  <span className="text-[11px] font-bold font-mono-tabular text-[#1F2937]">
-                                    {ev.timeLabel} WIB
-                                  </span>
+                                  {group.isPinnedPermit ? (
+                                    <span className="text-[10px] font-semibold text-[#6B7280] whitespace-nowrap">
+                                      Diajukan {formatTanggalID(ev.isoDate)}
+                                    </span>
+                                  ) : (
+                                    <span className="text-[11px] font-bold font-mono-tabular text-[#1F2937]">
+                                      {ev.timeLabel} WIB
+                                    </span>
+                                  )}
                                   <span
                                     className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${getStatusBadgeClass(
                                       ev.badgeLabel

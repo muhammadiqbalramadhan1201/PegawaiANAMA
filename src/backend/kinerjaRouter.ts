@@ -28,7 +28,11 @@ import type {
   WorkflowStatus,
 } from '../types/app';
 import { createDefaultSchedule, formatTanggalID, generateId, getEffectiveStatusMasuk, normalizeSafeDocUrl, sanitizeId, sanitizeSafeUrl } from '../lib/utils';
-import { getKontrolPeriodKeyForTemplate, isKontrolScheduledForDate } from '../lib/kontrolSchedule';
+import {
+  findActiveHolidayForStaff,
+  getKontrolPeriodKeyForTemplate,
+  isKontrolScheduledForDate,
+} from '../lib/kontrolSchedule';
 import { computeKontrolCompletion, getTemplateKpiIds, parseKpiIdsValue, parseKontrolTemplateChecklist, serializeKpiIdsValue } from '../lib/kontrolChecklist';
 import type { VapidEnv } from './webPush';
 import {
@@ -1293,6 +1297,31 @@ export async function handleKinerjaApiRequest(
     }
     if (!tpl.assignedStaffIds.includes(currentStaff.id)) {
       return errRes('Kontrol Kerja ini tidak ditugaskan kepada Anda.', 403);
+    }
+
+    const holidayRows = await db
+      .prepare(
+        "SELECT namaKegiatan, tanggalMulai, tanggalSelesai, targetStaffIdsJson, isLibur, statusAktif FROM tanggalPenting WHERE statusAktif = 'Aktif' AND COALESCE(isLibur, 0) = 1 AND tanggalMulai <= ? AND COALESCE(NULLIF(tanggalSelesai, ''), tanggalMulai) >= ?"
+      )
+      .bind(nowInfo.isoDate, nowInfo.isoDate)
+      .all<Record<string, unknown>>();
+    const activeHoliday = findActiveHolidayForStaff(
+      (holidayRows.results || []).map((r) => ({
+        namaKegiatan: String(r.namaKegiatan || ''),
+        tanggalMulai: String(r.tanggalMulai || ''),
+        tanggalSelesai: String(r.tanggalSelesai || r.tanggalMulai || ''),
+        targetStaffIds: safeParse<string[]>(r.targetStaffIdsJson, []),
+        isLibur: Boolean(Number(r.isLibur || 0)),
+        statusAktif: String(r.statusAktif || 'Aktif'),
+      })),
+      currentStaff.id,
+      nowInfo.isoDate
+    );
+    if (activeHoliday) {
+      return errRes(
+        `Kontrol Kerja otomatis ditutup karena hari ini termasuk masa libur (${activeHoliday.namaKegiatan}).`,
+        403
+      );
     }
 
     const saveMode: 'draft' | 'submit' = body.mode === 'draft' ? 'draft' : 'submit';
@@ -3337,7 +3366,17 @@ export async function handleKinerjaApiRequest(
       access.lpj &&
       Boolean(modMap.get('lpj')?.isActive ?? true);
 
-    const myTemplatesToday = canKontrol
+    const allHolidayEntries = tgpRes.results.map((r) => ({
+      namaKegiatan: String(r.namaKegiatan || ''),
+      tanggalMulai: String(r.tanggalMulai || ''),
+      tanggalSelesai: String(r.tanggalSelesai || r.tanggalMulai || ''),
+      targetStaffIds: safeParse<string[]>(r.targetStaffIdsJson, []),
+      isLibur: Boolean(Number(r.isLibur || 0)),
+      statusAktif: 'Aktif' as const,
+    }));
+    const activeHolidayToday = findActiveHolidayForStaff(allHolidayEntries, currentStaff.id, nowInfo.isoDate);
+
+    const myTemplatesToday = canKontrol && !activeHolidayToday
       ? allTemplates.filter(
           (t) =>
             t.assignedStaffIds.includes(currentStaff.id) &&
@@ -3611,6 +3650,7 @@ export async function handleKinerjaApiRequest(
         if (!isKontrolScheduledForDate(t, nowInfo.isoDate, nowInfo.dayKey)) continue;
         const pKey = getKontrolPeriodKeyForTemplate(t.frekuensi, nowInfo.isoDate, t.hariPelaksanaan);
         for (const sid of t.assignedStaffIds) {
+          if (findActiveHolidayForStaff(allHolidayEntries, sid, nowInfo.isoDate)) continue;
           totalAssignedPairs++;
           if (logKeysSet.has(`${t.id}_${sid}_${pKey}`)) totalDonePairs++;
         }

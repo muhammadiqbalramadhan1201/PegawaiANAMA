@@ -108,6 +108,7 @@ import {
   parseTableRowResponse,
   serializeTableRowResponse,
 } from '../../lib/kontrolChecklist';
+import { findActiveHolidayForStaff } from '../../lib/kontrolSchedule';
 import { KontrolTableFiller } from './KontrolTableViews';
 import { KinerjaRapotView } from './KinerjaRapotView';
 import { DokumentasiModal, type DokumentasiPreviewItem } from '../DokumentasiModal';
@@ -1308,9 +1309,14 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
 
       {/* 2. KONTROL KERJA */}
       {effectiveSubtab === 'kontrol_kerja' && (() => {
+        const activeHolidayToday = findActiveHolidayForStaff(
+          dashboardSummary?.tanggalPenting || [],
+          staff.id,
+          now.isoDate
+        );
         const kkEntries = kontrolTemplates.map((tpl) => {
           const periodKey = getKontrolPeriodKey(tpl.frekuensi, now.isoDate, tpl.hariPelaksanaan);
-          const scheduledToday = isKontrolScheduledForDate(tpl, now.isoDate, now.dayKey);
+          const scheduledToday = !activeHolidayToday && isKontrolScheduledForDate(tpl, now.isoDate, now.dayKey);
           const log = kontrolLogs.find((l) => l.templateId === tpl.id && l.periodKey === periodKey) || null;
           return { tpl, periodKey, scheduledToday, log };
         });
@@ -1374,24 +1380,46 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
               </div>
             </div>
 
+            {activeHolidayToday && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950 flex items-start gap-2.5">
+                <Lock className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+                <div className="space-y-0.5">
+                  <p className="font-bold">Kontrol Kerja Otomatis Ditutup (Masa Libur)</p>
+                  <p className="text-[11px] opacity-90">
+                    Hari ini ({formatTanggalID(now.isoDate)}) termasuk masa libur{' '}
+                    <strong>{activeHolidayToday.namaKegiatan}</strong> dari Tanggal Penting. Tidak ada tugas Kontrol
+                    Kerja yang harus diisi.
+                  </p>
+                </div>
+              </div>
+            )}
+
             {kontrolTemplates.length === 0 ? (
               <div className="p-8 text-center text-xs text-[#6B7280]">
                 Belum ada tugas Kontrol Kerja yang ditugaskan kepada Anda.
               </div>
             ) : filteredKkEntries.length === 0 ? (
               <div className="p-8 text-center space-y-2.5 rounded-2xl bg-slate-50 border border-slate-200">
-                <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto" />
+                {activeHolidayToday && kkFilter === 'PENDING' ? (
+                  <Lock className="w-8 h-8 text-amber-600 mx-auto" />
+                ) : (
+                  <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto" />
+                )}
                 <div className="space-y-0.5">
                   <p className="text-sm font-bold text-[#111827]">
                     {kkFilter === 'PENDING'
-                      ? 'Tidak ada kontrol kerja aktif yang perlu diisi saat ini'
+                      ? activeHolidayToday
+                        ? 'Kontrol kerja ditutup selama masa libur'
+                        : 'Tidak ada kontrol kerja aktif yang perlu diisi saat ini'
                       : kkFilter === 'DONE'
                       ? 'Belum ada kontrol kerja yang diisi pada periode ini'
                       : 'Belum ada kontrol kerja'}
                   </p>
                   <p className="text-xs text-[#6B7280]">
                     {kkFilter === 'PENDING'
-                      ? 'Semua tugas yang terjadwal hari ini sudah terisi atau belum masuk jadwal pengisian.'
+                      ? activeHolidayToday
+                        ? `Tidak ada tugas karena hari ini termasuk masa libur ${activeHolidayToday.namaKegiatan}.`
+                        : 'Semua tugas yang terjadwal hari ini sudah terisi atau belum masuk jadwal pengisian.'
                       : 'Silakan pilih tab lain untuk melihat daftar tugas.'}
                   </p>
                 </div>
@@ -1422,12 +1450,17 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                     const isDraft = log?.status === 'Draft';
                     const isSubmitted = Boolean(log && !isDraft);
                     const isDone = log?.status === 'Selesai';
+                    const isClosedByHoliday = Boolean(activeHolidayToday) && !isSubmitted;
                     const statusLabel = !log
-                      ? scheduledToday
+                      ? activeHolidayToday
+                        ? 'Ditutup (Libur)'
+                        : scheduledToday
                         ? 'Belum Diisi'
                         : 'Di Luar Jadwal'
                       : isDraft
-                      ? 'Draft'
+                      ? activeHolidayToday
+                        ? 'Ditutup (Libur)'
+                        : 'Draft'
                       : isDone
                       ? 'Selesai'
                       : 'Sudah Diisi';
@@ -1525,7 +1558,7 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
 
                         <button
                           type="button"
-                          disabled={!log && !scheduledToday}
+                          disabled={isClosedByHoliday || (!log && !scheduledToday)}
                           onClick={() => {
                             const parsedCardTpl = parseKontrolTemplateChecklist(tpl.checklist);
                             setKkModal({
@@ -1572,6 +1605,8 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                           className={`w-full py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 ${
                             isSubmitted
                               ? 'bg-slate-100 hover:bg-slate-200 text-[#1F2937] border border-slate-300'
+                              : isClosedByHoliday
+                              ? 'bg-amber-50 text-amber-800 border border-amber-200 cursor-not-allowed'
                               : isDraft
                               ? 'bg-amber-600 hover:bg-amber-700 text-white'
                               : !scheduledToday
@@ -1583,6 +1618,11 @@ export const KinerjaEmployeeView: React.FC<KinerjaEmployeeViewProps> = ({
                             <>
                               <Lock className="w-3.5 h-3.5 text-emerald-700" />
                               Sudah Diisi (Lihat Detail)
+                            </>
+                          ) : isClosedByHoliday ? (
+                            <>
+                              <Lock className="w-3.5 h-3.5 text-amber-700" />
+                              Ditutup (Masa Libur)
                             </>
                           ) : isDraft ? (
                             <>

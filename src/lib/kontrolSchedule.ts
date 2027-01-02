@@ -228,3 +228,33 @@ export function formatKontrolScheduleSummary(
   }
   return tpl.frekuensi;
 }
+
+export interface HolidayDateEntry {
+  namaKegiatan: string;
+  tanggalMulai: string;
+  tanggalSelesai?: string;
+  targetStaffIds?: string[];
+  isLibur?: boolean;
+  statusAktif?: string;
+}
+
+export function findActiveHolidayForStaff(
+  tanggalPenting: HolidayDateEntry[],
+  staffId: string,
+  isoDate = getJakartaDateParts().isoDate
+): HolidayDateEntry | null {
+  for (const item of tanggalPenting) {
+    if (item.statusAktif && item.statusAktif !== 'Aktif') continue;
+    if (!item.isLibur) continue;
+    const start = String(item.tanggalMulai || '').slice(0, 10);
+    const end = String(item.tanggalSelesai || item.tanggalMulai || '').slice(0, 10);
+    if (!start || !end) continue;
+    if (isoDate < start || isoDate > end) continue;
+    const targets = Array.isArray(item.targetStaffIds) ? item.targetStaffIds : [];
+    if (targets.length === 0 || targets.includes(staffId)) {
+      return item;
+    }
+  }
+  return null;
+}
+
